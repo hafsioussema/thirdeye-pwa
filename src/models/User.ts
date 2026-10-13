@@ -1,0 +1,61 @@
+import mongoose, { Model, Schema, Types } from 'mongoose';
+import { ROLES, Role } from '@/lib/auth/roles';
+
+export interface UserDoc {
+  _id: Types.ObjectId;
+  email: string; // always stored lowercase + trimmed
+  name: string;
+  passwordHash?: string; // select:false, only loaded with .select('+passwordHash')
+  role: Role;
+  isActive: boolean;
+  failedLogins: number;
+  lockedUntil?: Date | null;
+  /** Admin-created accounts get a temporary password and must change it first. */
+  mustChangePassword: boolean;
+  /** PROJECT_MANAGER / SALES_PROMOTER: unset = applicant, set = hired by an HR_MANAGER. */
+  hiredAt?: Date | null;
+  hiredBy?: Types.ObjectId | null;
+  phone?: string;
+  bio?: string;
+  skills: string[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const schema = new Schema<UserDoc>(
+  {
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    passwordHash: { type: String, required: true, select: false },
+    role: { type: String, enum: ROLES, required: true },
+    isActive: { type: Boolean, default: true },
+    failedLogins: { type: Number, default: 0 },
+    lockedUntil: { type: Date },
+    mustChangePassword: { type: Boolean, default: false },
+    hiredAt: { type: Date },
+    hiredBy: { type: Schema.Types.ObjectId, ref: 'User' },
+    phone: { type: String, maxlength: 30 },
+    bio: { type: String, maxlength: 2000 },
+    skills: { type: [String], default: [] },
+  },
+  { timestamps: true },
+);
+
+export const User: Model<UserDoc> = (mongoose.models.User as Model<UserDoc>) ?? mongoose.model<UserDoc>('User', schema);
+
+/** The only user shape that ever leaves the API. Never return a raw document. */
+export function toPublicUser(u: UserDoc) {
+  return {
+    id: String(u._id),
+    email: u.email,
+    name: u.name,
+    role: u.role,
+    isActive: u.isActive,
+    mustChangePassword: u.mustChangePassword,
+    hiredAt: u.hiredAt ?? null,
+    phone: u.phone ?? null,
+    bio: u.bio ?? null,
+    skills: u.skills ?? [],
+    createdAt: u.createdAt,
+  };
+}
