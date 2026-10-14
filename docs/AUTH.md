@@ -152,13 +152,13 @@ export default function Page() {
   return <Suspense fallback={null}><Applicants /></Suspense>;   // cookies() must sit under <Suspense> (Cache Components)
 }
 async function Applicants() {
-  const user = await requireRole([Role.HR_MANAGER]);            // no session -> /login, wrong role/restricted -> 404
+  const user = await requireRole([Role.HR_MANAGER]);            // no session -> /connexion, temp password -> /changer-mot-de-passe, applicant -> /profil, wrong role -> 404
   const applicants = await listUsers(user, { hired: false });   // call the service, not your own API, and pass the principal
   ...
 }
 ```
 `getCurrentUser()` returns the `Principal | null`; `requireUser({ allowRestricted })` and `requireRole(roles, { allowRestricted })`
-redirect/404 for you. A page can't refresh cookies while rendering, so when the 15-minute access cookie has expired the
+redirect/404 for you (restricted accounts are redirected to the page that lets them out). A page can't refresh cookies while rendering, so when the 15-minute access cookie has expired the
 page sees "no user": have the client call `/api/auth/refresh` and reload (or add a `proxy.ts` that redirects to a refresh route).
 **UI checks hide things; they don't protect data.** Re-check in the service/route, close to the data.
 

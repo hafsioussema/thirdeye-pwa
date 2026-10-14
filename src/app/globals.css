@@ -1,49 +1,106 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Design tokens (docs/design/01-direction.md) -> shadcn + Tailwind names.
+   `pop` is the brand accent fill (coral in direction A). shadcn's own "accent" is a neutral hover fill. */
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--on-primary);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--ink-muted);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger-fg);
+  --color-border: var(--border);
+  --color-input: var(--border-strong);
+  --color-ring: var(--ring);
+  --color-panel: var(--panel);
+  --color-panel-foreground: var(--on-panel);
+  --color-pop: var(--accent);
+  --color-pop-foreground: var(--on-accent);
+  --color-pop-strong: var(--accent-strong);
+  --color-success: var(--success-fg);
+  --color-success-soft: var(--success-bg);
+  --color-warning: var(--warning-fg);
+  --color-warning-soft: var(--warning-bg);
+  --color-danger: var(--danger-fg);
+  --color-danger-soft: var(--danger-bg);
+  --color-info: var(--info-fg);
+  --color-info-soft: var(--info-bg);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 20px;
+  --radius-xl: 20px;
+  --radius-pill: 9999px;
+
+  --ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --font-heading: var(--font-sans);
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 14px;
+  --shadow-float: 0 8px 24px -8px rgb(16 33 31 / 0.18); /* floating layers only; dark theme uses surface lightness instead */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 320ms;
 }
+.dark { --shadow-float: none; }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * { border-color: var(--border); }
+  html { height: 100%; -webkit-text-size-adjust: 100%; }
+  body {
+    min-height: 100dvh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  h1, h2, h3 { letter-spacing: -0.02em; text-wrap: balance; }
+  /* Focus is never removed: 2px ring with 2px offset (3:1+ against bg and surface, see check-contrast). */
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  /* On a brand panel the ring colour equals the panel colour in light mode, so use the panel's text colour there. */
+  [data-panel] :focus-visible { outline-color: var(--on-panel); }
+  button, [role="button"], a, summary { touch-action: manipulation; }
+  button:not(:disabled), [role="button"]:not(:disabled) { cursor: pointer; }
+  .tabular { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  /* Motion off when the user asks for it. */
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   }
 }
 
-html {
-  height: 100%;
-}
 
-html,
-body {
-  max-width: 100vw;
-  overflow-x: hidden;
+/* The hero's single orchestrated moment: the chosen space's ring opens once and the booking card settles in.
+   Everything else on the page responds to a person's action. Disabled by the reduced-motion rule above. */
+@keyframes ring-open {
+  from { opacity: 0; transform: scale(0.94); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: scale(1); }
 }
-
-body {
-  min-height: 100%;
-  display: flex;
-  flex-direction: column;
-  color: var(--foreground);
-  background: var(--background);
-  font-family: Arial, Helvetica, sans-serif;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+@keyframes card-settle {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
 }
-
-* {
-  box-sizing: border-box;
-  padding: 0;
-  margin: 0;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
-
-@media (prefers-color-scheme: dark) {
-  html {
-    color-scheme: dark;
-  }
-}
+.map-ring { transform-box: fill-box; transform-origin: center; animation: ring-open 700ms var(--ease-enter) 300ms both; }
+.settle { animation: card-settle var(--dur-slow) var(--ease-enter) 600ms both; }

@@ -1,0 +1,387 @@
+{
+  "Common": {
+    "skipToContent": "Aller au contenu",
+    "theme": {
+      "label": "Thème",
+      "light": "Clair",
+      "dark": "Sombre",
+      "system": "Système"
+    },
+    "quickAccess": "Accès rapide"
+  },
+  "Design": {
+    "title": "Système de design",
+    "intro": "Tous les composants de base, en clair et en sombre. Page interne, hors production.",
+    "buttons": "Boutons",
+    "fields": "Champs",
+    "emailLabel": "Adresse e-mail",
+    "emailHint": "Utilisée pour vous connecter.",
+    "passwordLabel": "Mot de passe",
+    "passwordError": "12 caractères minimum.",
+    "tags": "Étiquettes et statuts",
+    "cards": "Cartes",
+    "cardTitle": "Espace promotionnel",
+    "cardBody": "Tête de gondole, Hypermarché Nord, 12 m².",
+    "price": "Prix par semaine",
+    "primary": "Réserver",
+    "secondary": "Voir le détail",
+    "pop": "Demander une démo",
+    "ghost": "Annuler",
+    "disabled": "Indisponible",
+    "success": "Confirmé",
+    "warning": "En attente",
+    "danger": "Refusé",
+    "info": "Brouillon"
+  },
+  "Brand": {
+    "tagline": "Plateforme B2B des espaces promotionnels"
+  },
+  "Landing": {
+    "nav": {
+      "product": "Produit",
+      "audiences": "Pour qui",
+      "how": "Fonctionnement",
+      "field": "Terrain",
+      "menu": "Menu",
+      "close": "Fermer",
+      "login": "Se connecter",
+      "demo": "Créer un compte",
+      "main": "Navigation principale"
+    },
+    "hero": {
+      "title": "Chaque rayon devient un espace média.",
+      "lead": "Publiez vos espaces, réservez, signez, payez et mesurez le retour. Grandes surfaces, marques et équipes terrain, sur un seul outil.",
+      "cta": "Créer un compte",
+      "ctaSecondary": "Voir comment ça marche",
+      "mapLabel": "Plan d'un hypermarché avec ses espaces promotionnels. L'espace sélectionné est réservable.",
+      "selected": "Tête de gondole B4",
+      "selectedMeta": "Hypermarché Nord · 12 m²",
+      "available": "Disponible",
+      "perWeek": "par semaine",
+      "book": "Réserver cet espace",
+      "legendFree": "Libre",
+      "legendBooked": "Réservé",
+      "legendChosen": "Votre choix",
+      "example": "Exemple de plan et de tarif"
+    },
+    "audiences": {
+      "title": "Un outil, trois métiers",
+      "lead": "Chacun voit ce qui le concerne.",
+      "stores": {
+        "tag": "Grandes surfaces",
+        "title": "Vendez vos espaces sans relancer personne",
+        "items": [
+          "Publiez chaque emplacement avec son plan, ses photos et son tarif",
+          "Gérez disponibilités et réservations dans un calendrier",
+          "Encaissez à la signature, sans papier"
+        ]
+      },
+      "brands": {
+        "tag": "Marques",
+        "title": "Réservez, activez, mesurez",
+        "items": [
+          "Comparez les espaces par enseigne, ville et budget",
+          "Signez le contrat et payez en ligne",
+          "Suivez budget, présence terrain et retour sur investissement"
+        ],
+        "figureLabel": "Exemples de campagnes"
+      },
+      "field": {
+        "tag": "Équipes terrain",
+        "title": "Des missions claires, des preuves fiables",
+        "items": [
+          "Recevez vos missions sur téléphone, même avec un réseau faible",
+          "Pointez votre arrivée avec la position GPS",
+          "Envoyez votre rapport avec photos depuis le rayon"
+        ]
+      },
+      "go": "Découvrir"
+    },
+    "how": {
+      "title": "De l'espace libre au rapport de campagne",
+      "steps": [
+        {
+          "title": "Publier",
+          "text": "La grande surface décrit ses espaces et fixe ses tarifs."
+        },
+        {
+          "title": "Réserver",
+          "text": "La marque choisit un espace et des dates disponibles."
+        },
+        {
+          "title": "Signer et payer",
+          "text": "Contrat et paiement se font en ligne, en une étape."
+        },
+        {
+          "title": "Mesurer",
+          "text": "Présence terrain, photos et résultats arrivent dans un seul rapport."
+        }
+      ]
+    },
+    "roi": {
+      "title": "Sachez ce que chaque euro a produit",
+      "lead": "Le rapport de campagne rassemble budget, présence des équipes et ventes de la période, sans export à recoller.",
+      "example": "Exemple de rapport de campagne",
+      "budget": "Budget engagé",
+      "spent": "Dépensé",
+      "visits": "Visites terrain",
+      "roi": "Retour estimé",
+      "unit": "TND",
+      "trend": "en avance sur le plan",
+      "a11y": "Résumé : 18 400 dinars dépensés sur 24 000, 42 visites terrain, retour estimé 2,6 fois la dépense.",
+      "chartTitle": "Dépense cumulée par semaine",
+      "table": "Voir les données en tableau",
+      "week": "Semaine",
+      "spend": "Dépense"
+    },
+    "field": {
+      "title": "Pensé pour le rayon, pas pour le bureau",
+      "lead": "L'application s'installe sur le téléphone comme une application native. Les équipes terrain retrouvent leurs missions, pointent leur arrivée et envoient leur rapport.",
+      "points": [
+        "S'installe depuis le navigateur, sans magasin d'applications",
+        "Fonctionne avec un réseau faible",
+        "Pointage par position GPS, avec preuve horodatée"
+      ],
+      "example": "Exemple d'écran de mission",
+      "mission": "Mission du jour",
+      "store": "Hypermarché Nord",
+      "slot": "09:00-13:00",
+      "distance": "Vous êtes à 40 m du rayon",
+      "checkin": "Pointer mon arrivée",
+      "gps": "Position GPS précise à 8 m"
+    },
+    "cta": {
+      "title": "Prêt à remplir vos espaces ?",
+      "lead": "Créez votre compte en quelques minutes. Publiez vos premiers espaces ou lancez votre première campagne.",
+      "primary": "Créer un compte",
+      "secondary": "Se connecter"
+    },
+    "footer": {
+      "account": "Compte",
+      "login": "Se connecter",
+      "register": "Créer un compte",
+      "rights": "Tous droits réservés."
+    }
+  },
+  "Auth": {
+    "brandTitle": "Vos espaces, vos campagnes, vos équipes. Au même endroit.",
+    "brandLead": "Connectez-vous pour réserver un espace, suivre une campagne ou retrouver vos missions.",
+    "back": "Retour au site",
+    "login": {
+      "title": "Se connecter",
+      "lead": "Heureux de vous revoir.",
+      "email": "Adresse e-mail",
+      "password": "Mot de passe",
+      "submit": "Se connecter",
+      "submitting": "Connexion…",
+      "noAccount": "Pas encore de compte ?",
+      "create": "Créer un compte",
+      "show": "Afficher le mot de passe",
+      "hide": "Masquer le mot de passe",
+      "invalid": "Adresse e-mail ou mot de passe incorrect. Vérifiez vos informations ou réessayez dans quelques minutes.",
+      "tooMany": "Trop de tentatives. Patientez une minute avant de réessayer.",
+      "network": "Connexion impossible. Vérifiez votre réseau puis réessayez.",
+      "restoring": "Reprise de votre session…"
+    },
+    "register": {
+      "title": "Créer un compte",
+      "lead": "Choisissez comment vous utiliserez ThirdEye.",
+      "role": "Vous êtes",
+      "roles": {
+        "COMPANY": {
+          "title": "Une entreprise",
+          "text": "Je réserve des espaces et je lance des campagnes."
+        },
+        "PROJECT_MANAGER": {
+          "title": "Chef de projet",
+          "text": "Je pilote des équipes et des campagnes. Un recruteur valide mon profil."
+        },
+        "SALES_PROMOTER": {
+          "title": "Agent terrain",
+          "text": "J'anime les espaces en magasin. Un recruteur valide mon profil."
+        }
+      },
+      "name": "Nom complet",
+      "email": "Adresse e-mail",
+      "password": "Mot de passe",
+      "passwordHint": "12 caractères minimum.",
+      "submit": "Créer mon compte",
+      "submitting": "Création…",
+      "haveAccount": "Déjà un compte ?",
+      "login": "Se connecter",
+      "terms": "En créant un compte, vous acceptez les conditions d'utilisation et la politique de confidentialité.",
+      "exists": "Cette adresse e-mail est déjà utilisée. Connectez-vous ou utilisez une autre adresse.",
+      "invalid": "Certaines informations sont incorrectes. Corrigez les champs signalés.",
+      "summary": "Corrigez ces points pour continuer :",
+      "tooShort": "Le mot de passe doit contenir au moins 12 caractères.",
+      "nameRequired": "Indiquez votre nom.",
+      "emailInvalid": "Indiquez une adresse e-mail valide.",
+      "roleRequired": "Choisissez un profil."
+    },
+    "change": {
+      "title": "Choisissez votre mot de passe",
+      "lead": "Votre mot de passe actuel est temporaire. Remplacez-le pour continuer.",
+      "current": "Mot de passe temporaire",
+      "new": "Nouveau mot de passe",
+      "hint": "12 caractères minimum.",
+      "submit": "Enregistrer",
+      "submitting": "Enregistrement…",
+      "wrong": "Le mot de passe temporaire est incorrect."
+    },
+    "pending": {
+      "title": "Votre profil est en cours de validation",
+      "lead": "Un recruteur ThirdEye examine votre profil. Complétez-le pour accélérer la décision : vous aurez accès aux missions dès votre embauche.",
+      "name": "Nom complet",
+      "phone": "Téléphone",
+      "bio": "Présentation",
+      "skills": "Compétences",
+      "skillsHint": "Séparées par des virgules, 30 maximum.",
+      "save": "Enregistrer le profil",
+      "saving": "Enregistrement…",
+      "saved": "Profil enregistré.",
+      "logout": "Se déconnecter"
+    },
+    "common": {
+      "required": "obligatoire"
+    }
+  },
+  "App": {
+    "skip": "Aller au contenu",
+    "menuMore": "Plus",
+    "search": "Rechercher",
+    "notifications": "Notifications",
+    "logout": "Se déconnecter",
+    "collapse": "Réduire le menu",
+    "navLabel": "Navigation",
+    "bottomLabel": "Navigation mobile",
+    "account": "Compte",
+    "sample": "Données d'exemple",
+    "roles": {
+      "ADMIN": "Administrateur",
+      "HYPERMARKET": "Grande surface",
+      "COMPANY": "Entreprise",
+      "PROJECT_MANAGER": "Chef de projet",
+      "SALES_PROMOTER": "Agent terrain",
+      "HR_MANAGER": "Recrutement"
+    },
+    "nav": {
+      "dashboard": "Tableau de bord",
+      "spaces": "Espaces",
+      "bookings": "Réservations",
+      "campaigns": "Campagnes",
+      "contracts": "Contrats",
+      "payments": "Paiements",
+      "teams": "Équipes",
+      "missions": "Missions",
+      "checkin": "Pointage",
+      "reports": "Rapports",
+      "profile": "Profil",
+      "applicants": "Candidatures",
+      "staff": "Personnel",
+      "users": "Utilisateurs"
+    },
+    "dash": {
+      "title": "Tableau de bord",
+      "hello": "Bonjour",
+      "kpis": {
+        "budget": "Budget engagé",
+        "spent": "Dépensé",
+        "bookings": "Réservations actives",
+        "roi": "Retour estimé"
+      },
+      "trendUp": "en hausse de {value} sur 30 jours",
+      "trendFlat": "stable sur 30 jours",
+      "chart": "Dépense cumulée",
+      "chartSummary": "La dépense cumulée atteint 18 400 dinars à la semaine 6.",
+      "table": "Données du graphique",
+      "week": "Semaine",
+      "spend": "Dépense",
+      "campaigns": "Campagnes en cours",
+      "name": "Campagne",
+      "store": "Enseigne",
+      "status": "Statut",
+      "budgetCol": "Budget",
+      "period": "Période",
+      "statuses": {
+        "live": "En cours",
+        "pending": "En attente de signature",
+        "done": "Terminée"
+      },
+      "newCampaign": "Nouvelle campagne",
+      "empty": "Aucune campagne pour le moment. Réservez un espace pour lancer la première.",
+      "kpisLabel": "Indicateurs clés",
+      "emptyTitle": "Pas encore de campagne"
+    },
+    "missions": {
+      "title": "Missions",
+      "today": "Aujourd'hui",
+      "upcoming": "À venir",
+      "checkin": "Pointer mon arrivée",
+      "checkedIn": "Arrivée pointée à {time}",
+      "locate": "Localisation en cours…",
+      "denied": "Position refusée. Autorisez la localisation dans votre navigateur, puis réessayez.",
+      "unsupported": "Ce téléphone ne permet pas la localisation.",
+      "distance": "À {meters} du rayon",
+      "accuracy": "Précision {meters} m",
+      "report": "Écrire le rapport",
+      "empty": "Aucune mission aujourd'hui. Profitez-en pour compléter votre profil.",
+      "slot": "09:00-13:00",
+      "idle": "Appuyez sur le bouton une fois arrivé au rayon."
+    },
+    "pendingRoute": "Accès bloqué : votre profil est en cours de validation.",
+    "comingSoon": {
+      "title": "Bientôt disponible",
+      "text": "Cet espace est en préparation. Vous serez prévenu dès son ouverture.",
+      "back": "Retour au tableau de bord"
+    },
+    "users": {
+      "title": "Utilisateurs",
+      "lead": "Tous les comptes de la plateforme.",
+      "name": "Nom",
+      "email": "E-mail",
+      "role": "Profil",
+      "status": "Statut",
+      "active": "Actif",
+      "inactive": "Désactivé",
+      "applicant": "Candidat",
+      "hired": "Embauché",
+      "deactivate": "Désactiver",
+      "empty": "Aucun utilisateur.",
+      "error": "Impossible de charger la liste. Rechargez la page."
+    },
+    "hr": {
+      "title": "Candidatures",
+      "lead": "Chefs de projet et agents terrain en attente de validation.",
+      "hire": "Embaucher",
+      "hiring": "Embauche…",
+      "hired": "Embauché",
+      "skills": "Compétences",
+      "none": "Aucune compétence renseignée",
+      "empty": "Aucune candidature en attente. Les nouveaux profils apparaîtront ici.",
+      "staffTitle": "Personnel",
+      "staffLead": "Équipes déjà embauchées.",
+      "staffEmpty": "Personne n'est encore embauché.",
+      "since": "Embauché le",
+      "error": "Impossible d'exécuter l'action. Réessayez."
+    },
+    "admin": {
+      "add": "Ajouter un compte",
+      "addLead": "Hypermarché, recrutement ou administrateur. Le mot de passe est temporaire : la personne doit le changer à sa première connexion.",
+      "name": "Nom complet",
+      "email": "Adresse e-mail",
+      "password": "Mot de passe temporaire",
+      "role": "Profil",
+      "create": "Créer le compte",
+      "creating": "Création…",
+      "created": "Compte créé.",
+      "exists": "Cette adresse e-mail est déjà utilisée."
+    },
+    "navShort": {
+      "dashboard": "Accueil",
+      "reservations": "Résa.",
+      "bookings": "Réserv.",
+      "payments": "Paiements",
+      "applicants": "Candidats"
+    }
+  }
+}

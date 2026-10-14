@@ -47,3 +47,10 @@ next-env.d.ts
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# design research (private reference screenshots, never commit)
+docs/design/references/
+.playwright-mcp/
+
+# project-scoped third-party skills (reinstall, see docs/COMMANDS.md)
+/.claude/skills/
