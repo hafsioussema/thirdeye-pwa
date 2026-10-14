@@ -29,3 +29,11 @@ All commands (run, test, Docker, troubleshooting) are in `docs/COMMANDS.md`.
 * Route handlers must read the request before touching the DB (the wrapper does) so `next build` never runs them.
 * Use npm 11. Before finishing: `npm run lint && npm run typecheck && npm test && npm run test:e2e` (e2e needs `docker compose up -d mongo`).
 
+## UI / design (read `docs/design/01-direction.md` and `03-foundation.md` first)
+* Colours only through the semantic Tailwind tokens (`bg-primary`, `text-muted-foreground`, `bg-pop`...). No raw hex in components. Palette lives in `scripts/design/palettes.mjs`; after changing it run `npm run tokens` and `npm test` (WCAG check + token sync).
+* `pop` (accent) is a fill: max one per view, text on it is `text-pop-foreground`; use `text-pop-strong` for accent-coloured text. Operable controls use `border-input`, never `border-border`.
+* Every interactive element is at least 44x44px, has a visible label, keeps the focus ring, and works with keyboard. Status never relies on colour alone.
+* UI text goes through `next-intl` (`messages/fr.json`), sentence case, no hard-coded French in components. Use logical utilities (`ms-/me-/ps-/pe-/start-/end-`) so RTL works later.
+* Motion: transform/opacity only, honour `prefers-reduced-motion`, at most one orchestrated moment per page.
+* Per-user pages (anything reading the session) set `export const instant = false;` and live under Suspense; use `requireUser`/`requireRole` from `src/lib/auth/server.ts`. Sample data is labelled "exemple" and lives in `src/lib/sample.ts`.
+* Visible French copy: no em or en dashes (`test/copy.test.ts`), one label per intent ("Créer un compte", "Se connecter").

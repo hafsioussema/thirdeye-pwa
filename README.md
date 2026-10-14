@@ -6,7 +6,8 @@ Admins add Hypermarkets and HR Managers; Companies, Project Managers and Sales P
 
 **Auth/authorization guide for devs and AI assistants: [docs/AUTH.md](docs/AUTH.md)**  
 **API docs (Swagger UI): `http://localhost:$PORT/api/docs`** (on outside production)  
-**All commands (run, test, database, Docker, troubleshooting): [docs/COMMANDS.md](docs/COMMANDS.md)**
+**All commands (run, test, database, Docker, troubleshooting): [docs/COMMANDS.md](docs/COMMANDS.md)**  
+**Design (direction, tokens, screens, Stitch review): [docs/design/](docs/design/)**
 
 ## Quick start (Docker)
 
@@ -35,6 +36,10 @@ npm run dev                       # http://localhost:${PORT} , health: /api/heal
 | `npm run lint` / `npm run typecheck` | ESLint / TypeScript |
 | `docker compose down -v` | Stop and **wipe** the database volume |
 
+## Screens
+
+French UI, light and dark, installable PWA (phone and desktop): landing `/`, `/connexion`, `/inscription`, `/changer-mot-de-passe`, `/profil` (applicants), and the signed-in app under `/app` (dashboard, missions with GPS check-in, HR applicants, admin users). `/design` is the component sheet (dev only). Details: [docs/design/04-screens.md](docs/design/04-screens.md).
+
 ## Layout
 
 ```
@@ -43,6 +48,11 @@ src/lib/auth/     tokens, cookies, passwords, login/refresh/logout, page helpers
 src/lib/http/     route() guard pipeline, rate limiting, CSRF/IP helpers
 src/lib/users/    user management + the data-scope rule
 src/models/       Mongoose models (User, Session, RateLimit)
+src/app/(auth)/   login, register, change password
+src/app/(app)/    signed-in app shell and pages
+src/components/   ui primitives, landing sections, app components
+src/styles/       generated design tokens (npm run tokens)
+messages/fr.json  all French UI text
 docs/AUTH.md      how auth works and how to extend it
 docs/COMMANDS.md  every command for running, testing, DB and Docker
 ```

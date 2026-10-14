@@ -36,6 +36,17 @@ npm run dev                # http://localhost:$PORT  (API docs: /api/docs)
 
 Before calling a change done: `npm run lint && npm run typecheck && npm test && npm run test:e2e`.
 
+## Design
+
+| Command | What it does |
+|---|---|
+| `npm run tokens [A\|B\|C]` | Regenerates `src/styles/tokens.css` from `scripts/design/palettes.mjs` (default direction A) |
+| `npm run check:contrast` | WCAG AA check of every colour pair in every direction (also part of `npm test`) |
+| `npm run icons` | Regenerates the PWA icons from `src/lib/brand.ts` |
+| `http://localhost:$PORT/design` | Component sheet (404 in production) |
+
+Design tools used (skills and MCP servers, setup and keys): [design/00-tooling.md](design/00-tooling.md). Project skills under `.claude/skills/` are not committed: reinstall with `npx -y ui-ux-pro-max-cli init --ai claude` and `npx plugins add google-labs-code/stitch-skills --scope project --target claude-code`.
+
 ## Database (MongoDB + Mongoose)
 
 There are no migrations: Mongoose creates collections and indexes (including the unique `email` index and TTL indexes) on first connect.
