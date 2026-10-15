@@ -28,7 +28,7 @@
 |---|---|---|---|---|
 | 1 | Discovery and validation | README, this plan, approved decisions | 3 d | Docs done; decisions waiting for the professor |
 | 2 | Overview and assignments | `TeamAssignment` model, team API, real `/app/teams` on phone and desktop, demo data | 6 d | Done (axe scan and installed-PWA check left) |
-| 3 | Team coordination and Team map | Week planner, **real 3D Team map (city view)**, conflicts, member page, replacement | 8.5 d | To do |
+| 3 | Team coordination and Team map | Week planner, **real 3D Team map (city view)**, conflicts, member page, replacement | 8.5 d | In progress: Team map done (S3-7, S3-8, S3-9) |
 | 4 | Monitoring, 3D store plan and quality | PM dashboard, PM reports, **3D store plan with stands and promoters**, attendance (if available), quality pass | 7 d | To do |
 
 ```mermaid
@@ -161,9 +161,9 @@ Show **where** the team works on a real 3D map (README 6.4, city view). This spr
 | S3-4 | P2 | As a PM, I want a member page with assignment history | R7, R10 |
 | S3-5 | P2 | As a PM, I want inactive promoters flagged so I can replace them | R10 |
 | S3-6 | P3 | As a PM, I want to reuse campaign schedules once they exist instead of typing dates | D8 |
-| S3-7 | P1 | As a PM, I want a real 3D map of the stores where my team works today, with how many promoters are there and whether they checked in | README 6.4, D10 |
-| S3-8 | P1 | As a PM, I want to switch between the map and a list, so I can use the screen without the map | README 6.4 |
-| S3-9 | P2 | As a PM, I want to drop the stand's pin on the map when I add a promoter | D11 |
+| S3-7 | P1 | As a PM, I want a real 3D map of the stores where my team works today, with how many promoters are there and whether they checked in | README 6.4, D10. **Done** ("checked in" waits for stored check-ins) |
+| S3-8 | P1 | As a PM, I want to switch between the map and a list, so I can use the screen without the map | README 6.4. **Done** |
+| S3-9 | P2 | As a PM, I want to drop the stand's pin on the map when I add a promoter | D11. **Done** |
 
 ### Tasks
 | Task | Estimate |

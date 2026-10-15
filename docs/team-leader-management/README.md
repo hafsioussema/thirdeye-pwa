@@ -1,6 +1,6 @@
 # Team Leader Management (Project Manager module)
 
-> Status: **first milestone implemented** ("My team", Sprint 2 stories S2-1, S2-2, S2-3, S2-6), see [Implementation status](#implementation-status).
+> Status: **"My team" (Sprint 2) and the Team map city view (Sprint 3, S3-7 to S3-9) implemented**, see [Implementation status](#implementation-status).
 > Analysis baseline: branch `oussema` = `main` at commit `f849bee` (2026-10-15).
 > Companion document: [SPRINT_PLAN.md](SPRINT_PLAN.md).
 
@@ -16,9 +16,23 @@ Built on 2026-10-15 with the recommended answers to D1 (the PM adds hired promot
 | `GET /api/teams/me`, `GET /api/teams/available-promoters`, `POST /api/teams/assignments`, `PATCH /api/teams/assignments/:id/end` | `src/app/api/teams/**`, listed in `src/lib/openapi/registry.ts` | 12 e2e tests (`test/teams.e2e.test.ts`): roles, unhired PM, cross-PM 404, mass assignment, bad ids and dates, overlap 409, concurrent requests, cancel / end, inactive promoter, available list |
 | `/app/teams` page: summary tiles, On duty / Upcoming / Recently finished, member cards (phone link, two-step end), "Add promoter" sheet | `src/app/(app)/app/teams/page.tsx`, `src/components/teams/*` | Browser at 375 px (dark) and 1440 px (light): no horizontal scroll, all targets ≥ 44 px, `lang="en"`, add and end flows, Esc closes the sheet |
 | Whole signed-in area in English for the PM (shell, nav, Teams, Missions, Reports), French for every other role | `messages/en.json`, `src/i18n/locale.ts`, `src/i18n/request.ts`, `src/app/(app)/app/layout.tsx` | `src/i18n/messages.test.ts` (no missing English key), PM screens read in the browser, a Company account checked still French |
-| Demo data | `npm run seed:team` (`scripts/seed-team.ts`, `SEED_TEAM_PM_*` in `.env`) | Run locally |
+| Demo data | `npm run seed:team` (`scripts/seed-team.ts`, `SEED_TEAM_PM_*` in `.env`): 10 promoters, 6 Tunis stores with approximate pins, schedules that change every day of the week | Run locally |
+| **Team map** (`/app/map`, PM nav "Team map"): real map (MapLibre 6.11.2 + OpenFreeMap) with sky, fog and light, 3D buildings, team stores raised in coral (height = people there); **day selector** for the next 7 days (people per day on each chip, arrow keys work); intro camera flight, flight to a chosen store, "Show all"; avatar markers with a live dot today and "on duty / working" text, staggered entrance; summary line ("Today: 4 stores, 4 promoters", announced to screen readers); store card with promoters, **call** and **directions** buttons; list beside the map on desktop, Map / List switch and store sheet on phones; list fallback without WebGL or tiles; **"Map" link on each member card** opens the map on that promoter's store (`?focus=`) | `src/app/(app)/app/map/page.tsx`, `src/components/teams/map/*`, `src/lib/teams/map.ts` | Unit tests for day grouping and day lists; browser at 1440, 800 and 375 px, light and dark: intro (pitch 55°, bearing -17°), day switch, focus link, sheet, 44 px controls, no horizontal scroll |
+| `storeName` + `location` on assignments; "Store" field and pin map in "Add promoter" | model, schemas, service, `add-promoter-dialog.tsx`, `map/pin-map.tsx` | e2e (pin needs a store, ranges, unknown fields); added a pinned store from the browser and saw it on the map |
 
-Not done yet: week planner, Team map (real 3D map), member page, replacement (Sprint 3); 3D store plan, dashboard, reports, attendance (Sprint 4); axe-core scan and installed-PWA check of the new screen.
+Not done yet: week planner, member page, replacement (Sprint 3); 3D store plan, dashboard, reports, attendance (Sprint 4); axe-core scan and installed-PWA check of the new screens.
+
+Implementation notes (Team map):
+* MapLibre's worker imports a sibling file, which bundling breaks, so `maplibre-gl-worker.mjs` and `maplibre-gl-shared.mjs`
+  are served as-is from `public/vendor/maplibre-gl-6.11.2/`; `src/components/teams/map/vendor.test.ts` fails if they no
+  longer match the installed version (copy them again after an upgrade). The folder is excluded from ESLint.
+* MapLibre's CSS is unlayered and beats Tailwind utilities, so the 44 px control sizes live in `map/store-map.css`.
+* The model re-registers itself on every evaluation: with `next dev` hot reload, a cached model kept the old schema and
+  silently dropped the new fields.
+* Markers show "on duty" today and "working" on other days; "checked in" comes when check-ins are stored.
+* Motion: the camera flights and the marker entrance are the page's orchestrated moment; with `prefers-reduced-motion` the camera jumps and the live dot does not pulse.
+* Directions open Google Maps with the store's coordinates only; nothing about the team is sent.
+* The pin map needs a pointer (tap or click); the pin is optional and every other field works with the keyboard.
 
 Throughout this document:
 
@@ -251,7 +265,7 @@ only already-hired promoters can be chosen, and no account state changes.
 ## 6. Screens, navigation, mobile and language [Proposal]
 
 ### 6.1 Screens
-PM navigation (`src/lib/nav.ts`): **Teams** (`/app/teams`, the PM's home), **Missions**, **Reports**. The Dashboard entry is
+PM navigation (`src/lib/nav.ts`): **Teams** (`/app/teams`, the PM's home), **Team map** (`/app/map`), **Missions**, **Reports**. The Dashboard entry is
 hidden for the PM until the PM dashboard of Sprint 4 exists: the shared dashboard only shows company sample data (budget,
 ROI, "New campaign"), which is not the PM's job. Other roles' navigation is unchanged.
 
@@ -262,8 +276,8 @@ ROI, "New campaign"), which is not the PM's job. Other roles' navigation is unch
 | Week planner | `/app/teams?view=week` | One list per day ("Mon 13 Oct: Sarah, Ali") | Grid: one row per promoter, 7 day columns, bars for assignments | 3 |
 | Team member | `/app/teams/[id]` | Stacked sections: current assignment, history, attendance | Two columns | 3 |
 | Replace promoter | Action on the member screen | Full-screen sheet | Dialog | 3 |
-| Team map | `/app/teams/map` | Full-screen 3D map, bottom sheet for the tapped store, Map / List switch | Map with a side list of stores | 3 |
-| Store plan 3D | `/app/teams/map?store=…` (sheet over the map) | Full-screen 3D plan, stands and avatars, list below | Plan beside the store list | 4 |
+| Team map | `/app/map` (nav entry "Team map") | 3D map, bottom sheet for the tapped store, Map / List switch | Map with the list of stores beside it | 3 (done) |
+| Store plan 3D | `/app/map?store=…` (over the map) | Full-screen 3D plan, stands and avatars, list below | Plan beside the store list | 4 |
 | PM dashboard | `/app` (PM variant) | 2 × 2 KPI tiles, then today's team | 4 KPI tiles, today's team, upcoming gaps | 4 |
 | PM reports | `/app/rapports` (PM variant) | Summary first, table collapsed | Table with chart | 4 |
 | PM missions | `/app/missions` (PM variant) | Today's team missions list | Same, wider | 4 (when missions exist) |
@@ -275,7 +289,7 @@ flowchart TD
   T --> W["/app/teams?view=week Week planner"]
   T --> M["/app/teams/[id] Team member"]
   M --> R["Replace promoter"]
-  T --> MAP["/app/teams/map Team map (3D city)"]
+  T --> MAP["/app/map Team map (3D city)"]
   MAP --> SP["Store plan 3D (stands + promoters)"]
   SP --> M
   D --> RP["/app/rapports PM reports"]
@@ -338,7 +352,7 @@ flowchart LR
 | 3D promoter figures | Optional, low-poly models at close zoom only | Heavy on battery and less readable than avatars; a bonus, not the base (D12) |
 
 **Rules**
-* **Lazy loaded**: the map and 3D libraries are imported only on `/app/teams/map` (client component, dynamic import), never in the rest of the app.
+* **Lazy loaded**: the map and 3D libraries are imported only on `/app/map` and in the pin map of "Add promoter" (client components, dynamic import), never in the rest of the app.
 * **Map / List switch** always visible; the list is the accessible equivalent (stores, stands, promoters, check-in state).
   If WebGL is unavailable or the tiles do not load, the list is shown with a short message.
 * **Motion**: camera flights and avatar entrance are the page's one orchestrated moment; with `prefers-reduced-motion` the camera jumps without animation.
@@ -347,7 +361,7 @@ flowchart LR
 * **Provider swappable**: the style URL lives in one constant, so OpenFreeMap can be replaced (MapTiler, self-hosted Protomaps) without code changes elsewhere.
 
 **Data needed**
-* Today an assignment only has a free-text `place`. Sprint 3 adds a **`location`** (latitude, longitude) and a **`storeName`**:
+* **Done (Sprint 3):** an assignment has a **`location`** (latitude, longitude) and a **`storeName`** besides the free-text `place`:
   in the "Add promoter" sheet the PM taps the map to drop the stand's pin (D11). Assignments with the same store are grouped on the map.
 * Sprint 4 adds **`floorSpot`** (x, y on the store plan, 0 to 1), set by tapping the 3D plan.
 * When real stands exist in the backend, these fields are replaced by a stand reference (D8).
@@ -504,8 +518,8 @@ to run with `NODE_ENV=production` and touches no other account.
 | D7 | **PM view of shared pages** `/app/missions` and `/app/rapports` | Open. Recommend separate PM components selected by role, promoter view unchanged |
 | D8 | **Campaign / stand / attendance data** are not available yet | Open. Recommend optional, read-only fields; never create these concepts here |
 | D9 | **Rename the PM-only route** `/app/equipes` → `/app/teams` (one line in `src/lib/nav.ts`) | Applied with the first milestone; can be reverted in one line |
-| D10 | **Add the map stack**: MapLibre GL JS + OpenFreeMap tiles (Sprint 3), three.js + React Three Fiber (Sprint 4) | Open. Recommend yes: free, open source, no API key, loaded only on the map screen |
-| D11 | **Where stand locations come from** until real stands exist | Open. Recommend: the PM drops a pin when adding a promoter; replaced by the stand reference later |
+| D10 | **Add the map stack**: MapLibre GL JS + OpenFreeMap tiles (Sprint 3), three.js + React Three Fiber (Sprint 4) | MapLibre + OpenFreeMap applied (module owner); three.js open for Sprint 4 |
+| D11 | **Where stand locations come from** until real stands exist | Applied: the PM drops a pin when adding a promoter; replaced by the stand reference later |
 | D12 | **Promoters in 3D**: avatar markers or 3D figures | Open. Recommend avatars; 3D figures only as an optional close-zoom bonus |
 
 **Assumptions**
@@ -538,8 +552,9 @@ It depends only on what already exists (auth, roles, HR hiring, app shell) and m
 | `src/app/api/teams/**/route.ts` | Routes listed in [7.1](#71-proposed-api-surface-proposal) |
 | `src/app/(app)/app/teams/page.tsx`, `teams/[id]/page.tsx` | Module pages (English, `lang="en"`) |
 | `src/components/teams/*` | Member card, team list, week planner, add-promoter dialog |
-| `src/app/(app)/app/teams/map/page.tsx`, `src/components/teams/map/*` | Team map: MapLibre city view, store sheet, Map / List switch, pin picker; 3D store plan (Sprint 4) |
+| `src/app/(app)/app/map/page.tsx`, `src/components/teams/map/*` | Team map: MapLibre city view (`store-map.tsx`), list and badges (`store-list.tsx`), layout and phone sheet (`team-map-view.tsx`), pin picker (`pin-map.tsx`), shared setup (`maplibre.ts`); 3D store plan (Sprint 4) |
+| `public/vendor/maplibre-gl-<version>/` | MapLibre worker files served as-is |
 | `src/lib/teams/map.ts` | Grouping of assignments by store, map style constant |
 | `test/teams.e2e.test.ts` | E2E tests of the module |
 | `scripts/seed-team.ts` | Dev-only demo data |
-| **Shared files, small additions** | `src/lib/openapi/registry.ts` (new routes), `src/lib/nav.ts` (PM entries and home, D9), `src/i18n/request.ts` (explicit locale), `src/app/(app)/app/layout.tsx` (English provider for the PM), `missions/page.tsx` and `[section]/page.tsx` (locale by role), `page-skeleton.tsx` (label prop), `mission-check-in.tsx` (time format by locale), `package.json` (`seed:team`), `.env.example` (`SEED_TEAM_PM_*`). Other roles render exactly as before |
+| **Shared files, small additions** | `src/lib/openapi/registry.ts` (new routes), `src/lib/nav.ts` (PM entries and home, D9), `src/i18n/request.ts` (explicit locale), `src/app/(app)/app/layout.tsx` (English provider for the PM), `missions/page.tsx` and `[section]/page.tsx` (locale by role), `page-skeleton.tsx` (label prop), `mission-check-in.tsx` (time format by locale), `package.json` (`seed:team`, `maplibre-gl`), `.env.example` (`SEED_TEAM_PM_*`), `eslint.config.mjs` (ignore `public/vendor`). Other roles render exactly as before |

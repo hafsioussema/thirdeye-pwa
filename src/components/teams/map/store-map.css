@@ -1,0 +1,13 @@
+/* MapLibre's own CSS is unlayered, so it beats Tailwind utilities (which live in a cascade layer).
+   These plain rules, loaded after it, give its controls the app's 44px touch targets. */
+.te-map .maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+
+.te-map .maplibregl-ctrl-attrib-button {
+  width: 44px;
+  height: 44px;
+  background-position: center;
+  background-repeat: no-repeat;
+}

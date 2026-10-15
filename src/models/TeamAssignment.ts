@@ -11,7 +11,11 @@ export interface TeamAssignmentDoc {
   promoterId: Types.ObjectId;
   startsAt: Date;
   endsAt: Date;
-  /** Free text until stands exist in the backend. */
+  /** Store shown on the Team map; assignments with the same store and pin are grouped. */
+  storeName?: string;
+  /** The stand's pin on the real map, dropped by the PM until stands exist in the backend. */
+  location?: { lat: number; lng: number } | null;
+  /** Where in the store (aisle, entrance...). Free text until stands exist in the backend. */
   place?: string;
   /** Set when the PM ends an active assignment early (endsAt is moved to that day). */
   endedAt?: Date | null;
@@ -28,6 +32,8 @@ const schema = new Schema<TeamAssignmentDoc>(
     promoterId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     startsAt: { type: Date, required: true },
     endsAt: { type: Date, required: true },
+    storeName: { type: String, trim: true, maxlength: 80 },
+    location: { type: { _id: false, lat: { type: Number, min: -90, max: 90 }, lng: { type: Number, min: -180, max: 180 } }, default: undefined },
     place: { type: String, trim: true, maxlength: 120 },
     endedAt: { type: Date },
     cancelledAt: { type: Date },
@@ -39,5 +45,7 @@ const schema = new Schema<TeamAssignmentDoc>(
 schema.index({ projectManagerId: 1, startsAt: -1 }); // a PM's team
 schema.index({ promoterId: 1, startsAt: 1 }); // conflict checks
 
-export const TeamAssignment: Model<TeamAssignmentDoc> =
-  (mongoose.models.TeamAssignment as Model<TeamAssignmentDoc>) ?? mongoose.model<TeamAssignmentDoc>('TeamAssignment', schema);
+// Re-register on every evaluation: with `next dev` hot reload, reusing a cached model would keep the old schema and
+// silently drop new fields. In production this module is evaluated once, so it changes nothing there.
+if (mongoose.models.TeamAssignment) mongoose.deleteModel('TeamAssignment');
+export const TeamAssignment: Model<TeamAssignmentDoc> = mongoose.model<TeamAssignmentDoc>('TeamAssignment', schema);

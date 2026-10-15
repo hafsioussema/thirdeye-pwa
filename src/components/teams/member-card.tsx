@@ -1,6 +1,7 @@
 "use client";
 
-import { Ban, CalendarClock, CircleCheck, History, MapPin, Phone } from "lucide-react";
+import { Ban, CalendarClock, CircleCheck, History, MapIcon, MapPin, Phone } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -53,7 +54,7 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
         {!m.promoter.isActive && <Badge tone="danger" icon={<Ban />}>{t("status.inactive")}</Badge>}
       </div>
 
-      {m.place && <p className="flex items-center gap-2 text-sm"><MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />{m.place}</p>}
+      {(m.storeName || m.place) && <p className="flex items-center gap-2 text-sm"><MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />{[m.storeName, m.place].filter(Boolean).join(", ")}</p>}
 
       {m.promoter.skills.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
@@ -72,6 +73,11 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
                 <span className="sr-only">{t("call", { name: m.promoter.name })}: </span>
                 <span className="tabular">{m.promoter.phone}</span>
               </a>
+            </Button>
+          )}
+          {m.location && canEnd && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={`/app/map?focus=${m.id}`}><MapIcon />{t("showOnMap")}<span className="sr-only">: {m.promoter.name}</span></Link>
             </Button>
           )}
           {canEnd && !confirming && (

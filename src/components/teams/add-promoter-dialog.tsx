@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleCheck, UserPlus, X } from "lucide-react";
+import { CircleCheck, MapPinned, UserPlus, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -10,6 +11,13 @@ import { api } from "@/lib/client/api";
 import type { AvailablePromoter } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { initials } from "./format";
+import type { Pin } from "./map/pin-map";
+
+// The pin map (MapLibre) is only downloaded when the PM opens it.
+const PinMap = dynamic(() => import("./map/pin-map").then((m) => m.PinMap), {
+  ssr: false,
+  loading: () => <div className="absolute inset-0 animate-pulse bg-muted" />,
+});
 
 /**
  * "Add promoter": a full-screen sheet on phones, a centred dialog from 640px (native <dialog>: focus trap and Esc for free).
@@ -24,6 +32,10 @@ export function AddPromoterDialog({ today }: { today: string }) {
   const [from, setFrom] = React.useState(today);
   const [to, setTo] = React.useState(today);
   const [place, setPlace] = React.useState("");
+  const [storeName, setStoreName] = React.useState("");
+  const [pin, setPin] = React.useState<Pin | null>(null);
+  const [pinOpen, setPinOpen] = React.useState(false);
+  const [pinBroken, setPinBroken] = React.useState(false);
   const [filter, setFilter] = React.useState("");
   const [picked, setPicked] = React.useState("");
   const [errors, setErrors] = React.useState<string[]>([]);
@@ -64,6 +76,9 @@ export function AddPromoterDialog({ today }: { today: string }) {
     setFrom(today);
     setTo(today);
     setPlace("");
+    setStoreName("");
+    setPin(null);
+    setPinOpen(false);
     setFilter("");
     setPicked("");
     setErrors([]);
@@ -75,11 +90,19 @@ export function AddPromoterDialog({ today }: { today: string }) {
     const next: string[] = [];
     if (!datesOk) next.push(t("errors.dates"));
     if (!pickedOk) next.push(t("errors.pickPromoter"));
+    if (pin && !storeName.trim()) next.push(t("errors.storeForPin"));
     setErrors(next);
     if (next.length) return;
 
     setPending(true);
-    const body = { promoterId: picked, startsAt: from, endsAt: to, ...(place.trim() && { place: place.trim() }) };
+    const body = {
+      promoterId: picked,
+      startsAt: from,
+      endsAt: to,
+      ...(storeName.trim() && { storeName: storeName.trim() }),
+      ...(pin && { location: pin }),
+      ...(place.trim() && { place: place.trim() }),
+    };
     const r = await api("/api/teams/assignments", { method: "POST", body });
     if (r.ok) {
       // Close and refresh in one transition, so the new card appears as the sheet goes away.
@@ -154,7 +177,7 @@ export function AddPromoterDialog({ today }: { today: string }) {
                     <label
                       key={p.id}
                       className={cn(
-                        "flex min-h-14 cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+                        "relative flex min-h-14 cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
                         active ? "border-primary bg-muted ring-1 ring-primary" : "border-input bg-card hover:bg-muted",
                       )}
                     >
@@ -170,6 +193,30 @@ export function AddPromoterDialog({ today }: { today: string }) {
                 })}
               </div>
             </fieldset>
+
+            <Field id="team-store" label={t("dialog.store")} hint={t("dialog.storeHint")} value={storeName} maxLength={80} onChange={(e) => setStoreName(e.target.value)}
+              error={pin && !storeName.trim() && errors.length ? t("errors.storeForPin") : undefined} />
+
+            {!pinBroken && (
+              <div className="grid gap-2">
+                {!pinOpen ? (
+                  <Button variant="outline" className="justify-self-start" onClick={() => setPinOpen(true)}><MapPinned />{t("dialog.pin")}</Button>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{t("dialog.pin")}</p>
+                      {pin && <Button variant="ghost" size="sm" onClick={() => setPin(null)}>{t("dialog.pinClear")}</Button>}
+                    </div>
+                    <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
+                      {pin ? <><CircleCheck className="size-4 text-success" aria-hidden="true" />{t("dialog.pinSet")}</> : t("dialog.pinHint")}
+                    </p>
+                    <div className="relative h-56 overflow-hidden rounded-md border border-input bg-muted">
+                      <PinMap value={pin} onChange={setPin} label={t("dialog.pinMap")} onUnavailable={() => setPinBroken(true)} />
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
             <Field id="team-place" label={t("dialog.place")} hint={t("dialog.placeHint")} value={place} maxLength={120} onChange={(e) => setPlace(e.target.value)} />
           </div>

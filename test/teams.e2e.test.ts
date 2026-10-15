@@ -151,6 +151,19 @@ describe('teams: assignments', () => {
     expect(await TeamAssignment.countDocuments()).toBe(3);
   });
 
+  it('stores the stand pin for the Team map and validates it', async () => {
+    const { pm, spId } = await team();
+    const ok = { promoterId: spId, startsAt: day(1), endsAt: day(2) };
+    expect((await assign(pm, { ...ok, location: { lat: 36.8781, lng: 10.3247 } })).status).toBe(400); // pin needs a store
+    expect((await assign(pm, { ...ok, storeName: 'X', location: { lat: 91, lng: 10 } })).status).toBe(400);
+    expect((await assign(pm, { ...ok, storeName: 'X', location: { lat: 36.8, lng: 10.3, extra: 1 } })).status).toBe(400);
+
+    const res = await assign(pm, { ...ok, storeName: 'Carrefour La Marsa', location: { lat: 36.8781, lng: 10.3247 }, place: 'Aisle 7' });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ storeName: 'Carrefour La Marsa', location: { lat: 36.8781, lng: 10.3247 }, place: 'Aisle 7' });
+    expect((await myTeam(pm)).body[0].location).toEqual({ lat: 36.8781, lng: 10.3247 });
+  });
+
   it('shows a promoter deactivated by HR as inactive', async () => {
     const { pm, spId } = await team();
     await assign(pm, { promoterId: spId, startsAt: day(1), endsAt: day(2) });

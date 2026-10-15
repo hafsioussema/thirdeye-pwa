@@ -46,7 +46,8 @@
       "profile": "Profile",
       "applicants": "Applicants",
       "staff": "Staff",
-      "users": "Users"
+      "users": "Users",
+      "map": "Team map"
     },
     "dash": {
       "title": "Dashboard",
@@ -149,7 +150,8 @@
       "reservations": "Bookings",
       "bookings": "Bookings",
       "payments": "Payments",
-      "applicants": "Applicants"
+      "applicants": "Applicants",
+      "map": "Map"
     },
     "teams": {
       "title": "My team",
@@ -192,8 +194,8 @@
         "lead": "Pick the days first: only promoters free on those days are shown.",
         "from": "First day",
         "to": "Last day",
-        "place": "Place",
-        "placeHint": "Optional, for example Carrefour La Marsa, aisle 7",
+        "place": "Where in the store",
+        "placeHint": "Optional, for example aisle 7",
         "filter": "Filter by name or skill",
         "promoters": "Available promoters",
         "pickDates": "Choose both days to see who is free.",
@@ -203,7 +205,14 @@
         "noSkills": "No skills listed",
         "submit": "Add to team",
         "submitting": "Adding…",
-        "close": "Close"
+        "close": "Close",
+        "store": "Store",
+        "storeHint": "For example Carrefour La Marsa",
+        "pin": "Pin the stand on the map",
+        "pinHint": "Tap the map where the stand is. Optional.",
+        "pinSet": "Stand pinned",
+        "pinClear": "Remove pin",
+        "pinMap": "Map to pin the stand"
       },
       "errors": {
         "summary": "Please check the form",
@@ -213,8 +222,39 @@
         "unavailable": "This promoter can no longer be added.",
         "network": "No connection. Check your network and try again.",
         "generic": "Something went wrong. Try again.",
-        "end": "The assignment could not be changed. Refresh the page and try again."
-      }
+        "end": "The assignment could not be changed. Refresh the page and try again.",
+        "storeForPin": "Add the store name for this pin."
+      },
+      "map": {
+        "title": "Team map",
+        "lead": "Who works where, on a real map. Pick a day to see your team across the week.",
+        "view": "View",
+        "viewMap": "Map",
+        "viewList": "List",
+        "region": "3D map of your team's stores",
+        "loading": "Loading the map…",
+        "onDuty": "{count} on duty",
+        "stores": "Stores",
+        "showOnMap": "Show on the map",
+        "noPin": "Not on the map yet",
+        "noPinHint": "Pin the stand when you add a promoter to see it on the map.",
+        "empty": {
+          "title": "Nobody on the map yet",
+          "text": "Add a promoter with a store pin to see your team here."
+        },
+        "unavailable": "The map can't be shown on this device or connection, so here is the list.",
+        "close": "Close",
+        "today": "Today",
+        "dayPicker": "Day",
+        "people": "{count, plural, =0 {nobody} one {# person} other {# people}}",
+        "summary": "{day}: {stores, plural, =0 {no store} one {# store} other {# stores}}, {people, plural, =0 {nobody} one {# promoter} other {# promoters}}",
+        "working": "{count} working",
+        "marker": "{store}: {count} {state, select, duty {on duty} other {working}}",
+        "showAll": "Show all",
+        "directions": "Directions",
+        "nobody": "Nobody from your team works on this day."
+      },
+      "showOnMap": "Map"
     }
   }
 }

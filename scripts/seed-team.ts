@@ -31,15 +31,34 @@ const promoters = [
   { name: 'Mehdi Gharbi', skills: ['Stand setup', 'Inventory'] },
   { name: 'Ines Mansour', skills: ['Tasting', 'Kids events'] },
   { name: 'Karim Haddad', skills: ['Sales pitch', 'French'] },
+  { name: 'Nour Ben Salah', skills: ['Tasting', 'English'] },
+  { name: 'Hamza Kefi', skills: ['Telecom', 'Sales pitch'] },
+  { name: 'Yasmine Dridi', skills: ['Beauty', 'French'] },
+  { name: 'Omar Sassi', skills: ['Stand setup', 'Arabic'] },
 ];
 
-// [promoter index, first day, last day, place], days relative to today
-const plan: [number, number, number, string][] = [
-  [0, -2, 3, 'Carrefour La Marsa, aisle 7'],
-  [1, -1, 4, 'Géant Tunis City, telecom corner'],
-  [2, 2, 6, 'Monoprix Lac 2, entrance'],
-  [3, 5, 11, 'Carrefour La Marsa, aisle 7'],
-  [4, -12, -6, 'Aziza Ennasr, front stand'],
+// Demo stores around Tunis. Positions are approximate: good enough for a demo map, not for navigation.
+const stores = {
+  marsa: { storeName: 'Carrefour La Marsa', location: { lat: 36.8869, lng: 10.32 } },
+  tunisCity: { storeName: 'Géant Tunis City', location: { lat: 36.8706, lng: 10.163 } },
+  lac2: { storeName: 'Monoprix Lac 2', location: { lat: 36.8466, lng: 10.2726 } },
+  ennasr: { storeName: 'Aziza Ennasr', location: { lat: 36.8586, lng: 10.159 } },
+  menzah: { storeName: 'Carrefour Market El Menzah 6', location: { lat: 36.8452, lng: 10.1713 } },
+  centreUrbain: { storeName: 'Monoprix Centre Urbain Nord', location: { lat: 36.8437, lng: 10.1958 } },
+};
+
+// [promoter index, first day, last day, store, where in the store], days relative to today.
+// Spread over the week so every day of the Team map's day selector looks different.
+const plan: [number, number, number, keyof typeof stores, string][] = [
+  [0, -2, 3, 'marsa', 'Aisle 7'],
+  [1, -1, 4, 'tunisCity', 'Telecom corner'],
+  [2, 2, 6, 'lac2', 'Entrance'],
+  [3, 5, 11, 'marsa', 'Aisle 2'],
+  [4, -12, -6, 'ennasr', 'Front stand'],
+  [6, 0, 2, 'lac2', 'Fresh food aisle'],
+  [7, 3, 8, 'tunisCity', 'Telecom corner'],
+  [8, 0, 5, 'centreUrbain', 'Beauty aisle'],
+  [9, 1, 4, 'menzah', 'Entrance'],
   // Karim stays free, so "Add promoter" always has someone to offer.
 ];
 
@@ -80,11 +99,12 @@ for (const [i, p] of promoters.entries()) {
 await TeamAssignment.deleteMany({ promoterId: { $in: ids } });
 const day0 = today();
 await TeamAssignment.insertMany(
-  plan.map(([i, from, to, place]) => ({
+  plan.map(([i, from, to, store, place]) => ({
     projectManagerId: pm._id,
     promoterId: ids[i],
     startsAt: addDays(day0, from),
     endsAt: addDays(day0, to),
+    ...stores[store],
     place,
     createdBy: pm._id,
   })),

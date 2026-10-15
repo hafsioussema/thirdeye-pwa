@@ -40,6 +40,8 @@ async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
         status,
         startsAt: dayString(r.startsAt),
         endsAt: dayString(r.endsAt),
+        storeName: r.storeName ?? null,
+        location: r.location ? { lat: r.location.lat, lng: r.location.lng } : null,
         place: r.place ?? null,
         promoter: { id: String(p._id), name: p.name, skills: p.skills ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
       },
@@ -69,14 +71,18 @@ async function assertFree(promoterId: string, from: Date, to: Date) {
 }
 
 /** Adds a hired promoter to the caller's team. Refuses past starts, unknown promoters and overlapping periods. */
-export async function assign(pm: Principal, b: { promoterId: string; startsAt: string; endsAt: string; place?: string }) {
+export async function assign(
+  pm: Principal,
+  b: { promoterId: string; startsAt: string; endsAt: string; storeName?: string; location?: { lat: number; lng: number }; place?: string },
+) {
   const startsAt = toDay(b.startsAt);
   const endsAt = toDay(b.endsAt);
   if (startsAt < today()) throw new HttpError(400, 'startsAt: must be today or later');
   if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
   await assertFree(b.promoterId, startsAt, endsAt);
 
-  const row = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt, endsAt, place: b.place, createdBy: pm.id });
+  const { storeName, location, place } = b;
+  const row = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt, endsAt, storeName, location, place, createdBy: pm.id });
   // Two requests can pass assertFree at the same time: re-check after the insert and back out if another one landed.
   const raced = await TeamAssignment.exists({ $and: [{ _id: { $ne: row._id }, promoterId: b.promoterId }, busyDuring(startsAt, endsAt)] });
   if (raced) {
