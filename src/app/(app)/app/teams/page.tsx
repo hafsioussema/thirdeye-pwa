@@ -6,6 +6,7 @@ import { MemberCard } from "@/components/teams/member-card";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
+import { localeFor } from "@/i18n/locale";
 import { connectDb } from "@/lib/db";
 import { dayString, today } from "@/lib/teams/days";
 import type { TeamMember } from "@/lib/teams/schemas";
@@ -15,10 +16,10 @@ export const instant = false; // per-user page, see layout.tsx
 
 export const metadata = { title: "My team" };
 
-// The Team Leader module is English: `lang="en"` on its root so screen readers switch voice (the document is French).
+// The Project Manager area is English: the app layout provides the English catalogue and `lang="en"` (src/i18n/locale.ts).
 export default async function Page() {
   const user = await requireRole([Role.PROJECT_MANAGER], { next: "/app/teams" });
-  const t = await getTranslations("App.teams");
+  const t = await getTranslations({ locale: localeFor(user.role), namespace: "App.teams" });
   await connectDb();
   const members = await listMyTeam(user); // read straight from the service, no API round trip
 
@@ -33,7 +34,7 @@ export default async function Page() {
   ] as const;
 
   return (
-    <div lang="en" className="grid max-w-6xl gap-6">
+    <div className="grid max-w-6xl gap-6">
       <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<AddPromoterDialog today={dayString(today())} />} />
 
       <section aria-label={t("summary.label")}>

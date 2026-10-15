@@ -15,7 +15,7 @@ Built on 2026-10-15 with the recommended answers to D1 (the PM adds hired promot
 | Scope rule, rules R1 to R5, R7, R10, audit events `team.assigned`, `team.ended`, `team.cancelled` | `src/lib/teams/service.ts` | e2e |
 | `GET /api/teams/me`, `GET /api/teams/available-promoters`, `POST /api/teams/assignments`, `PATCH /api/teams/assignments/:id/end` | `src/app/api/teams/**`, listed in `src/lib/openapi/registry.ts` | 12 e2e tests (`test/teams.e2e.test.ts`): roles, unhired PM, cross-PM 404, mass assignment, bad ids and dates, overlap 409, concurrent requests, cancel / end, inactive promoter, available list |
 | `/app/teams` page: summary tiles, On duty / Upcoming / Recently finished, member cards (phone link, two-step end), "Add promoter" sheet | `src/app/(app)/app/teams/page.tsx`, `src/components/teams/*` | Browser at 375 px (dark) and 1440 px (light): no horizontal scroll, all targets ≥ 44 px, `lang="en"`, add and end flows, Esc closes the sheet |
-| English text | `messages/fr.json` → `App.teams.*`, `App.nav.teams` = "Teams" | `test/copy.test.ts` passes |
+| Whole signed-in area in English for the PM (shell, nav, Teams, Missions, Reports), French for every other role | `messages/en.json`, `src/i18n/locale.ts`, `src/i18n/request.ts`, `src/app/(app)/app/layout.tsx` | `src/i18n/messages.test.ts` (no missing English key), PM screens read in the browser, a Company account checked still French |
 | Demo data | `npm run seed:team` (`scripts/seed-team.ts`, `SEED_TEAM_PM_*` in `.env`) | Run locally |
 
 Not done yet: week planner, member page, replacement (Sprint 3); dashboard, reports, attendance (Sprint 4); axe-core scan and installed-PWA check of the new screen.
@@ -130,7 +130,7 @@ bookings have no backend yet.
 | Copy rules | No em or en dashes and no empty strings in `messages/fr.json` | `test/copy.test.ts` |
 
 Consequence for this module: its **data is never available offline** (by design of the service worker), and English
-text must be added without changing the app's single-locale setup (see [section 6.3](#63-english-ui-proposal)).
+text comes from a second catalogue used only for the Project Manager, so other roles stay French (see [section 6.3](#63-english-ui)).
 
 ### 3.3 Classification
 
@@ -250,8 +250,9 @@ only already-hired promoters can be chosen, and no account state changes.
 ## 6. Screens, navigation, mobile and language [Proposal]
 
 ### 6.1 Screens
-The PM keeps its four nav entries: Dashboard, Teams, Missions, Reports (`src/lib/nav.ts`). The only nav change is the
-**PM-only** Teams entry: `/app/equipes` → **`/app/teams`** with the label **"Teams"** (see [6.3](#63-english-ui-proposal)).
+PM navigation (`src/lib/nav.ts`): **Teams** (`/app/teams`, the PM's home), **Missions**, **Reports**. The Dashboard entry is
+hidden for the PM until the PM dashboard of Sprint 4 exists: the shared dashboard only shows company sample data (budget,
+ROI, "New campaign"), which is not the PM's job. Other roles' navigation is unchanged.
 
 | Screen | Route | Phone (< 768 px) | Desktop (≥ 1024 px) | Sprint |
 |---|---|---|---|---|
@@ -287,14 +288,19 @@ error (focusable error summary, as in the sign-up form), and inactive promoter (
 6. **Weak network**: server-rendered pages (data already in the HTML), small payloads (projection of the displayed fields only), buttons disabled with a visible pending state during writes so a slow request is never sent twice.
 7. **Tested on a phone**: 375 px and 390 px in the browser, and once in the installed app (standalone mode).
 
-### 6.3 English UI [Proposal]
-The app has one locale (`fr`). To make this module English **without changing the shared i18n setup**:
-* Module text lives under its own namespace **`App.teams.*`** in `messages/fr.json`, written in English. Components never hard-code text.
-* The module's page root sets **`lang="en"`** so screen readers pronounce it in English (the document is `lang="fr"`).
-* Page titles (`metadata.title`) are English ("My team", "Week planner").
-* Dates and numbers are formatted with **`en-GB`** (`Intl.DateTimeFormat("en-GB")`), e.g. "13 Oct", 24-hour times.
-* The PM-only nav label `App.nav.teams` becomes "Teams" and the route `/app/teams`.
-* **Known limit**: shared parts (app shell, Dashboard / Missions / Reports nav labels, login) stay French; they are not part of this module.
+### 6.3 English UI
+**Decided (D5):** everything a signed-in Project Manager sees in the app is English; every other role keeps the French UI.
+* `messages/en.json` holds the English text of the shared namespaces the PM can reach (`Common`, `Brand`, `App`) plus the
+  module's own `App.teams.*`. `messages/fr.json` is unchanged from `main`.
+* `src/i18n/locale.ts` (`localeFor(role)`) returns `en` for `PROJECT_MANAGER`, `fr` otherwise. `src/i18n/request.ts` now
+  honours an explicit locale; calls without one stay French, so other pages and the static landing page are unaffected.
+* The app layout wraps the PM's shell in an English `NextIntlClientProvider` and `lang="en"` (screen readers switch voice).
+  Server pages the PM can open (Teams, Missions, "Coming soon") pass `localeFor(user.role)` to `getTranslations`.
+* Dates use `en-GB` ("Thu 15 Oct", 24-hour times); the check-in time and distance follow the locale.
+* `src/i18n/messages.test.ts` fails if a French key has no English translation or a different placeholder.
+* **Known limits**: the root skip link ("Aller au contenu", only visible on keyboard focus) and `<html lang>` come from the
+  root layout, which cannot know the user without making every page dynamic; login, sign-up and the applicant `/profil`
+  page belong to authentication and stay French. Sample data on the Missions screen (store name) is unchanged.
 * The copy test still applies: no em or en dashes, no empty strings.
 
 ---
@@ -430,8 +436,8 @@ to run with `NODE_ENV=production` and touches no other account.
 | D2 | **How is a PM linked to a Company?** No data link exists | Open. Recommend: through the campaign on the assignment, once campaigns exist |
 | D3 | **Can one promoter belong to several PMs** at different times? | Open. Recommend yes, if periods do not overlap (R5) |
 | D4 | **Which promoter data may a PM see?** | Open. Recommend pool: name + skills; own team: + phone while assigned |
-| D5 | **UI language of the module** | **Decided: English** (module owner). Implemented as in [6.3](#63-english-ui-proposal) |
-| D6 | **PM dashboard variant.** `/app` and `Dashboard` are shared with COMPANY / HYPERMARKET | Open. Recommend a separate PM component selected for the PM role only |
+| D5 | **UI language of the module** | **Decided: English** for the whole PM area (module owner). Implemented as in [6.3](#63-english-ui) |
+| D6 | **PM dashboard variant.** `/app` and `Dashboard` are shared with COMPANY / HYPERMARKET | Open. Meanwhile the PM's home is `/app/teams` and the Dashboard entry is hidden for the PM. Recommend a separate PM component in Sprint 4 |
 | D7 | **PM view of shared pages** `/app/missions` and `/app/rapports` | Open. Recommend separate PM components selected by role, promoter view unchanged |
 | D8 | **Campaign / stand / attendance data** are not available yet | Open. Recommend optional, read-only fields; never create these concepts here |
 | D9 | **Rename the PM-only route** `/app/equipes` → `/app/teams` (one line in `src/lib/nav.ts`) | Open. Recommend yes, follows from D5 |
@@ -468,4 +474,4 @@ It depends only on what already exists (auth, roles, HR hiring, app shell) and m
 | `src/components/teams/*` | Member card, team list, week planner, add-promoter dialog |
 | `test/teams.e2e.test.ts` | E2E tests of the module |
 | `scripts/seed-team.ts` | Dev-only demo data |
-| **Shared files, small additions** | `src/lib/openapi/registry.ts` (new routes), `src/lib/nav.ts` (PM Teams href, D9), `messages/fr.json` (`App.teams.*` and the PM-only `App.nav.teams` label), `package.json` (`seed:team` script), `.env.example` (`SEED_TEAM_PM_*`) |
+| **Shared files, small additions** | `src/lib/openapi/registry.ts` (new routes), `src/lib/nav.ts` (PM entries and home, D9), `src/i18n/request.ts` (explicit locale), `src/app/(app)/app/layout.tsx` (English provider for the PM), `missions/page.tsx` and `[section]/page.tsx` (locale by role), `page-skeleton.tsx` (label prop), `mission-check-in.tsx` (time format by locale), `package.json` (`seed:team`), `.env.example` (`SEED_TEAM_PM_*`). Other roles render exactly as before |
