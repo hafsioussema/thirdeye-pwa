@@ -1,8 +1,24 @@
 # Team Leader Management (Project Manager module)
 
-> Status: **analysis and design only**. No application code has been written for this module yet.
+> Status: **first milestone implemented** ("My team", Sprint 2 stories S2-1, S2-2, S2-3, S2-6), see [Implementation status](#implementation-status).
 > Analysis baseline: branch `oussema` = `main` at commit `f849bee` (2026-10-15).
 > Companion document: [SPRINT_PLAN.md](SPRINT_PLAN.md).
+
+## Implementation status
+
+Built on 2026-10-15 with the recommended answers to D1 (the PM adds hired promoters), D4 (pool: name + skills; own team: + phone while current) and D9 (`/app/teams`). They can still be changed if the professor decides otherwise.
+
+| Piece | Where | Verified |
+|---|---|---|
+| `TeamAssignment` model, two indexes | `src/models/TeamAssignment.ts` | e2e |
+| Day helpers, computed status, overlap rule | `src/lib/teams/days.ts` | 4 unit tests |
+| Scope rule, rules R1 to R5, R7, R10, audit events `team.assigned`, `team.ended`, `team.cancelled` | `src/lib/teams/service.ts` | e2e |
+| `GET /api/teams/me`, `GET /api/teams/available-promoters`, `POST /api/teams/assignments`, `PATCH /api/teams/assignments/:id/end` | `src/app/api/teams/**`, listed in `src/lib/openapi/registry.ts` | 12 e2e tests (`test/teams.e2e.test.ts`): roles, unhired PM, cross-PM 404, mass assignment, bad ids and dates, overlap 409, concurrent requests, cancel / end, inactive promoter, available list |
+| `/app/teams` page: summary tiles, On duty / Upcoming / Recently finished, member cards (phone link, two-step end), "Add promoter" sheet | `src/app/(app)/app/teams/page.tsx`, `src/components/teams/*` | Browser at 375 px (dark) and 1440 px (light): no horizontal scroll, all targets ≥ 44 px, `lang="en"`, add and end flows, Esc closes the sheet |
+| English text | `messages/fr.json` → `App.teams.*`, `App.nav.teams` = "Teams" | `test/copy.test.ts` passes |
+| Demo data | `npm run seed:team` (`scripts/seed-team.ts`, `SEED_TEAM_PM_*` in `.env`) | Run locally |
+
+Not done yet: week planner, member page, replacement (Sprint 3); dashboard, reports, attendance (Sprint 4); axe-core scan and installed-PWA check of the new screen.
 
 Throughout this document:
 
@@ -399,9 +415,10 @@ later be added to the model and to the scope without changing the API.
 ---
 
 ## 11. Demo data [Proposal]
-A dev-only script (`scripts/seed-team.ts`, same build style as `scripts/seed.ts`) creates a few hired Sales Promoters
-with skills and a two-week team for one PM, so the screens are never empty in a demo. It is never run in production and
-never modifies existing accounts.
+A dev-only script (`npm run seed:team`, `scripts/seed-team.ts`, same build style as `scripts/seed.ts`) creates six hired
+Sales Promoters with skills and a two-week team for the PM named in `SEED_TEAM_PM_EMAIL`, so the screens are never empty in
+a demo. If that PM does not exist it is created (hired) with `SEED_TEAM_PM_PASSWORD`; an applicant PM is hired. It refuses
+to run with `NODE_ENV=production` and touches no other account.
 
 ---
 
@@ -451,4 +468,4 @@ It depends only on what already exists (auth, roles, HR hiring, app shell) and m
 | `src/components/teams/*` | Member card, team list, week planner, add-promoter dialog |
 | `test/teams.e2e.test.ts` | E2E tests of the module |
 | `scripts/seed-team.ts` | Dev-only demo data |
-| **Shared files, one-line changes** | `src/lib/openapi/registry.ts` (new routes), `src/lib/nav.ts` (PM Teams href, D9), `messages/fr.json` (`App.teams.*` and the PM-only `App.nav.teams` label) |
+| **Shared files, small additions** | `src/lib/openapi/registry.ts` (new routes), `src/lib/nav.ts` (PM Teams href, D9), `messages/fr.json` (`App.teams.*` and the PM-only `App.nav.teams` label), `package.json` (`seed:team` script), `.env.example` (`SEED_TEAM_PM_*`) |

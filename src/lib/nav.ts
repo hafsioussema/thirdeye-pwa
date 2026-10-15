@@ -27,7 +27,7 @@ export const navFor: Record<Role, NavItem[]> = {
   ],
   PROJECT_MANAGER: [
     dashboard,
-    { key: "teams", href: "/app/equipes", Icon: Users },
+    { key: "teams", href: "/app/teams", Icon: Users },
     { key: "missions", href: "/app/missions", Icon: ClipboardList },
     { key: "reports", href: "/app/rapports", Icon: BarChart3 },
   ],

@@ -12,6 +12,10 @@ import * as usersMe from '@/app/api/users/me/route';
 import * as usersMeProfile from '@/app/api/users/me/profile/route';
 import * as usersHire from '@/app/api/users/[id]/hire/route';
 import * as usersDeactivate from '@/app/api/users/[id]/deactivate/route';
+import * as teamsMe from '@/app/api/teams/me/route';
+import * as teamsAvailable from '@/app/api/teams/available-promoters/route';
+import * as teamsAssignments from '@/app/api/teams/assignments/route';
+import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -26,4 +30,8 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/users/me/profile', module: usersMeProfile },
   { path: '/api/users/[id]/hire', module: usersHire },
   { path: '/api/users/[id]/deactivate', module: usersDeactivate },
+  { path: '/api/teams/me', module: teamsMe },
+  { path: '/api/teams/available-promoters', module: teamsAvailable },
+  { path: '/api/teams/assignments', module: teamsAssignments },
+  { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
 ];
