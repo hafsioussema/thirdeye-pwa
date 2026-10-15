@@ -1,6 +1,9 @@
 import { Suspense } from "react";
+import { NextIntlClientProvider } from "next-intl";
+import { getMessages, getTranslations } from "next-intl/server";
 import { PageSkeleton } from "@/components/app/page-skeleton";
 import { AppShell } from "@/components/app/app-shell";
+import { localeFor } from "@/i18n/locale";
 import { requireUser } from "@/lib/auth/server";
 import { navFor } from "@/lib/nav";
 import { createElement } from "react";
@@ -12,10 +15,20 @@ async function Shell({ children }: { children: React.ReactNode }) {
   await connectDb();
   const profile = await me(principal);
   const items = navFor[principal.role].map(({ key, href, Icon }) => ({ key, href, icon: createElement(Icon) }));
-  return (
+  const locale = localeFor(principal.role);
+  const loading = locale === "fr" ? undefined : (await getTranslations({ locale, namespace: "App" }))("loading");
+  const shell = (
     <AppShell items={items} user={{ name: profile.name, role: principal.role }}>
-      <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
+      <Suspense fallback={<PageSkeleton label={loading} />}>{children}</Suspense>
     </AppShell>
+  );
+  if (locale === "fr") return shell;
+  // English area (Project Manager): its own catalogue for client components, and `lang` so screen readers switch voice.
+  // Server pages under it pass the same locale to getTranslations.
+  return (
+    <NextIntlClientProvider locale={locale} messages={await getMessages({ locale })}>
+      <div lang={locale} className="contents">{shell}</div>
+    </NextIntlClientProvider>
   );
 }
 
