@@ -1,0 +1,454 @@
+# Team Leader Management (Project Manager module)
+
+> Status: **analysis and design only**. No application code has been written for this module yet.
+> Analysis baseline: branch `oussema` = `main` at commit `f849bee` (2026-10-15).
+> Companion document: [SPRINT_PLAN.md](SPRINT_PLAN.md).
+
+Throughout this document:
+
+* **[Verified]** = observed in the repository, with the file that proves it.
+* **[Proposal]** = a design suggestion for this module. Not implemented, not approved.
+* **[Decision]** = needs approval from the professor before implementation (listed again in [section 12](#12-assumptions-and-decisions)).
+
+**Two module-wide requirements** (set by the module owner):
+1. **Everything in this module is in English**: screens, messages, page titles, routes it owns, docs.
+2. **Mobile first**: ThirdEye is a PWA; every screen of this module must work on a phone, including the installed app.
+
+---
+
+## 1. Purpose, scope and responsibilities
+
+### Purpose
+Give the **Project Manager** the tools to lead a field team: know which Sales Promoters they supervise, where and when
+those promoters work, whether they showed up, and how the team is performing, from a desktop or a phone.
+
+### Team Leader = the existing `PROJECT_MANAGER` role
+**[Verified]** The Team Leader responsibilities are already carried by the `PROJECT_MANAGER` role. No sixth actor and no new role are needed.
+
+* `src/lib/auth/roles.ts` defines `PROJECT_MANAGER`; there is no `TEAM_LEADER` role.
+* The sign-up card for this role (`messages/fr.json`, `Auth.register.roles.PROJECT_MANAGER.text`) says the PM
+  *leads teams and campaigns*.
+* The navigation already gives this role a **Teams** entry (`src/lib/nav.ts`, today `/app/equipes`).
+
+### In scope (this module)
+| Area | Description |
+|---|---|
+| Team overview | The Project Manager sees the Sales Promoters assigned to them |
+| Assignments | Linking hired Sales Promoters to a Project Manager for a period, optionally for a campaign and a place |
+| Coordination | Week planner, conflict detection, replacement of an unavailable promoter |
+| Monitoring | Team indicators on the Project Manager dashboard and the Project Manager view of reports |
+
+### Out of scope (owned elsewhere, used as dependencies)
+Authentication and account lifecycle, hiring and recruitment (HR Manager), campaigns and bookings (Brand / Company),
+promotional spaces and stands (Retail Space Provider), the Sales Promoter's own mission and check-in screens,
+the shared app shell. This module **reads** from these areas and never changes their rules.
+
+---
+
+## 2. The five actors and their relationships
+
+**[Verified]** Actor to role mapping (`src/lib/auth/roles.ts`, `docs/AUTH.md`):
+
+| Business actor | Role enum | Account creation | Notes |
+|---|---|---|---|
+| Retail Space Provider (e.g. Géant) | `HYPERMARKET` | Created by an Admin | Must change temporary password |
+| Brand / Company (e.g. Ooredoo) | `COMPANY` | Self sign-up | Active immediately |
+| **Project Manager (Team Leader)** | `PROJECT_MANAGER` | Self sign-up | **Applicant until hired by an HR Manager** |
+| Sales Promoter | `SALES_PROMOTER` | Self sign-up | Applicant until hired by an HR Manager |
+| HR Manager | `HR_MANAGER` | Created by an Admin | Hires and deactivates PM / SP |
+| *(platform)* Admin | `ADMIN` | Seed script, then other Admins | Technical administrator, not a business actor |
+
+```mermaid
+flowchart LR
+  HR[HR Manager] -- "hires (verified)" --> PM[Project Manager / Team Leader]
+  HR -- "hires (verified)" --> SP[Sales Promoter]
+  PM -- "supervises assigned promoters (proposal)" --> SP
+  CO[Brand / Company] -- "works with (proposal, no link in data yet)" --> PM
+  CO -- "runs campaigns (UI sample only)" --> CA[(Campaign)]
+  RS[Retail Space Provider] -- "provides spaces (UI placeholder only)" --> ST[(Stand / space)]
+  PM -- "coordinates operations of (proposal)" --> CA
+  SP -- "works at (proposal)" --> ST
+```
+
+Only the two "hires" edges exist in code (`hiredAt` / `hiredBy` on `User`, `PATCH /api/users/:id/hire`).
+Every other edge is a target relationship with no data model yet.
+
+---
+
+## 3. Repository analysis
+
+### 3.1 What exists today for the Project Manager
+
+**Backend [Verified]**
+
+| Item | Where | What the PM can do |
+|---|---|---|
+| Account | `src/models/User.ts` | Fields: `name`, `email`, `role`, `isActive`, `hiredAt`, `hiredBy`, `phone`, `bio`, `skills` |
+| Hiring gate | `src/lib/auth/principal.ts` (`isHired`), `src/lib/http/route.ts` | Unhired PM gets `403 NOT_HIRED` on every business route |
+| Own profile | `GET /api/users/me`, `PATCH /api/users/me/profile` | Read own account; edit `name`, `phone`, `bio`, `skills` |
+| Auth routes | `src/app/api/auth/*` | Log in, refresh, log out, change password |
+| Listing users | `GET /api/users` | **Not allowed** (ADMIN and HR_MANAGER only) |
+
+There is **no business API for the Project Manager**. `test/auth.e2e.test.ts` uses a `staffProbe` route "standing in for a future PM/SP business route".
+
+**Frontend [Verified]** (`src/lib/nav.ts`, `docs/design/04-screens.md`)
+
+| Nav entry | Route | Current state |
+|---|---|---|
+| Dashboard | `/app` → `src/components/app/dashboard.tsx` | Shared with COMPANY and HYPERMARKET. **Sample data** (`src/lib/sample.ts`): budget KPIs, spend chart, campaign table, "New campaign" button |
+| Teams | `/app/equipes` | **"Coming soon"** screen (`src/app/(app)/app/[section]/page.tsx`). Only the PM has this entry |
+| Missions | `/app/missions` | Shared with SALES_PROMOTER. **Sample** mission card with a client-side GPS check-in (`mission-check-in.tsx`). Store and slot are hard-coded; the check-in is **not stored** |
+| Reports | `/app/rapports` | **"Coming soon"** screen. Shared with SALES_PROMOTER |
+
+**Data models [Verified]**: only `User`, `Session`, `RateLimit` exist (`src/models/`). `src/lib/sample.ts` states that campaigns and
+bookings have no backend yet.
+
+### 3.2 PWA, mobile and language [Verified]
+
+| Topic | Fact | Source |
+|---|---|---|
+| Installable PWA | Manifest with `display: standalone`, icons incl. maskable; guarded by `test/pwa.test.ts` | `src/app/manifest.ts` |
+| Service worker | **Never caches `/api/*` or page HTML** (private per-user data); pages are network-first with an `/offline` fallback; only hashed static assets and icons are cached | `public/sw.js` |
+| Phone layout | Below 1024 px: top bar + **bottom nav, max 5 items, icon and label**, safe-area insets; sidebar from 1024 px. The PM has 4 entries, so all fit | `src/components/app/app-shell.tsx` |
+| Language | `next-intl` with a **single locale `fr`** and one catalogue `messages/fr.json`; `<html lang>` is `fr` | `src/i18n/request.ts`, `src/app/layout.tsx` |
+| Copy rules | No em or en dashes and no empty strings in `messages/fr.json` | `test/copy.test.ts` |
+
+Consequence for this module: its **data is never available offline** (by design of the service worker), and English
+text must be added without changing the app's single-locale setup (see [section 6.3](#63-english-ui-proposal)).
+
+### 3.3 Classification
+
+| Functionality | Classification | Evidence / comment |
+|---|---|---|
+| Role-based access (`route({ access })`, `requireRole`) | **Existing, reusable** | `src/lib/http/route.ts`, `src/lib/auth/server.ts` |
+| Applicant gating (unhired PM/SP blocked) | **Existing, reusable** | Automatic for every new route without `allowRestricted` |
+| Hired / applicant status of promoters | **Existing, reusable** | `User.hiredAt`; defines who can be assigned |
+| Promoter profile (`skills`, `phone`, `bio`) | **Existing, reusable** | Useful to choose promoters for a team |
+| Data scoping pattern (`scopeFor`, `$and`, 404 outside scope) | **Existing, reusable** | `src/lib/users/service.ts` |
+| Audit log (`audit(...)`) | **Existing, reusable** | `src/lib/auth/audit.ts` |
+| Validation (`z.strictObject`, `idParams`) | **Existing, reusable** | `src/lib/users/schemas.ts` |
+| Client API helper with refresh handling (`api()`) | **Existing, reusable** | `src/lib/client/api.ts` |
+| OpenAPI generation, route guard tests, e2e `Client` helper | **Existing, reusable** | `src/lib/openapi/*`, `test/routes.test.ts`, `test/helpers.ts` |
+| App shell (responsive, bottom nav), PWA install and offline page | **Existing, reusable** | `app-shell.tsx`, `manifest.ts`, `public/sw.js` |
+| UI kit | **Existing, reusable** | `PageHeader`, `Card`, `Badge`, `Button`, `Field`, `Input`, `PageSkeleton`, `MissionCard`, `CampaignCard` |
+| PM dashboard | **Partial (UI only, sample data)** | Company-oriented KPIs, nothing team-related |
+| PM missions view | **Partial (UI only, sample data)** | Same screen as the promoter; no PM-specific view |
+| GPS check-in | **Partial (client only)** | Not persisted, so no attendance data exists |
+| Modal / dialog component | **Missing** | No dialog in `src/components/ui/`; the native `<dialog>` element is enough |
+| PM ↔ promoter assignment (team) | **Missing** | No model, no route |
+| PM access to a list of hired promoters | **Missing** | `GET /api/users` is ADMIN/HR only |
+| Campaigns, stands / spaces, bookings | **Missing (backend)** | UI placeholders and sample data only |
+| Schedules / shifts | **Missing** | Only the hard-coded slot `09:00-13:00` |
+| Attendance records | **Missing** | Check-in not stored |
+| Reports and indicators | **Missing** | "Coming soon" |
+| Organisation / tenant (`orgId`) | **Missing** | `docs/AUTH.md`: "No tenant/organisation field yet" |
+| Who creates assignments, PM ↔ Company link, visible promoter data | **Requires approval** | See [section 12](#12-assumptions-and-decisions) |
+
+---
+
+## 4. Main workflows and business rules
+
+### 4.1 Rules that already apply [Verified]
+1. A Project Manager must be **hired by an HR Manager** before using any business feature (`403 NOT_HIRED`; pages redirect to `/profil`).
+2. Only an HR Manager hires; there is no "un-hire", only deactivation (ADMIN or HR). Deactivation ends all sessions immediately.
+3. Identity and scope always come from the session (`ctx.user`), never from the request body or URL.
+4. One role per user.
+
+### 4.2 Proposed rules for this module [Proposal]
+| # | Rule |
+|---|---|
+| R1 | Only **active, hired** `SALES_PROMOTER` accounts can be assigned to a team |
+| R2 | Only an **active, hired** `PROJECT_MANAGER` can lead a team |
+| R3 | A Project Manager only sees **their own** assignments and promoters. Anything else returns 404 |
+| R4 | An assignment has a start date and an end date; `end >= start` |
+| R5 | A promoter cannot have **two overlapping assignments** that are not ended or cancelled (conflict) |
+| R6 | When campaigns exist: the assignment period must fall inside the campaign dates |
+| R7 | Ending or cancelling an assignment keeps it as history (no hard delete) |
+| R8 | A replacement = end the current assignment + create a new one for another promoter, both audited |
+| R9 | The module never hires, deactivates or edits promoter profiles (HR / the promoter keep these) |
+| R10 | A promoter deactivated by HR is **shown as inactive** in the team (read from `User.isActive`); the module does not hook into HR's deactivation |
+
+### 4.3 Workflows [Proposal]
+
+**Build the team**
+```mermaid
+sequenceDiagram
+  actor PM as Project Manager (hired)
+  participant UI as /app/teams
+  participant SVC as teams service
+  participant API as /api/teams/*
+  participant DB as MongoDB
+  PM->>UI: Open "My team"
+  UI->>SVC: listMyTeam(principal) (server component, no fetch)
+  SVC->>DB: assignments where projectManagerId = principal.id
+  SVC->>DB: promoters by id ($in, one query)
+  SVC-->>UI: team members (name, skills, period, status)
+  PM->>UI: "Add promoter"
+  UI->>API: GET /api/teams/available-promoters
+  API->>DB: hired, active SALES_PROMOTER without overlapping assignment
+  PM->>UI: Pick promoter + dates
+  UI->>API: POST /api/teams/assignments
+  API->>API: check R1, R2, R4, R5
+  API->>DB: insert assignment
+  API-->>UI: 201 + audit "team.assigned"
+  UI->>UI: router.refresh()
+```
+
+**Assignment status** is **computed from the dates**, not stored, except the two manual outcomes `endedAt` and `cancelledAt`.
+No scheduled job is needed and the status can never be stale.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Planned: today < startsAt
+  Planned --> Active: startsAt reached
+  Active --> Finished: endsAt passed
+  Active --> Ended: PM ends it early (endedAt)
+  Planned --> Cancelled: PM cancels (cancelledAt)
+  Finished --> [*]
+  Ended --> [*]
+  Cancelled --> [*]
+```
+
+The promoter's own state (inactive after HR deactivation, R10) is shown next to the assignment status; it is not an
+assignment state.
+
+**Replacement** (Sprint 3): the PM marks a promoter unavailable for a period, the system lists available hired promoters
+(R1, R5), the PM picks one, the old assignment is ended and the new one created. HR is not bypassed:
+only already-hired promoters can be chosen, and no account state changes.
+
+---
+
+## 5. Existing versus missing functionality (summary)
+
+| Need of the Team Leader | Today | This module will |
+|---|---|---|
+| See my team | "Coming soon" | Build `/app/teams` on a new assignment model |
+| Choose promoters | Not possible (no access to users) | Expose a **limited** list of hired promoters to PMs |
+| See who works when | Hard-coded sample slot | Week planner built from assignment periods |
+| Know where they work | Hard-coded sample | Free-text place on the assignment; link to real stands when they exist |
+| Know if they showed up | Client-only check-in | Read attendance once check-ins are stored |
+| Team indicators | Company sample KPIs | PM-specific dashboard cards and reports |
+
+---
+
+## 6. Screens, navigation, mobile and language [Proposal]
+
+### 6.1 Screens
+The PM keeps its four nav entries: Dashboard, Teams, Missions, Reports (`src/lib/nav.ts`). The only nav change is the
+**PM-only** Teams entry: `/app/equipes` → **`/app/teams`** with the label **"Teams"** (see [6.3](#63-english-ui-proposal)).
+
+| Screen | Route | Phone (< 768 px) | Desktop (≥ 1024 px) | Sprint |
+|---|---|---|---|---|
+| My team | `/app/teams` | One column of member cards (initials avatar, name, skill chips, status badge) | Card grid or table, as the existing dashboard does | 2 |
+| Add promoter | `<dialog>` on `/app/teams` | Full-screen sheet, large date inputs, sticky confirm button | Centered dialog | 2 |
+| Week planner | `/app/teams?view=week` | One list per day ("Mon 13 Oct: Sarah, Ali") | Grid: one row per promoter, 7 day columns, bars for assignments | 3 |
+| Team member | `/app/teams/[id]` | Stacked sections: current assignment, history, attendance | Two columns | 3 |
+| Replace promoter | Action on the member screen | Full-screen sheet | Dialog | 3 |
+| PM dashboard | `/app` (PM variant) | 2 × 2 KPI tiles, then today's team | 4 KPI tiles, today's team, upcoming gaps | 4 |
+| PM reports | `/app/rapports` (PM variant) | Summary first, table collapsed | Table with chart | 4 |
+| PM missions | `/app/missions` (PM variant) | Today's team missions list | Same, wider | 4 (when missions exist) |
+
+```mermaid
+flowchart TD
+  D["/app Dashboard (PM variant)"] --> T["/app/teams My team"]
+  T --> A["Add promoter (dialog)"]
+  T --> W["/app/teams?view=week Week planner"]
+  T --> M["/app/teams/[id] Team member"]
+  M --> R["Replace promoter"]
+  D --> RP["/app/rapports PM reports"]
+  D --> MI["/app/missions PM view"]
+```
+
+States every screen must design: loading (`PageSkeleton` under `<Suspense>`), empty (one clear call to action),
+error (focusable error summary, as in the sign-up form), and inactive promoter (icon + text, not colour only).
+
+### 6.2 Mobile and PWA requirements
+1. **Phone first**: designed at 375 px, then tablet and desktop; no horizontal scroll at any width.
+2. **Touch**: every control at least 44 × 44 px; primary actions reachable with the thumb (sticky at the bottom of sheets).
+3. **Bottom nav and safe areas**: content stays clear of the fixed bottom nav (the shell's `pb-28`) and of `env(safe-area-inset-*)` in the installed app.
+4. **Native inputs** for dates (`type="date"`) so phones show their own pickers; `inputMode` set where useful.
+5. **Online only, by design**: no team data in the service worker or in `localStorage` (the service worker never caches `/api/*` or page HTML). Offline, the existing `/offline` page is shown.
+6. **Weak network**: server-rendered pages (data already in the HTML), small payloads (projection of the displayed fields only), buttons disabled with a visible pending state during writes so a slow request is never sent twice.
+7. **Tested on a phone**: 375 px and 390 px in the browser, and once in the installed app (standalone mode).
+
+### 6.3 English UI [Proposal]
+The app has one locale (`fr`). To make this module English **without changing the shared i18n setup**:
+* Module text lives under its own namespace **`App.teams.*`** in `messages/fr.json`, written in English. Components never hard-code text.
+* The module's page root sets **`lang="en"`** so screen readers pronounce it in English (the document is `lang="fr"`).
+* Page titles (`metadata.title`) are English ("My team", "Week planner").
+* Dates and numbers are formatted with **`en-GB`** (`Intl.DateTimeFormat("en-GB")`), e.g. "13 Oct", 24-hour times.
+* The PM-only nav label `App.nav.teams` becomes "Teams" and the route `/app/teams`.
+* **Known limit**: shared parts (app shell, Dashboard / Missions / Reports nav labels, login) stay French; they are not part of this module.
+* The copy test still applies: no em or en dashes, no empty strings.
+
+---
+
+## 7. Permissions, data access and isolation
+
+### 7.1 Proposed API surface [Proposal]
+All routes are created with `route()`, are **not** `allowRestricted` (so unhired PMs get `NOT_HIRED`), use `z.strictObject` bodies and `idParams`.
+**Pages read through the service directly** (server components, as `docs/AUTH.md` recommends); the `GET` routes are thin
+wrappers over the same service functions, for the API docs, tests and future clients. Writes go through the routes
+from client components with the existing `api()` helper, followed by `router.refresh()`.
+
+| Method & path | Access | Purpose |
+|---|---|---|
+| `GET /api/teams/me` | `PROJECT_MANAGER` | The caller's team (planned, active and recent assignments) |
+| `GET /api/teams/available-promoters` | `PROJECT_MANAGER` | Hired, active promoters without a conflict for the given dates. **Limited fields** |
+| `POST /api/teams/assignments` | `PROJECT_MANAGER` *(see D1)* | Assign a promoter to the caller's team |
+| `PATCH /api/teams/assignments/:id/end` | `PROJECT_MANAGER` | End (if active) or cancel (if planned) one of the caller's assignments |
+| `POST /api/teams/assignments/:id/replace` | `PROJECT_MANAGER` | Sprint 3: end + new assignment |
+| `GET /api/teams/me/indicators` | `PROJECT_MANAGER` | Sprint 4: dashboard numbers |
+
+### 7.2 Scope rule [Proposal]
+Same pattern as `scopeFor` in `src/lib/users/service.ts`:
+
+```ts
+// src/lib/teams/service.ts (proposal)
+const scope = (pm: Principal) => ({ projectManagerId: pm.id });
+const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scope(pm)] }).lean();
+if (!row) throw new HttpError(404); // never 403: do not reveal it exists
+```
+
+* `projectManagerId` is **always** taken from `ctx.user.id`, never from the body.
+* User filters are combined with `$and`, never spread.
+* Responses go through a mapper (like `toPublicUser`), never a raw document.
+
+### 7.3 Data model and performance [Proposal]
+```ts
+TeamAssignment {
+  projectManagerId: ObjectId   // from the principal
+  promoterId: ObjectId         // hired, active SALES_PROMOTER
+  startsAt: Date, endsAt: Date
+  place?: string               // free text until stands exist
+  campaignId?: ObjectId        // optional, when campaigns exist
+  endedAt?: Date, cancelledAt?: Date
+  createdBy: ObjectId, timestamps
+}
+```
+* **Indexes**: `{ projectManagerId: 1, startsAt: -1 }` (team list) and `{ promoterId: 1, startsAt: 1 }` (conflicts).
+* **Conflict check in one query**: `{ promoterId, endedAt: null, cancelledAt: null, startsAt: { $lte: newEnd }, endsAt: { $gte: newStart } }`.
+* **No N+1**: one query for assignments, one `User.find({ _id: { $in: ids } })` for names and skills.
+* `.lean()` and a projection of the displayed fields only.
+* Never `use cache` on team data (it depends on the signed-in user).
+
+### 7.4 Multi-tenant isolation
+**[Verified]** There is no tenant or organisation field today. `docs/AUTH.md` (layer 3) describes the future plan: a required
+`orgId` on `User`, on every tenant-owned collection and on `Principal`, filtered in every query.
+
+**[Proposal]** Until `orgId` exists, isolation in this module is **per Project Manager** (`projectManagerId`). An `orgId` field can
+later be added to the model and to the scope without changing the API.
+
+---
+
+## 8. Dependencies
+
+| Dependency | Status today | How this module uses it | If not ready |
+|---|---|---|---|
+| Authentication and roles | Done | `route()`, `requireRole`, `Principal` | n/a |
+| HR hiring (`hiredAt`) | Done | Eligibility of promoters (R1) and PM (R2) | n/a |
+| Promoter profile (`skills`) | Done | Choosing promoters | n/a |
+| App shell, PWA, offline page | Done | Navigation, install, offline fallback | n/a |
+| Campaigns | Sample UI only | Optional `campaignId`, date rule R6 | Field left empty, R6 not enforced |
+| Stands / spaces | Placeholder UI only | Optional stand reference | Free-text `place` |
+| Schedules / missions | Sample UI only | Reuse slots instead of plain dates | Assignment dates only |
+| Attendance (check-in) | Not stored | Monitoring indicators (Sprint 4) | Indicators limited to assignments |
+| Organisation / tenant | Missing | Future `orgId` scope | Per-PM isolation |
+
+---
+
+## 9. Acceptance criteria (module level)
+
+1. A hired PM opening `/app/teams` sees only their own team members; an empty team shows a clear empty state.
+2. An unhired PM gets `403 NOT_HIRED` on every `/api/teams/*` route and is redirected to `/profil` from the pages.
+3. COMPANY, HYPERMARKET, HR_MANAGER, SALES_PROMOTER and ADMIN get `403` on `/api/teams/*` and `404` on PM-only pages.
+4. PM A requesting PM B's assignment by id gets `404`.
+5. Only hired, active Sales Promoters can be assigned; anything else is `400` or `404`, with no change in the database.
+6. Overlapping assignments for the same promoter are refused with `409` and a message naming the conflicting dates.
+7. Unknown body fields (`projectManagerId`, `role`, ...) are refused with `400`.
+8. Every assignment change writes an audit line (`team.assigned`, `team.ended`, `team.cancelled`, `team.replaced`) with ids only.
+9. Every new route appears in `/api/docs` with its access rule.
+10. **All text of the module's screens is English**, comes from `App.teams.*`, and the page root has `lang="en"`.
+11. **Every module screen works at 375 px** (no horizontal scroll, 44 px targets, nothing hidden behind the bottom nav) and in the installed PWA.
+12. `npm run lint && npm run typecheck && npm test && npm run test:e2e` pass; no existing test is changed to make it pass.
+
+---
+
+## 10. Testing, security and privacy
+
+### Testing
+* **Unit** (`npm test`): validation schemas, overlap detection, status computed from dates. `test/routes.test.ts` must still pass
+  (every route made with `route()` and listed in `src/lib/openapi/registry.ts`); `test/copy.test.ts` must still pass.
+* **E2E** (`npm run test:e2e`, new file `test/teams.e2e.test.ts`): for every route, an allowed role (hired PM),
+  a forbidden role, **an unhired PM** (`NOT_HIRED`), cross-PM access (`404`), mass assignment (`400`), malformed id (`400`).
+* **Mobile**: browser at 375 px and 390 px, light and dark; one pass in the installed app (standalone); keyboard-only pass on desktop.
+* **Accessibility**: axe-core on every new screen, light and dark, as done in `docs/design/04-screens.md`.
+
+### Security
+* No new role, no change to `roles.ts`, auth, or `allowRestricted` on business routes.
+* Scope in the query, `$and` combination, 404 outside scope.
+* `z.strictObject` on every body; `idParams` on every id.
+* Audit every privileged action; never log passwords, tokens or hashes.
+
+### Privacy
+* `available-promoters` returns the **minimum**: id, name, skills. No email, no phone **[D4]**.
+* A team member's phone number is shown only to their own PM, only while the assignment is active **[D4]**.
+* Nothing from this module is stored on the device (no service worker cache, no `localStorage`), so a shared phone keeps no team data after logout.
+* Location data (check-in) is shown only as "on site / not on site + time", not raw coordinates, unless approved.
+
+---
+
+## 11. Demo data [Proposal]
+A dev-only script (`scripts/seed-team.ts`, same build style as `scripts/seed.ts`) creates a few hired Sales Promoters
+with skills and a two-week team for one PM, so the screens are never empty in a demo. It is never run in production and
+never modifies existing accounts.
+
+---
+
+## 12. Assumptions and decisions
+
+| Id | Question | Status / recommendation |
+|---|---|---|
+| D1 | **Who creates an assignment?** (a) the PM picks from hired promoters, (b) HR assigns, (c) Admin | Open. Recommend (a): HR keeps hiring, the PM organises the hired team |
+| D2 | **How is a PM linked to a Company?** No data link exists | Open. Recommend: through the campaign on the assignment, once campaigns exist |
+| D3 | **Can one promoter belong to several PMs** at different times? | Open. Recommend yes, if periods do not overlap (R5) |
+| D4 | **Which promoter data may a PM see?** | Open. Recommend pool: name + skills; own team: + phone while assigned |
+| D5 | **UI language of the module** | **Decided: English** (module owner). Implemented as in [6.3](#63-english-ui-proposal) |
+| D6 | **PM dashboard variant.** `/app` and `Dashboard` are shared with COMPANY / HYPERMARKET | Open. Recommend a separate PM component selected for the PM role only |
+| D7 | **PM view of shared pages** `/app/missions` and `/app/rapports` | Open. Recommend separate PM components selected by role, promoter view unchanged |
+| D8 | **Campaign / stand / attendance data** are not available yet | Open. Recommend optional, read-only fields; never create these concepts here |
+| D9 | **Rename the PM-only route** `/app/equipes` → `/app/teams` (one line in `src/lib/nav.ts`) | Open. Recommend yes, follows from D5 |
+
+**Assumptions**
+* A sprint is about one week of one developer (estimates in SPRINT_PLAN.md are in person-days).
+* MongoDB through Mongoose, as in the rest of the project; no new infrastructure and no new UI library.
+* Next.js 16 conventions apply: read `node_modules/next/dist/docs/` before writing pages; per-user pages use
+  `export const instant = false`, `<Suspense>` and `requireRole([Role.PROJECT_MANAGER])`.
+
+---
+
+## 13. Smallest useful first milestone
+
+**"My team" on phone and desktop, Sprint 2:**
+1. `TeamAssignment` model with the indexes of [7.3](#73-data-model-and-performance-proposal).
+2. `listMyTeam` read directly by the page; `GET /api/teams/me`, `GET /api/teams/available-promoters`, `POST /api/teams/assignments` with rules R1 to R5.
+3. `/app/teams` (English, mobile first) replaces the "Coming soon" screen for the PM, with the add-promoter dialog.
+4. Demo data script and e2e tests as in [section 10](#10-testing-security-and-privacy).
+
+It depends only on what already exists (auth, roles, HR hiring, app shell) and makes the Teams entry real.
+
+---
+
+## 14. Planned file map [Proposal]
+
+| File | Purpose |
+|---|---|
+| `src/models/TeamAssignment.ts` | Assignment model, indexes and public mapper |
+| `src/lib/teams/schemas.ts` | zod bodies, queries and response shapes |
+| `src/lib/teams/service.ts` | Scope rule, rules R1 to R10, computed status, audit calls |
+| `src/app/api/teams/**/route.ts` | Routes listed in [7.1](#71-proposed-api-surface-proposal) |
+| `src/app/(app)/app/teams/page.tsx`, `teams/[id]/page.tsx` | Module pages (English, `lang="en"`) |
+| `src/components/teams/*` | Member card, team list, week planner, add-promoter dialog |
+| `test/teams.e2e.test.ts` | E2E tests of the module |
+| `scripts/seed-team.ts` | Dev-only demo data |
+| **Shared files, one-line changes** | `src/lib/openapi/registry.ts` (new routes), `src/lib/nav.ts` (PM Teams href, D9), `messages/fr.json` (`App.teams.*` and the PM-only `App.nav.teams` label) |
