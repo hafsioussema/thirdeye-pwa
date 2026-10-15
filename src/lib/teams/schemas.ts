@@ -6,15 +6,21 @@ const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex 
 /** A calendar day, "YYYY-MM-DD". */
 export const day = z.string().refine(isRealDay, 'must be a real day as YYYY-MM-DD');
 
+/** A pin on the real map (WGS 84). */
+export const location = z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+
 /** The PM never sends their own id: the team owner is always the caller. */
 export const createAssignmentBody = z
   .strictObject({
     promoterId: objectId,
     startsAt: day,
     endsAt: day.describe('Last working day, inclusive'),
-    place: z.string().trim().min(1).max(120).optional(),
+    storeName: z.string().trim().min(1).max(80).optional(),
+    location: location.optional().describe('The stand on the Team map; needs storeName'),
+    place: z.string().trim().min(1).max(120).optional().describe('Where in the store, e.g. aisle 7'),
   })
-  .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' });
+  .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
+  .refine((b) => !b.location || b.storeName, { path: ['storeName'], message: 'is required with a location' });
 
 /** Both or neither: with a period, promoters busy during it are left out. */
 export const availablePromotersQuery = z
@@ -30,6 +36,8 @@ export const teamMemberResponse = z.object({
   status: assignmentStatus,
   startsAt: z.string(),
   endsAt: z.string(),
+  storeName: z.string().nullable(),
+  location: z.object({ lat: z.number(), lng: z.number() }).nullable(),
   place: z.string().nullable(),
   promoter: z.object({
     id: z.string(),

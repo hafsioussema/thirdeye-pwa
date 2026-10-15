@@ -1,0 +1,183 @@
+"use client";
+
+import { List, MapIcon, MapPinned, Maximize, X } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useTranslations } from "next-intl";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { type MapStore, nextDays, storeKey, storesOnDay, worksOn } from "@/lib/teams/map";
+import type { TeamMember } from "@/lib/teams/schemas";
+import { cn } from "@/lib/utils";
+import { DirectionsLink, MemberRow, StoreCount, StoreList } from "./store-list";
+
+function MapLoading() {
+  const t = useTranslations("App.teams.map");
+  return (
+    <div className="absolute inset-0 grid animate-pulse place-items-center bg-muted" role="status">
+      <span className="text-sm text-muted-foreground">{t("loading")}</span>
+    </div>
+  );
+}
+
+// MapLibre (WebGL, ~200 kB gzip) is only downloaded on this screen, never with the rest of the app.
+const StoreMap = dynamic(() => import("./store-map").then((m) => m.StoreMap), { ssr: false, loading: MapLoading });
+
+const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+const dayNumber = new Intl.DateTimeFormat("en-GB", { day: "numeric", timeZone: "UTC" });
+const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const asDate = (day: string) => new Date(`${day}T00:00:00Z`);
+
+/** Opening the map from a promoter ("?focus=<assignment id>"): their store, on the first day they work this week. */
+function initialFocus(members: TeamMember[], days: string[], focus: string | null) {
+  const m = focus ? members.find((x) => x.id === focus && x.location) : undefined;
+  const day = m ? days.find((d) => worksOn(m, d)) : undefined;
+  return m && day ? { day, selected: storeKey(m) } : { day: days[0], selected: null };
+}
+
+/**
+ * Team map: pick a day of the coming week, see who works where on a real 3D map, with the list beside it (desktop)
+ * or a Map / List switch (phone).
+ */
+export function TeamMapView({ members, today, focus }: { members: TeamMember[]; today: string; focus: string | null }) {
+  const t = useTranslations("App.teams.map");
+  const days = React.useMemo(() => nextDays(today), [today]);
+  const start = React.useMemo(() => initialFocus(members, days, focus), [members, days, focus]);
+  const [day, setDay] = React.useState(start.day);
+  const [picked, setPicked] = React.useState<string | null>(start.selected);
+  const [view, setView] = React.useState<"map" | "list">("map");
+  const [unavailable, setUnavailable] = React.useState(false);
+  const [fitNonce, setFitNonce] = React.useState(0);
+
+  const { stores, unpinned } = React.useMemo(() => storesOnDay(members, day), [members, day]);
+  const perDay = React.useMemo(() => days.map((d) => members.filter((m) => worksOn(m, d)).length), [days, members]);
+  const current = stores.find((s) => s.key === picked) ?? null;
+  const selected = current?.key ?? null; // a store nobody works at that day is not selected
+  const live = day === today;
+  const people = stores.reduce((n, s) => n + s.members.length, 0) + unpinned.length;
+  const dayName = live ? t("today") : longDay.format(asDate(day));
+
+  const markerLabel = React.useCallback(
+    (s: MapStore) => t("marker", { store: s.name, count: s.members.length, state: live ? "duty" : "working" }),
+    [t, live],
+  );
+  const markerText = React.useCallback((s: MapStore) => t(live ? "onDuty" : "working", { count: s.members.length }), [t, live]);
+  const onUnavailable = React.useCallback(() => setUnavailable(true), []);
+  const select = React.useCallback((key: string) => {
+    setPicked(key);
+    setView("map");
+  }, []);
+
+  if (!members.some((m) => m.status === "active" || m.status === "planned")) {
+    return (
+      <div className="grid justify-items-start gap-3 rounded-lg border border-dashed border-input bg-card p-6 sm:p-8">
+        <span className="grid size-12 place-items-center rounded-pill bg-muted"><MapPinned className="size-6" aria-hidden="true" /></span>
+        <h2 className="text-xl font-semibold">{t("empty.title")}</h2>
+        <p className="max-w-[48ch] text-muted-foreground">{t("empty.text")}</p>
+      </div>
+    );
+  }
+
+  const showMap = !unavailable;
+  return (
+    <div className="grid gap-4">
+      {/* Day selector: native radios, so arrow keys move between days. */}
+      <fieldset className="grid gap-2">
+        <legend className="mb-1 text-sm font-medium">{t("dayPicker")}</legend>
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:mx-0 lg:px-0">
+          {days.map((d, i) => {
+            const active = d === day;
+            return (
+              <label
+                key={d}
+                className={cn(
+                  "relative grid min-h-16 min-w-16 shrink-0 cursor-pointer place-items-center gap-0.5 rounded-md border px-2 py-1.5 text-center transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+                  active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
+                )}
+              >
+                <input type="radio" name="map-day" value={d} checked={active} onChange={() => setDay(d)} className="sr-only" />
+                <span className="text-xs font-medium">{i === 0 ? t("today") : weekday.format(asDate(d))}</span>
+                <span className="tabular text-lg font-bold leading-6">{dayNumber.format(asDate(d))}</span>
+                <span className={cn("text-xs", active ? "text-primary-foreground" : "text-muted-foreground")}>{t("people", { count: perDay[i] })}</span>
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p aria-live="polite" className="font-medium">
+          {t("summary", { day: dayName, stores: stores.length, people })}
+        </p>
+        {showMap && (
+          <div role="radiogroup" aria-label={t("view")} className="inline-flex rounded-pill border border-input bg-card p-1 lg:hidden">
+            {(["map", "list"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                role="radio"
+                aria-checked={view === v}
+                onClick={() => setView(v)}
+                className={cn("inline-flex min-h-11 items-center gap-2 rounded-pill px-4 font-medium", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+              >
+                {v === "map" ? <MapIcon className="size-5" aria-hidden="true" /> : <List className="size-5" aria-hidden="true" />}
+                {v === "map" ? t("viewMap") : t("viewList")}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {unavailable && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t("unavailable")}</p>}
+
+      <div className={cn("grid gap-4", showMap && "lg:grid-cols-[minmax(0,1fr)_24rem]")}>
+        {showMap && (
+          <div className={cn("relative h-[60dvh] min-h-80 overflow-hidden rounded-lg border border-border bg-muted lg:h-[calc(100dvh-16rem)]", view === "list" && "max-lg:hidden")}>
+            <StoreMap
+              stores={stores}
+              selected={selected}
+              onSelect={select}
+              onUnavailable={onUnavailable}
+              fitNonce={fitNonce}
+              live={live}
+              label={t("region")}
+              markerLabel={markerLabel}
+              markerText={markerText}
+            />
+            {stores.length > 0 && !current && (
+              <Button variant="outline" size="sm" className="absolute start-2 top-2 z-10 shadow-[var(--shadow-float)]" onClick={() => setFitNonce((n) => n + 1)}>
+                <Maximize />{t("showAll")}
+              </Button>
+            )}
+            {!stores.length && (
+              <p className="absolute inset-x-2 top-2 z-10 rounded-md border border-border bg-card px-4 py-3 text-sm font-medium shadow-[var(--shadow-float)]">
+                {t("nobody", { day: dayName })}
+              </p>
+            )}
+            {current && (
+              // The chosen store, over the map (phone) or in the corner (desktop, where the list also shows it).
+              <div className="absolute inset-x-2 bottom-2 z-10 grid max-h-[55%] gap-2 overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-float)] lg:inset-x-auto lg:bottom-auto lg:start-2 lg:top-2 lg:w-80">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="grid gap-1.5">
+                    <h2 className="text-lg font-semibold leading-6">{current.name}</h2>
+                    <StoreCount store={current} live={live} />
+                  </div>
+                  <Button variant="ghost" size="icon" className="-me-2 -mt-2 shrink-0" onClick={() => { setPicked(null); setFitNonce((n) => n + 1); }} aria-label={t("close")}><X /></Button>
+                </div>
+                <ul className="divide-y divide-border">{current.members.map((m) => <MemberRow key={m.id} member={m} live={live} />)}</ul>
+                <DirectionsLink store={current} />
+              </div>
+            )}
+          </div>
+        )}
+        <StoreList
+          stores={stores}
+          unpinned={unpinned}
+          selected={selected}
+          onSelect={select}
+          live={live}
+          empty={t("nobody", { day: dayName })}
+          className={cn(showMap && view === "map" && "max-lg:hidden")}
+        />
+      </div>
+    </div>
+  );
+}
