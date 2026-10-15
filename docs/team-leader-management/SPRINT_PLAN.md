@@ -1,7 +1,7 @@
 # Team Leader Management: Sprint Plan
 
 > Module: Project Manager (Team Leader) · Analysis baseline: branch `oussema` = `main` at `f849bee` (2026-10-15).
-> Read [README.md](README.md) first: rules R1 to R10, decisions D1 to D9 and the classification of existing features are defined there.
+> Read [README.md](README.md) first: rules R1 to R10, decisions D1 to D12 and the classification of existing features are defined there.
 
 ## Planning assumptions
 * 4 sprints of about **one week** each, one developer. Estimates are in **person-days (d)** and include tests.
@@ -24,12 +24,12 @@
 
 ## Overview
 
-| Sprint | Goal | Main output | Estimate |
-|---|---|---|---|
-| 1 | Discovery and validation | README, this plan, approved decisions | 3 d |
-| 2 | Overview and assignments | `TeamAssignment` model, team API, real `/app/teams` on phone and desktop, demo data | 6 d |
-| 3 | Team coordination | Week planner, conflicts, member page, replacement | 5 d |
-| 4 | Monitoring and quality | PM dashboard, PM reports, attendance (if available), quality pass | 5 d |
+| Sprint | Goal | Main output | Estimate | Status |
+|---|---|---|---|---|
+| 1 | Discovery and validation | README, this plan, approved decisions | 3 d | Docs done; decisions waiting for the professor |
+| 2 | Overview and assignments | `TeamAssignment` model, team API, real `/app/teams` on phone and desktop, demo data | 6 d | Done (axe scan and installed-PWA check left) |
+| 3 | Team coordination and Team map | Week planner, **real 3D Team map (city view)**, conflicts, member page, replacement | 8.5 d | To do |
+| 4 | Monitoring, 3D store plan and quality | PM dashboard, PM reports, **3D store plan with stands and promoters**, attendance (if available), quality pass | 7 d | To do |
 
 ```mermaid
 gantt
@@ -40,9 +40,9 @@ gantt
   section Sprint 2
   Assignments and My team       :s2, after s1, 6d
   section Sprint 3
-  Week planner and replacement  :s3, after s2, 5d
+  Week planner and Team map     :s3, after s2, 9d
   section Sprint 4
-  Monitoring and quality        :s4, after s3, 5d
+  3D store plan and quality     :s4, after s3, 7d
 ```
 Dates are indicative and assume the decisions are answered during Sprint 1.
 
@@ -68,7 +68,7 @@ criteria, and get the open decisions approved before writing code.
 | Inspect git state, structure, auth, roles, models, pages, PWA, i18n, tests | 0.5 d | Done |
 | Classify features (existing, partial, missing, approval needed) | 0.5 d | Done (README 3.3) |
 | Write `README.md` and `SPRINT_PLAN.md` | 1 d | Done (branch `oussema`, not committed) |
-| Present open decisions D1 to D4 and D6 to D9, record the answers in the README | 0.5 d | To do (D5 decided: English) |
+| Present open decisions D1 to D4 and D6 to D12, record the answers in the README | 0.5 d | To do (D5 decided: English) |
 | Freeze acceptance criteria and test list for Sprint 2 | 0.5 d | To do |
 
 ### Dependencies
@@ -145,11 +145,12 @@ assignment model and using only what already exists (roles, hiring, profiles, ap
 
 ---
 
-## Sprint 3: Team coordination
+## Sprint 3: Team coordination and Team map
 
 ### Objectives
 Make the team plannable: a week planner that reads well on a phone and on desktop, conflict feedback, a member page with
 history, and a replacement workflow that never bypasses HR (only hired promoters) or campaign supervision (PM acts only on their own team).
+Show **where** the team works on a real 3D map (README 6.4, city view). This sprint is about a week and a half.
 
 ### User stories
 | Id | Priority | Story | Rules |
@@ -160,6 +161,9 @@ history, and a replacement workflow that never bypasses HR (only hired promoters
 | S3-4 | P2 | As a PM, I want a member page with assignment history | R7, R10 |
 | S3-5 | P2 | As a PM, I want inactive promoters flagged so I can replace them | R10 |
 | S3-6 | P3 | As a PM, I want to reuse campaign schedules once they exist instead of typing dates | D8 |
+| S3-7 | P1 | As a PM, I want a real 3D map of the stores where my team works today, with how many promoters are there and whether they checked in | README 6.4, D10 |
+| S3-8 | P1 | As a PM, I want to switch between the map and a list, so I can use the screen without the map | README 6.4 |
+| S3-9 | P2 | As a PM, I want to drop the stand's pin on the map when I add a promoter | D11 |
 
 ### Tasks
 | Task | Estimate |
@@ -169,11 +173,17 @@ history, and a replacement workflow that never bypasses HR (only hired promoters
 | Week planner component: day list below 768 px, promoter × day grid from 1024 px | 1 d |
 | `/app/teams/[id]` member page + replacement sheet / dialog + live conflict message | 1 d |
 | E2E for replace and conflicts; mobile pass; update README rules and screens | 1 d |
+| `storeName` and `location` on the model, schemas (lat / lng ranges) and `POST /api/teams/assignments`; demo data with real Tunis coordinates | 0.5 d |
+| Team map city view: MapLibre + OpenFreeMap, light and dark styles on the petrol tokens, 3D buildings, team stores as `fill-extrusion`, avatar markers with check-in badges, camera flight, store bottom sheet | 1.5 d |
+| Map / List switch, accessible list, WebGL-missing and offline fallbacks, dynamic import so the rest of the app stays light | 0.5 d |
+| Pin picker in the "Add promoter" sheet | 0.5 d |
+| Tests: grouping by store, location validation (unit + e2e); phone check of frame rate, reduced motion, offline | 0.5 d |
 
 ### Dependencies
 * Sprint 2 delivered.
 * Schedules or missions in the backend for S3-6 (otherwise S3-6 is dropped; periods stay date-based).
 * HR deactivation already exists (read as `User.isActive` for R10).
+* D10 (map libraries) and D11 (pin dropped by the PM) approved for S3-7 to S3-9; otherwise the Team map is postponed and the place stays free text.
 
 ### Acceptance criteria
 * A replacement leaves exactly one current assignment for the period and two audit lines; a failed replacement changes nothing.
@@ -181,13 +191,16 @@ history, and a replacement workflow that never bypasses HR (only hired promoters
 * An inactive team member is shown as such (icon + text) and can be replaced.
 * The member page returns `404` for a promoter not in the caller's team.
 * The week planner is readable at 375 px without horizontal scroll.
+* The Team map shows only the caller's team, opens in under 3 s on 4G on a mid-range phone and stays smooth while panning.
+* Every store and promoter on the map is also in the list; with WebGL off or offline, the list is shown with a short message.
+* The map libraries are not in the bundle of any other page.
 
 ### Tests
 | Type | Cases |
 |---|---|
 | E2E | Replace happy path; replace with a busy promoter → 409, original unchanged; replace someone else's row → 404; unhired PM → `NOT_HIRED`; inactive member listed as inactive |
 | Unit | Conflict detection across several assignments; week boundaries |
-| UI | Week planner at 375 px and 1440 px; replacement flow with touch and with keyboard only; error summary focus |
+| UI | Week planner at 375 px and 1440 px; replacement flow with touch and with keyboard only; error summary focus; Team map on a real phone (pan, tilt, tap a store), light and dark, reduced motion, WebGL off, offline |
 
 ### Risks
 | Risk | Impact | Mitigation |
@@ -195,14 +208,17 @@ history, and a replacement workflow that never bypasses HR (only hired promoters
 | No schedule model yet | Only date-level planning | Keep slots out of scope until a schedule model exists (D8) |
 | Replacement partially applied | Inconsistent team | Create the new assignment first, then end the old one; on failure undo the new one; e2e test for it |
 | Grid too dense on small screens | Unusable on phone | Day list is the phone layout, the grid is desktop only |
+| Map slow on low-end phones | Bad first impression | Few extrusions (team stores only), 3D buildings only from zoom 15, list fallback |
+| Free tile service unavailable | Empty map | Style URL in one constant, swap to another provider; list still works |
 
 ---
 
-## Sprint 4: Monitoring and quality
+## Sprint 4: Monitoring, 3D store plan and quality
 
 ### Objectives
 Give the PM operational visibility (dashboard and reports) from real data, integrate attendance if check-ins are stored
-by then, and run a full quality pass on permissions, mobile and PWA behaviour, accessibility and English consistency.
+by then, open the **3D store plan** from the Team map (README 6.4, store view), and run a full quality pass on permissions,
+mobile and PWA behaviour, accessibility and English consistency.
 
 ### User stories
 | Id | Priority | Story |
@@ -212,6 +228,9 @@ by then, and run a full quality pass on permissions, mobile and PWA behaviour, a
 | S4-3 | P2 | As a PM, I want to see who checked in today, once attendance is stored (D8) |
 | S4-4 | P2 | As a PM, I want a report of assignment coverage (and attendance when available) per promoter and period (D7) |
 | S4-5 | P3 | As a PM, I want my team's missions of the day on `/app/missions` (D7, needs missions in the backend) |
+| S4-6 | P2 | As a PM, I want to tap a store on the map and see a 3D plan of it with each stand and the promoter on it |
+| S4-7 | P2 | As a PM, I want to place a stand on the 3D plan so my team knows exactly where to go |
+| S4-8 | P3 | As a PM, I want 3D promoter figures at close zoom (D12, bonus) |
 
 ### Tasks
 | Task | Estimate |
@@ -220,6 +239,8 @@ by then, and run a full quality pass on permissions, mobile and PWA behaviour, a
 | PM dashboard component, selected for the PM role only (D6): 2 × 2 tiles on phone, 4 on desktop | 1 d |
 | PM reports view on `/app/rapports` (D7) | 1 d |
 | Attendance integration (read-only), if check-ins are stored | 0.5 d |
+| 3D store plan: three.js / React Three Fiber scene (aisles as blocks, coral stands, avatars), loaded only on that view, reduced motion, list below | 1.5 d |
+| `floorSpot` on the model + `PATCH /api/teams/assignments/:id/spot` + e2e | 0.5 d |
 | Quality pass: permission matrix e2e, axe light and dark, installed PWA check, 375 / 390 / 1440 px, English copy review, README final update | 1.5 d |
 
 ### Dependencies
@@ -227,6 +248,7 @@ by then, and run a full quality pass on permissions, mobile and PWA behaviour, a
 * Stored check-ins for S4-3 (otherwise indicators use assignments only).
 * Missions in the backend for S4-5 (otherwise dropped).
 * D6 and D7 approved (otherwise the PM keeps the shared screens and indicators move to `/app/teams`).
+* Team map from Sprint 3 for S4-6 and S4-7; D10 for three.js; D12 for S4-8.
 
 ### Acceptance criteria
 * The PM dashboard shows only data from the PM's own team, no sample figures, and other roles' dashboards are unchanged.
@@ -234,13 +256,14 @@ by then, and run a full quality pass on permissions, mobile and PWA behaviour, a
 * axe-core: 0 violations on new screens in light and dark; full keyboard use.
 * Every module screen works in the installed PWA; offline shows the existing `/offline` page and no team data is cached.
 * All module text is English and comes from `App.teams.*`.
+* The 3D store plan shows the stands and promoters of the tapped store only, is usable by touch, and has a list equivalent.
 * README updated: final feature table, what was verified and what was not.
 
 ### Tests
 | Type | Cases |
 |---|---|
 | E2E | Indicators scoped to caller; other PM's data never counted; forbidden roles 403; unhired PM `NOT_HIRED` |
-| UI | Dashboard and reports at 375 px and 1440 px, light and dark; reduced motion; installed app (standalone) |
+| UI | Dashboard and reports at 375 px and 1440 px, light and dark; reduced motion; installed app (standalone); 3D store plan on a real phone (frame rate, tap targets, list equivalent) |
 | Regression | Full `npm test` (incl. `copy.test.ts`, `pwa.test.ts`) and `npm run test:e2e` |
 
 ### Risks
@@ -248,6 +271,7 @@ by then, and run a full quality pass on permissions, mobile and PWA behaviour, a
 |---|---|---|
 | Attendance not stored by Sprint 4 | Weaker monitoring | Indicators based on assignments; attendance listed as follow-up |
 | Changing shared pages affects other roles | Regressions for others | Role-selected PM components only (D6, D7); check the other roles' screens after the change |
+| 3D scene too heavy on phones | Battery drain, low frame rate | Simple geometry, no shadows on phones, render only on interaction, 2D plan fallback |
 
 ---
 
@@ -255,11 +279,11 @@ by then, and run a full quality pass on permissions, mobile and PWA behaviour, a
 
 | Sprint | Estimate | Main blocking item |
 |---|---|---|
-| 1 | 3 d | Open decisions D1 to D4, D6 to D9 |
-| 2 | 6 d | D1 for the "add promoter" action |
-| 3 | 5 d | Schedules for S3-6 only |
-| 4 | 5 d | Stored check-ins for S4-3, D6 and D7 |
-| **Total** | **19 d** | |
+| 1 | 3 d | Open decisions D1 to D4, D6 to D12 |
+| 2 | 6 d | D1 for the "add promoter" action (done with the recommended answer) |
+| 3 | 8.5 d | D10 and D11 for the Team map; schedules for S3-6 only |
+| 4 | 7 d | Stored check-ins for S4-3, D6 and D7, D12 for the bonus |
+| **Total** | **24.5 d** | |
 
 ## First implementation milestone
 Sprint 2, stories **S2-1, S2-2 and S2-6**: `TeamAssignment` model + `GET /api/teams/me` + `GET /api/teams/available-promoters` +
