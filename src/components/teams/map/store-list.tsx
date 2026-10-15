@@ -70,13 +70,19 @@ export function StoreList({ stores, unpinned, selected, onSelect, live, empty, c
 }) {
   const t = useTranslations("App.teams.map");
   const refs = React.useRef(new Map<string, HTMLLIElement>());
+  const box = React.useRef<HTMLDivElement>(null);
 
+  // Bring the chosen store into view inside the list only (scrollIntoView would also scroll the page away from the map).
   React.useEffect(() => {
-    if (selected) refs.current.get(selected)?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    const list = box.current;
+    const item = selected ? refs.current.get(selected) : undefined;
+    if (!list || !item || list.scrollHeight <= list.clientHeight) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    list.scrollTo({ top: item.offsetTop - 8, behavior: smooth ? "smooth" : "auto" });
   }, [selected]);
 
   return (
-    <div className={cn("grid content-start gap-4 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pe-1", className)}>
+    <div ref={box} className={cn("relative grid content-start gap-4 lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pe-1", className)}>
       {stores.length === 0 && unpinned.length === 0 && (
         <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{empty}</p>
       )}

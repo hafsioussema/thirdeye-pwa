@@ -30,6 +30,12 @@ const HALF = 0.00018;
 const FRAME = { pitch: 55, bearing: -17 };
 /** Close to street level: past about 72° the horizon enters the view, so the sky and the haze show behind the buildings. */
 const STORE_VIEW = { zoom: 16.8, pitch: 76, bearing: -28 };
+/** Markers sit just above the ground; the chosen one is lifted above its raised block so the 3D store stays visible. */
+const OFFSET: [number, number] = [0, -6];
+const LIFTED: [number, number] = [0, -64];
+/** Below 1024px a sheet covers the bottom of the map when a store is chosen (team-map-view.tsx). */
+const hasSheet = () => !window.matchMedia("(min-width: 1024px)").matches;
+const NO_PADDING = { top: 0, bottom: 0, left: 0, right: 0 };
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -226,7 +232,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     placed.clear();
     stores.forEach((s, i) => {
       const el = markerElement(s, i, markerLabel(s), markerText(s), live, () => latest.current.onSelect(s.key));
-      placed.set(s.key, new Marker({ element: el, anchor: "bottom", offset: [0, -6] }).setLngLat([s.lng, s.lat]).addTo(m));
+      placed.set(s.key, new Marker({ element: el, anchor: "bottom", offset: s.key === latest.current.selected ? LIFTED : OFFSET }).setLngLat([s.lng, s.lat]).addTo(m));
     });
     (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeBlocks(stores, latest.current.selected));
   }, [stores, ready, live, markerLabel, markerText]);
@@ -243,6 +249,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       const button = mk.getElement().firstElementChild as HTMLElement | null;
       if (!button) continue;
       button.dataset.selected = String(key === selected);
+      mk.setOffset(key === selected ? LIFTED : OFFSET);
       const caption = button.querySelector<HTMLElement>("[data-caption]");
       if (caption) caption.textContent = key === selected ? `${button.dataset.name} · ${button.dataset.text}` : (button.dataset.text ?? "");
     }
@@ -253,12 +260,15 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     intro.current = false;
     const s = list.find((x) => x.key === selected);
     if (s) {
-      m.flyTo({ center: [s.lng, s.lat], ...STORE_VIEW, duration: still ? 0 : first ? 2800 : 1600 });
+      // Keep the store in the part of the map the sheet does not cover.
+      const padding = hasSheet() ? { ...NO_PADDING, bottom: Math.round(m.getContainer().clientHeight * 0.36) } : NO_PADDING;
+      m.flyTo({ center: [s.lng, s.lat], ...STORE_VIEW, padding, duration: still ? 0 : first ? 2800 : 1600 });
       return;
     }
     if (!list.length) return;
     const bounds = new LngLatBounds();
     for (const x of list) bounds.extend([x.lng, x.lat]);
+    m.setPadding(NO_PADDING); // drop the sheet padding of a previous store view
     const narrow = m.getContainer().clientWidth < 640;
     const camera = m.cameraForBounds(bounds, { padding: narrow ? 60 : 110, maxZoom: 14.5, ...FRAME });
     if (!camera) return;

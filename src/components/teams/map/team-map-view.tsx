@@ -47,6 +47,7 @@ export function TeamMapView({ members, today, focus }: { members: TeamMember[]; 
   const [view, setView] = React.useState<"map" | "list">("map");
   const [unavailable, setUnavailable] = React.useState(false);
   const [fitNonce, setFitNonce] = React.useState(0);
+  const mapBox = React.useRef<HTMLDivElement>(null);
 
   const { stores, unpinned } = React.useMemo(() => storesOnDay(members, day), [members, day]);
   const perDay = React.useMemo(() => days.map((d) => members.filter((m) => worksOn(m, d)).length), [days, members]);
@@ -66,6 +67,13 @@ export function TeamMapView({ members, today, focus }: { members: TeamMember[]; 
     setPicked(key);
     setView("map");
   }, []);
+
+  // Phones: the map sits below the day selector, so bring it (and the store sheet) into view when a store is chosen.
+  React.useEffect(() => {
+    if (!selected || window.matchMedia("(min-width: 1024px)").matches) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    mapBox.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
+  }, [selected]);
 
   if (!members.some((m) => m.status === "active" || m.status === "planned")) {
     return (
@@ -130,7 +138,7 @@ export function TeamMapView({ members, today, focus }: { members: TeamMember[]; 
 
       <div className={cn("grid gap-4", showMap && "lg:grid-cols-[minmax(0,1fr)_24rem]")}>
         {showMap && (
-          <div className={cn("relative h-[60dvh] min-h-80 overflow-hidden rounded-lg border border-border bg-muted lg:h-[calc(100dvh-16rem)]", view === "list" && "max-lg:hidden")}>
+          <div ref={mapBox} className={cn("relative h-[60dvh] min-h-80 scroll-mt-20 overflow-hidden rounded-lg border border-border bg-muted lg:h-[calc(100dvh-16rem)]", view === "list" && "max-lg:hidden")}>
             <StoreMap
               stores={stores}
               selected={selected}
@@ -142,8 +150,8 @@ export function TeamMapView({ members, today, focus }: { members: TeamMember[]; 
               markerLabel={markerLabel}
               markerText={markerText}
             />
-            {stores.length > 0 && !current && (
-              <Button variant="outline" size="sm" className="absolute start-2 top-2 z-10 shadow-[var(--shadow-float)]" onClick={() => setFitNonce((n) => n + 1)}>
+            {stores.length > 0 && (
+              <Button variant="outline" size="sm" className={cn("absolute start-2 top-2 z-10 shadow-[var(--shadow-float)]", current && "max-lg:hidden")} onClick={() => { setPicked(null); setFitNonce((n) => n + 1); }}>
                 <Maximize />{t("showAll")}
               </Button>
             )}
@@ -153,14 +161,15 @@ export function TeamMapView({ members, today, focus }: { members: TeamMember[]; 
               </p>
             )}
             {current && (
-              // The chosen store, over the map (phone) or in the corner (desktop, where the list also shows it).
-              <div className="absolute inset-x-2 bottom-2 z-10 grid max-h-[55%] gap-2 overflow-y-auto rounded-lg border border-border bg-card p-4 shadow-[var(--shadow-float)] lg:inset-x-auto lg:bottom-auto lg:start-2 lg:top-2 lg:w-80">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="grid gap-1.5">
-                    <h2 className="text-lg font-semibold leading-6">{current.name}</h2>
+              // Phone and tablet only: a compact sheet at the bottom; the camera keeps the store above it (store-map.tsx).
+              // From 1024px the list beside the map already shows the chosen store, so nothing covers the map.
+              <div className="absolute inset-x-2 bottom-2 z-10 grid max-h-[42%] gap-1 overflow-y-auto rounded-lg border border-border bg-card px-3 pb-3 pt-2 shadow-[var(--shadow-float)] lg:hidden">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <h2 className="truncate font-semibold">{current.name}</h2>
                     <StoreCount store={current} live={live} />
                   </div>
-                  <Button variant="ghost" size="icon" className="-me-2 -mt-2 shrink-0" onClick={() => { setPicked(null); setFitNonce((n) => n + 1); }} aria-label={t("close")}><X /></Button>
+                  <Button variant="ghost" size="icon" className="-me-1 shrink-0" onClick={() => { setPicked(null); setFitNonce((n) => n + 1); }} aria-label={t("close")}><X /></Button>
                 </div>
                 <ul className="divide-y divide-border">{current.members.map((m) => <MemberRow key={m.id} member={m} live={live} />)}</ul>
                 <DirectionsLink store={current} />
