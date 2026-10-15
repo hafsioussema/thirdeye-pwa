@@ -28,6 +28,8 @@ export type StoreMapProps = {
 /** Half side of a store block, in degrees of latitude (about 20 m). */
 const HALF = 0.00018;
 const FRAME = { pitch: 55, bearing: -17 };
+/** Close to street level: past about 72° the horizon enters the view, so the sky and the haze show behind the buildings. */
+const STORE_VIEW = { zoom: 16.8, pitch: 76, bearing: -28 };
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -37,7 +39,7 @@ function tokens() {
   const v = (name: string) => css.getPropertyValue(name).trim();
   return {
     accent: v("--accent"), accentStrong: v("--accent-strong"), building: v("--muted"),
-    bg: v("--bg"), muted: v("--muted"), sky: v(document.documentElement.classList.contains("dark") ? "--panel" : "--info-bg"),
+    bg: v("--bg"), sky: v(document.documentElement.classList.contains("dark") ? "--panel" : "--primary"),
   };
 }
 
@@ -60,7 +62,8 @@ function storeBlocks(stores: MapStore[], selected: string | null): GeoJSON.Featu
 /** Sky and light for a cinematic tilt, 3D buildings if the style has none (the dark one), the team's stores in coral. */
 function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null) {
   const c = tokens();
-  map.setSky({ "sky-color": c.sky, "horizon-color": c.muted, "fog-color": c.bg, "sky-horizon-blend": 0.6, "horizon-fog-blend": 0.7, "fog-ground-blend": 0.35, "atmosphere-blend": 0.8 });
+  // Brand sky (petrol) fading into a light haze at the horizon. Only visible past about 72° of tilt (the store view).
+  map.setSky({ "sky-color": c.sky, "horizon-color": c.bg, "fog-color": c.bg, "sky-horizon-blend": 0.85, "horizon-fog-blend": 0.8, "fog-ground-blend": 0.25, "atmosphere-blend": 0.9 });
   map.setLight({ anchor: "viewport", intensity: 0.35, position: [1.2, 200, 40] });
   const hasBuildings = map.getStyle().layers.some((l) => l.type === "fill-extrusion");
   if (!hasBuildings && map.getSource("openmaptiles")) {
@@ -177,7 +180,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       zoom: 9.6,
       pitch: 0,
       bearing: 0,
-      maxPitch: 75,
+      maxPitch: 80,
       attributionControl: { compact: true },
     });
     map.current = m;
@@ -250,7 +253,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     intro.current = false;
     const s = list.find((x) => x.key === selected);
     if (s) {
-      m.flyTo({ center: [s.lng, s.lat], zoom: 16.4, pitch: 62, bearing: -28, duration: still ? 0 : first ? 2800 : 1600 });
+      m.flyTo({ center: [s.lng, s.lat], ...STORE_VIEW, duration: still ? 0 : first ? 2800 : 1600 });
       return;
     }
     if (!list.length) return;
