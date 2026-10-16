@@ -51,3 +51,37 @@ export function centreOf(ring: Ring): { lat: number; lng: number } {
   }
   return { lng: round(x / (3 * a)), lat: round(y / (3 * a)) };
 }
+
+/** Metres per degree of longitude and latitude near `lat` (flat-earth, exact enough at building scale). */
+export const metresPerDegree = (lat: number) => ({ x: 111_320 * Math.cos((lat * Math.PI) / 180), y: 110_540 });
+
+/** The outline pushed out by `metres` on every side, with mitred corners (capped on very sharp ones). */
+export function grow(ring: Ring, metres: number): Ring {
+  const r = closed(ring).slice(0, -1);
+  const [lng0, lat0] = r[0];
+  const k = metresPerDegree(lat0);
+  const pts = r.map(([lng, lat]) => ({ x: (lng - lng0) * k.x, y: (lat - lat0) * k.y }));
+  const side = doubleArea(closed(ring)) > 0 ? 1 : -1; // counter-clockwise: the outside is on the right of each edge
+  const normal = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return { x: (side * (b.y - a.y)) / len, y: (side * (a.x - b.x)) / len };
+  };
+  const out = pts.map((p, i) => {
+    const n1 = normal(pts[(i + pts.length - 1) % pts.length], p);
+    const n2 = normal(p, pts[(i + 1) % pts.length]);
+    const s = metres / Math.max(0.25, 1 + n1.x * n2.x + n1.y * n2.y);
+    return [lng0 + (p.x + (n1.x + n2.x) * s) / k.x, lat0 + (p.y + (n1.y + n2.y) * s) / k.y] as [number, number];
+  });
+  return [...out, out[0]];
+}
+
+/** Whether a point ([lng, lat]) is inside the outline. */
+export function inside(ring: Ring, [x, y]: [number, number]): boolean {
+  let hit = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+  }
+  return hit;
+}

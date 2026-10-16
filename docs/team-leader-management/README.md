@@ -40,6 +40,13 @@ Implementation notes (Team map):
   bills). Policies followed: content only displayed (never stored or cached by the app), attributions aggregated and
   sorted on one line, nothing covering them. Still to do for production: replace the "Google Maps" text with the official
   Google Maps logo (16 to 19 dp, labelled "Google Maps"), as the policies ask "whenever possible".
+* On the 3D photo the chosen store's building is shown in a coral glass case (tinted walls and roof, corners, footprint,
+  and a roof edge drawn over everything). Its street and roof heights are read on the photo itself (lines of sight
+  around and inside the outline, `google-3d.ts`), and its marker stands on that roof. Markers there are avatars only, so
+  they hide less of the street; the name stays in the list, the sheet and the marker label. Store flights step back on
+  screens narrower than 720 px, so the whole building fits on a phone. Verified at 800 and 375 px on Géant Tunis City
+  and Monoprix Express La Marsa. The case follows the OpenStreetMap outline, so a store whose outline covers only part
+  of its block is highlighted on that part only.
 * The pin map needs a pointer (tap or click); the pin is optional and every other field works with the keyboard.
 
 Throughout this document:

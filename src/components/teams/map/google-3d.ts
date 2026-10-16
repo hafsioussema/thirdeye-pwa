@@ -1,5 +1,7 @@
-import { Deck, MapView, type MapViewState } from "@deck.gl/core";
+import { Deck, MapView, type MapViewState, type Viewport } from "@deck.gl/core";
 import { Tile3DLayer } from "@deck.gl/geo-layers";
+import { LineLayer, PathLayer, SolidPolygonLayer } from "@deck.gl/layers";
+import { centreOf, grow, inside, metresPerDegree, type Ring } from "@/lib/teams/outline";
 
 // Google Photorealistic 3D Tiles (the real buildings, photographed in 3D) drawn with deck.gl on top of the MapLibre
 // map and moved with its camera, so markers, the store sheet and the camera flights keep working.
@@ -28,7 +30,43 @@ async function resolveRoot(access: PhotoAccess): Promise<{ url: string; headers:
 
 export type CameraState = { longitude: number; latitude: number; zoom: number; pitch: number; bearing: number; padding: { top: number; bottom: number; left: number; right: number } };
 
-export type Google3D = { setCamera: (camera: CameraState) => void; destroy: () => void };
+/** A team store on the photo: its building outline ([lng, lat] ring), chosen or not. The chosen one is highlighted. */
+export type PhotoStore = { key: string; ring: Ring; selected: boolean };
+
+export type Google3D = { setCamera: (camera: CameraState) => void; setStores: (stores: PhotoStore[]) => void; destroy: () => void };
+
+/** "#FF6B4A" → [255, 107, 74]. */
+const rgb = (hex: string): [number, number, number] => {
+  const n = parseInt(hex.replace("#", "").slice(0, 6), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+};
+
+/** Distance in metres between two [lng, lat] points. */
+function metres(a: readonly number[], b: readonly number[]) {
+  const k = metresPerDegree(a[1]);
+  return Math.hypot((b[0] - a[0]) * k.x, (b[1] - a[1]) * k.y);
+}
+
+/** At most `n` of the ring's points, spread along it (an outline can have up to 200). */
+function spread(ring: Ring, n: number): Ring {
+  const open = ring.slice(0, -1);
+  const step = Math.max(1, open.length / n);
+  return Array.from({ length: Math.min(n, open.length) }, (_, i) => open[Math.floor(i * step)]);
+}
+
+/** The outline's real corners (where it turns by more than 25°), for the vertical edges of the highlight. */
+function corners(ring: Ring): Ring {
+  const open = ring.slice(0, -1);
+  const k = metresPerDegree(open[0][1]);
+  return open.filter((p, i) => {
+    const a = open[(i + open.length - 1) % open.length];
+    const b = open[(i + 1) % open.length];
+    const turn = Math.atan2((p[1] - a[1]) * k.y, (p[0] - a[0]) * k.x) - Math.atan2((b[1] - p[1]) * k.y, (b[0] - p[0]) * k.x);
+    return Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) > (25 * Math.PI) / 180;
+  });
+}
+
+const percentile = (values: number[], q: number) => [...values].sort((a, b) => a - b)[Math.min(values.length - 1, Math.floor(values.length * q))];
 
 /**
  * `parent` is placed right above the map's canvas (and below its markers). `onCredits` receives the data attributions
@@ -68,73 +106,184 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
     position: [0, 0, ground],
   });
 
+  // Props kept as one object so re-creating the layers (to update the highlight) never reloads the tileset.
+  const tileProps = {
+    id: "google-3d",
+    data: rootUrl,
+    loadOptions: {
+      fetch: load,
+      tileset: {
+        // Lower = sharper near the camera (more tile data, same number of billed root loads).
+        maximumScreenSpaceError: 8,
+        maximumMemoryUsage: 1024,
+        memoryAdjustedScreenSpaceError: true,
+        onTraversalComplete: (tiles: { content?: { gltf?: { asset?: { copyright?: string } } } }[]) => {
+          const counts = new Map<string, number>();
+          for (const tile of tiles) {
+            for (const part of (tile.content?.gltf?.asset?.copyright ?? "").split(";")) {
+              const credit = part.trim();
+              if (credit) counts.set(credit, (counts.get(credit) ?? 0) + 1);
+            }
+          }
+          const credits = [...counts].sort((a, b) => b[1] - a[1]).map(([c]) => c).join("; ");
+          if (credits !== lastCredits) {
+            lastCredits = credits;
+            onCredits(credits);
+          }
+          return tiles;
+        },
+      },
+    },
+    pickable: "3d" as const,
+    onTileLoad: () => {
+      tilesChanged = true;
+      measureSoon();
+    },
+  };
+
+  let stores: PhotoStore[] = [];
+  /** The street and roof heights of the store buildings, measured on the photo (in the tiles' metres). */
+  const heights = new Map<string, { base: number; top: number }>();
+  let tilesChanged = true;
+
+  /**
+   * The photo tiles, then the chosen store's building in a coral glass case: tinted walls and roof, its corners, its
+   * footprint on the street, and its roof edge drawn over everything, so the exact building reads at a glance.
+   */
+  const layers = () => {
+    const chosen = stores.find((s) => s.selected);
+    const h = chosen && heights.get(chosen.key);
+    if (!chosen || !h) return [new Tile3DLayer(tileProps)];
+    const accent = rgb(getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
+    const shell = grow(chosen.ring, 1.5); // just outside the walls, so the case never flickers into them
+    const base = h.base - 0.5;
+    const top = h.top + 1;
+    const at = (z: number) => shell.map(([lng, lat]) => [lng, lat, z]);
+    const glass = { depthWriteEnabled: false };
+    return [
+      new Tile3DLayer(tileProps),
+      new SolidPolygonLayer({ id: "store-glass", data: [at(base)], getPolygon: (d) => d, extruded: true, getElevation: top - base, getFillColor: [...accent, 70], material: false, parameters: { ...glass, cullMode: "back" } }),
+      new LineLayer({ id: "store-corners", data: corners(shell), getSourcePosition: ([lng, lat]) => [lng, lat, base], getTargetPosition: ([lng, lat]) => [lng, lat, top], getColor: [...accent, 230], getWidth: 2, widthUnits: "pixels", parameters: glass }),
+      new PathLayer({ id: "store-footprint", data: [at(base + 0.3)], getPath: (d) => d, getColor: [...accent, 230], getWidth: 2.5, widthUnits: "pixels", parameters: glass }),
+      new PathLayer({ id: "store-roof-edge", data: [at(top)], getPath: (d) => d, getColor: [...accent, 255], getWidth: 3, widthUnits: "pixels", jointRounded: true, parameters: { ...glass, depthCompare: "always" } }),
+    ];
+  };
+
   const deck = new Deck({
     parent,
     style: { position: "absolute", top: "0", left: "0", width: "100%", height: "100%", pointerEvents: "none" },
     views: new MapView({ id: "photo", farZMultiplier: 4 }),
     controller: false,
     useDevicePixels: true,
-    layers: [
-      new Tile3DLayer({
-        id: "google-3d",
-        data: rootUrl,
-        loadOptions: {
-          fetch: load,
-          tileset: {
-            maximumScreenSpaceError: 16,
-            maximumMemoryUsage: 512,
-            memoryAdjustedScreenSpaceError: true,
-            onTraversalComplete: (tiles: { content?: { gltf?: { asset?: { copyright?: string } } } }[]) => {
-              const counts = new Map<string, number>();
-              for (const tile of tiles) {
-                for (const part of (tile.content?.gltf?.asset?.copyright ?? "").split(";")) {
-                  const credit = part.trim();
-                  if (credit) counts.set(credit, (counts.get(credit) ?? 0) + 1);
-                }
-              }
-              const credits = [...counts].sort((a, b) => b[1] - a[1]).map(([c]) => c).join("; ");
-              if (credits !== lastCredits) {
-                lastCredits = credits;
-                onCredits(credits);
-              }
-              return tiles;
-            },
-          },
-        },
-        pickable: "3d",
-        onTileLoad: () => measureSoon(),
-      }),
-    ],
+    layers: layers(),
   });
 
   let timer: number | undefined;
+  let busy = false;
   function measureSoon() {
     window.clearTimeout(timer);
     timer = window.setTimeout(measure, 400);
   }
 
+  /**
+   * Where the photo is at this point: the line of sight through it (at height z) first meets the photo somewhere;
+   * looking again at that height lands on the point itself when the surface there is flat (two or three looks).
+   */
+  async function surfaceAt(viewport: Viewport, p: [number, number], z: number) {
+    let at: [number, number, number] | null = null;
+    for (let look = 0; look < 3; look++) {
+      const [x, y] = viewport.project([p[0], p[1], z]);
+      if (!(x >= 0 && y >= 0 && x <= viewport.width && y <= viewport.height)) return null;
+      const info = await deck.pickObjectAsync({ x, y, unproject3D: true }).catch(() => null);
+      const c = info?.coordinate;
+      if (!c || c.length < 3 || !Number.isFinite(c[2])) return null;
+      at = c as [number, number, number];
+      if (metres(p, at) < 1.5) break;
+      z = at[2];
+    }
+    return at && metres(p, at) < 4 ? at : null;
+  }
+
   async function measure() {
     if (!camera) return;
+    if (busy) return measureSoon(); // after the measurement in progress
+    busy = true;
+    try {
+      const chosen = stores.find((s) => s.selected);
+      if (chosen && (tilesChanged || !heights.has(chosen.key))) {
+        tilesChanged = false; // finer tiles arriving meanwhile set it again
+        await measureStore(chosen);
+      }
+      // At the chosen store the map's ground is its roof, so its marker stands on the building; elsewhere it is the
+      // photo under the centre of the view.
+      const h = chosen && heights.get(chosen.key);
+      const centre = chosen && centreOf(chosen.ring);
+      if (h && centre && metres([camera.longitude, camera.latitude], [centre.lng, centre.lat]) < 200) lift(h.top, camera);
+      else await measureGround(camera);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function lift(z: number, c: CameraState) {
+    if (Math.abs(z - ground) < 0.5) return;
+    ground = z;
+    measuredAt = { longitude: c.longitude, latitude: c.latitude };
+    deck.setProps({ viewState: viewState(c) });
+  }
+
+  async function measureGround(c: CameraState) {
     const { width, height } = parent.getBoundingClientRect();
-    const pad = camera.padding;
+    const pad = c.padding;
     const x = pad.left + (width - pad.left - pad.right) / 2;
     const y = pad.top + (height - pad.top - pad.bottom) / 2;
     const info = await deck.pickObjectAsync({ x, y, unproject3D: true }).catch(() => null);
     const z = info?.coordinate?.[2];
-    if (typeof z !== "number" || !Number.isFinite(z)) return;
     // `coordinate` is in world space: z is the ground's height, whatever the current lift.
-    if (Math.abs(z - ground) < 0.5) return;
-    ground = z;
-    measuredAt = { longitude: camera.longitude, latitude: camera.latitude };
-    deck.setProps({ viewState: viewState(camera) });
+    if (typeof z === "number" && Number.isFinite(z)) lift(z, c);
+  }
+
+  /** The chosen store's street and roof heights, read on the photo around its outline and inside it. */
+  async function measureStore(store: PhotoStore) {
+    const viewport = deck.getViewports()[0];
+    if (!viewport) return;
+    const walls = grow(store.ring, 1.5);
+    const streets: number[] = [];
+    for (const p of spread(grow(store.ring, 5), 12)) {
+      const at = await surfaceAt(viewport, p, ground);
+      if (at && !inside(walls, [at[0], at[1]])) streets.push(at[2]);
+    }
+    const c = centreOf(store.ring);
+    const roofPoints = [[c.lng, c.lat] as [number, number], ...spread(store.ring, 8).map(([lng, lat]) => [(c.lng + lng) / 2, (c.lat + lat) / 2] as [number, number])];
+    const roofs: number[] = [];
+    const guess = streets.length ? Math.min(...streets) + 8 : ground;
+    for (const p of roofPoints.filter((p) => inside(store.ring, p))) {
+      const at = await surfaceAt(viewport, p, guess);
+      if (at && inside(store.ring, [at[0], at[1]])) roofs.push(at[2]);
+    }
+    if (!roofs.length && !streets.length) return;
+    // The street's lower side (trees and cars stand above it); the main roof, without what stands on it.
+    const base = streets.length ? percentile(streets, 0.2) : percentile(roofs, 0.5) - 8;
+    const top = Math.max(roofs.length ? percentile(roofs, 0.6) : base + 8, base + 3);
+    const was = heights.get(store.key);
+    if (was && Math.abs(was.base - base) < 0.3 && Math.abs(was.top - top) < 0.3) return;
+    heights.set(store.key, { base, top });
+    deck.setProps({ layers: layers() });
   }
 
   return {
     setCamera(c) {
       camera = c;
       deck.setProps({ viewState: viewState(c) });
-      // Far from the last measurement (another store): measure the ground again once tiles are there.
-      if (!measuredAt || Math.abs(measuredAt.longitude - c.longitude) + Math.abs(measuredAt.latitude - c.latitude) > 0.005) measureSoon();
+      // Far from the last measurement (another store), or the chosen store not measured yet: measure once tiles are there.
+      const far = !measuredAt || Math.abs(measuredAt.longitude - c.longitude) + Math.abs(measuredAt.latitude - c.latitude) > 0.005;
+      const chosen = stores.find((s) => s.selected);
+      if (far || (chosen && !heights.has(chosen.key))) measureSoon();
+    },
+    setStores(next) {
+      stores = next;
+      deck.setProps({ layers: layers() });
+      measureSoon();
     },
     destroy() {
       window.clearTimeout(timer);
