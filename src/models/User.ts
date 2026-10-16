@@ -15,8 +15,11 @@ export interface UserDoc {
   /** PROJECT_MANAGER / SALES_PROMOTER: unset = applicant, set = hired by an HR_MANAGER. */
   hiredAt?: Date | null;
   hiredBy?: Types.ObjectId | null;
+  /** @deprecated ProfessionalProfile is the source of truth. Kept for lazy migration. */
   phone?: string;
+  /** @deprecated ProfessionalProfile is the source of truth. Kept for lazy migration. */
   bio?: string;
+  /** @deprecated ProfessionalProfile is the source of truth. Kept for lazy migration. */
   skills: string[];
   createdAt: Date;
   updatedAt: Date;

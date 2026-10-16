@@ -5,7 +5,8 @@ import type { Principal } from '../auth/principal';
 import { STAFF_ROLES, type Role, Role as R } from '../auth/roles';
 import { HttpError } from '../http/errors';
 import { Session } from '@/models/Session';
-import { User, type UserDoc, toPublicUser } from '@/models/User';
+import { User, type UserDoc } from '@/models/User';
+import { getLegacyUser, toLegacyUsers, updateLegacyProfile } from '@/lib/profiles/service';
 
 /**
  * THE data-layer scope rule: which users may this actor see or manage?
@@ -26,7 +27,7 @@ export async function createUser(data: { email: string; name: string; role: Role
       mustChangePassword: data.mustChangePassword ?? false,
       passwordHash: await hashPassword(data.password),
     });
-    return toPublicUser(user.toObject());
+    return getLegacyUser(user.toObject());
   } catch (e) {
     if ((e as { code?: number }).code === 11000) throw new HttpError(409, 'Email already in use');
     throw e;
@@ -46,17 +47,17 @@ export async function listUsers(actor: Principal, q: { role?: Role; hired?: bool
   if (q.role) filters.role = q.role;
   if (q.hired !== undefined) filters.hiredAt = q.hired ? { $ne: null } : null;
   const users = await User.find({ $and: [scopeFor(actor), filters] }).sort({ createdAt: -1 }).limit(100).lean();
-  return users.map(toPublicUser);
+  return toLegacyUsers(users);
 }
 
 export async function me(actor: Principal) {
-  return toPublicUser((await User.findById(actor.id).lean())!);
+  const user = (await User.findById(actor.id).lean())!;
+  return getLegacyUser(user);
 }
 
 /** A user can only ever edit their own row; the id comes from the token, not the request. */
 export async function updateProfile(actor: Principal, data: { name?: string; phone?: string; bio?: string; skills?: string[] }) {
-  const user = await User.findByIdAndUpdate(actor.id, { $set: data }, { returnDocument: 'after', runValidators: true }).lean();
-  return toPublicUser(user!);
+  return updateLegacyProfile(actor, data);
 }
 
 /** HR_MANAGER turns an applicant (PROJECT_MANAGER / SALES_PROMOTER) into hired staff. */
@@ -70,7 +71,7 @@ export async function hire(id: string, actor: Principal) {
   const { modifiedCount } = await User.updateOne({ _id: id, hiredAt: null }, { $set: { hiredAt: new Date(), hiredBy: actor.id } });
   if (!modifiedCount) throw new HttpError(409, 'Already hired');
   audit('user.hired', { actorId: actor.id, userId: id });
-  return toPublicUser((await User.findById(id).lean())!);
+  return getLegacyUser((await User.findById(id).lean())!);
 }
 
 /** Deactivating also deletes every session, so access is cut off immediately. */
@@ -82,5 +83,5 @@ export async function deactivate(id: string, actor: Principal) {
   const user = await User.findByIdAndUpdate(id, { $set: { isActive: false } }, { returnDocument: 'after' }).lean();
   await Session.deleteMany({ userId: id });
   audit('user.deactivated', { actorId: actor.id, userId: id });
-  return toPublicUser(user!);
+  return getLegacyUser(user!);
 }

@@ -120,7 +120,14 @@ export function route<A extends Access, B = undefined, Q = undefined, P = undefi
 function toErrorResponse(e: unknown): NextResponse {
   if (e instanceof HttpError) return NextResponse.json({ message: e.message, ...(e.code && { code: e.code }) }, { status: e.status });
   if (e instanceof ZodError) {
-    return NextResponse.json({ message: e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`) }, { status: 400 });
+    return NextResponse.json(
+      {
+        message: e.issues.map((i) => `${i.path.join('.') || 'body'}: ${i.message}`),
+        code: 'VALIDATION_ERROR',
+        fields: [...new Set(e.issues.map((i) => String(i.path[0] ?? 'body')))],
+      },
+      { status: 400 },
+    );
   }
   console.error('Unhandled route error', e);
   return NextResponse.json({ message: 'Internal Server Error' }, { status: 500 });

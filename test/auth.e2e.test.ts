@@ -20,6 +20,8 @@ import { connectDb } from '@/lib/db';
 import { route } from '@/lib/http/route';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
+import { Skill, SkillCategory } from '@/models/Skill';
+import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
 
@@ -40,11 +42,13 @@ const signup = (body: Record<string, unknown>) =>
 
 beforeAll(async () => {
   await connectDb();
-  await Promise.all([User.init(), Session.init()]); // unique indexes must exist before the tests rely on them
+  await Promise.all([User.init(), Session.init(), Skill.init(), ProfessionalProfile.init()]); // unique indexes must exist before the tests rely on them
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), ProfessionalProfile.deleteMany({}), Skill.deleteMany({})]);
+  await Skill.create({ name: 'Négociation', category: SkillCategory.VENTE });
+  await Skill.create({ name: 'Merchandising', category: SkillCategory.TERRAIN });
 });
 
 describe('authentication', () => {
@@ -256,10 +260,10 @@ describe('applicants and hiring', () => {
     expect(reg.body.user.hiredAt).toBeNull();
 
     const profile = await c.call(patchProfile, 'PATCH', '/api/users/me/profile', {
-      body: { skills: ['negotiation', 'merchandising'], phone: '+216 20 000 000', bio: 'Ten years in retail' },
+      body: { skills: ['Négociation', 'Merchandising'], phone: '+216 20 000 000', bio: 'Ten years in retail' },
     });
     expect(profile.status).toBe(200);
-    expect(profile.body.skills).toEqual(['negotiation', 'merchandising']);
+    expect(profile.body.skills).toEqual(['Négociation', 'Merchandising']);
 
     const blocked = await c.call(staffProbe, 'GET', '/api/probe');
     expect(blocked.status).toBe(403);

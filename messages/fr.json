@@ -235,11 +235,32 @@
       "phone": "Téléphone",
       "bio": "Présentation",
       "skills": "Compétences",
-      "skillsHint": "Séparées par des virgules, 30 maximum.",
+      "skillsHint": "Sélectionnez vos compétences dans le référentiel.",
+      "skillsCount": "{count} sur 30",
+      "categories": {
+        "TERRAIN": "Terrain",
+        "VENTE": "Vente",
+        "ANIMATION": "Animation",
+        "GESTION": "Gestion",
+        "LOGISTIQUE": "Logistique",
+        "LANGUES": "Langues"
+      },
+      "noSkills": "Aucune compétence active n'est disponible.",
       "save": "Enregistrer le profil",
       "saving": "Enregistrement…",
       "saved": "Profil enregistré.",
-      "logout": "Se déconnecter"
+      "logout": "Se déconnecter",
+      "errors": {
+        "unknownSkills": "Une compétence sélectionnée n'est plus disponible. Actualisez la page puis choisissez une compétence proposée.",
+        "skillsLimit": "Vous avez atteint la limite de 30 compétences.",
+        "phone": "Le numéro de téléphone est invalide. Utilisez un numéro contenant au moins 7 chiffres.",
+        "name": "Le nom est invalide. Vérifiez le champ puis réessayez.",
+        "bio": "La présentation est trop longue ou invalide. Corrigez le champ puis réessayez.",
+        "validation": "Certains champs sont invalides. Corrigez les champs signalés puis réessayez.",
+        "session": "Votre session a expiré. Reconnectez-vous puis réessayez.",
+        "network": "Connexion impossible. Vérifiez votre réseau puis réessayez.",
+        "generic": "Le profil n'a pas pu être enregistré. Vérifiez les champs puis réessayez."
+      }
     },
     "common": {
       "required": "obligatoire"
