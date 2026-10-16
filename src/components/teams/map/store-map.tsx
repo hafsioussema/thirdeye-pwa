@@ -11,7 +11,7 @@ import { DEFAULT_CENTER, MAP_STYLES, type MapStore, SATELLITE } from "@/lib/team
 import { metresPerDegree } from "@/lib/teams/outline";
 import { cn } from "@/lib/utils";
 import { initials } from "../format";
-import { currentStyle, hasWebGL, prepareMapLibre } from "./maplibre";
+import { currentStyle, foldAttribution, hasWebGL, prepareMapLibre } from "./maplibre";
 import type { Google3D, PhotoAccess, PhotoStore } from "./google-3d";
 import { type SignLayer, signLayer } from "./sign-layer";
 import { storeShape } from "./store-kit";
@@ -398,6 +398,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       attributionControl: { compact: true },
     });
     map.current = m;
+    foldAttribution(m);
     m.addControl(new NavigationControl({ visualizePitch: true }), "top-right");
 
     let loaded = false;

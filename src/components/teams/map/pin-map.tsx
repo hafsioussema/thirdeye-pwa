@@ -6,7 +6,7 @@ import "./store-map.css";
 import * as React from "react";
 import { DEFAULT_CENTER } from "@/lib/teams/map";
 import { centreOf, outlineFrom, type Ring } from "@/lib/teams/outline";
-import { currentStyle, hasWebGL, prepareMapLibre } from "./maplibre";
+import { currentStyle, foldAttribution, hasWebGL, prepareMapLibre } from "./maplibre";
 
 /** The stand's pin, plus the store building's real outline when the PM tapped a building. */
 export type Pin = { lat: number; lng: number; footprint?: Ring };
@@ -49,6 +49,7 @@ export function PinMap({ value, onChange, label, onUnavailable }: { value: Pin |
       attributionControl: { compact: true },
     });
     map.current = m;
+    foldAttribution(m);
     m.addControl(new NavigationControl({ showCompass: false }), "top-right");
     m.on("load", () => {
       const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent").trim();

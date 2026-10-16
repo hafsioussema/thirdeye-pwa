@@ -4,7 +4,8 @@ import type { TeamMember } from './schemas';
 /** OpenFreeMap: free vector tiles from OpenStreetMap, no API key. Swap these URLs to change provider (README 6.4). */
 export const MAP_STYLES = {
   light: 'https://tiles.openfreemap.org/styles/liberty',
-  dark: 'https://tiles.openfreemap.org/styles/dark',
+  // "fiord" (blue-grey) rather than "dark" (near black), which made streets and places hard to read.
+  dark: 'https://tiles.openfreemap.org/styles/fiord',
 } as const;
 
 /**
