@@ -102,6 +102,44 @@ export async function assign(
   return (await toMembers([row.toObject()]))[0];
 }
 
+/**
+ * Replaces a promoter who can't come: the new promoter takes the same store, pin, outline and place from `from` (today
+ * by default) to the original last day; the original assignment stops the day before, or is cancelled when the
+ * replacement starts on its first day. The new row is created first and removed again if the original can't be
+ * changed, so a failed replacement changes nothing.
+ */
+export async function replace(pm: Principal, id: string, b: { promoterId: string; from?: string }) {
+  const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scopeFor(pm)] }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  const now = today();
+  const status = statusOf(row, now);
+  if (status !== 'planned' && status !== 'active') throw new HttpError(409, 'Assignment is already over');
+  const from = b.from ? toDay(b.from) : now < row.startsAt ? row.startsAt : now;
+  if (from < now) throw new HttpError(400, 'from: must be today or later');
+  if (from < row.startsAt || from > row.endsAt) throw new HttpError(400, 'from: must be within the assignment');
+  if (b.promoterId === String(row.promoterId)) throw new HttpError(400, 'promoterId: must be another promoter');
+  if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
+  await assertFree(b.promoterId, from, row.endsAt);
+
+  const { storeName, location, footprint, place } = row;
+  const next = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt: from, endsAt: row.endsAt, storeName, location, footprint, place, createdBy: pm.id });
+  try {
+    const raced = await TeamAssignment.exists({ $and: [{ _id: { $ne: next._id }, promoterId: b.promoterId }, busyDuring(from, row.endsAt)] });
+    if (raced) throw new HttpError(409, 'Promoter was just assigned for these days', 'ASSIGNMENT_CONFLICT');
+    // Only if nobody changed it meanwhile (ended, cancelled or replaced by another request).
+    const change = from <= row.startsAt ? { cancelledAt: new Date() } : { endsAt: addDays(from, -1), ...(from <= now && { endedAt: new Date() }) };
+    const done = await TeamAssignment.updateOne({ _id: id, cancelledAt: null, endedAt: null, endsAt: row.endsAt }, { $set: change });
+    if (!done.modifiedCount) throw new HttpError(409, 'Assignment was just changed');
+  } catch (e) {
+    await TeamAssignment.deleteOne({ _id: next._id });
+    throw e;
+  }
+  audit('team.assigned', { actorId: pm.id, assignmentId: String(next._id), promoterId: b.promoterId });
+  audit('team.replaced', { actorId: pm.id, assignmentId: id, replacementId: String(next._id), from: dayString(from) });
+  const [replaced, replacement] = await toMembers([(await TeamAssignment.findById(id).lean())!, next.toObject()]);
+  return { replaced, replacement };
+}
+
 /** A planned assignment is cancelled; an active one ends today. History is kept either way. */
 export async function endAssignment(pm: Principal, id: string) {
   const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scopeFor(pm)] }).lean();

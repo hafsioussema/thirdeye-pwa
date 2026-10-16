@@ -71,9 +71,10 @@ const percentile = (values: number[], q: number) => [...values].sort((a, b) => a
 /**
  * `parent` is placed right above the map's canvas (and below its markers). `onCredits` receives the data attributions
  * of the tiles on screen, most frequent first, every time they change. Rejects if Google refuses the key (wrong key,
- * API not enabled, no billing), so the caller can fall back to the drawn map.
+ * API not enabled, no billing), so the caller can fall back to the drawn map; `onLost` is called if the browser takes
+ * the graphics context away later (usually a phone out of graphics memory), for the same fallback.
  */
-export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess, onCredits: (credits: string) => void): Promise<Google3D> {
+export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess, onCredits: (credits: string) => void, onLost: () => void): Promise<Google3D> {
   // Fetch the root tileset ourselves, once: a refused key fails here instead of inside deck.gl, and the layer reuses
   // this response instead of asking again (root requests are what Google and ion count).
   const { url: rootUrl, headers } = await resolveRoot(access);
@@ -106,6 +107,11 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
     position: [0, 0, ground],
   });
 
+  // Phones and small tablets (touch, narrow, or little memory) get a lighter photo: coarser far tiles, a smaller tile
+  // cache and fewer pixels, so mobile browsers don't run out of graphics memory and close the page.
+  const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+  const light = window.matchMedia("(pointer: coarse), (max-width: 1023px)").matches || (memory !== undefined && memory <= 4);
+
   // Props kept as one object so re-creating the layers (to update the highlight) never reloads the tileset.
   const tileProps = {
     id: "google-3d",
@@ -113,9 +119,9 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
     loadOptions: {
       fetch: load,
       tileset: {
-        // Lower = sharper near the camera (more tile data, same number of billed root loads).
-        maximumScreenSpaceError: 8,
-        maximumMemoryUsage: 1024,
+        // Lower = sharper near the camera (more tile data, same number of billed root loads). In MB for the memory.
+        maximumScreenSpaceError: light ? 14 : 8,
+        maximumMemoryUsage: light ? 320 : 1024,
         memoryAdjustedScreenSpaceError: true,
         onTraversalComplete: (tiles: { content?: { gltf?: { asset?: { copyright?: string } } } }[]) => {
           const counts = new Map<string, number>();
@@ -144,6 +150,8 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
   let stores: PhotoStore[] = [];
   /** The street and roof heights of the store buildings, measured on the photo (in the tiles' metres). */
   const heights = new Map<string, { base: number; top: number }>();
+  /** Stores whose heights came out the same twice in a row: no more measuring (it costs frames, e.g. during the tour). */
+  const settled = new Set<string>();
   let tilesChanged = true;
 
   /**
@@ -174,15 +182,28 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
     style: { position: "absolute", top: "0", left: "0", width: "100%", height: "100%", pointerEvents: "none" },
     views: new MapView({ id: "photo", farZMultiplier: 4 }),
     controller: false,
-    useDevicePixels: true,
+    useDevicePixels: light ? Math.min(window.devicePixelRatio, 1.5) : true,
     layers: layers(),
   });
 
+  // The context-lost event does not bubble, but the capture phase still passes through `parent`.
+  const lost = () => onLost();
+  parent.addEventListener("webglcontextlost", lost, true);
+
   let timer: number | undefined;
+  let due = 0;
   let busy = false;
+  // Set by destroy(): a measurement still awaiting a pick must not touch the finalized deck (switching layers mid-way).
+  let gone = false;
+  /** Once things are quiet for 400 ms, or 1.5 s after the first call at the latest (the camera never rests in a tour). */
   function measureSoon() {
     window.clearTimeout(timer);
-    timer = window.setTimeout(measure, 400);
+    const now = performance.now();
+    due ||= now + 1500;
+    timer = window.setTimeout(() => {
+      due = 0;
+      void measure();
+    }, Math.min(400, due - now));
   }
 
   /**
@@ -192,6 +213,7 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
   async function surfaceAt(viewport: Viewport, p: [number, number], z: number) {
     let at: [number, number, number] | null = null;
     for (let look = 0; look < 3; look++) {
+      if (gone) return null;
       const [x, y] = viewport.project([p[0], p[1], z]);
       if (!(x >= 0 && y >= 0 && x <= viewport.width && y <= viewport.height)) return null;
       const info = await deck.pickObjectAsync({ x, y, unproject3D: true }).catch(() => null);
@@ -205,20 +227,22 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
   }
 
   async function measure() {
-    if (!camera) return;
+    if (!camera || gone) return;
     if (busy) return measureSoon(); // after the measurement in progress
     busy = true;
     try {
       const chosen = stores.find((s) => s.selected);
-      if (chosen && (tilesChanged || !heights.has(chosen.key))) {
+      const centre = chosen && centreOf(chosen.ring);
+      // Only close to the store: from afar (during the flight) its tiles are still coarse.
+      const near = centre !== undefined && metres([camera.longitude, camera.latitude], [centre.lng, centre.lat]) < 200;
+      if (chosen && near && !settled.has(chosen.key) && (tilesChanged || !heights.has(chosen.key))) {
         tilesChanged = false; // finer tiles arriving meanwhile set it again
         await measureStore(chosen);
       }
       // At the chosen store the map's ground is its roof, so its marker stands on the building; elsewhere it is the
       // photo under the centre of the view.
       const h = chosen && heights.get(chosen.key);
-      const centre = chosen && centreOf(chosen.ring);
-      if (h && centre && metres([camera.longitude, camera.latitude], [centre.lng, centre.lat]) < 200) lift(h.top, camera);
+      if (h && near) lift(h.top, camera);
       else await measureGround(camera);
     } finally {
       busy = false;
@@ -226,13 +250,14 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
   }
 
   function lift(z: number, c: CameraState) {
-    if (Math.abs(z - ground) < 0.5) return;
+    if (gone || Math.abs(z - ground) < 0.5) return;
     ground = z;
     measuredAt = { longitude: c.longitude, latitude: c.latitude };
     deck.setProps({ viewState: viewState(c) });
   }
 
   async function measureGround(c: CameraState) {
+    if (gone) return;
     const { width, height } = parent.getBoundingClientRect();
     const pad = c.padding;
     const x = pad.left + (width - pad.left - pad.right) / 2;
@@ -245,6 +270,7 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
 
   /** The chosen store's street and roof heights, read on the photo around its outline and inside it. */
   async function measureStore(store: PhotoStore) {
+    if (gone) return;
     const viewport = deck.getViewports()[0];
     if (!viewport) return;
     const walls = grow(store.ring, 1.5);
@@ -261,18 +287,19 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
       const at = await surfaceAt(viewport, p, guess);
       if (at && inside(store.ring, [at[0], at[1]])) roofs.push(at[2]);
     }
-    if (!roofs.length && !streets.length) return;
+    if (gone || (!roofs.length && !streets.length)) return;
     // The street's lower side (trees and cars stand above it); the main roof, without what stands on it.
     const base = streets.length ? percentile(streets, 0.2) : percentile(roofs, 0.5) - 8;
     const top = Math.max(roofs.length ? percentile(roofs, 0.6) : base + 8, base + 3);
     const was = heights.get(store.key);
-    if (was && Math.abs(was.base - base) < 0.3 && Math.abs(was.top - top) < 0.3) return;
+    if (was && Math.abs(was.base - base) < 0.3 && Math.abs(was.top - top) < 0.3) return void settled.add(store.key);
     heights.set(store.key, { base, top });
     deck.setProps({ layers: layers() });
   }
 
   return {
     setCamera(c) {
+      if (gone) return;
       camera = c;
       deck.setProps({ viewState: viewState(c) });
       // Far from the last measurement (another store), or the chosen store not measured yet: measure once tiles are there.
@@ -281,12 +308,15 @@ export async function createGoogle3D(parent: HTMLDivElement, access: PhotoAccess
       if (far || (chosen && !heights.has(chosen.key))) measureSoon();
     },
     setStores(next) {
+      if (gone) return;
       stores = next;
       deck.setProps({ layers: layers() });
       measureSoon();
     },
     destroy() {
+      gone = true;
       window.clearTimeout(timer);
+      parent.removeEventListener("webglcontextlost", lost, true);
       deck.finalize();
     },
   };

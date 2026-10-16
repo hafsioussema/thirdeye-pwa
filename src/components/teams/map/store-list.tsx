@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, CircleCheck, MapPin, MapPinOff, Navigation, Phone } from "lucide-react";
+import { Ban, CalendarClock, CircleCheck, MapPin, MapPinOff, Navigation, Phone, TriangleAlert, UserRoundSearch } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
@@ -10,10 +10,11 @@ import type { TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { formatDay, initials } from "../format";
 
-/** "2 on duty" today, "2 working" on another day: an icon and a word, never colour alone. */
+/** "2 on duty" today, "2 working" on another day, "Needs cover": an icon and a word, never colour alone. */
 export function StoreCount({ store, live }: { store: MapStore; live: boolean }) {
   const t = useTranslations("App.teams.map");
   const count = store.members.length;
+  if (store.uncovered) return <Badge tone="warning" icon={<TriangleAlert />}>{t("needsCover")}</Badge>;
   return live
     ? <Badge tone="success" icon={<CircleCheck />}>{t("onDuty", { count })}</Badge>
     : <Badge tone="info" icon={<CalendarClock />}>{t("working", { count })}</Badge>;
@@ -31,7 +32,20 @@ export function DirectionsLink({ store }: { store: MapStore }) {
   );
 }
 
-export function MemberRow({ member: m, live }: { member: TeamMember; live: boolean }) {
+/** Why a store needs cover, and the button that starts finding it. */
+export function CoverHint({ store, onCover }: { store: MapStore; onCover: () => void }) {
+  const t = useTranslations("App.teams.map");
+  return (
+    <div className="grid justify-items-start gap-2">
+      <p className="text-sm text-muted-foreground">{store.members.length ? t("inactiveHint") : t("gapHint")}</p>
+      {!store.members.length && (
+        <Button size="sm" onClick={onCover}><UserRoundSearch />{t("findCover")}<span className="sr-only">: {store.name}</span></Button>
+      )}
+    </div>
+  );
+}
+
+export function MemberRow({ member: m, live, onReplace }: { member: TeamMember; live: boolean; onReplace?: () => void }) {
   const t = useTranslations("App.teams");
   return (
     <li className="flex items-center gap-3 py-2">
@@ -47,7 +61,13 @@ export function MemberRow({ member: m, live }: { member: TeamMember; live: boole
           {t("period", { from: formatDay(m.startsAt), to: formatDay(m.endsAt) })}
           {m.place ? ` · ${m.place}` : ""}
         </span>
+        {!m.promoter.isActive && <Badge tone="danger" icon={<Ban />} className="mt-1 justify-self-start">{t("status.inactive")}</Badge>}
       </span>
+      {onReplace && (
+        <Button variant={m.promoter.isActive ? "ghost" : "outline"} size="sm" className="shrink-0" onClick={onReplace}>
+          {t("map.replace")}<span className="sr-only">: {m.promoter.name}</span>
+        </Button>
+      )}
       {m.promoter.phone && (
         <Button asChild variant="ghost" size="icon">
           <a href={`tel:${m.promoter.phone.replace(/\s+/g, "")}`} aria-label={t("call", { name: m.promoter.name })}><Phone /></a>
@@ -58,11 +78,13 @@ export function MemberRow({ member: m, live }: { member: TeamMember; live: boole
 }
 
 /** The accessible equivalent of the map: every store and promoter on it for the chosen day, plus those without a pin. */
-export function StoreList({ stores, unpinned, selected, onSelect, live, empty, className }: {
+export function StoreList({ stores, unpinned, selected, onSelect, onCover, live, empty, className }: {
   stores: MapStore[];
   unpinned: TeamMember[];
   selected: string | null;
   onSelect: (key: string) => void;
+  /** Find cover for a store (a gap) or replace one of its promoters. */
+  onCover: (key: string, member: TeamMember | null) => void;
   live: boolean;
   /** Shown when nobody works on the chosen day. */
   empty: string;
@@ -101,7 +123,10 @@ export function StoreList({ stores, unpinned, selected, onSelect, live, empty, c
                   <h3 className="font-semibold">{s.name}</h3>
                   <StoreCount store={s} live={live} />
                 </div>
-                <ul className="divide-y divide-border">{s.members.map((m) => <MemberRow key={m.id} member={m} live={live} />)}</ul>
+                {s.uncovered && <CoverHint store={s} onCover={() => onCover(s.key, null)} />}
+                {s.members.length > 0 && (
+                  <ul className="divide-y divide-border">{s.members.map((m) => <MemberRow key={m.id} member={m} live={live} onReplace={() => onCover(s.key, m)} />)}</ul>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" onClick={() => onSelect(s.key)} aria-pressed={s.key === selected}>
                     <MapPin />{t("showOnMap")}<span className="sr-only">: {s.name}</span>
