@@ -87,7 +87,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   const saved = React.useSyncExternalStore(layerStore.subscribe, layerStore.get, () => "map" as MapLayer);
   const layer: MapLayer = saved === "photo" && !photoAccess ? "map" : saved; // "3D photo" only when access is configured
   const [credits, setCredits] = React.useState("");
-  const [photoFailed, setPhotoFailed] = React.useState(false);
+  const [photoFailed, setPhotoFailed] = React.useState<false | "load" | "lost">(false);
   const photo = layer === "photo";
   const mapBox = React.useRef<HTMLDivElement>(null);
 
@@ -176,7 +176,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
           </div>
         )}
       </div>
-      {photoFailed && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t("photoFailed")}</p>}
+      {photoFailed && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t(photoFailed === "lost" ? "photoLost" : "photoFailed")}</p>}
       {unavailable && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t("unavailable")}</p>}
 
       <div className={cn("grid gap-4", showMap && "lg:grid-cols-[minmax(0,1fr)_24rem]")}>
@@ -192,11 +192,12 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
               layer={layer}
               photo={photoAccess}
               onCredits={setCredits}
-              onPhotoFailed={() => {
-                setPhotoFailed(true);
+              onPhotoFailed={(reason) => {
+                setPhotoFailed(reason);
                 layerStore.choose("map");
               }}
               label={t("region")}
+              stopTourLabel={t("stopTour")}
               markerLabel={markerLabel}
               markerText={markerText}
             />

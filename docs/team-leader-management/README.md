@@ -47,6 +47,16 @@ Implementation notes (Team map):
   screens narrower than 720 px, so the whole building fits on a phone. Verified at 800 and 375 px on Géant Tunis City
   and Monoprix Express La Marsa. The case follows the OpenStreetMap outline, so a store whose outline covers only part
   of its block is highlighted on that part only.
+* Phones and small tablets (touch or under 1024 px, or 4 GB of memory or less) get a lighter 3D photo: coarser far
+  tiles, a 320 MB tile cache instead of 1 GB, and at most 1.5 device pixels. If the browser still takes the graphics
+  context away, the map goes back to the drawn map with "3D photo stopped: this device ran out of graphics memory".
+  The chosen store's heights are measured only close to it and no longer once two measurements agree.
+* Tour: once the camera has arrived at a chosen store (in every map mode), it looks at the shop front for 1.5 s, then
+  turns once around the building in 24 s and ends facing the shop front again. Any touch, click, wheel or key on the
+  map, or the "Stop the tour" button, ends it (WCAG 2.2.2; focus then moves to the map); with reduced motion there is no
+  tour. Verified at 1280 and 375 px on Géant Tunis City and Monoprix Express La Marsa: the building stays centred and
+  its coral case shows during the turn, the button and a tap on the map stop it, and a simulated lost context falls
+  back to the map with the message.
 * The pin map needs a pointer (tap or click); the pin is optional and every other field works with the keyboard.
 
 Throughout this document:

@@ -1,11 +1,14 @@
 "use client";
 
+import { Pause } from "lucide-react";
 import { type ExpressionSpecification, type GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./store-map.css";
 import { useTheme } from "next-themes";
 import * as React from "react";
+import { Button } from "@/components/ui/button";
 import { DEFAULT_CENTER, MAP_STYLES, type MapStore, SATELLITE } from "@/lib/teams/map";
+import { metresPerDegree } from "@/lib/teams/outline";
 import { cn } from "@/lib/utils";
 import { initials } from "../format";
 import { currentStyle, hasWebGL, prepareMapLibre } from "./maplibre";
@@ -31,9 +34,11 @@ export type StoreMapProps = {
   photo: PhotoAccess | null;
   /** Google's data attributions for the 3D photo tiles on screen ("" when not shown). */
   onCredits: (credits: string) => void;
-  /** Google 3D could not start: the parent goes back to the drawn map. */
-  onPhotoFailed: () => void;
+  /** Google 3D could not start ("load") or the browser stopped it ("lost"): the parent goes back to the drawn map. */
+  onPhotoFailed: (reason: "load" | "lost") => void;
   label: string;
+  /** Text of the button that stops the tour around a chosen store. */
+  stopTourLabel: string;
   markerLabel: (s: MapStore) => string;
   markerText: (s: MapStore) => string;
 };
@@ -47,6 +52,11 @@ const PHOTO_ZOOM_BONUS = 0.4;
 /** Markers stand on the store's pin; the chosen one floats above the roof so the facade stays visible. */
 const OFFSET: [number, number] = [0, -6];
 const LIFTED: [number, number] = [0, -34];
+/** The tour of a chosen store: a short look at the shop front, then one slow turn around the building. */
+const TOUR_DELAY = 1500;
+const TOUR_MS = 24_000;
+/** Anything the user does on the map ends the tour. */
+const INTERRUPTS = ["pointerdown", "wheel", "keydown", "touchstart"] as const;
 /** Below 1024px a sheet covers the bottom of the map when a store is chosen (team-map-view.tsx). */
 const hasSheet = () => !window.matchMedia("(min-width: 1024px)").matches;
 const NO_PADDING = { top: 0, bottom: 0, left: 0, right: 0 };
@@ -167,6 +177,34 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
 }
 
 /**
+ * One slow turn around a store, ending where it started (facing the shop front). The view's centre circles the
+ * building's centre, so the building stays in place while the camera goes round it. Returns a function that stops it.
+ */
+function orbit(m: MapLibreMap, around: [number, number], done: () => void): () => void {
+  const from = m.getCenter();
+  const bearing = m.getBearing();
+  const k = metresPerDegree(around[1]);
+  const dx = (from.lng - around[0]) * k.x;
+  const dy = (from.lat - around[1]) * k.y;
+  let elapsed = 0;
+  let last = performance.now();
+  let frame = 0;
+  const step = (now: number) => {
+    elapsed += Math.min(now - last, 50); // a hidden tab pauses the turn instead of skipping it
+    last = now;
+    const t = Math.min(1, elapsed / TOUR_MS);
+    const turn = 2 * Math.PI * (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2); // eases in and out
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    // The offset turns clockwise with the bearing, like the compass.
+    m.jumpTo({ center: [around[0] + (dx * cos + dy * sin) / k.x, around[1] + (dy * cos - dx * sin) / k.y], bearing: bearing + (turn * 180) / Math.PI });
+    if (t < 1) frame = requestAnimationFrame(step);
+    else done();
+  };
+  frame = requestAnimationFrame(step);
+  return () => cancelAnimationFrame(frame);
+}
+
+/**
  * A focusable marker: up to three promoter avatars, a live dot today, and a short text (status never by colour alone).
  * On the 3D photo it is compact (avatars only, the store name and status stay in its label, the list and the sheet)
  * so it hides as little of the real street as possible.
@@ -227,13 +265,15 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
 }
 
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, markerLabel, markerText }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, markerLabel, markerText }: StoreMapProps) {
   const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
   const markers = React.useRef<Map<string, Marker>>(new Map());
   const signs = React.useRef<SignLayer | null>(null);
   const photoOverlay = React.useRef<Google3D | null>(null);
+  const [touring, setTouring] = React.useState(false);
+  const stopTour = React.useRef<(() => void) | null>(null);
   const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed });
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? "dark" : "light";
@@ -345,7 +385,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       .then(async ({ createGoogle3D }) => {
         if (!alive) return;
         m.getCanvas().insertAdjacentElement("afterend", host);
-        const made = await createGoogle3D(host, photo, (credits) => latest.current.onCredits(credits));
+        const made = await createGoogle3D(host, photo, (credits) => latest.current.onCredits(credits), () => latest.current.onPhotoFailed("lost"));
         if (!alive) return made.destroy();
         overlay = made;
         photoOverlay.current = made;
@@ -356,7 +396,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       })
       .catch((e) => {
         console.warn("Google 3D:", e);
-        latest.current.onPhotoFailed();
+        latest.current.onPhotoFailed("load");
       });
     return () => {
       alive = false;
@@ -399,15 +439,37 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       const onPhoto = latest.current.layer === "photo";
       // Store zooms are made for a map about 720px wide: on a phone, step back so the whole building still fits.
       const narrow = Math.max(0, Math.log2(720 / m.getContainer().clientWidth));
-      m.flyTo({
-        center: shape.focus,
-        zoom: (onPhoto ? Math.min(19.4, shape.zoom + PHOTO_ZOOM_BONUS) : shape.zoom) - narrow,
-        pitch: onPhoto ? PHOTO_PITCH : STORE_PITCH,
-        bearing: shape.bearing,
-        padding,
-        duration: still ? 0 : first ? 2800 : 1600,
-      });
-      return;
+      const zoom = (onPhoto ? Math.min(19.4, shape.zoom + PHOTO_ZOOM_BONUS) : shape.zoom) - narrow;
+      m.flyTo({ center: shape.focus, zoom, pitch: onPhoto ? PHOTO_PITCH : STORE_PITCH, bearing: shape.bearing, padding, duration: still ? 0 : first ? 2800 : 1600 });
+      if (still) return;
+
+      // Once there, the tour: any touch, click, wheel or key on the map, or the "Stop the tour" button, ends it.
+      const box = m.getContainer();
+      let wait: number | undefined;
+      let stopTurn: (() => void) | undefined;
+      const finish = () => {
+        window.clearTimeout(wait);
+        stopTurn?.();
+        stopTurn = undefined;
+        for (const type of INTERRUPTS) box.removeEventListener(type, finish);
+        stopTour.current = null;
+        setTouring(false);
+      };
+      const arrived = () => {
+        const off = Math.abs(((m.getBearing() - shape.bearing + 540) % 360) - 180);
+        if (off > 1 || Math.abs(m.getZoom() - zoom) > 0.05) return; // the user took over during the flight
+        for (const type of INTERRUPTS) box.addEventListener(type, finish, { passive: true });
+        stopTour.current = finish;
+        wait = window.setTimeout(() => {
+          setTouring(true);
+          stopTurn = orbit(m, [s.lng, s.lat], finish);
+        }, TOUR_DELAY);
+      };
+      m.once("moveend", arrived);
+      return () => {
+        m.off("moveend", arrived);
+        finish();
+      };
     }
     if (!list.length) return;
     const bounds = new LngLatBounds();
@@ -426,6 +488,15 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     // MapLibre's CSS makes its container `position: relative`, so the container fills a positioned wrapper instead.
     <div className="absolute inset-0">
       <div ref={container} role="region" aria-label={label} className="te-map size-full" />
+      {touring && (
+        // Moving for more than 5 seconds, so it can be stopped (WCAG 2.2.2). Phones hide "Show all" while a store is chosen.
+        <Button variant="outline" size="sm" className="absolute start-2 top-2 z-10 shadow-[var(--shadow-float)] lg:start-auto lg:end-16" onClick={() => {
+          stopTour.current?.();
+          map.current?.getCanvas().focus({ preventScroll: true }); // the button goes away: keep the keyboard on the map
+        }}>
+          <Pause />{stopTourLabel}
+        </Button>
+      )}
     </div>
   );
 }

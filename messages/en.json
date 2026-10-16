@@ -252,13 +252,15 @@
         "working": "{count} working",
         "marker": "{store}: {count} {state, select, duty {on duty} other {working}}",
         "showAll": "Show all",
+        "stopTour": "Stop the tour",
         "directions": "Directions",
         "nobody": "Nobody from your team works on this day.",
         "layer": "Map style",
         "layerMap": "Map",
         "layerSatellite": "Satellite",
         "layerPhoto": "3D photo",
-        "photoFailed": "Google 3D could not load. Back to the map."
+        "photoFailed": "Google 3D could not load. Back to the map.",
+        "photoLost": "3D photo stopped: this device ran out of graphics memory. Back to the map."
       },
       "showOnMap": "Map"
     }
