@@ -5,11 +5,15 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./store-map.css";
 import { useTheme } from "next-themes";
 import * as React from "react";
-import { DEFAULT_CENTER, MAP_STYLES, type MapStore } from "@/lib/teams/map";
+import { DEFAULT_CENTER, MAP_STYLES, type MapStore, SATELLITE } from "@/lib/teams/map";
 import { cn } from "@/lib/utils";
 import { initials } from "../format";
 import { currentStyle, hasWebGL, prepareMapLibre } from "./maplibre";
-import { facade, storeKit } from "./store-kit";
+import type { Google3D, PhotoAccess } from "./google-3d";
+import { type SignLayer, signLayer } from "./sign-layer";
+import { storeShape } from "./store-kit";
+
+export type MapLayer = "map" | "satellite" | "photo";
 
 export type StoreMapProps = {
   stores: MapStore[];
@@ -21,6 +25,14 @@ export type StoreMapProps = {
   fitNonce: number;
   /** Today's view shows a live dot on stores where people are on duty. */
   live: boolean;
+  /** Drawn map, satellite imagery under the labels, or Google's photorealistic 3D ("photo", needs `photoKey`). */
+  layer: MapLayer;
+  /** Access to Google's 3D tiles (Google key or Cesium ion token), when configured. */
+  photo: PhotoAccess | null;
+  /** Google's data attributions for the 3D photo tiles on screen ("" when not shown). */
+  onCredits: (credits: string) => void;
+  /** Google 3D could not start: the parent goes back to the drawn map. */
+  onPhotoFailed: () => void;
   label: string;
   markerLabel: (s: MapStore) => string;
   markerText: (s: MapStore) => string;
@@ -28,9 +40,7 @@ export type StoreMapProps = {
 
 const FRAME = { pitch: 55, bearing: -17 };
 /** Close to street level: past about 72° the horizon enters the view, so the sky and the haze show behind the buildings. */
-const STORE_VIEW = { zoom: 17.8, pitch: 75, bearing: -28 };
-/** The hypermarket's facade faces the camera of the store view (store-kit.ts). */
-const FACING = STORE_VIEW.bearing;
+const STORE_PITCH = 75;
 /** Markers stand on the store's pin; the chosen one floats above the roof so the facade stays visible. */
 const OFFSET: [number, number] = [0, -6];
 const LIFTED: [number, number] = [0, -34];
@@ -56,7 +66,7 @@ function tokens() {
 }
 
 function storeKits(stores: MapStore[], selected: string | null): GeoJSON.FeatureCollection {
-  return { type: "FeatureCollection", features: stores.flatMap((s) => storeKit(s, s.key === selected, FACING)) };
+  return { type: "FeatureCollection", features: stores.flatMap((s) => storeShape(s).features(s.key === selected)) };
 }
 
 /** The city's own 3D buildings (from the style, or ours for the dark style): faded in the store view. */
@@ -66,19 +76,34 @@ const cityBuildings = (map: MapLibreMap) => map.getStyle().layers.filter((l) => 
  * Store view: the neighbouring buildings turn translucent so the hypermarket stands out (and real buildings that happen
  * to stand where a demo pin was dropped don't cut through it). City view: back to normal.
  */
-function focusBuildings(map: MapLibreMap, focused: boolean) {
+function focusBuildings(map: MapLibreMap, focused: boolean, satellite: boolean) {
   for (const id of cityBuildings(map)) {
     map.setPaintProperty(id, "fill-extrusion-opacity-transition", { duration: 600, delay: 0 });
-    map.setPaintProperty(id, "fill-extrusion-opacity", focused ? 0.06 : 0.8);
+    // On satellite imagery the real roofs are in the photo, so the drawn city buildings step aside.
+    map.setPaintProperty(id, "fill-extrusion-opacity", satellite ? 0 : focused ? 0.06 : 0.8);
   }
 }
 
+/** Satellite imagery just under the labels (roads and areas of the drawn map are covered, names stay readable). */
+function addSatellite(map: MapLibreMap, visible: boolean) {
+  const firstLabel = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+  map.addSource("te-satellite", { type: "raster", ...SATELLITE, tiles: [...SATELLITE.tiles] });
+  map.addLayer({ id: "te-satellite", type: "raster", source: "te-satellite", layout: { visibility: visible ? "visible" : "none" } }, firstLabel);
+}
+
+/** Text colour (readable on the coral accent) and the app's font, for the store names painted on the signs. */
+const signLook = () => ({
+  color: getComputedStyle(document.documentElement).getPropertyValue("--on-accent").trim(),
+  font: getComputedStyle(document.body).fontFamily,
+});
+
 /** Sky and light for a cinematic tilt, 3D buildings if the style has none (the dark one), the team's hypermarkets in 3D. */
-function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null) {
+function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null, signs: SignLayer | null, satellite: boolean) {
   const c = tokens();
   // Brand sky (petrol) fading into a light haze at the horizon. Only visible past about 72° of tilt (the store view).
   map.setSky({ "sky-color": c.sky, "horizon-color": c.bg, "fog-color": c.bg, "sky-horizon-blend": 0.85, "horizon-fog-blend": 0.8, "fog-ground-blend": 0.25, "atmosphere-blend": 0.9 });
   map.setLight({ anchor: "viewport", intensity: 0.35, position: [1.2, 200, 40] });
+  addSatellite(map, satellite);
   const hasBuildings = map.getStyle().layers.some((l) => l.type === "fill-extrusion");
   if (!hasBuildings && map.getSource("openmaptiles")) {
     map.addLayer({
@@ -119,6 +144,7 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
       "fill-extrusion-opacity": 1,
     },
   });
+  if (signs) map.addLayer(signs); // the store names, on the sign bands
 }
 
 /**
@@ -178,17 +204,19 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
 }
 
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, label, markerLabel, markerText }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, markerLabel, markerText }: StoreMapProps) {
+  const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
   const markers = React.useRef<Map<string, Marker>>(new Map());
-  const latest = React.useRef({ stores, selected, onSelect, onUnavailable });
+  const signs = React.useRef<SignLayer | null>(null);
+  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, onCredits, onPhotoFailed });
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? "dark" : "light";
   const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    latest.current = { stores, selected, onSelect, onUnavailable };
+    latest.current = { stores, selected, onSelect, onUnavailable, satellite, onCredits, onPhotoFailed };
   });
 
   // Create the map once, wide and flat: the first camera move below is the intro.
@@ -200,6 +228,8 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       return;
     }
     prepareMapLibre();
+    signs.current = signLayer(signLook);
+    signs.current.setStores(latest.current.stores);
     const m = new MapLibreMap({
       container: el,
       style: currentStyle(),
@@ -221,8 +251,9 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     });
     m.on("style.load", () => {
       // Again after each theme switch.
-      addLayers(m, latest.current.stores, latest.current.selected);
-      focusBuildings(m, latest.current.stores.some((x) => x.key === latest.current.selected));
+      const now = latest.current;
+      addLayers(m, now.stores, now.selected, signs.current, now.satellite);
+      focusBuildings(m, now.stores.some((x) => x.key === now.selected), now.satellite);
     });
     m.once("load", () => {
       loaded = true;
@@ -260,7 +291,55 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       placed.set(s.key, new Marker({ element: el, anchor: "bottom", offset: s.key === latest.current.selected ? LIFTED : OFFSET }).setLngLat([s.lng, s.lat]).addTo(m));
     });
     (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(stores, latest.current.selected));
+    signs.current?.setStores(stores);
   }, [stores, ready, live, markerLabel, markerText]);
+
+  // Map / Satellite switch.
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !m.getLayer("te-satellite")) return;
+    m.setLayoutProperty("te-satellite", "visibility", satellite ? "visible" : "none");
+    focusBuildings(m, latest.current.stores.some((x) => x.key === latest.current.selected), satellite);
+  }, [satellite, ready]);
+
+  // "3D photo": Google's photorealistic tiles in a layer right above the map canvas and below the markers, moved with
+  // the MapLibre camera on every frame. Only that layer is visible there (the drawn map and our stores are under it).
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || layer !== "photo" || !photo) return;
+    let alive = true;
+    let overlay: Google3D | null = null;
+    const host = document.createElement("div");
+    host.className = "te-photo absolute inset-0";
+    const sync = () => {
+      const c = m.getCenter();
+      const p = m.getPadding();
+      overlay?.setCamera({ longitude: c.lng, latitude: c.lat, zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing(), padding: { top: p.top ?? 0, bottom: p.bottom ?? 0, left: p.left ?? 0, right: p.right ?? 0 } });
+    };
+    import("./google-3d")
+      .then(async ({ createGoogle3D }) => {
+        if (!alive) return;
+        m.getCanvas().insertAdjacentElement("afterend", host);
+        const made = await createGoogle3D(host, photo, (credits) => latest.current.onCredits(credits));
+        if (!alive) return made.destroy();
+        overlay = made;
+        sync();
+        m.on("move", sync);
+        m.on("resize", sync);
+      })
+      .catch((e) => {
+        console.warn("Google 3D:", e);
+        latest.current.onPhotoFailed();
+      });
+    return () => {
+      alive = false;
+      m.off("move", sync);
+      m.off("resize", sync);
+      overlay?.destroy();
+      host.remove();
+      latest.current.onCredits("");
+    };
+  }, [layer, photo, ready]);
 
   // Camera: the intro flight on load, a flight to the chosen store, or framing the whole team ("Show all", another day).
   // These flights are the page's one orchestrated moment; with reduced motion they are jumps.
@@ -279,7 +358,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       if (caption) caption.textContent = key === selected ? `${button.dataset.name} · ${button.dataset.text}` : (button.dataset.text ?? "");
     }
     (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(list, selected));
-    focusBuildings(m, Boolean(list.find((x) => x.key === selected)));
+    focusBuildings(m, Boolean(list.find((x) => x.key === selected)), latest.current.satellite);
 
     const still = reducedMotion();
     const first = intro.current;
@@ -288,7 +367,9 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     if (s) {
       // Keep the store in the part of the map the sheet does not cover.
       const padding = hasSheet() ? { ...NO_PADDING, bottom: Math.round(m.getContainer().clientHeight * 0.36) } : NO_PADDING;
-      m.flyTo({ center: facade(s, FACING), ...STORE_VIEW, padding, duration: still ? 0 : first ? 2800 : 1600 });
+      // Straight at the facade: the real building's shop front, or the generic hypermarket's.
+      const shape = storeShape(s);
+      m.flyTo({ center: shape.focus, zoom: shape.zoom, pitch: STORE_PITCH, bearing: shape.bearing, padding, duration: still ? 0 : first ? 2800 : 1600 });
       return;
     }
     if (!list.length) return;

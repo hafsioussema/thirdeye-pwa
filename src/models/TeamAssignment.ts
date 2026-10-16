@@ -15,6 +15,8 @@ export interface TeamAssignmentDoc {
   storeName?: string;
   /** The stand's pin on the real map, dropped by the PM until stands exist in the backend. */
   location?: { lat: number; lng: number } | null;
+  /** The store building's real outline ([lng, lat] ring from OpenStreetMap), drawn in 3D on the Team map. */
+  footprint?: [number, number][] | null;
   /** Where in the store (aisle, entrance...). Free text until stands exist in the backend. */
   place?: string;
   /** Set when the PM ends an active assignment early (endsAt is moved to that day). */
@@ -34,6 +36,7 @@ const schema = new Schema<TeamAssignmentDoc>(
     endsAt: { type: Date, required: true },
     storeName: { type: String, trim: true, maxlength: 80 },
     location: { type: { _id: false, lat: { type: Number, min: -90, max: 90 }, lng: { type: Number, min: -180, max: 180 } }, default: undefined },
+    footprint: { type: [[Number]], default: undefined },
     place: { type: String, trim: true, maxlength: 120 },
     endedAt: { type: Date },
     cancelledAt: { type: Date },
