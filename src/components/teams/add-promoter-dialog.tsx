@@ -100,7 +100,8 @@ export function AddPromoterDialog({ today }: { today: string }) {
       startsAt: from,
       endsAt: to,
       ...(storeName.trim() && { storeName: storeName.trim() }),
-      ...(pin && { location: pin }),
+      ...(pin && { location: { lat: pin.lat, lng: pin.lng } }),
+      ...(pin?.footprint && { footprint: pin.footprint }),
       ...(place.trim() && { place: place.trim() }),
     };
     const r = await api("/api/teams/assignments", { method: "POST", body });
@@ -208,7 +209,7 @@ export function AddPromoterDialog({ today }: { today: string }) {
                       {pin && <Button variant="ghost" size="sm" onClick={() => setPin(null)}>{t("dialog.pinClear")}</Button>}
                     </div>
                     <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-                      {pin ? <><CircleCheck className="size-4 text-success" aria-hidden="true" />{t("dialog.pinSet")}</> : t("dialog.pinHint")}
+                      {pin ? <><CircleCheck className="size-4 text-success" aria-hidden="true" />{t(pin.footprint ? "dialog.buildingSet" : "dialog.pinSet")}</> : t("dialog.pinHint")}
                     </p>
                     <div className="relative h-56 overflow-hidden rounded-md border border-input bg-muted">
                       <PinMap value={pin} onChange={setPin} label={t("dialog.pinMap")} onUnavailable={() => setPinBroken(true)} />

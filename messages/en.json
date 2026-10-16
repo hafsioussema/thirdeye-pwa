@@ -208,11 +208,12 @@
         "close": "Close",
         "store": "Store",
         "storeHint": "For example Carrefour La Marsa",
-        "pin": "Pin the stand on the map",
-        "pinHint": "Tap the map where the stand is. Optional.",
-        "pinSet": "Stand pinned",
+        "pin": "Place the store on the map",
+        "pinHint": "Zoom in and tap the store's building to use its real outline, or tap anywhere to drop a pin. Optional.",
+        "pinSet": "Stand pinned (no building here)",
         "pinClear": "Remove pin",
-        "pinMap": "Map to pin the stand"
+        "pinMap": "Map to pin the stand",
+        "buildingSet": "Store building selected"
       },
       "errors": {
         "summary": "Please check the form",
@@ -252,7 +253,12 @@
         "marker": "{store}: {count} {state, select, duty {on duty} other {working}}",
         "showAll": "Show all",
         "directions": "Directions",
-        "nobody": "Nobody from your team works on this day."
+        "nobody": "Nobody from your team works on this day.",
+        "layer": "Map style",
+        "layerMap": "Map",
+        "layerSatellite": "Satellite",
+        "layerPhoto": "3D photo",
+        "photoFailed": "Google 3D could not load. Back to the map."
       },
       "showOnMap": "Map"
     }

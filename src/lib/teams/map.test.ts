@@ -9,6 +9,7 @@ const member = (id: string, over: Partial<TeamMember> = {}): TeamMember => ({
   endsAt: '2026-10-20',
   storeName: 'Carrefour La Marsa',
   location: { lat: 36.8781, lng: 10.3247 },
+  footprint: null,
   place: null,
   promoter: { id: `p${id}`, name: `P ${id}`, skills: [], isActive: true, phone: null },
   ...over,

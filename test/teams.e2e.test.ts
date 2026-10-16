@@ -164,6 +164,21 @@ describe('teams: assignments', () => {
     expect((await myTeam(pm)).body[0].location).toEqual({ lat: 36.8781, lng: 10.3247 });
   });
 
+  it('stores the real building outline next to the pin', async () => {
+    const { pm, spId } = await team();
+    const pin = { storeName: 'Monoprix Tunis', location: { lat: 36.8018, lng: 10.1834 } };
+    const ring = [[10.1831, 36.8016], [10.1837, 36.8016], [10.1837, 36.8021], [10.1831, 36.8021], [10.1831, 36.8016]];
+    const ok = { promoterId: spId, startsAt: day(1), endsAt: day(2) };
+    expect((await assign(pm, { ...ok, footprint: ring })).status).toBe(400); // an outline needs its pin
+    expect((await assign(pm, { ...ok, ...pin, footprint: [[10.4, 36.8], [10.41, 36.8], [10.41, 36.81]] })).status).toBe(400); // far away
+    expect((await assign(pm, { ...ok, ...pin, footprint: [[10.18, 36.8]] })).status).toBe(400); // not a ring
+
+    const res = await assign(pm, { ...ok, ...pin, footprint: ring });
+    expect(res.status).toBe(201);
+    expect(res.body.footprint).toEqual(ring);
+    expect((await myTeam(pm)).body[0].footprint).toEqual(ring);
+  });
+
   it('shows a promoter deactivated by HR as inactive', async () => {
     const { pm, spId } = await team();
     await assign(pm, { promoterId: spId, startsAt: day(1), endsAt: day(2) });

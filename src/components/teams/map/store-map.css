@@ -11,3 +11,11 @@
   background-position: center;
   background-repeat: no-repeat;
 }
+
+/* "3D photo": the brand sky behind Google's photorealistic tiles (google-3d.ts) until and above the horizon. */
+.te-photo {
+  background: linear-gradient(to bottom, var(--primary), var(--bg) 45%);
+}
+.dark .te-photo {
+  background: linear-gradient(to bottom, var(--panel), var(--bg) 45%);
+}

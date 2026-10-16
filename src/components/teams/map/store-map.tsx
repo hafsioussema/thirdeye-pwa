@@ -1,14 +1,19 @@
 "use client";
 
-import { type GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl } from "maplibre-gl";
+import { type ExpressionSpecification, type GeoJSONSource, LngLatBounds, Map as MapLibreMap, Marker, NavigationControl } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./store-map.css";
 import { useTheme } from "next-themes";
 import * as React from "react";
-import { DEFAULT_CENTER, MAP_STYLES, type MapStore } from "@/lib/teams/map";
+import { DEFAULT_CENTER, MAP_STYLES, type MapStore, SATELLITE } from "@/lib/teams/map";
 import { cn } from "@/lib/utils";
 import { initials } from "../format";
 import { currentStyle, hasWebGL, prepareMapLibre } from "./maplibre";
+import type { Google3D, PhotoAccess, PhotoStore } from "./google-3d";
+import { type SignLayer, signLayer } from "./sign-layer";
+import { storeShape } from "./store-kit";
+
+export type MapLayer = "map" | "satellite" | "photo";
 
 export type StoreMapProps = {
   stores: MapStore[];
@@ -20,16 +25,31 @@ export type StoreMapProps = {
   fitNonce: number;
   /** Today's view shows a live dot on stores where people are on duty. */
   live: boolean;
+  /** Drawn map, satellite imagery under the labels, or Google's photorealistic 3D ("photo", needs `photoKey`). */
+  layer: MapLayer;
+  /** Access to Google's 3D tiles (Google key or Cesium ion token), when configured. */
+  photo: PhotoAccess | null;
+  /** Google's data attributions for the 3D photo tiles on screen ("" when not shown). */
+  onCredits: (credits: string) => void;
+  /** Google 3D could not start: the parent goes back to the drawn map. */
+  onPhotoFailed: () => void;
   label: string;
   markerLabel: (s: MapStore) => string;
   markerText: (s: MapStore) => string;
 };
 
-/** Half side of a store block, in degrees of latitude (about 20 m). */
-const HALF = 0.00018;
 const FRAME = { pitch: 55, bearing: -17 };
 /** Close to street level: past about 72° the horizon enters the view, so the sky and the haze show behind the buildings. */
-const STORE_VIEW = { zoom: 16.8, pitch: 76, bearing: -28 };
+const STORE_PITCH = 75;
+/** On the 3D photo: less tilt and a little closer, so the store and its street are sharp (far tiles are coarse). */
+const PHOTO_PITCH = 62;
+const PHOTO_ZOOM_BONUS = 0.4;
+/** Markers stand on the store's pin; the chosen one floats above the roof so the facade stays visible. */
+const OFFSET: [number, number] = [0, -6];
+const LIFTED: [number, number] = [0, -34];
+/** Below 1024px a sheet covers the bottom of the map when a store is chosen (team-map-view.tsx). */
+const hasSheet = () => !window.matchMedia("(min-width: 1024px)").matches;
+const NO_PADDING = { top: 0, bottom: 0, left: 0, right: 0 };
 
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -37,34 +57,72 @@ const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)"
 function tokens() {
   const css = getComputedStyle(document.documentElement);
   const v = (name: string) => css.getPropertyValue(name).trim();
+  const dark = document.documentElement.classList.contains("dark");
   return {
     accent: v("--accent"), accentStrong: v("--accent-strong"), building: v("--muted"),
-    bg: v("--bg"), sky: v(document.documentElement.classList.contains("dark") ? "--panel" : "--primary"),
+    bg: v("--bg"), sky: v(dark ? "--panel" : "--primary"),
+    // Hypermarket kit: light hall, petrol canopy, blue glass, grey car park with light bays.
+    hall: v(dark ? "--border-strong" : "--surface"), canopy: v("--primary"), glass: v("--info-fg"),
+    roof: v(dark ? "--border" : "--muted"), cap: v(dark ? "--border" : "--border-strong"), parking: v(dark ? "--muted" : "--border-strong"), bay: v(dark ? "--ink-muted" : "--surface"),
+    pole: v("--ink-muted"),
   };
 }
 
-function storeBlocks(stores: MapStore[], selected: string | null): GeoJSON.FeatureCollection {
-  return {
-    type: "FeatureCollection",
-    features: stores.map((s) => {
-      const dLat = HALF;
-      const dLng = HALF / Math.cos((s.lat * Math.PI) / 180);
-      const ring = [[s.lng - dLng, s.lat - dLat], [s.lng + dLng, s.lat - dLat], [s.lng + dLng, s.lat + dLat], [s.lng - dLng, s.lat + dLat], [s.lng - dLng, s.lat - dLat]];
-      return {
-        type: "Feature",
-        properties: { key: s.key, selected: s.key === selected ? 1 : 0, height: 18 + 12 * s.members.length },
-        geometry: { type: "Polygon", coordinates: [ring] },
-      };
-    }),
-  };
+function storeKits(stores: MapStore[], selected: string | null): GeoJSON.FeatureCollection {
+  return { type: "FeatureCollection", features: stores.flatMap((s) => storeShape(s).features(s.key === selected)) };
 }
 
-/** Sky and light for a cinematic tilt, 3D buildings if the style has none (the dark one), the team's stores in coral. */
-function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null) {
+/** The city's own 3D buildings (from the style, or ours for the dark style): faded in the store view. */
+const cityBuildings = (map: MapLibreMap) => map.getStyle().layers.filter((l) => l.type === "fill-extrusion" && l.id !== "te-stores").map((l) => l.id);
+
+/**
+ * Store view: the neighbouring buildings turn translucent so the hypermarket stands out (and real buildings that happen
+ * to stand where a demo pin was dropped don't cut through it). City view: back to normal.
+ */
+function focusBuildings(map: MapLibreMap, focused: boolean, satellite: boolean) {
+  for (const id of cityBuildings(map)) {
+    map.setPaintProperty(id, "fill-extrusion-opacity-transition", { duration: 600, delay: 0 });
+    // On satellite imagery the real roofs are in the photo, so the drawn city buildings step aside.
+    map.setPaintProperty(id, "fill-extrusion-opacity", satellite ? 0 : focused ? 0.06 : 0.8);
+  }
+}
+
+/** Satellite imagery just under the labels (roads and areas of the drawn map are covered, names stay readable). */
+function addSatellite(map: MapLibreMap, visible: boolean) {
+  const firstLabel = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+  map.addSource("te-satellite", { type: "raster", ...SATELLITE, tiles: [...SATELLITE.tiles] });
+  map.addLayer({ id: "te-satellite", type: "raster", source: "te-satellite", layout: { visibility: visible ? "visible" : "none" } }, firstLabel);
+}
+
+/** A 25 m circle around the pin, for stores without a building outline. */
+function circleRing(s: MapStore): [number, number][] {
+  const dLat = 25 / 111_320;
+  const dLng = dLat / Math.cos((s.lat * Math.PI) / 180);
+  const ring = Array.from({ length: 32 }, (_, i) => {
+    const a = (i / 32) * 2 * Math.PI;
+    return [s.lng + Math.cos(a) * dLng, s.lat + Math.sin(a) * dLat] as [number, number];
+  });
+  ring.push(ring[0]);
+  return ring;
+}
+
+/** The team's buildings to outline on the 3D photo: the real outline when known, a circle otherwise. */
+const photoStores = (stores: MapStore[], selected: string | null): PhotoStore[] =>
+  stores.map((s) => ({ key: s.key, ring: s.footprint?.length ? s.footprint : circleRing(s), selected: s.key === selected }));
+
+/** Text colour (readable on the coral accent) and the app's font, for the store names painted on the signs. */
+const signLook = () => ({
+  color: getComputedStyle(document.documentElement).getPropertyValue("--on-accent").trim(),
+  font: getComputedStyle(document.body).fontFamily,
+});
+
+/** Sky and light for a cinematic tilt, 3D buildings if the style has none (the dark one), the team's hypermarkets in 3D. */
+function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null, signs: SignLayer | null, satellite: boolean) {
   const c = tokens();
   // Brand sky (petrol) fading into a light haze at the horizon. Only visible past about 72° of tilt (the store view).
   map.setSky({ "sky-color": c.sky, "horizon-color": c.bg, "fog-color": c.bg, "sky-horizon-blend": 0.85, "horizon-fog-blend": 0.8, "fog-ground-blend": 0.25, "atmosphere-blend": 0.9 });
   map.setLight({ anchor: "viewport", intensity: 0.35, position: [1.2, 200, 40] });
+  addSatellite(map, satellite);
   const hasBuildings = map.getStyle().layers.some((l) => l.type === "fill-extrusion");
   if (!hasBuildings && map.getSource("openmaptiles")) {
     map.addLayer({
@@ -81,24 +139,40 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
       },
     });
   }
-  map.addSource("te-stores", { type: "geojson", data: storeBlocks(stores, selected) });
+  map.addSource("te-stores", { type: "geojson", data: storeKits(stores, selected) });
+  const brand: ExpressionSpecification = ["case", ["==", ["get", "selected"], 1], c.accentStrong, c.accent];
   map.addLayer({
     id: "te-stores",
     type: "fill-extrusion",
     source: "te-stores",
     paint: {
-      "fill-extrusion-color": ["case", ["==", ["get", "selected"], 1], c.accentStrong, c.accent],
-      "fill-extrusion-height": ["case", ["==", ["get", "selected"], 1], ["*", ["get", "height"], 1.6], ["get", "height"]],
-      "fill-extrusion-opacity": 0.92,
+      "fill-extrusion-color": [
+        "match", ["get", "part"],
+        ["sign", "panel"], brand,
+        "canopy", c.canopy,
+        "glass", c.glass,
+        "roof", c.roof,
+        "cap", c.cap,
+        "parking", c.parking,
+        "bay", c.bay,
+        "pole", c.pole,
+        c.hall,
+      ],
+      "fill-extrusion-base": ["get", "base"],
+      "fill-extrusion-height": ["get", "height"],
+      "fill-extrusion-opacity": 1,
     },
   });
+  if (signs) map.addLayer(signs); // the store names, on the sign bands
 }
 
 /**
  * A focusable marker: up to three promoter avatars, a live dot today, and a short text (status never by colour alone).
+ * On the 3D photo it is compact (avatars only, the store name and status stay in its label, the list and the sheet)
+ * so it hides as little of the real street as possible.
  * MapLibre moves the outer element with a transform, so the entrance animation lives on the inner button.
  */
-function markerElement(s: MapStore, index: number, label: string, text: string, live: boolean, onClick: () => void) {
+function markerElement(s: MapStore, index: number, label: string, text: string, live: boolean, compact: boolean, onClick: () => void) {
   const outer = document.createElement("div");
   const button = document.createElement("button");
   button.type = "button";
@@ -106,8 +180,9 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
   button.dataset.name = s.name;
   button.dataset.text = text;
   button.style.animationDelay = `${index * 70}ms`;
+  button.dataset.compact = String(compact);
   button.className =
-    "flex min-h-11 items-center gap-2 rounded-pill border border-border bg-card py-1 ps-1 pe-3 text-sm font-semibold text-card-foreground shadow-[var(--shadow-float)] transition-transform duration-[var(--dur-fast)] hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[selected=true]:scale-110 data-[selected=true]:border-primary motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-75 motion-safe:fill-mode-backwards motion-safe:duration-300";
+    "flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-pill border border-border bg-card py-1 ps-1 text-sm font-semibold text-card-foreground shadow-[var(--shadow-float)] transition-transform duration-[var(--dur-fast)] hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[selected=true]:scale-110 data-[selected=true]:border-primary data-[compact=false]:pe-3 data-[compact=true]:pe-1 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-75 motion-safe:fill-mode-backwards motion-safe:duration-300";
   const faces = document.createElement("span");
   faces.className = "flex -space-x-2";
   faces.setAttribute("aria-hidden", "true");
@@ -136,12 +211,13 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
     dot.append(ping, core);
     button.append(dot);
   }
-  const caption = document.createElement("span");
-  caption.setAttribute("aria-hidden", "true");
-  caption.dataset.caption = "";
-  caption.className = "max-w-48 truncate";
-  caption.textContent = text;
-  button.append(caption);
+  if (!compact) {
+    const caption = document.createElement("span");
+    caption.setAttribute("aria-hidden", "true");
+    caption.className = "max-w-48 truncate";
+    caption.textContent = text;
+    button.append(caption);
+  }
   button.addEventListener("click", (e) => {
     e.stopPropagation();
     onClick();
@@ -151,17 +227,20 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
 }
 
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, label, markerLabel, markerText }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, markerLabel, markerText }: StoreMapProps) {
+  const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
   const markers = React.useRef<Map<string, Marker>>(new Map());
-  const latest = React.useRef({ stores, selected, onSelect, onUnavailable });
+  const signs = React.useRef<SignLayer | null>(null);
+  const photoOverlay = React.useRef<Google3D | null>(null);
+  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed });
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? "dark" : "light";
   const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    latest.current = { stores, selected, onSelect, onUnavailable };
+    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed };
   });
 
   // Create the map once, wide and flat: the first camera move below is the intro.
@@ -173,6 +252,8 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       return;
     }
     prepareMapLibre();
+    signs.current = signLayer(signLook);
+    signs.current.setStores(latest.current.stores);
     const m = new MapLibreMap({
       container: el,
       style: currentStyle(),
@@ -192,7 +273,12 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       console.warn("Team map:", e.error?.message ?? e);
       if (!loaded) latest.current.onUnavailable();
     });
-    m.on("style.load", () => addLayers(m, latest.current.stores, latest.current.selected)); // again after each theme switch
+    m.on("style.load", () => {
+      // Again after each theme switch.
+      const now = latest.current;
+      addLayers(m, now.stores, now.selected, signs.current, now.satellite);
+      focusBuildings(m, now.stores.some((x) => x.key === now.selected), now.satellite);
+    });
     m.once("load", () => {
       loaded = true;
       window.clearTimeout(giveUp);
@@ -225,11 +311,63 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     for (const mk of placed.values()) mk.remove();
     placed.clear();
     stores.forEach((s, i) => {
-      const el = markerElement(s, i, markerLabel(s), markerText(s), live, () => latest.current.onSelect(s.key));
-      placed.set(s.key, new Marker({ element: el, anchor: "bottom", offset: [0, -6] }).setLngLat([s.lng, s.lat]).addTo(m));
+      const el = markerElement(s, i, markerLabel(s), markerText(s), live, layer === "photo", () => latest.current.onSelect(s.key));
+      placed.set(s.key, new Marker({ element: el, anchor: "bottom", offset: s.key === latest.current.selected ? LIFTED : OFFSET }).setLngLat([s.lng, s.lat]).addTo(m));
     });
-    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeBlocks(stores, latest.current.selected));
-  }, [stores, ready, live, markerLabel, markerText]);
+    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(stores, latest.current.selected));
+    signs.current?.setStores(stores);
+    photoOverlay.current?.setStores(photoStores(stores, latest.current.selected));
+  }, [stores, ready, live, layer, markerLabel, markerText]);
+
+  // Map / Satellite switch.
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !m.getLayer("te-satellite")) return;
+    m.setLayoutProperty("te-satellite", "visibility", satellite ? "visible" : "none");
+    focusBuildings(m, latest.current.stores.some((x) => x.key === latest.current.selected), satellite);
+  }, [satellite, ready]);
+
+  // "3D photo": Google's photorealistic tiles in a layer right above the map canvas and below the markers, moved with
+  // the MapLibre camera on every frame. Only that layer is visible there (the drawn map and our stores are under it).
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || layer !== "photo" || !photo) return;
+    let alive = true;
+    let overlay: Google3D | null = null;
+    const host = document.createElement("div");
+    host.className = "te-photo absolute inset-0";
+    const sync = () => {
+      const c = m.getCenter();
+      const p = m.getPadding();
+      overlay?.setCamera({ longitude: c.lng, latitude: c.lat, zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing(), padding: { top: p.top ?? 0, bottom: p.bottom ?? 0, left: p.left ?? 0, right: p.right ?? 0 } });
+    };
+    import("./google-3d")
+      .then(async ({ createGoogle3D }) => {
+        if (!alive) return;
+        m.getCanvas().insertAdjacentElement("afterend", host);
+        const made = await createGoogle3D(host, photo, (credits) => latest.current.onCredits(credits));
+        if (!alive) return made.destroy();
+        overlay = made;
+        photoOverlay.current = made;
+        made.setStores(photoStores(latest.current.stores, latest.current.selected));
+        sync();
+        m.on("move", sync);
+        m.on("resize", sync);
+      })
+      .catch((e) => {
+        console.warn("Google 3D:", e);
+        latest.current.onPhotoFailed();
+      });
+    return () => {
+      alive = false;
+      m.off("move", sync);
+      m.off("resize", sync);
+      overlay?.destroy();
+      photoOverlay.current = null;
+      host.remove();
+      latest.current.onCredits("");
+    };
+  }, [layer, photo, ready]);
 
   // Camera: the intro flight on load, a flight to the chosen store, or framing the whole team ("Show all", another day).
   // These flights are the page's one orchestrated moment; with reduced motion they are jumps.
@@ -243,22 +381,38 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       const button = mk.getElement().firstElementChild as HTMLElement | null;
       if (!button) continue;
       button.dataset.selected = String(key === selected);
-      const caption = button.querySelector<HTMLElement>("[data-caption]");
-      if (caption) caption.textContent = key === selected ? `${button.dataset.name} · ${button.dataset.text}` : (button.dataset.text ?? "");
+      mk.setOffset(key === selected ? LIFTED : OFFSET);
     }
-    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeBlocks(list, selected));
+    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(list, selected));
+    focusBuildings(m, Boolean(list.find((x) => x.key === selected)), latest.current.satellite);
+    photoOverlay.current?.setStores(photoStores(list, selected));
 
     const still = reducedMotion();
     const first = intro.current;
     intro.current = false;
     const s = list.find((x) => x.key === selected);
     if (s) {
-      m.flyTo({ center: [s.lng, s.lat], ...STORE_VIEW, duration: still ? 0 : first ? 2800 : 1600 });
+      // Keep the store in the part of the map the sheet does not cover.
+      const padding = hasSheet() ? { ...NO_PADDING, bottom: Math.round(m.getContainer().clientHeight * 0.36) } : NO_PADDING;
+      // Straight at the facade: the real building's shop front, or the generic hypermarket's.
+      const shape = storeShape(s);
+      const onPhoto = latest.current.layer === "photo";
+      // Store zooms are made for a map about 720px wide: on a phone, step back so the whole building still fits.
+      const narrow = Math.max(0, Math.log2(720 / m.getContainer().clientWidth));
+      m.flyTo({
+        center: shape.focus,
+        zoom: (onPhoto ? Math.min(19.4, shape.zoom + PHOTO_ZOOM_BONUS) : shape.zoom) - narrow,
+        pitch: onPhoto ? PHOTO_PITCH : STORE_PITCH,
+        bearing: shape.bearing,
+        padding,
+        duration: still ? 0 : first ? 2800 : 1600,
+      });
       return;
     }
     if (!list.length) return;
     const bounds = new LngLatBounds();
     for (const x of list) bounds.extend([x.lng, x.lat]);
+    m.setPadding(NO_PADDING); // drop the sheet padding of a previous store view
     const narrow = m.getContainer().clientWidth < 640;
     const camera = m.cameraForBounds(bounds, { padding: narrow ? 60 : 110, maxZoom: 14.5, ...FRAME });
     if (!camera) return;
@@ -266,7 +420,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     if (still) m.jumpTo(target);
     else if (first) m.flyTo({ ...target, duration: 2800, curve: 1.6 });
     else m.easeTo({ ...target, duration: 1000 });
-  }, [selected, ready, storeKeys, fitNonce]);
+  }, [selected, ready, storeKeys, fitNonce, layer]);
 
   return (
     // MapLibre's CSS makes its container `position: relative`, so the container fills a positioned wrapper instead.

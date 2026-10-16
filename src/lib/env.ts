@@ -29,6 +29,10 @@ function load() {
     appOrigin: process.env.APP_ORIGIN || undefined,
     // OpenAPI docs at /api/docs: on outside production, opt in with ENABLE_SWAGGER=true
     swaggerEnabled: process.env.ENABLE_SWAGGER ? process.env.ENABLE_SWAGGER === 'true' : !isProd,
+    // Optional browser key (restrict it by HTTP referrer) for Google Photorealistic 3D Tiles on the Team map.
+    googleMapsKey: process.env.GOOGLE_MAPS_API_KEY || undefined,
+    // Or a free Cesium ion token (limit it to the Google Photorealistic 3D Tiles asset and your domains in ion).
+    cesiumIonToken: process.env.CESIUM_ION_TOKEN || undefined,
   };
 }
 

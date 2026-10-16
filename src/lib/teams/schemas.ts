@@ -9,6 +9,12 @@ export const day = z.string().refine(isRealDay, 'must be a real day as YYYY-MM-D
 /** A pin on the real map (WGS 84). */
 export const location = z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
 
+/** A building outline: a closed or open ring of [lng, lat] points (the first point may be repeated at the end). */
+export const footprint = z.array(z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)])).min(3).max(200);
+
+/** About 1 km: an outline belongs to the pinned store, not to a building across town. */
+const NEAR = 0.01;
+
 /** The PM never sends their own id: the team owner is always the caller. */
 export const createAssignmentBody = z
   .strictObject({
@@ -17,10 +23,16 @@ export const createAssignmentBody = z
     endsAt: day.describe('Last working day, inclusive'),
     storeName: z.string().trim().min(1).max(80).optional(),
     location: location.optional().describe('The stand on the Team map; needs storeName'),
+    footprint: footprint.optional().describe("The store building's outline, drawn in 3D on the Team map; needs location"),
     place: z.string().trim().min(1).max(120).optional().describe('Where in the store, e.g. aisle 7'),
   })
   .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
-  .refine((b) => !b.location || b.storeName, { path: ['storeName'], message: 'is required with a location' });
+  .refine((b) => !b.location || b.storeName, { path: ['storeName'], message: 'is required with a location' })
+  .refine((b) => !b.footprint || b.location, { path: ['location'], message: 'is required with a footprint' })
+  .refine(
+    (b) => !b.footprint || !b.location || b.footprint.every(([lng, lat]) => Math.abs(lng - b.location!.lng) < NEAR && Math.abs(lat - b.location!.lat) < NEAR),
+    { path: ['footprint'], message: 'must be around the location' },
+  );
 
 /** Both or neither: with a period, promoters busy during it are left out. */
 export const availablePromotersQuery = z
@@ -38,6 +50,7 @@ export const teamMemberResponse = z.object({
   endsAt: z.string(),
   storeName: z.string().nullable(),
   location: z.object({ lat: z.number(), lng: z.number() }).nullable(),
+  footprint: z.array(z.tuple([z.number(), z.number()])).nullable().describe('Building outline, [lng, lat] points'),
   place: z.string().nullable(),
   promoter: z.object({
     id: z.string(),

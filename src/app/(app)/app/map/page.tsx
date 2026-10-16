@@ -1,10 +1,12 @@
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
+import type { PhotoAccess } from "@/components/teams/map/google-3d";
 import { TeamMapView } from "@/components/teams/map/team-map-view";
 import { localeFor } from "@/i18n/locale";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
+import { env } from "@/lib/env";
 import { dayString, today } from "@/lib/teams/days";
 import { listMyTeam } from "@/lib/teams/service";
 
@@ -19,10 +21,13 @@ export default async function Page({ searchParams }: PageProps<"/app/map">) {
   const { focus } = await searchParams;
   await connectDb();
   const members = await listMyTeam(user);
+  const { googleMapsKey, cesiumIonToken } = env();
+  // "3D photo" access: a Google key if there is one, otherwise a Cesium ion token, otherwise the option is hidden.
+  const photo: PhotoAccess | null = googleMapsKey ? { provider: "google", key: googleMapsKey } : cesiumIonToken ? { provider: "ion", token: cesiumIonToken } : null;
   return (
     <div className="grid max-w-7xl gap-4">
       <PageHeader className="mb-0" title={t("title")} lead={t("lead")} />
-      <TeamMapView members={members} today={dayString(today())} focus={typeof focus === "string" ? focus : null} />
+      <TeamMapView members={members} today={dayString(today())} focus={typeof focus === "string" ? focus : null} photo={photo} />
     </div>
   );
 }
