@@ -34,6 +34,11 @@ export type MapStore = {
   footprint: [number, number][] | null;
   /** Promoters working at this store on the chosen day. */
   members: TeamMember[];
+  /**
+   * Nobody can work here that day although the store is staffed: nobody is planned between two periods (a gap), or
+   * only accounts HR deactivated are. The PM finds cover from the map.
+   */
+  uncovered: boolean;
 };
 
 /** Works on that day: a current assignment (planned or active) whose period covers it. Days are "YYYY-MM-DD". */
@@ -45,28 +50,44 @@ export const storeKey = (m: TeamMember) =>
   m.location ? `${(m.storeName ?? m.place ?? '').toLowerCase()}|${m.location.lat.toFixed(5)}|${m.location.lng.toFixed(5)}` : null;
 
 /**
- * Who works where on `day`, grouped by store, busiest store first (also the order of the list next to the map).
+ * Who works where on `day`, grouped by store, stores that need cover first (also the order of the list next to the
+ * map), then the busiest. A store with nobody that day is listed only when it is a gap: someone worked there before
+ * and someone is planned after (a campaign that has not started or is over is not a gap).
  * People working that day without a pin are returned apart so the list can still show them.
  */
 export function storesOnDay(members: TeamMember[], day: string): { stores: MapStore[]; unpinned: TeamMember[] } {
   const byKey = new Map<string, MapStore>();
+  const before = new Set<string>();
+  const after = new Set<string>();
   const unpinned: TeamMember[] = [];
   for (const m of members) {
-    if (!worksOn(m, day)) continue;
     const key = storeKey(m);
-    if (!key || !m.location) {
-      unpinned.push(m);
-      continue;
-    }
-    const store = byKey.get(key) ?? { key, name: m.storeName ?? m.place ?? '', lat: m.location.lat, lng: m.location.lng, footprint: null, members: [] };
+    const working = worksOn(m, day);
+    if (working && (!key || !m.location)) unpinned.push(m);
+    if (!key || !m.location || m.status === 'cancelled') continue;
+    const store = byKey.get(key) ?? { key, name: m.storeName ?? m.place ?? '', lat: m.location.lat, lng: m.location.lng, footprint: null, members: [], uncovered: false };
     store.footprint ??= m.footprint;
-    store.members.push(m);
     byKey.set(key, store);
+    if (working) store.members.push(m);
+    else if (m.startsAt < day) before.add(key);
+    else if (m.startsAt > day) after.add(key);
   }
-  const stores = [...byKey.values()];
-  for (const s of stores) s.members.sort((a, b) => a.promoter.name.localeCompare(b.promoter.name));
-  stores.sort((a, b) => b.members.length - a.members.length || a.name.localeCompare(b.name));
+  const stores = [...byKey.values()].filter((s) => s.members.length || (before.has(s.key) && after.has(s.key)));
+  for (const s of stores) {
+    s.members.sort((a, b) => a.promoter.name.localeCompare(b.promoter.name));
+    s.uncovered = !s.members.some((m) => m.promoter.isActive);
+  }
+  stores.sort((a, b) => Number(b.uncovered) - Number(a.uncovered) || b.members.length - a.members.length || a.name.localeCompare(b.name));
   return { stores, unpinned };
+}
+
+/** Straight-line distance in km between two points (haversine). */
+export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }) {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 12_742 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
 /** The next `MAP_DAYS` days from `today`, as "YYYY-MM-DD". */

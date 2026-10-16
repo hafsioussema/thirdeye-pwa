@@ -18,6 +18,24 @@ import { storeShape } from "./store-kit";
 
 export type MapLayer = "map" | "satellite" | "photo";
 
+/**
+ * What the map shows on top of the day's stores while the PM finds cover or plans visits; the camera frames `points`
+ * each time `id` changes.
+ */
+export type MapGuide = {
+  id: string;
+  points: [number, number][];
+  /** Dashed lines with a label halfway (cover: from each candidate's store to the store to cover). */
+  links: { from: [number, number]; to: [number, number]; label: string }[];
+  /** A route through these points, in order, with a label for each leg (visit plan). */
+  path: [number, number][];
+  pathLabels: string[];
+  /** Small pins that are not stores of the day: where candidates work, the PM's position. */
+  pins: { key: string; at: [number, number]; text: string; kind: "candidate" | "you" }[];
+  /** Visit order shown on store markers. */
+  order: Record<string, number>;
+};
+
 export type StoreMapProps = {
   stores: MapStore[];
   selected: string | null;
@@ -39,6 +57,8 @@ export type StoreMapProps = {
   label: string;
   /** Text of the button that stops the tour around a chosen store. */
   stopTourLabel: string;
+  /** Cover candidates or the visit plan, drawn over the stores. */
+  guide: MapGuide | null;
   markerLabel: (s: MapStore) => string;
   markerText: (s: MapStore) => string;
 };
@@ -176,6 +196,61 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
   if (signs) map.addLayer(signs); // the store names, on the sign bands
 }
 
+/** Lucide's "triangle-alert" (ISC licence), for markers built outside React. */
+const WARNING_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+
+/** A small pin for the guide: where a cover candidate works, or "You". Not focusable: the panel lists the same. */
+function guidePin(pin: MapGuide["pins"][number]) {
+  const el = document.createElement("div");
+  el.setAttribute("aria-hidden", "true");
+  el.className =
+    pin.kind === "you"
+      ? "flex items-center gap-1.5 rounded-pill bg-card py-1 pe-2.5 ps-1 text-xs font-semibold text-card-foreground shadow-[var(--shadow-float)]"
+      : "rounded-pill border-2 border-dashed border-primary bg-card px-2.5 py-1 text-xs font-semibold text-card-foreground shadow-[var(--shadow-float)]";
+  if (pin.kind === "you") {
+    const dot = document.createElement("span");
+    dot.className = "size-3.5 rounded-pill bg-info ring-4 ring-info-soft";
+    el.append(dot);
+  }
+  el.append(pin.text);
+  return el;
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+
+/** Lines and labels of the guide, in screen space (redrawn as the camera moves), between the photo and the markers. */
+function drawGuide(svg: SVGSVGElement, m: MapLibreMap, guide: MapGuide | null) {
+  svg.replaceChildren();
+  if (!guide) return;
+  const at = (p: [number, number]) => m.project(p);
+  const make = (tag: string, attrs: Record<string, string | number>) => {
+    const el = document.createElementNS(SVG, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    svg.append(el);
+    return el;
+  };
+  const label = (x: number, y: number, text: string) => {
+    const t = make("text", { x, y, "text-anchor": "middle", "dominant-baseline": "central", "paint-order": "stroke", "stroke-width": 5, "stroke-linejoin": "round", class: "fill-foreground stroke-card text-xs font-semibold" });
+    t.textContent = text;
+  };
+  if (guide.path.length > 1) {
+    const points = guide.path.map((p) => { const q = at(p); return `${q.x},${q.y}`; }).join(" ");
+    make("polyline", { points, fill: "none", "stroke-width": 8, "stroke-linecap": "round", "stroke-linejoin": "round", class: "stroke-card" });
+    make("polyline", { points, fill: "none", "stroke-width": 4, "stroke-linecap": "round", "stroke-linejoin": "round", class: "stroke-primary" });
+    guide.path.slice(1).forEach((p, i) => {
+      const [a, b] = [at(guide.path[i]), at(p)];
+      if (guide.pathLabels[i]) label((a.x + b.x) / 2, (a.y + b.y) / 2, guide.pathLabels[i]);
+    });
+  }
+  for (const link of guide.links) {
+    const [a, b] = [at(link.from), at(link.to)];
+    make("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, "stroke-width": 6, "stroke-linecap": "round", class: "stroke-card" });
+    make("line", { x1: a.x, y1: a.y, x2: b.x, y2: b.y, "stroke-width": 2.5, "stroke-dasharray": "7 6", "stroke-linecap": "round", class: "stroke-primary" });
+    label((a.x + b.x) / 2, (a.y + b.y) / 2, link.label);
+  }
+}
+
 /**
  * One slow turn around a store, ending where it started (facing the shop front). The view's centre circles the
  * building's centre, so the building stays in place while the camera goes round it. Returns a function that stops it.
@@ -210,7 +285,7 @@ function orbit(m: MapLibreMap, around: [number, number], done: () => void): () =
  * so it hides as little of the real street as possible.
  * MapLibre moves the outer element with a transform, so the entrance animation lives on the inner button.
  */
-function markerElement(s: MapStore, index: number, label: string, text: string, live: boolean, compact: boolean, onClick: () => void) {
+function markerElement(s: MapStore, index: number, label: string, text: string, live: boolean, compact: boolean, stop: number | undefined, onClick: () => void) {
   const outer = document.createElement("div");
   const button = document.createElement("button");
   button.type = "button";
@@ -219,8 +294,9 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
   button.dataset.text = text;
   button.style.animationDelay = `${index * 70}ms`;
   button.dataset.compact = String(compact);
+  button.dataset.uncovered = String(s.uncovered);
   button.className =
-    "flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-pill border border-border bg-card py-1 ps-1 text-sm font-semibold text-card-foreground shadow-[var(--shadow-float)] transition-transform duration-[var(--dur-fast)] hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[selected=true]:scale-110 data-[selected=true]:border-primary data-[compact=false]:pe-3 data-[compact=true]:pe-1 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-75 motion-safe:fill-mode-backwards motion-safe:duration-300";
+    "relative flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-pill border border-border bg-card py-1 ps-1 text-sm font-semibold text-card-foreground shadow-[var(--shadow-float)] transition-transform duration-[var(--dur-fast)] hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[selected=true]:scale-110 data-[selected=true]:border-primary data-[compact=false]:pe-3 data-[compact=true]:pe-1 data-[uncovered=true]:border-2 data-[uncovered=true]:border-dashed data-[uncovered=true]:border-warning data-[uncovered=true]:bg-warning-soft motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-75 motion-safe:fill-mode-backwards motion-safe:duration-300";
   const faces = document.createElement("span");
   faces.className = "flex -space-x-2";
   faces.setAttribute("aria-hidden", "true");
@@ -236,8 +312,23 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
     more.textContent = `+${s.members.length - 3}`;
     faces.append(more);
   }
+  if (!s.members.length) {
+    // Nobody there that day: a warning sign instead of faces (the caption and the label say it in words).
+    const sign = document.createElement("span");
+    sign.setAttribute("aria-hidden", "true");
+    sign.className = "grid size-8 place-items-center rounded-pill bg-card text-warning";
+    sign.innerHTML = WARNING_ICON;
+    faces.append(sign);
+  }
   button.append(faces);
-  if (live) {
+  if (stop !== undefined) {
+    const badge = document.createElement("span");
+    badge.setAttribute("aria-hidden", "true");
+    badge.className = "absolute -start-2 -top-2 grid size-6 place-items-center rounded-pill bg-primary text-xs font-bold text-primary-foreground ring-2 ring-card";
+    badge.textContent = String(stop);
+    button.append(badge);
+  }
+  if (live && !s.uncovered) {
     // "Live" dot: the ping is transform/opacity only and stops with reduced motion.
     const dot = document.createElement("span");
     dot.setAttribute("aria-hidden", "true");
@@ -265,7 +356,7 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
 }
 
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, markerLabel, markerText }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText }: StoreMapProps) {
   const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
@@ -274,14 +365,16 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
   const photoOverlay = React.useRef<Google3D | null>(null);
   const [touring, setTouring] = React.useState(false);
   const stopTour = React.useRef<(() => void) | null>(null);
-  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed });
+  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide });
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? "dark" : "light";
   const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed };
+    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide };
   });
+
+  const orderKey = guide ? JSON.stringify(guide.order) : "";
 
   // Create the map once, wide and flat: the first camera move below is the intro.
   React.useEffect(() => {
@@ -351,13 +444,44 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     for (const mk of placed.values()) mk.remove();
     placed.clear();
     stores.forEach((s, i) => {
-      const el = markerElement(s, i, markerLabel(s), markerText(s), live, layer === "photo", () => latest.current.onSelect(s.key));
+      const el = markerElement(s, i, markerLabel(s), markerText(s), live, layer === "photo", latest.current.guide?.order[s.key], () => latest.current.onSelect(s.key));
       placed.set(s.key, new Marker({ element: el, anchor: "bottom", offset: s.key === latest.current.selected ? LIFTED : OFFSET }).setLngLat([s.lng, s.lat]).addTo(m));
     });
     (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(stores, latest.current.selected));
     signs.current?.setStores(stores);
     photoOverlay.current?.setStores(photoStores(stores, latest.current.selected));
-  }, [stores, ready, live, layer, markerLabel, markerText]);
+  }, [stores, ready, live, layer, markerLabel, markerText, orderKey]);
+
+  // The guide: lines in an SVG layer above the photo and below the markers, pins as small markers.
+  const guideSvg = React.useRef<SVGSVGElement | null>(null);
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "pointer-events-none absolute inset-0 size-full overflow-visible");
+    (m.getCanvasContainer().querySelector(".te-photo") ?? m.getCanvas()).insertAdjacentElement("afterend", svg);
+    guideSvg.current = svg;
+    const draw = () => drawGuide(svg, m, latest.current.guide);
+    draw();
+    m.on("move", draw);
+    m.on("resize", draw);
+    return () => {
+      m.off("move", draw);
+      m.off("resize", draw);
+      svg.remove();
+      guideSvg.current = null;
+    };
+  }, [ready]);
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    if (guideSvg.current) drawGuide(guideSvg.current, m, guide);
+    const pins = (guide?.pins ?? []).map((pin) => new Marker({ element: guidePin(pin), anchor: "bottom", offset: [0, -4] }).setLngLat(pin.at).addTo(m));
+    return () => {
+      for (const pin of pins) pin.remove();
+    };
+  }, [guide, ready]);
 
   // Map / Satellite switch.
   React.useEffect(() => {
@@ -412,6 +536,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
   // Camera: the intro flight on load, a flight to the chosen store, or framing the whole team ("Show all", another day).
   // These flights are the page's one orchestrated moment; with reduced motion they are jumps.
   const intro = React.useRef(true);
+  const guideId = guide?.id ?? null;
   const storeKeys = stores.map((s) => s.key).join("\n");
   React.useEffect(() => {
     const m = map.current;
@@ -430,6 +555,20 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     const still = reducedMotion();
     const first = intro.current;
     intro.current = false;
+
+    // Finding cover or planning visits: frame everything the guide shows, above the phone sheet.
+    const g = latest.current.guide;
+    if (g?.points.length) {
+      const bounds = new LngLatBounds();
+      for (const p of g.points) bounds.extend(p);
+      const sheet = hasSheet() ? Math.round(m.getContainer().clientHeight * 0.45) : 0;
+      m.setPadding(NO_PADDING);
+      const view = { pitch: 45, bearing: m.getBearing() };
+      const camera = m.cameraForBounds(bounds, { padding: { top: 70, bottom: 50 + sheet, left: 50, right: 70 }, maxZoom: 15.5, ...view });
+      if (camera) m.easeTo({ ...camera, ...view, duration: still ? 0 : 1000 });
+      return;
+    }
+
     const s = list.find((x) => x.key === selected);
     if (s) {
       // Keep the store in the part of the map the sheet does not cover.
@@ -482,7 +621,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     if (still) m.jumpTo(target);
     else if (first) m.flyTo({ ...target, duration: 2800, curve: 1.6 });
     else m.easeTo({ ...target, duration: 1000 });
-  }, [selected, ready, storeKeys, fitNonce, layer]);
+  }, [selected, ready, storeKeys, fitNonce, layer, guideId]);
 
   return (
     // MapLibre's CSS makes its container `position: relative`, so the container fills a positioned wrapper instead.

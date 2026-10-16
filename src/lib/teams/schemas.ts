@@ -34,6 +34,12 @@ export const createAssignmentBody = z
     { path: ['footprint'], message: 'must be around the location' },
   );
 
+/** Hands the rest of an assignment to another promoter, from `from` (today if left out) to its last day. */
+export const replaceAssignmentBody = z.strictObject({
+  promoterId: objectId,
+  from: day.optional().describe('First day of the replacement; today if left out'),
+});
+
 /** Both or neither: with a period, promoters busy during it are left out. */
 export const availablePromotersQuery = z
   .strictObject({ from: day.optional(), to: day.optional() })
@@ -59,6 +65,11 @@ export const teamMemberResponse = z.object({
     isActive: z.boolean().describe('false once HR deactivated the account'),
     phone: z.string().nullable().describe('Only while the assignment is planned or active'),
   }),
+});
+
+export const replaceResponse = z.object({
+  replaced: teamMemberResponse.describe('The original assignment, now ending the day before (or cancelled)'),
+  replacement: teamMemberResponse.describe('The new assignment, same store and place, until the original last day'),
 });
 
 export const availablePromoterResponse = z.object({ id: z.string(), name: z.string(), skills: z.array(z.string()) });
