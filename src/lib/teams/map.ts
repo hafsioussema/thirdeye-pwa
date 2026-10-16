@@ -35,6 +35,8 @@ export type MapStore = {
   footprint: [number, number][] | null;
   /** Promoters working at this store on the chosen day. */
   members: TeamMember[];
+  /** Where in the store the current (planned or active) assignments are, e.g. "Aisle 7": the stands of the store plan. */
+  places: (string | null)[];
   /**
    * Nobody can work here that day although the store is staffed: nobody is planned between two periods (a gap), or
    * only accounts HR deactivated are. The PM finds cover from the map.
@@ -66,9 +68,10 @@ export function storesOnDay(members: TeamMember[], day: string): { stores: MapSt
     const working = worksOn(m, day);
     if (working && (!key || !m.location)) unpinned.push(m);
     if (!key || !m.location || m.status === 'cancelled') continue;
-    const store = byKey.get(key) ?? { key, name: m.storeName ?? m.place ?? '', lat: m.location.lat, lng: m.location.lng, footprint: null, members: [], uncovered: false };
+    const store = byKey.get(key) ?? { key, name: m.storeName ?? m.place ?? '', lat: m.location.lat, lng: m.location.lng, footprint: null, members: [], places: [], uncovered: false };
     store.footprint ??= m.footprint;
     byKey.set(key, store);
+    if (m.status === 'active' || m.status === 'planned') store.places.push(m.place);
     if (working) store.members.push(m);
     else if (m.startsAt < day) before.add(key);
     else if (m.startsAt > day) after.add(key);

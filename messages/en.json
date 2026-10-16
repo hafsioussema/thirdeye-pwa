@@ -299,7 +299,21 @@
         "layerSatellite": "Satellite",
         "layerPhoto": "3D photo",
         "photoFailed": "Google 3D could not load. Back to the map.",
-        "photoLost": "3D photo stopped: this device ran out of graphics memory. Back to the map."
+        "photoLost": "3D photo stopped: this device ran out of graphics memory. Back to the map.",
+        "plan": {
+          "seeInside": "See inside",
+          "back": "Back to the store",
+          "title": "Inside {store}",
+          "lead": "{day}: {count, plural, =0 {no stand} one {# stand} other {# stands}}, each promoter on their stand.",
+          "noStands": "No stand is given for this store yet. Add the place in the store when you assign a promoter.",
+          "noPlace": "Stand not given",
+          "showStand": "Show on the plan",
+          "nobody": "Nobody on this stand",
+          "estimated": "Stands are placed from their names (entrance, aisle number, corner, other stands along the back wall).",
+          "standLabel": "{place}: {names}",
+          "standEmpty": "{place}: nobody",
+          "region": "3D plan of {store}"
+        }
       },
       "showOnMap": "Map"
     }

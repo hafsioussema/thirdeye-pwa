@@ -1,0 +1,213 @@
+// The store plan: the inside of a team store, drawn in its real building on the Team map (README 6.4, store view).
+//
+// Stands are not stored as positions yet (S4-7 adds `floorSpot`), so each stand is placed from its name:
+// * "Entrance", "Front stand", a stand without a name: just inside the entrance;
+// * "Aisle 7": at the head of the 7th aisle (counted from the left as you walk in); in a store with fewer aisles the
+//   count goes round again, at the far end of the aisles;
+// * "... corner": a back corner; "Checkout", "Till": the front, to the right of the entrance;
+// * anything else ("Fresh food aisle", "Beauty aisle"): spread along the back wall, in alphabetical order.
+// The shelves are rows running from the front zone to the back, kept only where they fit inside the real outline.
+// It is a schematic plan: in a big building (a whole mall outline) shelves and stands grow so they stay readable.
+//
+// Geometry is in local metres around the pin, along the facade (a, to the right as you walk in) and into the store (b).
+import { inside } from "@/lib/teams/outline";
+import type { MapStore } from "@/lib/teams/map";
+import type { TeamMember } from "@/lib/teams/schemas";
+import { type Floor, frame, storeShape, type Vec } from "./store-kit";
+
+export type StandPart = "floor" | "wall" | "shelf" | "stand" | "empty";
+
+export type Stand = {
+  /** Same place, any spelling ("Aisle 7", "aisle 7 "): one stand. "" for promoters with no place given. */
+  key: string;
+  place: string | null;
+  /** Where its avatars stand, [lng, lat]. */
+  at: [number, number];
+  /** Who works on it on the chosen day. */
+  members: TeamMember[];
+};
+
+export type StorePlan = {
+  stands: Stand[];
+  /** Extruded boxes for the store layer (`part`, `base`, `height`, `stand`, `selected` properties). */
+  features: GeoJSON.Feature[];
+  /** The building outline, [lng, lat], closed: what the camera frames. */
+  outline: [number, number][];
+};
+
+export const standKey = (place: string | null | undefined) => (place ?? "").trim().toLowerCase();
+
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+const dot = (p: Vec, q: Vec) => p.x * q.x + p.y * q.y;
+const sub = (p: Vec, q: Vec): Vec => ({ x: p.x - q.x, y: p.y - q.y });
+
+/** Stands of the store: every place of its current assignments, with the promoters of the day on each. */
+export function standsOf(store: Pick<MapStore, "places" | "members">): Omit<Stand, "at">[] {
+  const byKey = new Map<string, Omit<Stand, "at">>();
+  const add = (place: string | null) => {
+    const key = standKey(place);
+    if (!byKey.has(key)) byKey.set(key, { key, place: place?.trim() || null, members: [] });
+    return byKey.get(key)!;
+  };
+  for (const place of store.places) add(place);
+  for (const m of store.members) add(m.place).members.push(m);
+  // A place nobody uses that day is still a stand; "no place given" only while someone stands there.
+  return [...byKey.values()]
+    .filter((s) => s.key || s.members.length)
+    .sort((a, b) => (a.place ?? "").localeCompare(b.place ?? "", "en", { numeric: true }));
+}
+
+type Box = { part: StandPart; c: Vec; w: number; d: number; height: number; stand?: string };
+
+/** Shelves and stand spots for a floor, in local metres. Exported for the tests. */
+export function layout(floor: Floor, keys: { key: string; place: string | null }[]) {
+  const { ring, door, right, inward } = floor;
+  const rel = ring.map((p) => ({ a: dot(sub(p, door), right), b: dot(sub(p, door), inward) }));
+  const minA = Math.min(...rel.map((r) => r.a));
+  const maxA = Math.max(...rel.map((r) => r.a));
+  const minB = Math.min(...rel.map((r) => r.b));
+  const maxB = Math.max(...rel.map((r) => r.b));
+  const W = maxA - minA;
+  const D = maxB - minB;
+  const at = (a: number, b: number): Vec => ({ x: door.x + right.x * a + inward.x * b, y: door.y + right.y * a + inward.y * b });
+  const tuple = ring.map((p) => [p.x, p.y] as [number, number]);
+  const isIn = (p: Vec) => inside(tuple, [p.x, p.y]);
+  const centre = at((minA + maxA) / 2, (minB + maxB) / 2);
+
+  const margin = clamp(Math.min(W, D) * 0.06, 1, 4);
+  const front = clamp(D * 0.2, 3, 12);
+  const back = clamp(D * 0.12, 2, 8);
+  const pitch = clamp(W / 10, 3.6, 24);
+  const shelfWidth = clamp(pitch * 0.35, 1.1, 8);
+  const shelfHeight = clamp(Math.min(W, D) * 0.015, 1.6, 4);
+  const count = clamp(Math.floor((W - 2 * margin) / pitch), 0, 16);
+  const first = (minA + maxA) / 2 - ((count - 1) * pitch) / 2;
+  const rows = Array.from({ length: count }, (_, i) => first + i * pitch);
+  const b0 = minB + margin + front;
+  const b1 = maxB - margin - back;
+
+  // Shelves: each row cut every ~18 m by a cross aisle, kept where the whole block is inside the building.
+  const shelves: Box[] = [];
+  if (count >= 2 && b1 - b0 >= 3) {
+    const pieces = Math.ceil((b1 - b0) / clamp(D / 3, 18, 60));
+    const gap = pieces > 1 ? clamp(pitch * 0.6, 2.4, 10) : 0;
+    const len = (b1 - b0 - gap * (pieces - 1)) / pieces;
+    for (const a of rows) {
+      for (let k = 0; k < pieces; k++) {
+        const b = b0 + k * (len + gap) + len / 2;
+        const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => at(a + (i * shelfWidth) / 2, b + (j * len) / 2));
+        if (corners.every(isIn)) shelves.push({ part: "shelf", c: at(a, b), w: shelfWidth, d: len, height: shelfHeight });
+      }
+    }
+  }
+  const aisles = rows.slice(1).map((a, i) => (rows[i] + a) / 2);
+
+  // Stand spots.
+  const size = clamp(Math.min(W, D) * 0.1, 2.2, 14);
+  const frontB = minB + margin + front * 0.45;
+  const backB = maxB - margin - back / 2;
+  const headB = b1 - b0 >= 3 ? b0 + Math.min(4, (b1 - b0) * 0.25) : frontB;
+  const others = keys.filter((k) => kind(k.place) === "other");
+  let corners = 0;
+  const spots = new Map<string, Vec>();
+  const taken: { a: number; b: number }[] = [];
+  for (const k of keys) {
+    const what = kind(k.place);
+    let a: number;
+    let b: number;
+    if (what === "aisle" && aisles.length) {
+      const n = Math.max(1, Number(/\d+/.exec(k.place!)![0])) - 1;
+      a = aisles[n % aisles.length];
+      b = n < aisles.length ? headB : Math.max(headB, b1 - size);
+    } else if (what === "corner") {
+      const leftSide = corners++ % 2 === 1;
+      a = leftSide ? minA + margin + size : maxA - margin - size;
+      b = backB;
+    } else if (what === "checkout") {
+      a = Math.min(maxA - margin - size, W * 0.25);
+      b = frontB;
+    } else if (what === "other") {
+      a = minA + (W * (others.indexOf(k) + 1)) / (others.length + 1);
+      b = backB;
+    } else {
+      a = 0; // entrance, front, aisle in a store too small for aisles, no place
+      b = frontB;
+    }
+    // Two stands never on top of each other: try further along the aisle, then to the sides.
+    const gap = Math.max(size * 1.8, 3);
+    const free = (x: number, y: number) => !taken.some((t) => Math.abs(t.a - x) < gap && Math.abs(t.b - y) < gap);
+    const steps = [[0, 0], [0, 1], [0, -1], [1, 0], [-1, 0], [0, 2], [0, -2], [2, 0], [-2, 0], [1, 1], [-1, 1]];
+    const step = steps.find(([i, j]) => free(a + i * gap, b + j * gap)) ?? [0, 0];
+    a += step[0] * gap;
+    b += step[1] * gap;
+    taken.push({ a, b });
+    let p = at(a, b);
+    // An irregular outline may leave the spot outside: walk it towards the middle of the store.
+    for (let i = 1; i <= 10 && !isIn(p); i++) p = { x: p.x + (centre.x - p.x) * 0.15 * i, y: p.y + (centre.y - p.y) * 0.15 * i };
+    spots.set(k.key, isIn(p) ? p : centre);
+  }
+  return { shelves, spots, size, height: shelfHeight };
+}
+
+function kind(place: string | null): "entrance" | "aisle" | "corner" | "checkout" | "other" {
+  const p = (place ?? "").toLowerCase();
+  if (!p || /entr|front|door|welcome/.test(p)) return "entrance";
+  if (/\baisle\s*\d+|\ballée\s*\d+|\brayon\s*\d+/.test(p)) return "aisle";
+  if (/corner|coin/.test(p)) return "corner";
+  if (/check ?out|till|cash|caisse/.test(p)) return "checkout";
+  return "other";
+}
+
+/** A thin wall band all around: the outline, and the same outline moved `t` metres towards its middle. */
+function wallRings(ring: Vec[], t: number): Vec[][] {
+  const c = { x: ring.reduce((n, p) => n + p.x, 0) / ring.length, y: ring.reduce((n, p) => n + p.y, 0) / ring.length };
+  const inner = ring.map((p) => {
+    const d = Math.hypot(p.x - c.x, p.y - c.y) || 1;
+    return { x: p.x + ((c.x - p.x) * Math.min(t, d * 0.5)) / d, y: p.y + ((c.y - p.y) * Math.min(t, d * 0.5)) / d };
+  });
+  return [ring, [...inner].reverse()];
+}
+
+/** The inside of `store`: floor, low walls, shelves and a coral block for each stand (`selected` one darker). */
+export function storePlan(store: MapStore, selected: string | null): StorePlan {
+  const { floor } = storeShape(store);
+  const { toLngLat } = frame(store);
+  const groups = standsOf(store);
+  const { shelves, spots, size, height } = layout(floor, groups);
+  const along = floor.right;
+  const close = (r: Vec[]) => {
+    const out = r.map(toLngLat);
+    out.push(out[0]);
+    return out;
+  };
+  const box = (b: Box) => {
+    const n = floor.inward;
+    return close([[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({
+      x: b.c.x + (along.x * i * b.w) / 2 + (n.x * j * b.d) / 2,
+      y: b.c.y + (along.y * i * b.w) / 2 + (n.y * j * b.d) / 2,
+    })));
+  };
+  const feature = (part: StandPart, rings: [number, number][][], base: number, height: number, stand = ""): GeoJSON.Feature => ({
+    type: "Feature",
+    properties: { key: store.key, part, base, height, stand, selected: stand && stand === selected ? 1 : 0 },
+    geometry: { type: "Polygon", coordinates: rings },
+  });
+
+  const stands = groups.map((g) => ({ ...g, at: toLngLat(spots.get(g.key)!) }));
+  const outline = close(floor.ring);
+  return {
+    stands,
+    outline,
+    features: [
+      feature("floor", [outline], 0, 0.1),
+      feature("wall", wallRings(floor.ring, clamp(size * 0.08, 0.5, 1.5)).map(close), 0, height * 1.5),
+      ...shelves.map((s) => feature("shelf", [box(s)], 0, s.height)),
+      ...groups.map((g) => {
+        const c = spots.get(g.key)!;
+        return g.members.length
+          ? feature("stand", [box({ part: "stand", c, w: size, d: size * 0.7, height })], 0, height * 0.75, g.key)
+          : feature("empty", [box({ part: "empty", c, w: size, d: size * 0.7, height })], 0, 0.3, g.key);
+      }),
+    ],
+  };
+}
