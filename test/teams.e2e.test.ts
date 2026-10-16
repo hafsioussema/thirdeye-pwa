@@ -1,0 +1,287 @@
+import mongoose from 'mongoose';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { POST as login } from '@/app/api/auth/login/route';
+import { PATCH as endRoute } from '@/app/api/teams/assignments/[id]/end/route';
+import { POST as replaceRoute } from '@/app/api/teams/assignments/[id]/replace/route';
+import { POST as assignRoute } from '@/app/api/teams/assignments/route';
+import { GET as availableRoute } from '@/app/api/teams/available-promoters/route';
+import { GET as myTeamRoute } from '@/app/api/teams/me/route';
+import { Role } from '@/lib/auth/roles';
+import { connectDb } from '@/lib/db';
+import { addDays, dayString, today } from '@/lib/teams/days';
+import { RateLimit } from '@/models/RateLimit';
+import { Session } from '@/models/Session';
+import { TeamAssignment } from '@/models/TeamAssignment';
+import { User } from '@/models/User';
+import { Client, makeUser, PASSWORD } from './helpers';
+
+/** A day relative to today, as the API expects it. */
+const day = (offset: number) => dayString(addDays(today(), offset));
+
+async function loginAs(email: string) {
+  const c = new Client();
+  expect((await c.call(login, 'POST', '/api/auth/login', { body: { email, password: PASSWORD } })).status).toBe(200);
+  return c;
+}
+
+const myTeam = (c: Client) => c.call(myTeamRoute, 'GET', '/api/teams/me');
+const available = (c: Client, qs = '') => c.call(availableRoute, 'GET', `/api/teams/available-promoters${qs}`);
+const assign = (c: Client, body: Record<string, unknown>) => c.call(assignRoute, 'POST', '/api/teams/assignments', { body });
+const end = (c: Client, id: string) => c.call(endRoute, 'PATCH', `/api/teams/assignments/${id}/end`, { params: { id } });
+const replace = (c: Client, id: string, body: Record<string, unknown>) =>
+  c.call(replaceRoute, 'POST', `/api/teams/assignments/${id}/replace`, { params: { id }, body });
+
+/** A hired PM (logged in) and a hired promoter. */
+async function team() {
+  const pm = await makeUser(Role.PROJECT_MANAGER, { hired: true });
+  const sp = await makeUser(Role.SALES_PROMOTER, { hired: true });
+  return { pm: await loginAs(pm.email), spId: String(sp._id) };
+}
+
+beforeAll(async () => {
+  await connectDb();
+  await Promise.all([User.init(), Session.init(), TeamAssignment.init()]);
+});
+afterAll(() => mongoose.disconnect());
+beforeEach(async () => {
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({})]);
+});
+
+describe('teams: access', () => {
+  it('only a hired project manager can use the team routes', async () => {
+    for (const role of [Role.ADMIN, Role.HYPERMARKET, Role.COMPANY, Role.HR_MANAGER, Role.SALES_PROMOTER]) {
+      const u = await makeUser(role, { hired: true });
+      const c = await loginAs(u.email);
+      expect((await myTeam(c)).status).toBe(403);
+      expect((await available(c)).status).toBe(403);
+      expect((await assign(c, { promoterId: String(u._id), startsAt: day(1), endsAt: day(2) })).status).toBe(403);
+      expect((await replace(c, String(u._id), { promoterId: String(u._id) })).status).toBe(403);
+    }
+  });
+
+  it('blocks an applicant project manager with NOT_HIRED', async () => {
+    const pm = await makeUser(Role.PROJECT_MANAGER);
+    const sp = await makeUser(Role.SALES_PROMOTER, { hired: true });
+    const c = await loginAs(pm.email);
+    const someId = String(sp._id);
+    for (const res of [await myTeam(c), await available(c), await assign(c, { promoterId: someId, startsAt: day(1), endsAt: day(2) }), await replace(c, someId, { promoterId: someId })]) {
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('NOT_HIRED');
+    }
+  });
+
+  it("a PM never sees or changes another PM's team", async () => {
+    const { pm, spId } = await team();
+    const other = await loginAs((await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true })).email);
+    const row = (await assign(pm, { promoterId: spId, startsAt: day(1), endsAt: day(3) })).body;
+    expect((await myTeam(other)).body).toEqual([]);
+    expect((await end(other, row.id)).status).toBe(404);
+    const stranger = await makeUser(Role.SALES_PROMOTER, { email: 'stranger@test.dev', hired: true });
+    expect((await replace(other, row.id, { promoterId: String(stranger._id) })).status).toBe(404);
+    expect((await TeamAssignment.findById(row.id).lean())!.cancelledAt).toBeFalsy();
+    expect(await TeamAssignment.countDocuments()).toBe(1);
+  });
+});
+
+describe('teams: assignments', () => {
+  it('adds a hired promoter and lists them in the team', async () => {
+    const { pm, spId } = await team();
+    await User.updateOne({ _id: spId }, { $set: { phone: '+216 20 000 000', skills: ['tasting'] } });
+
+    const res = await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(4), place: 'Aisle 7' });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ status: 'active', startsAt: day(0), endsAt: day(4), place: 'Aisle 7' });
+
+    const list = await myTeam(pm);
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(1);
+    expect(list.body[0].promoter).toEqual({ id: spId, name: Role.SALES_PROMOTER, skills: ['tasting'], isActive: true, phone: '+216 20 000 000' });
+    expect(JSON.stringify(list.body)).not.toMatch(/email|passwordHash/);
+  });
+
+  it('refuses smuggled fields, bad ids and bad dates', async () => {
+    const { pm, spId } = await team();
+    const ok = { promoterId: spId, startsAt: day(1), endsAt: day(2) };
+    expect((await assign(pm, { ...ok, projectManagerId: spId })).status).toBe(400);
+    expect((await assign(pm, { ...ok, promoterId: 'nope' })).status).toBe(400);
+    expect((await assign(pm, { ...ok, startsAt: '2026-02-30' })).status).toBe(400);
+    expect((await assign(pm, { ...ok, endsAt: day(0) })).status).toBe(400); // before startsAt
+    expect((await assign(pm, { ...ok, startsAt: day(-1) })).status).toBe(400); // in the past
+    expect((await end(pm, 'nope')).status).toBe(400);
+    expect(await TeamAssignment.countDocuments()).toBe(0);
+  });
+
+  it('only accepts hired, active sales promoters', async () => {
+    const { pm } = await team();
+    const applicant = await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
+    const gone = await makeUser(Role.SALES_PROMOTER, { email: 'gone@test.dev', hired: true });
+    await User.updateOne({ _id: gone._id }, { $set: { isActive: false } });
+    const otherPm = await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true });
+    for (const u of [applicant, gone, otherPm]) {
+      expect((await assign(pm, { promoterId: String(u._id), startsAt: day(1), endsAt: day(2) })).status).toBe(404);
+    }
+    expect(await TeamAssignment.countDocuments()).toBe(0);
+  });
+
+  it('refuses overlapping periods for the same promoter, across teams', async () => {
+    const { pm, spId } = await team();
+    const other = await loginAs((await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true })).email);
+    expect((await assign(pm, { promoterId: spId, startsAt: day(2), endsAt: day(5) })).status).toBe(201);
+
+    const clash = await assign(other, { promoterId: spId, startsAt: day(5), endsAt: day(8) }); // shares day 5
+    expect(clash.status).toBe(409);
+    expect(clash.body.code).toBe('ASSIGNMENT_CONFLICT');
+    expect((await assign(other, { promoterId: spId, startsAt: day(6), endsAt: day(8) })).status).toBe(201);
+  });
+
+  it('never double-books a promoter under concurrent requests', async () => {
+    const { pm, spId } = await team();
+    const body = { promoterId: spId, startsAt: day(1), endsAt: day(3) };
+    const results = await Promise.all([assign(pm, body), assign(pm, body), assign(pm, body)]);
+    const createdCount = results.filter((r) => r.status === 201).length;
+    expect(createdCount).toBeLessThanOrEqual(1);
+    expect(await TeamAssignment.countDocuments()).toBe(createdCount);
+  });
+
+  it('cancels a planned assignment and ends an active one, keeping history', async () => {
+    const { pm, spId } = await team();
+    const planned = (await assign(pm, { promoterId: spId, startsAt: day(3), endsAt: day(4) })).body;
+    const cancelled = await end(pm, planned.id);
+    expect(cancelled.status).toBe(200);
+    expect(cancelled.body.status).toBe('cancelled');
+    expect((await assign(pm, { promoterId: spId, startsAt: day(3), endsAt: day(4) })).status).toBe(201); // days are free again
+
+    const active = (await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(1) })).body;
+    const ended = await end(pm, active.id);
+    expect(ended.body).toMatchObject({ status: 'ended', endsAt: day(0) });
+    expect(ended.body.promoter.phone).toBeNull(); // contact details only while current
+    expect((await end(pm, active.id)).status).toBe(409);
+    expect(await TeamAssignment.countDocuments()).toBe(3);
+  });
+
+  it('stores the stand pin for the Team map and validates it', async () => {
+    const { pm, spId } = await team();
+    const ok = { promoterId: spId, startsAt: day(1), endsAt: day(2) };
+    expect((await assign(pm, { ...ok, location: { lat: 36.8781, lng: 10.3247 } })).status).toBe(400); // pin needs a store
+    expect((await assign(pm, { ...ok, storeName: 'X', location: { lat: 91, lng: 10 } })).status).toBe(400);
+    expect((await assign(pm, { ...ok, storeName: 'X', location: { lat: 36.8, lng: 10.3, extra: 1 } })).status).toBe(400);
+
+    const res = await assign(pm, { ...ok, storeName: 'Carrefour La Marsa', location: { lat: 36.8781, lng: 10.3247 }, place: 'Aisle 7' });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ storeName: 'Carrefour La Marsa', location: { lat: 36.8781, lng: 10.3247 }, place: 'Aisle 7' });
+    expect((await myTeam(pm)).body[0].location).toEqual({ lat: 36.8781, lng: 10.3247 });
+  });
+
+  it('stores the real building outline next to the pin', async () => {
+    const { pm, spId } = await team();
+    const pin = { storeName: 'Monoprix Tunis', location: { lat: 36.8018, lng: 10.1834 } };
+    const ring = [[10.1831, 36.8016], [10.1837, 36.8016], [10.1837, 36.8021], [10.1831, 36.8021], [10.1831, 36.8016]];
+    const ok = { promoterId: spId, startsAt: day(1), endsAt: day(2) };
+    expect((await assign(pm, { ...ok, footprint: ring })).status).toBe(400); // an outline needs its pin
+    expect((await assign(pm, { ...ok, ...pin, footprint: [[10.4, 36.8], [10.41, 36.8], [10.41, 36.81]] })).status).toBe(400); // far away
+    expect((await assign(pm, { ...ok, ...pin, footprint: [[10.18, 36.8]] })).status).toBe(400); // not a ring
+
+    const res = await assign(pm, { ...ok, ...pin, footprint: ring });
+    expect(res.status).toBe(201);
+    expect(res.body.footprint).toEqual(ring);
+    expect((await myTeam(pm)).body[0].footprint).toEqual(ring);
+  });
+
+  it('shows a promoter deactivated by HR as inactive', async () => {
+    const { pm, spId } = await team();
+    await assign(pm, { promoterId: spId, startsAt: day(1), endsAt: day(2) });
+    await User.updateOne({ _id: spId }, { $set: { isActive: false } });
+    expect((await myTeam(pm)).body[0].promoter.isActive).toBe(false);
+  });
+});
+
+describe('teams: replacement', () => {
+  const store = { storeName: 'Monoprix Express La Marsa', location: { lat: 36.889746, lng: 10.321257 }, place: 'Aisle 7' };
+
+  /** A PM with an assignment that started two days ago (inserted as it would be after those days) and a free promoter. */
+  async function absent() {
+    const pmUser = await makeUser(Role.PROJECT_MANAGER, { hired: true });
+    const sick = await makeUser(Role.SALES_PROMOTER, { email: 'sick@test.dev', hired: true });
+    const cover = await makeUser(Role.SALES_PROMOTER, { email: 'cover@test.dev', hired: true });
+    const row = await TeamAssignment.create({ projectManagerId: pmUser._id, promoterId: sick._id, startsAt: addDays(today(), -2), endsAt: addDays(today(), 3), ...store, createdBy: pmUser._id });
+    return { pm: await loginAs(pmUser.email), id: String(row._id), sickId: String(sick._id), coverId: String(cover._id) };
+  }
+
+  it('hands the rest of the period to another promoter from today, same store and place', async () => {
+    const { pm, id, coverId } = await absent();
+    const res = await replace(pm, id, { promoterId: coverId });
+    expect(res.status).toBe(200);
+    expect(res.body.replaced).toMatchObject({ id, status: 'ended', startsAt: day(-2), endsAt: day(-1) });
+    expect(res.body.replacement).toMatchObject({ status: 'active', startsAt: day(0), endsAt: day(3), ...store });
+    expect(res.body.replacement.promoter.id).toBe(coverId);
+
+    // Exactly one current assignment for the rest of the period.
+    const current = (await myTeam(pm)).body.filter((m: { status: string }) => m.status === 'active' || m.status === 'planned');
+    expect(current.map((m: { promoter: { id: string } }) => m.promoter.id)).toEqual([coverId]);
+    expect((await replace(pm, id, { promoterId: coverId })).status).toBe(409); // already over
+  });
+
+  it('from a later day, the original promoter keeps working until the day before', async () => {
+    const { pm, id, coverId } = await absent();
+    const res = await replace(pm, id, { promoterId: coverId, from: day(2) });
+    expect(res.status).toBe(200);
+    expect(res.body.replaced).toMatchObject({ status: 'active', endsAt: day(1) });
+    expect(res.body.replacement).toMatchObject({ status: 'planned', startsAt: day(2), endsAt: day(3) });
+  });
+
+  it('cancels the original when the replacement starts on its first day', async () => {
+    const { pm, coverId, sickId } = await absent();
+    const planned = (await assign(pm, { promoterId: sickId, startsAt: day(5), endsAt: day(7), storeName: 'MG Maxi', location: { lat: 36.8708, lng: 10.3085 } })).body;
+    const res = await replace(pm, planned.id, { promoterId: coverId });
+    expect(res.status).toBe(200);
+    expect(res.body.replaced.status).toBe('cancelled');
+    expect(res.body.replacement).toMatchObject({ startsAt: day(5), endsAt: day(7), storeName: 'MG Maxi' });
+  });
+
+  it('refuses a busy promoter and changes nothing', async () => {
+    const { pm, id, coverId } = await absent();
+    expect((await assign(pm, { promoterId: coverId, startsAt: day(2), endsAt: day(2) })).status).toBe(201);
+    const before = await TeamAssignment.findById(id).lean();
+    const res = await replace(pm, id, { promoterId: coverId });
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('ASSIGNMENT_CONFLICT');
+    expect(await TeamAssignment.findById(id).lean()).toEqual(before);
+    expect(await TeamAssignment.countDocuments()).toBe(2);
+  });
+
+  it('refuses bad days, the same promoter, unknown promoters and smuggled fields', async () => {
+    const { pm, id, coverId, sickId } = await absent();
+    expect((await replace(pm, id, { promoterId: coverId, from: day(-1) })).status).toBe(400); // in the past
+    expect((await replace(pm, id, { promoterId: coverId, from: day(4) })).status).toBe(400); // after the last day
+    expect((await replace(pm, id, { promoterId: sickId })).status).toBe(400);
+    expect((await replace(pm, id, { promoterId: coverId, endsAt: day(9) })).status).toBe(400);
+    expect((await replace(pm, 'nope', { promoterId: coverId })).status).toBe(400);
+    const applicant = await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
+    expect((await replace(pm, id, { promoterId: String(applicant._id) })).status).toBe(404);
+    expect(await TeamAssignment.countDocuments()).toBe(1);
+  });
+});
+
+describe('teams: available promoters', () => {
+  it('lists hired, active promoters with minimal fields and hides busy ones', async () => {
+    const { pm, spId } = await team();
+    await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
+    const free = await makeUser(Role.SALES_PROMOTER, { email: 'free@test.dev', hired: true });
+
+    const all = await available(pm);
+    expect(all.status).toBe(200);
+    expect(all.body.map((p: { id: string }) => p.id).sort()).toEqual([spId, String(free._id)].sort());
+    expect(Object.keys(all.body[0]).sort()).toEqual(['id', 'name', 'skills']);
+
+    await assign(pm, { promoterId: spId, startsAt: day(1), endsAt: day(3) });
+    const during = await available(pm, `?from=${day(3)}&to=${day(6)}`);
+    expect(during.body.map((p: { id: string }) => p.id)).toEqual([String(free._id)]);
+    expect((await available(pm, `?from=${day(4)}&to=${day(6)}`)).body).toHaveLength(2);
+  });
+
+  it('needs both ends of a period', async () => {
+    const { pm } = await team();
+    expect((await available(pm, `?from=${day(1)}`)).status).toBe(400);
+    expect((await available(pm, `?from=${day(3)}&to=${day(1)}`)).status).toBe(400);
+  });
+});

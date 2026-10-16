@@ -1,0 +1,54 @@
+import mongoose, { Model, Schema, Types } from 'mongoose';
+
+/**
+ * A Sales Promoter working in a Project Manager's team for a period of whole days.
+ * Days are stored as UTC midnight; `endsAt` is the last working day (inclusive).
+ * The status is computed from the dates (`statusOf` in src/lib/teams/days.ts), only the manual outcomes are stored.
+ */
+export interface TeamAssignmentDoc {
+  _id: Types.ObjectId;
+  projectManagerId: Types.ObjectId;
+  promoterId: Types.ObjectId;
+  startsAt: Date;
+  endsAt: Date;
+  /** Store shown on the Team map; assignments with the same store and pin are grouped. */
+  storeName?: string;
+  /** The stand's pin on the real map, dropped by the PM until stands exist in the backend. */
+  location?: { lat: number; lng: number } | null;
+  /** The store building's real outline ([lng, lat] ring from OpenStreetMap), drawn in 3D on the Team map. */
+  footprint?: [number, number][] | null;
+  /** Where in the store (aisle, entrance...). Free text until stands exist in the backend. */
+  place?: string;
+  /** Set when the PM ends an active assignment early (endsAt is moved to that day). */
+  endedAt?: Date | null;
+  /** Set when the PM cancels an assignment before it starts. Cancelled rows never block other assignments. */
+  cancelledAt?: Date | null;
+  createdBy: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const schema = new Schema<TeamAssignmentDoc>(
+  {
+    projectManagerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    promoterId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    startsAt: { type: Date, required: true },
+    endsAt: { type: Date, required: true },
+    storeName: { type: String, trim: true, maxlength: 80 },
+    location: { type: { _id: false, lat: { type: Number, min: -90, max: 90 }, lng: { type: Number, min: -180, max: 180 } }, default: undefined },
+    footprint: { type: [[Number]], default: undefined },
+    place: { type: String, trim: true, maxlength: 120 },
+    endedAt: { type: Date },
+    cancelledAt: { type: Date },
+    createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+  },
+  { timestamps: true },
+);
+
+schema.index({ projectManagerId: 1, startsAt: -1 }); // a PM's team
+schema.index({ promoterId: 1, startsAt: 1 }); // conflict checks
+
+// Re-register on every evaluation: with `next dev` hot reload, reusing a cached model would keep the old schema and
+// silently drop new fields. In production this module is evaluated once, so it changes nothing there.
+if (mongoose.models.TeamAssignment) mongoose.deleteModel('TeamAssignment');
+export const TeamAssignment: Model<TeamAssignmentDoc> = mongoose.model<TeamAssignmentDoc>('TeamAssignment', schema);

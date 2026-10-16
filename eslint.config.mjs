@@ -13,6 +13,8 @@ const eslintConfig = defineConfig([
     "build/**",
     "next-env.d.ts",
     ".seed/**",
+    // Third-party files served as-is (MapLibre worker, see src/components/teams/map/maplibre.ts).
+    "public/vendor/**",
   ]),
 ]);
 

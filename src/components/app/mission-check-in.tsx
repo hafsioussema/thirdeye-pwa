@@ -1,7 +1,7 @@
 "use client";
 
 import { CheckCircle2, FileText } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { MissionCard } from "./mission-card";
@@ -14,13 +14,14 @@ function metres(a: { lat: number; lng: number }, b: { lat: number; lng: number }
   const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
   return Math.round(2 * R * Math.asin(Math.sqrt(h)));
 }
-const dist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", ",")} km` : `${m} m`);
+const dist = (m: number, locale: string) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace(".", locale === "fr" ? "," : ".")} km` : `${m} m`);
 
 type State = { kind: "idle" } | { kind: "locating" } | { kind: "denied" } | { kind: "unsupported" } | { kind: "done"; at: string; meters: number; accuracy: number };
 
 /** Real check-in interaction: asks for the position on tap, shows distance and precision, confirms with the time. */
 export function MissionCheckIn({ store, slot }: { store: string; slot: string }) {
   const t = useTranslations("App.missions");
+  const locale = useLocale(); // "en" in the Project Manager area, "fr" elsewhere
   const [state, setState] = React.useState<State>({ kind: "idle" });
 
   function checkIn() {
@@ -29,7 +30,7 @@ export function MissionCheckIn({ store, slot }: { store: string; slot: string })
     navigator.geolocation.getCurrentPosition(
       (p) => setState({
         kind: "done",
-        at: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+        at: new Date().toLocaleTimeString(locale === "fr" ? "fr-FR" : "en-GB", { hour: "2-digit", minute: "2-digit" }),
         meters: metres({ lat: p.coords.latitude, lng: p.coords.longitude }, STORE),
         accuracy: Math.round(p.coords.accuracy),
       }),
@@ -47,7 +48,7 @@ export function MissionCheckIn({ store, slot }: { store: string; slot: string })
         eyebrow={t("today")}
         store={store}
         slot={slot}
-        distance={done ? t("distance", { meters: dist(done.meters) }) : state.kind === "locating" ? t("locate") : t("idle")}
+        distance={done ? t("distance", { meters: dist(done.meters, locale) }) : state.kind === "locating" ? t("locate") : t("idle")}
         accuracy={done ? t("accuracy", { meters: done.accuracy }) : ""}
         action={t("checkin")}
         onAction={checkIn}

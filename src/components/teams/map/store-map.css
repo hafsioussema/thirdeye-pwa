@@ -1,0 +1,21 @@
+/* MapLibre's own CSS is unlayered, so it beats Tailwind utilities (which live in a cascade layer).
+   These plain rules, loaded after it, give its controls the app's 44px touch targets. */
+.te-map .maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+
+.te-map .maplibregl-ctrl-attrib-button {
+  width: 44px;
+  height: 44px;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+/* "3D photo": the brand sky behind Google's photorealistic tiles (google-3d.ts) until and above the horizon. */
+.te-photo {
+  background: linear-gradient(to bottom, var(--primary), var(--bg) 45%);
+}
+.dark .te-photo {
+  background: linear-gradient(to bottom, var(--panel), var(--bg) 45%);
+}

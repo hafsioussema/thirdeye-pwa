@@ -1,4 +1,4 @@
-import { BarChart3, CalendarCheck, ClipboardList, FileSignature, Files, Gauge, LayoutGrid, MapPinCheck, Megaphone, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, CalendarCheck, ClipboardList, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export type NavItem = { key: string; href: string; Icon: LucideIcon };
@@ -25,9 +25,10 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "contracts", href: "/app/contrats", Icon: FileSignature },
     { key: "payments", href: "/app/paiements", Icon: Wallet },
   ],
+  // English area. Home is "My team"; a PM dashboard with team data replaces the company sample dashboard later (Sprint 4).
   PROJECT_MANAGER: [
-    dashboard,
-    { key: "teams", href: "/app/equipes", Icon: Users },
+    { key: "teams", href: "/app/teams", Icon: Users },
+    { key: "map", href: "/app/map", Icon: MapIcon },
     { key: "missions", href: "/app/missions", Icon: ClipboardList },
     { key: "reports", href: "/app/rapports", Icon: BarChart3 },
   ],
@@ -42,7 +43,7 @@ export const homeRoute: Record<Role, string> = {
   HR_MANAGER: "/app/candidatures",
   HYPERMARKET: "/app",
   COMPANY: "/app",
-  PROJECT_MANAGER: "/app",
+  PROJECT_MANAGER: "/app/teams",
   SALES_PROMOTER: "/app/missions",
 };
 

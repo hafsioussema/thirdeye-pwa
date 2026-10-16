@@ -1,0 +1,587 @@
+# Team Leader Management (Project Manager module)
+
+> Status: **"My team" (Sprint 2) and the Team map city view (Sprint 3, S3-7 to S3-9) implemented**, see [Implementation status](#implementation-status).
+> Analysis baseline: branch `oussema` = `main` at commit `f849bee` (2026-10-15).
+> Companion document: [SPRINT_PLAN.md](SPRINT_PLAN.md).
+
+## Implementation status
+
+Built on 2026-10-15 with the recommended answers to D1 (the PM adds hired promoters), D4 (pool: name + skills; own team: + phone while current) and D9 (`/app/teams`). They can still be changed if the professor decides otherwise.
+
+| Piece | Where | Verified |
+|---|---|---|
+| `TeamAssignment` model, two indexes | `src/models/TeamAssignment.ts` | e2e |
+| Day helpers, computed status, overlap rule | `src/lib/teams/days.ts` | 4 unit tests |
+| Scope rule, rules R1 to R5, R7, R8, R10, audit events `team.assigned`, `team.ended`, `team.cancelled`, `team.replaced` | `src/lib/teams/service.ts` | e2e |
+| `GET /api/teams/me`, `GET /api/teams/available-promoters`, `POST /api/teams/assignments`, `PATCH /api/teams/assignments/:id/end`, `POST /api/teams/assignments/:id/replace` | `src/app/api/teams/**`, listed in `src/lib/openapi/registry.ts` | 17 e2e tests (`test/teams.e2e.test.ts`): roles, unhired PM, cross-PM 404, mass assignment, bad ids and dates, overlap 409, concurrent requests, cancel / end, inactive promoter, available list |
+| `/app/teams` page: summary tiles, On duty / Upcoming / Recently finished, member cards (phone link, two-step end), "Add promoter" sheet | `src/app/(app)/app/teams/page.tsx`, `src/components/teams/*` | Browser at 375 px (dark) and 1440 px (light): no horizontal scroll, all targets ≥ 44 px, `lang="en"`, add and end flows, Esc closes the sheet |
+| Whole signed-in area in English for the PM (shell, nav, Teams, Missions, Reports), French for every other role | `messages/en.json`, `src/i18n/locale.ts`, `src/i18n/request.ts`, `src/app/(app)/app/layout.tsx` | `src/i18n/messages.test.ts` (no missing English key), PM screens read in the browser, a Company account checked still French |
+| Demo data | `npm run seed:team` (`scripts/seed-team.ts`, `SEED_TEAM_PM_*` in `.env`): 10 promoters, 6 real Tunis stores (Géant Tunis City, Monoprix, Monoprix Express La Marsa, MG Maxi, MG Proxi, Aziza Ben Arous) with their real building outlines from OpenStreetMap (© OpenStreetMap contributors, ODbL), schedules that change every day of the week | Run locally |
+| **Team map** (`/app/map`, PM nav "Team map"): real map (MapLibre 6.11.2 + OpenFreeMap) with sky, fog and light, 3D buildings, each team store drawn **on its real building**: the OpenStreetMap outline picked with the pin is extruded with a grey roof, and the coral sign band, glass entrance and canopy go on its real facade, which the store view faces (a generic hypermarket with car park is drawn only when no outline is known; `map/store-kit.ts`, no model to download) with the neighbouring buildings faded in the store view; the **store name painted on the sign band** in real perspective (`map/sign-layer.ts`, a small custom WebGL layer); a **Map / Satellite / 3D photo switch**: Esri World Imagery under the labels (production needs an ArcGIS or MapTiler key), and **Google Photorealistic 3D Tiles** (the real buildings, photographed in 3D) drawn with deck.gl 9.4 over the map and moved with its camera, shown only when `GOOGLE_MAPS_API_KEY` or a free `CESIUM_ION_TOKEN` (Cesium ion streams the same Google tiles; community plan: personal, non-commercial, unfunded education, 1,000 root loads a month) is set, loaded only when chosen, with the "Google Maps" line and every tile's data attributions at the bottom (Map Tiles API policies); a refused key falls back to the drawn map with a message; choice remembered in the browser; **day selector** for the next 7 days (people per day on each chip, arrow keys work); intro camera flight, flight to a chosen store, "Show all"; avatar markers with a live dot today and "on duty / working" text, staggered entrance; summary line ("Today: 4 stores, 4 promoters", announced to screen readers); store card with promoters, **call** and **directions** buttons; list beside the map on desktop, Map / List switch and store sheet on phones; list fallback without WebGL or tiles; **"Map" link on each member card** opens the map on that promoter's store (`?focus=`) | `src/app/(app)/app/map/page.tsx`, `src/components/teams/map/*`, `src/lib/teams/map.ts` | Unit tests for day grouping and day lists; browser at 1440, 800 and 375 px, light and dark: intro (pitch 55°, bearing -17°), day switch, focus link, sheet, 44 px controls, no horizontal scroll |
+| `storeName`, `location` and `footprint` (real building outline) on assignments; "Store" field and pin map in "Add promoter": tapping a building takes its OpenStreetMap outline (highlighted) and pins its centre | model, schemas, service, `add-promoter-dialog.tsx`, `map/pin-map.tsx`, `src/lib/teams/outline.ts` | e2e (pin needs a store, outline needs a pin and must be around it, ranges, unknown fields); unit tests for outline picking |
+
+| **The Team map as a working tool** (answers "what is the map for?"): **stores that need cover**: a store staffed before and after a day but with nobody on it (a gap), or with only deactivated accounts, shows a dashed warning marker, comes first in the list with "Needs cover", and the day chip carries a warning sign ("1 store needs cover" in the summary); a store whose campaign has not started or is over is not a gap. **Find cover**: free hired promoters for the gap (whole gap or that day only), nearest first (straight line from the store they work at closest in time; only the PM's own team tells where someone works, so others come last), dashed lines with km on the map, one tap to assign. **Replace** on any promoter of the day (S3-3, S3-5): same list, the new promoter takes the rest of the period. **Plan my visits**: the day's stores in the shortest order (nearest neighbour + 2-opt, straight lines), numbered on the markers, the route and each leg in km on the map, total, and the road route in Google Maps (no origin sent: Google starts from the phone's position); it starts from the PM's position if they allow it, which never leaves the device | `src/lib/teams/map.ts`, `src/lib/teams/cover.ts`, `src/lib/teams/visits.ts`, `src/components/teams/map/cover-panel.tsx`, `visit-plan.tsx`, `store-map.tsx` (guide layer), `team-map-view.tsx` | Unit tests for gaps, gap days, candidate ranking, visit order and the Google Maps link; e2e for the replace route; browser at 1280 and 800 px: gap on Tue 20 at La Marsa, find cover, assign (then cancelled to keep the demo), replace panel, visit plan in 3D photo |
+
+Not done yet: week planner, member page (Sprint 3); 3D store plan, dashboard, reports, attendance (Sprint 4); axe-core scan and installed-PWA check of the new screens.
+
+Implementation notes (Team map):
+* MapLibre's worker imports a sibling file, which bundling breaks, so `maplibre-gl-worker.mjs` and `maplibre-gl-shared.mjs`
+  are served as-is from `public/vendor/maplibre-gl-6.11.2/`; `src/components/teams/map/vendor.test.ts` fails if they no
+  longer match the installed version (copy them again after an upgrade). The folder is excluded from ESLint.
+* MapLibre's CSS is unlayered and beats Tailwind utilities, so the 44 px control sizes live in `map/store-map.css`.
+* The model re-registers itself on every evaluation: with `next dev` hot reload, a cached model kept the old schema and
+  silently dropped the new fields.
+* Markers show "on duty" today and "working" on other days; "checked in" comes when check-ins are stored.
+* Motion: the camera flights and the marker entrance are the page's orchestrated moment; with `prefers-reduced-motion` the camera jumps and the live dot does not pulse.
+* Directions open Google Maps with the store's coordinates only; nothing about the team is sent.
+* "3D photo": `GOOGLE_MAPS_API_KEY` is a browser key with the Map Tiles API enabled (billing account required), restricted
+  by HTTP referrer. Without a card, `CESIUM_ION_TOKEN` (scope `assets:read`, limited to the Google Photorealistic 3D Tiles
+  asset 2275207 and the app's URLs) gives the same tiles through Cesium ion; the line then ends with "via Cesium ion".
+  Verified with a Cesium ion token: Tunis City and Monoprix Express La Marsa in photographic 3D, markers on the right
+  buildings, credits shown. The root tileset is fetched once per activation and reused by deck.gl (root requests are what Google
+  bills). Policies followed: content only displayed (never stored or cached by the app), attributions aggregated and
+  sorted on one line, nothing covering them. Still to do for production: replace the "Google Maps" text with the official
+  Google Maps logo (16 to 19 dp, labelled "Google Maps"), as the policies ask "whenever possible".
+* On the 3D photo the chosen store's building is shown in a coral glass case (tinted walls and roof, corners, footprint,
+  and a roof edge drawn over everything). Its street and roof heights are read on the photo itself (lines of sight
+  around and inside the outline, `google-3d.ts`), and its marker stands on that roof. Markers there are avatars only, so
+  they hide less of the street; the name stays in the list, the sheet and the marker label. Store flights step back on
+  screens narrower than 720 px, so the whole building fits on a phone. Verified at 800 and 375 px on Géant Tunis City
+  and Monoprix Express La Marsa. The case follows the OpenStreetMap outline, so a store whose outline covers only part
+  of its block is highlighted on that part only.
+* Phones and small tablets (touch or under 1024 px, or 4 GB of memory or less) get a lighter 3D photo: coarser far
+  tiles, a 320 MB tile cache instead of 1 GB, and at most 1.5 device pixels. If the browser still takes the graphics
+  context away, the map goes back to the drawn map with "3D photo stopped: this device ran out of graphics memory".
+  The chosen store's heights are measured only close to it and no longer once two measurements agree.
+* Tour: once the camera has arrived at a chosen store (in every map mode), it looks at the shop front for 1.5 s, then
+  turns once around the building in 24 s and ends facing the shop front again. Any touch, click, wheel or key on the
+  map, or the "Stop the tour" button, ends it (WCAG 2.2.2; focus then moves to the map); with reduced motion there is no
+  tour. Verified at 1280 and 375 px on Géant Tunis City and Monoprix Express La Marsa: the building stays centred and
+  its coral case shows during the turn, the button and a tap on the map stop it, and a simulated lost context falls
+  back to the map with the message.
+* The pin map needs a pointer (tap or click); the pin is optional and every other field works with the keyboard.
+
+Throughout this document:
+
+* **[Verified]** = observed in the repository, with the file that proves it.
+* **[Proposal]** = a design suggestion for this module. Not implemented, not approved.
+* **[Decision]** = needs approval from the professor before implementation (listed again in [section 12](#12-assumptions-and-decisions)).
+
+**Two module-wide requirements** (set by the module owner):
+1. **Everything in this module is in English**: screens, messages, page titles, routes it owns, docs.
+2. **Mobile first**: ThirdEye is a PWA; every screen of this module must work on a phone, including the installed app.
+
+---
+
+## 1. Purpose, scope and responsibilities
+
+### Purpose
+Give the **Project Manager** the tools to lead a field team: know which Sales Promoters they supervise, where and when
+those promoters work, whether they showed up, and how the team is performing, from a desktop or a phone.
+
+### Team Leader = the existing `PROJECT_MANAGER` role
+**[Verified]** The Team Leader responsibilities are already carried by the `PROJECT_MANAGER` role. No sixth actor and no new role are needed.
+
+* `src/lib/auth/roles.ts` defines `PROJECT_MANAGER`; there is no `TEAM_LEADER` role.
+* The sign-up card for this role (`messages/fr.json`, `Auth.register.roles.PROJECT_MANAGER.text`) says the PM
+  *leads teams and campaigns*.
+* The navigation already gives this role a **Teams** entry (`src/lib/nav.ts`, today `/app/equipes`).
+
+### In scope (this module)
+| Area | Description |
+|---|---|
+| Team overview | The Project Manager sees the Sales Promoters assigned to them |
+| Assignments | Linking hired Sales Promoters to a Project Manager for a period, optionally for a campaign and a place |
+| Coordination | Week planner, conflict detection, replacement of an unavailable promoter |
+| Team map | Where the team works: a real 3D map of the stores, then a 3D plan of the store with each stand and its promoter ([6.4](#64-team-map-real-map-and-3d-stands-proposal)) |
+| Monitoring | Team indicators on the Project Manager dashboard and the Project Manager view of reports |
+
+### Out of scope (owned elsewhere, used as dependencies)
+Authentication and account lifecycle, hiring and recruitment (HR Manager), campaigns and bookings (Brand / Company),
+promotional spaces and stands (Retail Space Provider), the Sales Promoter's own mission and check-in screens,
+the shared app shell. This module **reads** from these areas and never changes their rules.
+
+---
+
+## 2. The five actors and their relationships
+
+**[Verified]** Actor to role mapping (`src/lib/auth/roles.ts`, `docs/AUTH.md`):
+
+| Business actor | Role enum | Account creation | Notes |
+|---|---|---|---|
+| Retail Space Provider (e.g. Géant) | `HYPERMARKET` | Created by an Admin | Must change temporary password |
+| Brand / Company (e.g. Ooredoo) | `COMPANY` | Self sign-up | Active immediately |
+| **Project Manager (Team Leader)** | `PROJECT_MANAGER` | Self sign-up | **Applicant until hired by an HR Manager** |
+| Sales Promoter | `SALES_PROMOTER` | Self sign-up | Applicant until hired by an HR Manager |
+| HR Manager | `HR_MANAGER` | Created by an Admin | Hires and deactivates PM / SP |
+| *(platform)* Admin | `ADMIN` | Seed script, then other Admins | Technical administrator, not a business actor |
+
+```mermaid
+flowchart LR
+  HR[HR Manager] -- "hires (verified)" --> PM[Project Manager / Team Leader]
+  HR -- "hires (verified)" --> SP[Sales Promoter]
+  PM -- "supervises assigned promoters (proposal)" --> SP
+  CO[Brand / Company] -- "works with (proposal, no link in data yet)" --> PM
+  CO -- "runs campaigns (UI sample only)" --> CA[(Campaign)]
+  RS[Retail Space Provider] -- "provides spaces (UI placeholder only)" --> ST[(Stand / space)]
+  PM -- "coordinates operations of (proposal)" --> CA
+  SP -- "works at (proposal)" --> ST
+```
+
+Only the two "hires" edges exist in code (`hiredAt` / `hiredBy` on `User`, `PATCH /api/users/:id/hire`).
+Every other edge is a target relationship with no data model yet.
+
+---
+
+## 3. Repository analysis
+
+### 3.1 What exists today for the Project Manager
+
+**Backend [Verified]**
+
+| Item | Where | What the PM can do |
+|---|---|---|
+| Account | `src/models/User.ts` | Fields: `name`, `email`, `role`, `isActive`, `hiredAt`, `hiredBy`, `phone`, `bio`, `skills` |
+| Hiring gate | `src/lib/auth/principal.ts` (`isHired`), `src/lib/http/route.ts` | Unhired PM gets `403 NOT_HIRED` on every business route |
+| Own profile | `GET /api/users/me`, `PATCH /api/users/me/profile` | Read own account; edit `name`, `phone`, `bio`, `skills` |
+| Auth routes | `src/app/api/auth/*` | Log in, refresh, log out, change password |
+| Listing users | `GET /api/users` | **Not allowed** (ADMIN and HR_MANAGER only) |
+
+There is **no business API for the Project Manager**. `test/auth.e2e.test.ts` uses a `staffProbe` route "standing in for a future PM/SP business route".
+
+**Frontend [Verified]** (`src/lib/nav.ts`, `docs/design/04-screens.md`)
+
+| Nav entry | Route | Current state |
+|---|---|---|
+| Dashboard | `/app` → `src/components/app/dashboard.tsx` | Shared with COMPANY and HYPERMARKET. **Sample data** (`src/lib/sample.ts`): budget KPIs, spend chart, campaign table, "New campaign" button |
+| Teams | `/app/equipes` | **"Coming soon"** screen (`src/app/(app)/app/[section]/page.tsx`). Only the PM has this entry |
+| Missions | `/app/missions` | Shared with SALES_PROMOTER. **Sample** mission card with a client-side GPS check-in (`mission-check-in.tsx`). Store and slot are hard-coded; the check-in is **not stored** |
+| Reports | `/app/rapports` | **"Coming soon"** screen. Shared with SALES_PROMOTER |
+
+**Data models [Verified]**: only `User`, `Session`, `RateLimit` exist (`src/models/`). `src/lib/sample.ts` states that campaigns and
+bookings have no backend yet.
+
+### 3.2 PWA, mobile and language [Verified]
+
+| Topic | Fact | Source |
+|---|---|---|
+| Installable PWA | Manifest with `display: standalone`, icons incl. maskable; guarded by `test/pwa.test.ts` | `src/app/manifest.ts` |
+| Service worker | **Never caches `/api/*` or page HTML** (private per-user data); pages are network-first with an `/offline` fallback; only hashed static assets and icons are cached | `public/sw.js` |
+| Phone layout | Below 1024 px: top bar + **bottom nav, max 5 items, icon and label**, safe-area insets; sidebar from 1024 px. The PM has 4 entries, so all fit | `src/components/app/app-shell.tsx` |
+| Language | `next-intl` with a **single locale `fr`** and one catalogue `messages/fr.json`; `<html lang>` is `fr` | `src/i18n/request.ts`, `src/app/layout.tsx` |
+| Copy rules | No em or en dashes and no empty strings in `messages/fr.json` | `test/copy.test.ts` |
+
+Consequence for this module: its **data is never available offline** (by design of the service worker), and English
+text comes from a second catalogue used only for the Project Manager, so other roles stay French (see [section 6.3](#63-english-ui)).
+
+### 3.3 Classification
+
+| Functionality | Classification | Evidence / comment |
+|---|---|---|
+| Role-based access (`route({ access })`, `requireRole`) | **Existing, reusable** | `src/lib/http/route.ts`, `src/lib/auth/server.ts` |
+| Applicant gating (unhired PM/SP blocked) | **Existing, reusable** | Automatic for every new route without `allowRestricted` |
+| Hired / applicant status of promoters | **Existing, reusable** | `User.hiredAt`; defines who can be assigned |
+| Promoter profile (`skills`, `phone`, `bio`) | **Existing, reusable** | Useful to choose promoters for a team |
+| Data scoping pattern (`scopeFor`, `$and`, 404 outside scope) | **Existing, reusable** | `src/lib/users/service.ts` |
+| Audit log (`audit(...)`) | **Existing, reusable** | `src/lib/auth/audit.ts` |
+| Validation (`z.strictObject`, `idParams`) | **Existing, reusable** | `src/lib/users/schemas.ts` |
+| Client API helper with refresh handling (`api()`) | **Existing, reusable** | `src/lib/client/api.ts` |
+| OpenAPI generation, route guard tests, e2e `Client` helper | **Existing, reusable** | `src/lib/openapi/*`, `test/routes.test.ts`, `test/helpers.ts` |
+| App shell (responsive, bottom nav), PWA install and offline page | **Existing, reusable** | `app-shell.tsx`, `manifest.ts`, `public/sw.js` |
+| UI kit | **Existing, reusable** | `PageHeader`, `Card`, `Badge`, `Button`, `Field`, `Input`, `PageSkeleton`, `MissionCard`, `CampaignCard` |
+| PM dashboard | **Partial (UI only, sample data)** | Company-oriented KPIs, nothing team-related |
+| PM missions view | **Partial (UI only, sample data)** | Same screen as the promoter; no PM-specific view |
+| GPS check-in | **Partial (client only)** | Not persisted, so no attendance data exists |
+| Modal / dialog component | **Missing** | No dialog in `src/components/ui/`; the native `<dialog>` element is enough |
+| PM ↔ promoter assignment (team) | **Missing** | No model, no route |
+| PM access to a list of hired promoters | **Missing** | `GET /api/users` is ADMIN/HR only |
+| Campaigns, stands / spaces, bookings | **Missing (backend)** | UI placeholders and sample data only |
+| Schedules / shifts | **Missing** | Only the hard-coded slot `09:00-13:00` |
+| Attendance records | **Missing** | Check-in not stored |
+| Reports and indicators | **Missing** | "Coming soon" |
+| Organisation / tenant (`orgId`) | **Missing** | `docs/AUTH.md`: "No tenant/organisation field yet" |
+| Who creates assignments, PM ↔ Company link, visible promoter data | **Requires approval** | See [section 12](#12-assumptions-and-decisions) |
+
+---
+
+## 4. Main workflows and business rules
+
+### 4.1 Rules that already apply [Verified]
+1. A Project Manager must be **hired by an HR Manager** before using any business feature (`403 NOT_HIRED`; pages redirect to `/profil`).
+2. Only an HR Manager hires; there is no "un-hire", only deactivation (ADMIN or HR). Deactivation ends all sessions immediately.
+3. Identity and scope always come from the session (`ctx.user`), never from the request body or URL.
+4. One role per user.
+
+### 4.2 Proposed rules for this module [Proposal]
+| # | Rule |
+|---|---|
+| R1 | Only **active, hired** `SALES_PROMOTER` accounts can be assigned to a team |
+| R2 | Only an **active, hired** `PROJECT_MANAGER` can lead a team |
+| R3 | A Project Manager only sees **their own** assignments and promoters. Anything else returns 404 |
+| R4 | An assignment has a start date and an end date; `end >= start` |
+| R5 | A promoter cannot have **two overlapping assignments** that are not ended or cancelled (conflict) |
+| R6 | When campaigns exist: the assignment period must fall inside the campaign dates |
+| R7 | Ending or cancelling an assignment keeps it as history (no hard delete) |
+| R8 | A replacement = end the current assignment + create a new one for another promoter, both audited |
+| R9 | The module never hires, deactivates or edits promoter profiles (HR / the promoter keep these) |
+| R10 | A promoter deactivated by HR is **shown as inactive** in the team (read from `User.isActive`); the module does not hook into HR's deactivation |
+
+### 4.3 Workflows [Proposal]
+
+**Build the team**
+```mermaid
+sequenceDiagram
+  actor PM as Project Manager (hired)
+  participant UI as /app/teams
+  participant SVC as teams service
+  participant API as /api/teams/*
+  participant DB as MongoDB
+  PM->>UI: Open "My team"
+  UI->>SVC: listMyTeam(principal) (server component, no fetch)
+  SVC->>DB: assignments where projectManagerId = principal.id
+  SVC->>DB: promoters by id ($in, one query)
+  SVC-->>UI: team members (name, skills, period, status)
+  PM->>UI: "Add promoter"
+  UI->>API: GET /api/teams/available-promoters
+  API->>DB: hired, active SALES_PROMOTER without overlapping assignment
+  PM->>UI: Pick promoter + dates
+  UI->>API: POST /api/teams/assignments
+  API->>API: check R1, R2, R4, R5
+  API->>DB: insert assignment
+  API-->>UI: 201 + audit "team.assigned"
+  UI->>UI: router.refresh()
+```
+
+**Assignment status** is **computed from the dates**, not stored, except the two manual outcomes `endedAt` and `cancelledAt`.
+No scheduled job is needed and the status can never be stale.
+
+```mermaid
+stateDiagram-v2
+  [*] --> Planned: today < startsAt
+  Planned --> Active: startsAt reached
+  Active --> Finished: endsAt passed
+  Active --> Ended: PM ends it early (endedAt)
+  Planned --> Cancelled: PM cancels (cancelledAt)
+  Finished --> [*]
+  Ended --> [*]
+  Cancelled --> [*]
+```
+
+The promoter's own state (inactive after HR deactivation, R10) is shown next to the assignment status; it is not an
+assignment state.
+
+**Replacement** (Sprint 3): the PM marks a promoter unavailable for a period, the system lists available hired promoters
+(R1, R5), the PM picks one, the old assignment is ended and the new one created. HR is not bypassed:
+only already-hired promoters can be chosen, and no account state changes.
+
+---
+
+## 5. Existing versus missing functionality (summary)
+
+| Need of the Team Leader | Today | This module will |
+|---|---|---|
+| See my team | "Coming soon" | Build `/app/teams` on a new assignment model |
+| Choose promoters | Not possible (no access to users) | Expose a **limited** list of hired promoters to PMs |
+| See who works when | Hard-coded sample slot | Week planner built from assignment periods |
+| Know where they work | Hard-coded sample | **Team map**: real 3D city map of the team's stores, then a 3D store plan with each stand and promoter; location stored on the assignment until real stands exist |
+| Know if they showed up | Client-only check-in | Read attendance once check-ins are stored |
+| Team indicators | Company sample KPIs | PM-specific dashboard cards and reports |
+
+---
+
+## 6. Screens, navigation, mobile and language [Proposal]
+
+### 6.1 Screens
+PM navigation (`src/lib/nav.ts`): **Teams** (`/app/teams`, the PM's home), **Team map** (`/app/map`), **Missions**, **Reports**. The Dashboard entry is
+hidden for the PM until the PM dashboard of Sprint 4 exists: the shared dashboard only shows company sample data (budget,
+ROI, "New campaign"), which is not the PM's job. Other roles' navigation is unchanged.
+
+| Screen | Route | Phone (< 768 px) | Desktop (≥ 1024 px) | Sprint |
+|---|---|---|---|---|
+| My team | `/app/teams` | One column of member cards (initials avatar, name, skill chips, status badge) | Card grid or table, as the existing dashboard does | 2 |
+| Add promoter | `<dialog>` on `/app/teams` | Full-screen sheet, large date inputs, sticky confirm button | Centered dialog | 2 |
+| Week planner | `/app/teams?view=week` | One list per day ("Mon 13 Oct: Sarah, Ali") | Grid: one row per promoter, 7 day columns, bars for assignments | 3 |
+| Team member | `/app/teams/[id]` | Stacked sections: current assignment, history, attendance | Two columns | 3 |
+| Replace promoter | Action on the member screen | Full-screen sheet | Dialog | 3 |
+| Team map | `/app/map` (nav entry "Team map") | 3D map, bottom sheet for the tapped store, Map / List switch | Map with the list of stores beside it | 3 (done) |
+| Store plan 3D | `/app/map?store=…` (over the map) | Full-screen 3D plan, stands and avatars, list below | Plan beside the store list | 4 |
+| PM dashboard | `/app` (PM variant) | 2 × 2 KPI tiles, then today's team | 4 KPI tiles, today's team, upcoming gaps | 4 |
+| PM reports | `/app/rapports` (PM variant) | Summary first, table collapsed | Table with chart | 4 |
+| PM missions | `/app/missions` (PM variant) | Today's team missions list | Same, wider | 4 (when missions exist) |
+
+```mermaid
+flowchart TD
+  D["/app Dashboard (PM variant)"] --> T["/app/teams My team"]
+  T --> A["Add promoter (dialog)"]
+  T --> W["/app/teams?view=week Week planner"]
+  T --> M["/app/teams/[id] Team member"]
+  M --> R["Replace promoter"]
+  T --> MAP["/app/map Team map (3D city)"]
+  MAP --> SP["Store plan 3D (stands + promoters)"]
+  SP --> M
+  D --> RP["/app/rapports PM reports"]
+  D --> MI["/app/missions PM view"]
+```
+
+States every screen must design: loading (`PageSkeleton` under `<Suspense>`), empty (one clear call to action),
+error (focusable error summary, as in the sign-up form), and inactive promoter (icon + text, not colour only).
+
+### 6.2 Mobile and PWA requirements
+1. **Phone first**: designed at 375 px, then tablet and desktop; no horizontal scroll at any width.
+2. **Touch**: every control at least 44 × 44 px; primary actions reachable with the thumb (sticky at the bottom of sheets).
+3. **Bottom nav and safe areas**: content stays clear of the fixed bottom nav (the shell's `pb-28`) and of `env(safe-area-inset-*)` in the installed app.
+4. **Native inputs** for dates (`type="date"`) so phones show their own pickers; `inputMode` set where useful.
+5. **Online only, by design**: no team data in the service worker or in `localStorage` (the service worker never caches `/api/*` or page HTML). Offline, the existing `/offline` page is shown.
+6. **Weak network**: server-rendered pages (data already in the HTML), small payloads (projection of the displayed fields only), buttons disabled with a visible pending state during writes so a slow request is never sent twice.
+7. **Tested on a phone**: 375 px and 390 px in the browser, and once in the installed app (standalone mode).
+
+### 6.3 English UI
+**Decided (D5):** everything a signed-in Project Manager sees in the app is English; every other role keeps the French UI.
+* `messages/en.json` holds the English text of the shared namespaces the PM can reach (`Common`, `Brand`, `App`) plus the
+  module's own `App.teams.*`. `messages/fr.json` is unchanged from `main`.
+* `src/i18n/locale.ts` (`localeFor(role)`) returns `en` for `PROJECT_MANAGER`, `fr` otherwise. `src/i18n/request.ts` now
+  honours an explicit locale; calls without one stay French, so other pages and the static landing page are unaffected.
+* The app layout wraps the PM's shell in an English `NextIntlClientProvider` and `lang="en"` (screen readers switch voice).
+  Server pages the PM can open (Teams, Missions, "Coming soon") pass `localeFor(user.role)` to `getTranslations`.
+* Dates use `en-GB` ("Thu 15 Oct", 24-hour times); the check-in time and distance follow the locale.
+* `src/i18n/messages.test.ts` fails if a French key has no English translation or a different placeholder.
+* **Known limits**: the root skip link ("Aller au contenu", only visible on keyboard focus) and `<html lang>` come from the
+  root layout, which cannot know the user without making every page dynamic; login, sign-up and the applicant `/profil`
+  page belong to authentication and stay French. Sample data on the Missions screen (store name) is unchanged.
+* The copy test still applies: no em or en dashes, no empty strings.
+
+### 6.4 Team map: real map and 3D stands [Proposal]
+The most visual screen of the module: the PM sees **where** the team works, on a real map, with stands in 3D.
+
+**Two levels**
+```mermaid
+flowchart LR
+  C["City view<br/>real map, tilted, 3D buildings<br/>team stores raised in 3D<br/>badge: promoters on site / expected"] -- "tap a store<br/>camera flies in" --> S["Store view<br/>3D plan of the store<br/>aisles as blocks, stands in coral<br/>promoter avatar on each stand"]
+  S -- "tap an avatar" --> P["Team member<br/>/app/teams/[id]"]
+  C -. "Map / List switch" .-> L["Accessible list<br/>stores, stands, promoters"]
+```
+
+1. **City view (Sprint 3).** A real map of Tunis, tilted, with buildings in relief. Each store where the team works today is
+   raised in 3D with a badge: number of promoters, green when they checked in, grey otherwise (icon + text, never colour
+   alone). Tapping a store flies the camera to it and opens a bottom sheet with its stands and promoters.
+2. **Store view (Sprint 4).** A real map shows the building from outside, not the aisles, so the inside is a **3D
+   isometric plan**: aisles as blocks, stands as coral blocks, each promoter shown as a round avatar (initials, same style
+   as the member cards) standing on their stand. The landing page's hypermarket plan (`src/components/landing/space-map.tsx`)
+   gives the visual language.
+
+**Technology**
+| Need | Choice | Why |
+|---|---|---|
+| Real map in 3D | **MapLibre GL JS** with **OpenFreeMap** vector tiles | Open source, free, no API key or card; buildings in 3D, tilt and rotate; OpenStreetMap covers Tunisia well |
+| 3D stores and stands on the map | MapLibre `fill-extrusion` layers | Real 3D, light on phones, no extra library |
+| Promoters | **Round avatar markers** above the stands | Readable, fast, focusable, work with screen readers |
+| 3D store plan | **three.js** through React Three Fiber, loaded only on that view | True 3D scene for the inside of the store |
+| 3D promoter figures | Optional, low-poly models at close zoom only | Heavy on battery and less readable than avatars; a bonus, not the base (D12) |
+
+**Rules**
+* **Lazy loaded**: the map and 3D libraries are imported only on `/app/map` and in the pin map of "Add promoter" (client components, dynamic import), never in the rest of the app.
+* **Map / List switch** always visible; the list is the accessible equivalent (stores, stands, promoters, check-in state).
+  If WebGL is unavailable or the tiles do not load, the list is shown with a short message.
+* **Motion**: camera flights and avatar entrance are the page's one orchestrated moment; with `prefers-reduced-motion` the camera jumps without animation.
+* **Theme**: a light and a dark map style tuned to the petrol tokens; stands use the coral accent (the one `pop` of the view).
+* **Online only**: tiles are cross-origin, so the service worker never caches them (`public/sw.js` ignores other origins) [Verified]; offline, the list explains that the map needs a connection.
+* **Provider swappable**: the style URL lives in one constant, so OpenFreeMap can be replaced (MapTiler, self-hosted Protomaps) without code changes elsewhere.
+
+**Data needed**
+* **Done (Sprint 3):** an assignment has a **`location`** (latitude, longitude) and a **`storeName`** besides the free-text `place`:
+  in the "Add promoter" sheet the PM taps the map to drop the stand's pin (D11). Assignments with the same store are grouped on the map.
+* Sprint 4 adds **`floorSpot`** (x, y on the store plan, 0 to 1), set by tapping the 3D plan.
+* When real stands exist in the backend, these fields are replaced by a stand reference (D8).
+
+**Privacy**: the map shows **stands**, never people moving. No live GPS tracking of promoters: only "checked in at 09:12" once
+check-ins are stored. Tile requests reveal the viewed area to the tile provider; no personal data is sent with them.
+
+---
+
+## 7. Permissions, data access and isolation
+
+### 7.1 Proposed API surface [Proposal]
+All routes are created with `route()`, are **not** `allowRestricted` (so unhired PMs get `NOT_HIRED`), use `z.strictObject` bodies and `idParams`.
+**Pages read through the service directly** (server components, as `docs/AUTH.md` recommends); the `GET` routes are thin
+wrappers over the same service functions, for the API docs, tests and future clients. Writes go through the routes
+from client components with the existing `api()` helper, followed by `router.refresh()`.
+
+| Method & path | Access | Purpose |
+|---|---|---|
+| `GET /api/teams/me` | `PROJECT_MANAGER` | The caller's team (planned, active and recent assignments) |
+| `GET /api/teams/available-promoters` | `PROJECT_MANAGER` | Hired, active promoters without a conflict for the given dates. **Limited fields** |
+| `POST /api/teams/assignments` | `PROJECT_MANAGER` *(see D1)* | Assign a promoter to the caller's team |
+| `PATCH /api/teams/assignments/:id/end` | `PROJECT_MANAGER` | End (if active) or cancel (if planned) one of the caller's assignments |
+| `POST /api/teams/assignments/:id/replace` | `PROJECT_MANAGER` | Another hired promoter takes the rest of the period from `from` (default today); the original stops the day before or is cancelled. New row first, removed again if the original can't be changed. Audits `team.assigned` and `team.replaced` |
+| `POST /api/teams/assignments` (extended) | `PROJECT_MANAGER` | Sprint 3: optional `storeName` and `location` `{ lat, lng }` (validated ranges) for the Team map |
+| `PATCH /api/teams/assignments/:id/spot` | `PROJECT_MANAGER` | Sprint 4: set `floorSpot` on the 3D store plan |
+| `GET /api/teams/me/indicators` | `PROJECT_MANAGER` | Sprint 4: dashboard numbers |
+
+### 7.2 Scope rule [Proposal]
+Same pattern as `scopeFor` in `src/lib/users/service.ts`:
+
+```ts
+// src/lib/teams/service.ts (proposal)
+const scope = (pm: Principal) => ({ projectManagerId: pm.id });
+const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scope(pm)] }).lean();
+if (!row) throw new HttpError(404); // never 403: do not reveal it exists
+```
+
+* `projectManagerId` is **always** taken from `ctx.user.id`, never from the body.
+* User filters are combined with `$and`, never spread.
+* Responses go through a mapper (like `toPublicUser`), never a raw document.
+
+### 7.3 Data model and performance [Proposal]
+```ts
+TeamAssignment {
+  projectManagerId: ObjectId   // from the principal
+  promoterId: ObjectId         // hired, active SALES_PROMOTER
+  startsAt: Date, endsAt: Date
+  place?: string               // free text until stands exist
+  storeName?: string           // Sprint 3, groups assignments on the Team map
+  location?: { lat: number, lng: number }   // Sprint 3, the stand's pin on the real map
+  floorSpot?: { x: number, y: number }      // Sprint 4, position on the 3D store plan (0 to 1)
+  campaignId?: ObjectId        // optional, when campaigns exist
+  endedAt?: Date, cancelledAt?: Date
+  createdBy: ObjectId, timestamps
+}
+```
+* **Indexes**: `{ projectManagerId: 1, startsAt: -1 }` (team list) and `{ promoterId: 1, startsAt: 1 }` (conflicts).
+* **Conflict check in one query**: `{ promoterId, endedAt: null, cancelledAt: null, startsAt: { $lte: newEnd }, endsAt: { $gte: newStart } }`.
+* **No N+1**: one query for assignments, one `User.find({ _id: { $in: ids } })` for names and skills.
+* `.lean()` and a projection of the displayed fields only.
+* Never `use cache` on team data (it depends on the signed-in user).
+
+### 7.4 Multi-tenant isolation
+**[Verified]** There is no tenant or organisation field today. `docs/AUTH.md` (layer 3) describes the future plan: a required
+`orgId` on `User`, on every tenant-owned collection and on `Principal`, filtered in every query.
+
+**[Proposal]** Until `orgId` exists, isolation in this module is **per Project Manager** (`projectManagerId`). An `orgId` field can
+later be added to the model and to the scope without changing the API.
+
+---
+
+## 8. Dependencies
+
+| Dependency | Status today | How this module uses it | If not ready |
+|---|---|---|---|
+| Authentication and roles | Done | `route()`, `requireRole`, `Principal` | n/a |
+| HR hiring (`hiredAt`) | Done | Eligibility of promoters (R1) and PM (R2) | n/a |
+| Promoter profile (`skills`) | Done | Choosing promoters | n/a |
+| App shell, PWA, offline page | Done | Navigation, install, offline fallback | n/a |
+| Campaigns | Sample UI only | Optional `campaignId`, date rule R6 | Field left empty, R6 not enforced |
+| Stands / spaces | Placeholder UI only | Optional stand reference | Free-text `place` |
+| Schedules / missions | Sample UI only | Reuse slots instead of plain dates | Assignment dates only |
+| Attendance (check-in) | Not stored | Monitoring indicators (Sprint 4) | Indicators limited to assignments |
+| Organisation / tenant | Missing | Future `orgId` scope | Per-PM isolation |
+| MapLibre GL JS (new npm package) | Not installed | Real 3D map | List view only |
+| OpenFreeMap tiles (external service, no key) | n/a | Map background and 3D buildings | Swap the style URL to another provider |
+| three.js + React Three Fiber (new npm packages, Sprint 4) | Not installed | 3D store plan | 2D plan or list |
+
+---
+
+## 9. Acceptance criteria (module level)
+
+1. A hired PM opening `/app/teams` sees only their own team members; an empty team shows a clear empty state.
+2. An unhired PM gets `403 NOT_HIRED` on every `/api/teams/*` route and is redirected to `/profil` from the pages.
+3. COMPANY, HYPERMARKET, HR_MANAGER, SALES_PROMOTER and ADMIN get `403` on `/api/teams/*` and `404` on PM-only pages.
+4. PM A requesting PM B's assignment by id gets `404`.
+5. Only hired, active Sales Promoters can be assigned; anything else is `400` or `404`, with no change in the database.
+6. Overlapping assignments for the same promoter are refused with `409` and a message naming the conflicting dates.
+7. Unknown body fields (`projectManagerId`, `role`, ...) are refused with `400`.
+8. Every assignment change writes an audit line (`team.assigned`, `team.ended`, `team.cancelled`, `team.replaced`) with ids only.
+9. Every new route appears in `/api/docs` with its access rule.
+10. **All text of the module's screens is English**, comes from `App.teams.*`, and the page root has `lang="en"`.
+11. **Every module screen works at 375 px** (no horizontal scroll, 44 px targets, nothing hidden behind the bottom nav) and in the installed PWA.
+12. **Team map**: on a mid-range phone the city view opens in under 3 s on 4G, stays smooth while panning, shows only the caller's team, and every store and promoter on it is also reachable from the Map / List switch.
+13. `npm run lint && npm run typecheck && npm test && npm run test:e2e` pass; no existing test is changed to make it pass.
+
+---
+
+## 10. Testing, security and privacy
+
+### Testing
+* **Unit** (`npm test`): validation schemas, overlap detection, status computed from dates. `test/routes.test.ts` must still pass
+  (every route made with `route()` and listed in `src/lib/openapi/registry.ts`); `test/copy.test.ts` must still pass.
+* **E2E** (`npm run test:e2e`, new file `test/teams.e2e.test.ts`): for every route, an allowed role (hired PM),
+  a forbidden role, **an unhired PM** (`NOT_HIRED`), cross-PM access (`404`), mass assignment (`400`), malformed id (`400`).
+* **Mobile**: browser at 375 px and 390 px, light and dark; one pass in the installed app (standalone); keyboard-only pass on desktop.
+* **Accessibility**: axe-core on every new screen, light and dark, as done in `docs/design/04-screens.md`.
+* **Team map**: unit tests for grouping assignments by store and for `location` / `floorSpot` validation; e2e for the new body fields; manual check on a phone (frame rate while panning, WebGL off, offline, reduced motion).
+
+### Security
+* No new role, no change to `roles.ts`, auth, or `allowRestricted` on business routes.
+* Scope in the query, `$and` combination, 404 outside scope.
+* `z.strictObject` on every body; `idParams` on every id.
+* Audit every privileged action; never log passwords, tokens or hashes.
+
+### Privacy
+* `available-promoters` returns the **minimum**: id, name, skills. No email, no phone **[D4]**.
+* A team member's phone number is shown only to their own PM, only while the assignment is active **[D4]**.
+* Nothing from this module is stored on the device (no service worker cache, no `localStorage`), so a shared phone keeps no team data after logout.
+* Location data (check-in) is shown only as "on site / not on site + time", not raw coordinates, unless approved.
+* The Team map shows stand locations only; promoters are never tracked live.
+
+---
+
+## 11. Demo data [Proposal]
+A dev-only script (`npm run seed:team`, `scripts/seed-team.ts`, same build style as `scripts/seed.ts`) creates six hired
+Sales Promoters with skills and a two-week team for the PM named in `SEED_TEAM_PM_EMAIL`, so the screens are never empty in
+a demo. If that PM does not exist it is created (hired) with `SEED_TEAM_PM_PASSWORD`; an applicant PM is hired. It refuses
+to run with `NODE_ENV=production` and touches no other account.
+
+---
+
+## 12. Assumptions and decisions
+
+| Id | Question | Status / recommendation |
+|---|---|---|
+| D1 | **Who creates an assignment?** (a) the PM picks from hired promoters, (b) HR assigns, (c) Admin | Open. Recommend (a): HR keeps hiring, the PM organises the hired team |
+| D2 | **How is a PM linked to a Company?** No data link exists | Open. Recommend: through the campaign on the assignment, once campaigns exist |
+| D3 | **Can one promoter belong to several PMs** at different times? | Open. Recommend yes, if periods do not overlap (R5) |
+| D4 | **Which promoter data may a PM see?** | Open. Recommend pool: name + skills; own team: + phone while assigned |
+| D5 | **UI language of the module** | **Decided: English** for the whole PM area (module owner). Implemented as in [6.3](#63-english-ui) |
+| D6 | **PM dashboard variant.** `/app` and `Dashboard` are shared with COMPANY / HYPERMARKET | Open. Meanwhile the PM's home is `/app/teams` and the Dashboard entry is hidden for the PM. Recommend a separate PM component in Sprint 4 |
+| D7 | **PM view of shared pages** `/app/missions` and `/app/rapports` | Open. Recommend separate PM components selected by role, promoter view unchanged |
+| D8 | **Campaign / stand / attendance data** are not available yet | Open. Recommend optional, read-only fields; never create these concepts here |
+| D9 | **Rename the PM-only route** `/app/equipes` → `/app/teams` (one line in `src/lib/nav.ts`) | Applied with the first milestone; can be reverted in one line |
+| D10 | **Add the map stack**: MapLibre GL JS + OpenFreeMap tiles (Sprint 3), three.js + React Three Fiber (Sprint 4) | MapLibre + OpenFreeMap applied (module owner); three.js open for Sprint 4 |
+| D11 | **Where stand locations come from** until real stands exist | Applied: the PM drops a pin when adding a promoter; replaced by the stand reference later |
+| D12 | **Promoters in 3D**: avatar markers or 3D figures | Open. Recommend avatars; 3D figures only as an optional close-zoom bonus |
+
+**Assumptions**
+* A sprint is about one week of one developer (estimates in SPRINT_PLAN.md are in person-days).
+* MongoDB through Mongoose, as in the rest of the project; no new infrastructure. The only new libraries are the map stack of D10.
+* Next.js 16 conventions apply: read `node_modules/next/dist/docs/` before writing pages; per-user pages use
+  `export const instant = false`, `<Suspense>` and `requireRole([Role.PROJECT_MANAGER])`.
+
+---
+
+## 13. Smallest useful first milestone
+
+**"My team" on phone and desktop, Sprint 2:**
+1. `TeamAssignment` model with the indexes of [7.3](#73-data-model-and-performance-proposal).
+2. `listMyTeam` read directly by the page; `GET /api/teams/me`, `GET /api/teams/available-promoters`, `POST /api/teams/assignments` with rules R1 to R5.
+3. `/app/teams` (English, mobile first) replaces the "Coming soon" screen for the PM, with the add-promoter dialog.
+4. Demo data script and e2e tests as in [section 10](#10-testing-security-and-privacy).
+
+It depends only on what already exists (auth, roles, HR hiring, app shell) and makes the Teams entry real.
+
+---
+
+## 14. Planned file map [Proposal]
+
+| File | Purpose |
+|---|---|
+| `src/models/TeamAssignment.ts` | Assignment model, indexes and public mapper |
+| `src/lib/teams/schemas.ts` | zod bodies, queries and response shapes |
+| `src/lib/teams/service.ts` | Scope rule, rules R1 to R10, computed status, audit calls |
+| `src/app/api/teams/**/route.ts` | Routes listed in [7.1](#71-proposed-api-surface-proposal) |
+| `src/app/(app)/app/teams/page.tsx`, `teams/[id]/page.tsx` | Module pages (English, `lang="en"`) |
+| `src/components/teams/*` | Member card, team list, week planner, add-promoter dialog |
+| `src/app/(app)/app/map/page.tsx`, `src/components/teams/map/*` | Team map: MapLibre city view (`store-map.tsx`), list and badges (`store-list.tsx`), layout and phone sheet (`team-map-view.tsx`), pin picker (`pin-map.tsx`), shared setup (`maplibre.ts`); 3D store plan (Sprint 4) |
+| `public/vendor/maplibre-gl-<version>/` | MapLibre worker files served as-is |
+| `src/lib/teams/map.ts` | Grouping of assignments by store, map style constant |
+| `test/teams.e2e.test.ts` | E2E tests of the module |
+| `scripts/seed-team.ts` | Dev-only demo data |
+| **Shared files, small additions** | `src/lib/openapi/registry.ts` (new routes), `src/lib/nav.ts` (PM entries and home, D9), `src/i18n/request.ts` (explicit locale), `src/app/(app)/app/layout.tsx` (English provider for the PM), `missions/page.tsx` and `[section]/page.tsx` (locale by role), `page-skeleton.tsx` (label prop), `mission-check-in.tsx` (time format by locale), `package.json` (`seed:team`, `maplibre-gl`), `.env.example` (`SEED_TEAM_PM_*`), `eslint.config.mjs` (ignore `public/vendor`). Other roles render exactly as before |
