@@ -1,0 +1,21 @@
+import { getTranslations } from "next-intl/server";
+import { PageHeader } from "@/components/app/page-header";
+import { OfferApplicationsList } from "@/components/recruitment/offer-applications-list";
+import { Role } from "@/lib/auth/roles";
+import { requireRole } from "@/lib/auth/server";
+
+export const instant = false;
+
+export const metadata = { title: "Candidatures de l'offre" };
+
+export default async function Page({ params }: { params: { id: string } }) {
+  await requireRole([Role.PROJECT_MANAGER, Role.HR_MANAGER], { next: "/app/offres" });
+  const t = await getTranslations("recruitment.applications");
+  
+  return (
+    <div className="max-w-6xl">
+      <PageHeader title={t("offerApplications.title")} lead={t("offerApplications.lead")} />
+      <OfferApplicationsList offerId={params.id} />
+    </div>
+  );
+}

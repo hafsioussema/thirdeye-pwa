@@ -1,0 +1,275 @@
+"use client";
+
+import { Plus, Edit, CheckCircle, XCircle } from "lucide-react";
+import { useTranslations } from "next-intl";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { OfferForm } from "./offer-form";
+import { api } from "@/lib/client/api";
+
+type Offer = {
+  id: string;
+  targetRole: string;
+  title: string;
+  description: string;
+  headcount: number;
+  city: string;
+  startDate: string;
+  endDate: string;
+  schedule: { days: string[]; from: string; to: string };
+  payCents: number;
+  payUnit: string;
+  requiredSkills: string[];
+  minLevel: string;
+  status: string;
+  publishedAt: string | null;
+  closedAt: string | null;
+};
+
+type SkillOption = { id: string; name: string; category: string };
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function formatPay(cents: number): string {
+  return (cents / 1000).toFixed(3).replace(/\.?0+$/, "");
+}
+
+type OfferCardProps = {
+  offer: Offer;
+  onEdit: (offer: Offer) => void;
+  onPublish: (id: string) => void;
+  onClose: (id: string) => void;
+  publishing: string | null;
+  closing: string | null;
+  t: ReturnType<typeof useTranslations<"recruitment.offers">>;
+};
+
+function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t }: OfferCardProps) {
+  const statusColors = {
+    DRAFT: "bg-info-soft text-info",
+    OPEN: "bg-success-soft text-success",
+    CLOSED: "bg-muted text-muted-foreground",
+    FILLED: "bg-primary/10 text-primary",
+  };
+
+  const canEdit = offer.status === "DRAFT";
+  const canPublish = offer.status === "DRAFT";
+  const canClose = offer.status === "OPEN";
+  const isPending = publishing === offer.id || closing === offer.id;
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-5">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex-1">
+          <h3 className="mb-1 text-lg font-semibold">{offer.title}</h3>
+          <p className="text-sm text-muted-foreground">{t(`targetRole.${offer.targetRole}`)}</p>
+        </div>
+        <Badge className={statusColors[offer.status as keyof typeof statusColors]}>{t(`status.${offer.status}`)}</Badge>
+      </div>
+      <p className="mb-4 line-clamp-2 text-sm text-muted-foreground">{offer.description}</p>
+      <div className="mb-4 grid gap-2 text-sm">
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{t("detail.headcount", { count: offer.headcount })}:</span>
+          <span>{offer.headcount}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{t("detail.period")}:</span>
+          <span>
+            {formatDate(offer.startDate)} - {formatDate(offer.endDate)}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{offer.city}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="font-medium">{t("detail.pay")}:</span>
+          <span className="font-mono">
+            {formatPay(offer.payCents)} TND {t(`payUnits.${offer.payUnit}`).toLowerCase()}
+          </span>
+        </div>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {canEdit && (
+          <Button size="sm" variant="outline" onClick={() => onEdit(offer)}>
+            <Edit />
+            {t("actions.edit")}
+          </Button>
+        )}
+        {!canEdit && (
+          <Button size="sm" variant="ghost" disabled title={t("editDisabled")}>
+            <Edit />
+            {t("actions.edit")}
+          </Button>
+        )}
+        {canPublish && (
+          <Button size="sm" onClick={() => onPublish(offer.id)} disabled={isPending}>
+            <CheckCircle />
+            {isPending ? t("actions.publishing") : t("actions.publish")}
+          </Button>
+        )}
+        {canClose && (
+          <Button size="sm" variant="destructive" onClick={() => onClose(offer.id)} disabled={isPending}>
+            <XCircle />
+            {isPending ? t("actions.closing") : t("actions.close")}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function OfferList() {
+  const t = useTranslations("recruitment.offers");
+  const [offers, setOffers] = React.useState<Offer[]>([]);
+  const [skills, setSkills] = React.useState<SkillOption[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [showForm, setShowForm] = React.useState(false);
+  const [editingOffer, setEditingOffer] = React.useState<Offer | null>(null);
+  const [publishing, setPublishing] = React.useState<string | null>(null);
+  const [closing, setClosing] = React.useState<string | null>(null);
+
+  async function loadOffers() {
+    setLoading(true);
+    setError(null);
+    const result = await api<{ items: Offer[] }>("/api/offers?limit=100");
+    setLoading(false);
+    if (result.ok && result.data) {
+      setOffers(result.data.items);
+    } else {
+      setError(t("errors.load"));
+    }
+  }
+
+  async function loadSkills() {
+    const result = await api<SkillOption[]>("/api/skills");
+    if (result.ok && result.data) {
+      setSkills(result.data);
+    }
+  }
+
+  React.useEffect(() => {
+    loadOffers();
+    loadSkills();
+  }, []);
+
+  function handleEdit(offer: Offer) {
+    setEditingOffer(offer);
+    setShowForm(true);
+  }
+
+  function handleCreateNew() {
+    setEditingOffer(null);
+    setShowForm(true);
+  }
+
+  function handleFormSuccess() {
+    setShowForm(false);
+    setEditingOffer(null);
+    loadOffers();
+  }
+
+  function handleFormCancel() {
+    setShowForm(false);
+    setEditingOffer(null);
+  }
+
+  async function handlePublish(id: string) {
+    if (!confirm(t("confirmPublish"))) return;
+    setPublishing(id);
+    const result = await api(`/api/offers/${id}/publish`, { method: "POST" });
+    setPublishing(null);
+    if (result.ok) {
+      loadOffers();
+    } else {
+      const payload = typeof result.data === "object" && result.data !== null ? (result.data as { code?: string }) : {};
+      if (result.status === 409 && payload.code === "ALREADY_PUBLISHED") {
+        alert(t("errors.alreadyPublished"));
+      } else {
+        alert(t("errors.publish"));
+      }
+    }
+  }
+
+  async function handleClose(id: string) {
+    if (!confirm(t("confirmClose"))) return;
+    setClosing(id);
+    const result = await api(`/api/offers/${id}/close`, { method: "POST" });
+    setClosing(null);
+    if (result.ok) {
+      loadOffers();
+    } else {
+      alert(t("errors.close"));
+    }
+  }
+
+  if (showForm) {
+    const initial = editingOffer
+      ? {
+          id: editingOffer.id,
+          title: editingOffer.title,
+          description: editingOffer.description,
+          headcount: editingOffer.headcount,
+          city: editingOffer.city,
+          startDate: editingOffer.startDate,
+          endDate: editingOffer.endDate,
+          days: editingOffer.schedule.days,
+          from: editingOffer.schedule.from,
+          to: editingOffer.schedule.to,
+          payCents: editingOffer.payCents,
+          payUnit: editingOffer.payUnit as "HOUR" | "DAY" | "MISSION",
+          minLevel: editingOffer.minLevel,
+          requiredSkills: editingOffer.requiredSkills,
+        }
+      : undefined;
+
+    return (
+      <div>
+        <h2 className="mb-4 text-xl font-semibold">{editingOffer ? t("edit") : t("create")}</h2>
+        <OfferForm mode={editingOffer ? "edit" : "create"} initial={initial} skillOptions={skills} onSuccess={handleFormSuccess} onCancel={handleFormCancel} />
+      </div>
+    );
+  }
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <p className="text-muted-foreground">Chargement…</p>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="rounded-lg border border-danger bg-danger-soft p-4 text-danger">
+        <p>{error}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-6 flex items-center justify-end">
+        <Button onClick={handleCreateNew}>
+          <Plus />
+          {t("create")}
+        </Button>
+      </div>
+      {offers.length === 0 ? (
+        <div className="rounded-lg border border-border bg-card p-8 text-center">
+          <p className="mb-2 text-lg font-medium text-muted-foreground">{t("empty")}</p>
+          <p className="text-sm text-muted-foreground">{t("emptyHint")}</p>
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          {offers.map((offer) => (
+            <OfferCard key={offer.id} offer={offer} onEdit={handleEdit} onPublish={handlePublish} onClose={handleClose} publishing={publishing} closing={closing} t={t} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

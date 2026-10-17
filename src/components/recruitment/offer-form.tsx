@@ -1,0 +1,285 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Field } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import { api } from "@/lib/client/api";
+
+type SkillOption = { id: string; name: string; category: string };
+
+type OfferFormProps = {
+  mode: "create" | "edit";
+  initial?: {
+    id?: string;
+    title: string;
+    description: string;
+    headcount: number;
+    city: string;
+    startDate: string;
+    endDate: string;
+    days: string[];
+    from: string;
+    to: string;
+    payCents: number;
+    payUnit: "HOUR" | "DAY" | "MISSION";
+    minLevel: string;
+    requiredSkills: string[];
+  };
+  skillOptions: SkillOption[];
+  onSuccess: () => void;
+  onCancel: () => void;
+};
+
+const categories = ["TERRAIN", "VENTE", "ANIMATION", "GESTION", "LOGISTIQUE", "LANGUES"] as const;
+const daysOfWeek = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+const payUnits = ["HOUR", "DAY", "MISSION"] as const;
+const levels = ["BEGINNER", "CONFIRMED", "SENIOR"] as const;
+
+type ErrorPayload = { code?: string; fields?: string[] };
+type FormError = { summary: string; fields: Record<string, string> };
+
+function errorFor(result: { status: number; data: unknown }, t: (key: string) => string): FormError {
+  const payload = typeof result.data === "object" && result.data !== null ? (result.data as ErrorPayload) : {};
+  if (result.status === 0) return { summary: t("errors.network"), fields: {} };
+  if (result.status === 401) return { summary: t("errors.session"), fields: {} };
+  if (result.status === 403) {
+    if (payload.code === "NOT_HIRED") return { summary: t("errors.notHired"), fields: {} };
+    return { summary: t("errors.unauthorized"), fields: {} };
+  }
+  if (result.status === 409) {
+    if (payload.code === "ALREADY_PUBLISHED") return { summary: t("errors.alreadyPublished"), fields: {} };
+    return { summary: t("errors.notDraft"), fields: {} };
+  }
+  if (payload.code === "INVALID_SKILLS") return { summary: t("errors.invalidSkills"), fields: { skills: t("errors.invalidSkills") } };
+  if (payload.code === "VALIDATION_ERROR" || result.status === 400) {
+    return { summary: t("errors.validation"), fields: {} };
+  }
+  return { summary: result.status >= 500 ? t("errors.network") : t("errors.create"), fields: {} };
+}
+
+export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: OfferFormProps) {
+  const t = useTranslations("recruitment.offers");
+  const [pending, setPending] = React.useState(false);
+  const [selectedSkillIds, setSelectedSkillIds] = React.useState(() => new Set(initial?.requiredSkills ?? []));
+  const [selectedDays, setSelectedDays] = React.useState(() => new Set(initial?.days ?? []));
+  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
+  const [summaryError, setSummaryError] = React.useState<string | null>(null);
+  const summaryRef = React.useRef<HTMLDivElement>(null);
+
+  function showError(summary: string, fields: Record<string, string> = {}) {
+    setSummaryError(summary);
+    setFieldErrors(fields);
+    requestAnimationFrame(() => summaryRef.current?.focus());
+  }
+
+  function toggleSkill(skillId: string, checked: boolean) {
+    setFieldErrors((current) => ({ ...current, skills: "" }));
+    setSelectedSkillIds((current) => {
+      const next = new Set(current);
+      if (checked) {
+        next.add(skillId);
+      } else {
+        next.delete(skillId);
+      }
+      return next;
+    });
+  }
+
+  function toggleDay(day: string, checked: boolean) {
+    setFieldErrors((current) => ({ ...current, days: "" }));
+    setSelectedDays((current) => {
+      const next = new Set(current);
+      if (checked) {
+        next.add(day);
+      } else {
+        next.delete(day);
+      }
+      return next;
+    });
+  }
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setPending(true);
+    setSummaryError(null);
+    setFieldErrors({});
+
+    const payTND = parseFloat(String(f.get("payTND") || "0"));
+    const payCents = Math.round(payTND * 1000);
+
+    const body = {
+      title: String(f.get("title")).trim(),
+      description: String(f.get("description")).trim(),
+      headcount: parseInt(String(f.get("headcount")), 10),
+      city: String(f.get("city")).trim(),
+      startDate: new Date(String(f.get("startDate"))).toISOString(),
+      endDate: new Date(String(f.get("endDate"))).toISOString(),
+      schedule: {
+        days: [...selectedDays],
+        from: String(f.get("from")),
+        to: String(f.get("to")),
+      },
+      payCents,
+      payUnit: String(f.get("payUnit")),
+      requiredSkills: [...selectedSkillIds],
+      minLevel: String(f.get("minLevel")),
+    };
+
+    const url = mode === "create" ? "/api/offers" : `/api/offers/${initial?.id}`;
+    const method = mode === "create" ? "POST" : "PATCH";
+    const result = await api(url, { method, body });
+    setPending(false);
+
+    if (result.ok) {
+      onSuccess();
+    } else {
+      const error = errorFor(result, t);
+      showError(error.summary, error.fields);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="grid gap-5">
+      {summaryError && (
+        <div ref={summaryRef} tabIndex={-1} role="alert" aria-live="assertive" className="rounded-sm border border-danger bg-danger-soft p-3 text-sm font-medium text-danger">
+          {summaryError}
+        </div>
+      )}
+      <Field id="offer-title" name="title" required defaultValue={initial?.title} label={t("form.title")} maxLength={160} error={fieldErrors.title} />
+      <div className="grid gap-1.5">
+        <Label htmlFor="offer-description">{t("form.description")}</Label>
+        <textarea
+          id="offer-description"
+          name="description"
+          rows={5}
+          maxLength={5000}
+          required
+          defaultValue={initial?.description}
+          aria-invalid={fieldErrors.description ? true : undefined}
+          aria-describedby={fieldErrors.description ? "offer-description-error" : undefined}
+          className="w-full rounded-sm border border-input bg-card px-4 py-3 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+        {fieldErrors.description && (
+          <p id="offer-description-error" role="alert" className="text-sm font-medium text-danger">
+            {fieldErrors.description}
+          </p>
+        )}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="offer-headcount" name="headcount" type="number" min={1} max={200} required defaultValue={initial?.headcount ?? 1} label={t("form.headcount")} error={fieldErrors.headcount} />
+        <Field id="offer-city" name="city" required defaultValue={initial?.city} label={t("form.city")} maxLength={100} error={fieldErrors.city} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="offer-startDate" name="startDate" type="date" required defaultValue={initial?.startDate?.split("T")[0]} label={t("form.startDate")} error={fieldErrors.startDate} />
+        <Field id="offer-endDate" name="endDate" type="date" required defaultValue={initial?.endDate?.split("T")[0]} label={t("form.endDate")} error={fieldErrors.endDate} />
+      </div>
+      <fieldset aria-describedby={fieldErrors.days ? "offer-days-error" : undefined} className="grid gap-3 rounded-md border border-input p-4">
+        <legend className="px-1 font-semibold">{t("form.days")}</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {daysOfWeek.map((day) => (
+            <div key={day} className="flex min-h-11 items-center gap-3 rounded-sm px-2 py-1 outline-none hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+              <input id={`offer-day-${day}`} type="checkbox" checked={selectedDays.has(day)} onChange={(e) => toggleDay(day, e.currentTarget.checked)} className="size-5 accent-primary" />
+              <label htmlFor={`offer-day-${day}`} className="flex min-h-11 flex-1 cursor-pointer items-center">
+                {t(`daysOfWeek.${day}`)}
+              </label>
+            </div>
+          ))}
+        </div>
+        {fieldErrors.days && (
+          <p id="offer-days-error" role="alert" className="text-sm font-medium text-danger">
+            {fieldErrors.days}
+          </p>
+        )}
+      </fieldset>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="offer-from" name="from" type="time" required defaultValue={initial?.from ?? "09:00"} label={t("form.from")} error={fieldErrors.from} />
+        <Field id="offer-to" name="to" type="time" required defaultValue={initial?.to ?? "17:00"} label={t("form.to")} error={fieldErrors.to} />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field id="offer-payTND" name="payTND" type="number" step="0.001" min={0} required defaultValue={initial?.payCents ? (initial.payCents / 1000).toFixed(3) : undefined} label={t("form.payCents")} error={fieldErrors.payCents} />
+        <div className="grid gap-1.5">
+          <Label htmlFor="offer-payUnit">{t("form.payUnit")}</Label>
+          <select
+            id="offer-payUnit"
+            name="payUnit"
+            required
+            defaultValue={initial?.payUnit ?? "DAY"}
+            aria-invalid={fieldErrors.payUnit ? true : undefined}
+            aria-describedby={fieldErrors.payUnit ? "offer-payUnit-error" : undefined}
+            className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {payUnits.map((unit) => (
+              <option key={unit} value={unit}>
+                {t(`payUnits.${unit}`)}
+              </option>
+            ))}
+          </select>
+          {fieldErrors.payUnit && (
+            <p id="offer-payUnit-error" role="alert" className="text-sm font-medium text-danger">
+              {fieldErrors.payUnit}
+            </p>
+          )}
+        </div>
+      </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="offer-minLevel">{t("form.minLevel")}</Label>
+        <select
+          id="offer-minLevel"
+          name="minLevel"
+          required
+          defaultValue={initial?.minLevel ?? "BEGINNER"}
+          aria-invalid={fieldErrors.minLevel ? true : undefined}
+          aria-describedby={fieldErrors.minLevel ? "offer-minLevel-error" : undefined}
+          className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {levels.map((level) => (
+            <option key={level} value={level}>
+              {t(`levels.${level}`)}
+            </option>
+          ))}
+        </select>
+        {fieldErrors.minLevel && (
+          <p id="offer-minLevel-error" role="alert" className="text-sm font-medium text-danger">
+            {fieldErrors.minLevel}
+          </p>
+        )}
+      </div>
+      <fieldset aria-describedby={fieldErrors.skills ? "offer-skills-error" : undefined} className="grid gap-3 rounded-md border border-input p-4">
+        <legend className="px-1 font-semibold">{t("form.skills")}</legend>
+        {categories.map((category) => {
+          const options = skillOptions.filter((skill) => skill.category === category);
+          if (!options.length) return null;
+          return (
+            <fieldset key={category} className="grid gap-1 border-t border-border pt-3">
+              <legend className="text-sm font-semibold">{t(`categories.${category}`)}</legend>
+              {options.map((skill) => (
+                <div key={skill.id} className="flex min-h-11 items-center gap-3 rounded-sm px-2 py-1 outline-none hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+                  <input id={`offer-skill-${skill.id}`} type="checkbox" checked={selectedSkillIds.has(skill.id)} onChange={(e) => toggleSkill(skill.id, e.currentTarget.checked)} className="size-5 accent-primary" />
+                  <label htmlFor={`offer-skill-${skill.id}`} className="flex min-h-11 flex-1 cursor-pointer items-center">
+                    {skill.name}
+                  </label>
+                </div>
+              ))}
+            </fieldset>
+          );
+        })}
+        {fieldErrors.skills && (
+          <p id="offer-skills-error" role="alert" className="text-sm font-medium text-danger">
+            {fieldErrors.skills}
+          </p>
+        )}
+      </fieldset>
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={pending} aria-busy={pending}>
+          {pending ? t("form.submitting") : t("form.submit")}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {t("form.cancel")}
+        </Button>
+      </div>
+    </form>
+  );
+}

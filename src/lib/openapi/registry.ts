@@ -22,6 +22,14 @@ import * as offerById from '@/app/api/offers/[id]/route';
 import * as offerPublish from '@/app/api/offers/[id]/publish/route';
 import * as offerClose from '@/app/api/offers/[id]/close/route';
 import * as openOffers from '@/app/api/offers/open/route';
+import * as offerApplications from '@/app/api/offers/[id]/applications/route';
+import * as offerApplicationsList from '@/app/api/offers/[id]/applications/list/route';
+import * as offerSuggestions from '@/app/api/offers/[id]/suggestions/route';
+import * as applications from '@/app/api/applications/[id]/route';
+import * as applicationsMe from '@/app/api/applications/me/route';
+import * as applicationShortlist from '@/app/api/applications/[id]/shortlist/route';
+import * as applicationAccept from '@/app/api/applications/[id]/accept/route';
+import * as applicationReject from '@/app/api/applications/[id]/reject/route';
 import * as skills from '@/app/api/skills/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
@@ -47,5 +55,13 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/offers/[id]/publish', module: offerPublish },
   { path: '/api/offers/[id]/close', module: offerClose },
   { path: '/api/offers/open', module: openOffers },
+  { path: '/api/offers/[id]/applications', module: offerApplications },
+  { path: '/api/offers/[id]/applications/list', module: offerApplicationsList },
+  { path: '/api/offers/[id]/suggestions', module: offerSuggestions },
+  { path: '/api/applications/[id]', module: applications },
+  { path: '/api/applications/me', module: applicationsMe },
+  { path: '/api/applications/[id]/shortlist', module: applicationShortlist },
+  { path: '/api/applications/[id]/accept', module: applicationAccept },
+  { path: '/api/applications/[id]/reject', module: applicationReject },
   { path: '/api/skills', module: skills },
 ];

@@ -1,4 +1,4 @@
-import { BarChart3, CalendarCheck, ClipboardList, FileSignature, Files, Gauge, LayoutGrid, MapPinCheck, Megaphone, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Briefcase, CalendarCheck, ClipboardList, FileSignature, Files, Gauge, LayoutGrid, MapPinCheck, Megaphone, UserCheck, Users, Wallet, FileCheck, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export type NavItem = { key: string; href: string; Icon: LucideIcon };
@@ -10,6 +10,7 @@ export const navFor: Record<Role, NavItem[]> = {
   ADMIN: [{ key: "users", href: "/app/utilisateurs", Icon: Users }],
   HR_MANAGER: [
     { key: "applicants", href: "/app/candidatures", Icon: UserCheck },
+    { key: "offers", href: "/app/offres", Icon: Briefcase },
     { key: "staff", href: "/app/personnel", Icon: Users },
   ],
   HYPERMARKET: [
@@ -27,11 +28,16 @@ export const navFor: Record<Role, NavItem[]> = {
   ],
   PROJECT_MANAGER: [
     dashboard,
+    { key: "offers", href: "/app/offres", Icon: Briefcase },
+    { key: "available", href: "/app/missions/disponibles", Icon: ClipboardList },
+    { key: "myApplications", href: "/app/mes-candidatures", Icon: FileCheck },
     { key: "teams", href: "/app/equipes", Icon: Users },
-    { key: "missions", href: "/app/missions", Icon: ClipboardList },
+    { key: "missions", href: "/app/missions", Icon: MapPinCheck },
     { key: "reports", href: "/app/rapports", Icon: BarChart3 },
   ],
   SALES_PROMOTER: [
+    { key: "available", href: "/app/missions/disponibles", Icon: Briefcase },
+    { key: "myApplications", href: "/app/mes-candidatures", Icon: FileCheck },
     { key: "missions", href: "/app/missions", Icon: MapPinCheck },
     { key: "reports", href: "/app/rapports", Icon: Files },
   ],

@@ -1,0 +1,362 @@
+"use client";
+
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { useTranslations } from "next-intl";
+import * as React from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/client/api";
+
+type Application = {
+  id: string;
+  applicantId: string;
+  status: string;
+  score: number;
+  scoreBreakdown: Array<{
+    criterion: string;
+    weight: number;
+    value: number;
+    contribution: number;
+  }>;
+  appliedAt: string;
+  decidedAt: string | null;
+  applicant: {
+    id: string;
+    name: string | null;
+    email: string | null;
+    phone: string | null;
+    headline: string | null;
+    city: string | null;
+    careerLevel: string;
+  };
+};
+
+type Offer = {
+  id: string;
+  title: string;
+  headcount: number;
+  filledCount: number;
+  status: string;
+};
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function getStatusColor(status: string): string {
+  switch (status) {
+    case "APPLIED":
+      return "bg-info-soft text-info";
+    case "SHORTLISTED":
+      return "bg-warning-soft text-warning";
+    case "ACCEPTED":
+      return "bg-success-soft text-success";
+    case "REJECTED":
+      return "bg-danger-soft text-danger";
+    case "WITHDRAWN":
+      return "bg-muted text-muted-foreground";
+    default:
+      return "bg-muted text-foreground";
+  }
+}
+
+type ApplicationCardProps = {
+  application: Application;
+  onShortlist: (id: string) => Promise<void>;
+  onAccept: (id: string) => Promise<void>;
+  onReject: (id: string) => Promise<void>;
+  processing: boolean;
+  t: ReturnType<typeof useTranslations<"recruitment.applications">>;
+};
+
+function ApplicationCard({ application, onShortlist, onAccept, onReject, processing, t }: ApplicationCardProps) {
+  const [expanded, setExpanded] = React.useState(false);
+
+  const canShortlist = application.status === "APPLIED";
+  const canAccept = application.status === "APPLIED" || application.status === "SHORTLISTED";
+  const canReject = application.status === "APPLIED" || application.status === "SHORTLISTED";
+
+  async function handleShortlist() {
+    await onShortlist(application.id);
+  }
+
+  async function handleAccept() {
+    if (window.confirm(t("offerApplications.confirmAccept"))) {
+      await onAccept(application.id);
+    }
+  }
+
+  async function handleReject() {
+    if (window.confirm(t("offerApplications.confirmReject"))) {
+      await onReject(application.id);
+    }
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-card">
+      <button type="button" onClick={() => setExpanded(!expanded)} className="w-full p-5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex-1">
+            <h3 className="mb-1 text-lg font-semibold">{application.applicant.name || "Sans nom"}</h3>
+            <p className="text-sm text-muted-foreground">
+              {application.applicant.headline || application.applicant.city || "—"}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge className={getStatusColor(application.status)}>{t(`status.${application.status}`)}</Badge>
+            <div className="rounded-md bg-primary px-3 py-1 text-sm font-semibold text-primary-foreground">
+              {application.score.toFixed(1)}/100
+            </div>
+            {expanded ? <ChevronUp className="size-5 text-muted-foreground" /> : <ChevronDown className="size-5 text-muted-foreground" />}
+          </div>
+        </div>
+      </button>
+
+      {expanded && (
+        <div className="border-t border-border px-5 pb-5 pt-4">
+          <div className="mb-4 grid gap-3 text-sm">
+            <div>
+              <span className="font-semibold">{t("offerApplications.level")}:</span> {t(`levels.${application.applicant.careerLevel}`)}
+            </div>
+            {application.applicant.email && (
+              <div>
+                <span className="font-semibold">{t("offerApplications.email")}:</span>{" "}
+                <a href={`mailto:${application.applicant.email}`} className="text-primary hover:underline">
+                  {application.applicant.email}
+                </a>
+              </div>
+            )}
+            {application.applicant.phone && (
+              <div>
+                <span className="font-semibold">{t("offerApplications.phone")}:</span>{" "}
+                <a href={`tel:${application.applicant.phone}`} className="text-primary hover:underline">
+                  {application.applicant.phone}
+                </a>
+              </div>
+            )}
+            <div>
+              <span className="font-semibold">{t("offerApplications.appliedAt")}:</span> {formatDate(application.appliedAt)}
+            </div>
+            {application.decidedAt && (
+              <div>
+                <span className="font-semibold">{t("offerApplications.decidedAt")}:</span> {formatDate(application.decidedAt)}
+              </div>
+            )}
+          </div>
+
+          <div className="mb-4">
+            <p className="mb-2 text-sm font-semibold">{t("offerApplications.scoreBreakdown")}:</p>
+            <div className="grid gap-2 text-sm">
+              {application.scoreBreakdown.map((item) => (
+                <div key={item.criterion} className="flex justify-between">
+                  <span className="text-muted-foreground">
+                    {t(`criteria.${item.criterion}`)} ({(item.weight * 100).toFixed(0)}%)
+                  </span>
+                  <span className="font-mono">
+                    {item.value.toFixed(1)} → +{item.contribution.toFixed(1)}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            {canShortlist && (
+              <Button onClick={handleShortlist} disabled={processing} variant="outline">
+                {t("offerApplications.actions.shortlist")}
+              </Button>
+            )}
+            {canAccept && (
+              <Button onClick={handleAccept} disabled={processing} className="bg-success hover:bg-success/90">
+                {t("offerApplications.actions.accept")}
+              </Button>
+            )}
+            {canReject && (
+              <Button onClick={handleReject} disabled={processing} variant="outline" className="text-danger hover:bg-danger-soft">
+                {t("offerApplications.actions.reject")}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+type OfferApplicationsListProps = {
+  offerId: string;
+};
+
+export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
+  const t = useTranslations("recruitment.applications");
+  const [applications, setApplications] = React.useState<Application[]>([]);
+  const [offer, setOffer] = React.useState<Offer | null>(null);
+  const [loading, setLoading] = React.useState(true);
+  const [error, setError] = React.useState<string | null>(null);
+  const [processing, setProcessing] = React.useState(false);
+  const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
+
+  async function loadApplications() {
+    setLoading(true);
+    setError(null);
+
+    const result = await api<{ items: Application[]; offer: Offer }>(`/api/offers/${offerId}/applications/list`);
+    setLoading(false);
+
+    if (result.ok && result.data) {
+      setApplications(result.data.items);
+      setOffer(result.data.offer);
+    } else {
+      if (result.status === 404) {
+        setError(t("offerApplications.errors.offerNotFound"));
+      } else if (result.status === 403) {
+        setError(t("offerApplications.errors.notOwner"));
+      } else {
+        setError(t("offerApplications.errors.load"));
+      }
+    }
+  }
+
+  async function handleShortlist(id: string) {
+    setProcessing(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    const result = await api(`/api/applications/${id}/shortlist`, {
+      method: "PATCH",
+    });
+
+    setProcessing(false);
+
+    if (result.ok) {
+      setSuccessMessage(t("offerApplications.success.shortlisted"));
+      await loadApplications();
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } else {
+      handleError(result.status);
+    }
+  }
+
+  async function handleAccept(id: string) {
+    setProcessing(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    const result = await api(`/api/applications/${id}/accept`, {
+      method: "PATCH",
+    });
+
+    setProcessing(false);
+
+    if (result.ok) {
+      setSuccessMessage(t("offerApplications.success.accepted"));
+      await loadApplications();
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } else {
+      handleError(result.status);
+    }
+  }
+
+  async function handleReject(id: string) {
+    setProcessing(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    const result = await api(`/api/applications/${id}/reject`, {
+      method: "PATCH",
+    });
+
+    setProcessing(false);
+
+    if (result.ok) {
+      setSuccessMessage(t("offerApplications.success.rejected"));
+      await loadApplications();
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } else {
+      handleError(result.status);
+    }
+  }
+
+  function handleError(status: number) {
+    if (status === 404) {
+      setError(t("offerApplications.errors.applicationNotFound"));
+    } else if (status === 403) {
+      setError(t("offerApplications.errors.invalidTransition"));
+    } else if (status === 409) {
+      setError(t("offerApplications.errors.offerFilled"));
+    } else {
+      setError(t("offerApplications.errors.action"));
+    }
+  }
+
+  React.useEffect(() => {
+    loadApplications();
+  }, [offerId]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <p className="text-muted-foreground">Chargement…</p>
+      </div>
+    );
+  }
+
+  if (error && !offer) {
+    return (
+      <div className="rounded-lg border border-danger bg-danger-soft p-4 text-danger">
+        <p>{error}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {offer && (
+        <div className="mb-6 rounded-lg border border-border bg-card p-5">
+          <h2 className="mb-2 text-xl font-semibold">{offer.title}</h2>
+          <div className="flex flex-wrap items-center gap-4">
+            <Badge className={offer.status === "OPEN" ? "bg-success-soft text-success" : "bg-muted text-muted-foreground"}>
+              {t(`offerStatus.${offer.status}`)}
+            </Badge>
+            <p className="text-sm">
+              <span className="font-semibold">{t("offerApplications.filled")}:</span> {offer.filledCount} / {offer.headcount}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="mb-4 rounded-lg border border-success bg-success-soft p-4 text-success">
+          <p>{successMessage}</p>
+        </div>
+      )}
+
+      {error && (
+        <div className="mb-4 rounded-lg border border-danger bg-danger-soft p-4 text-danger">
+          <p>{error}</p>
+        </div>
+      )}
+
+      {applications.length === 0 ? (
+        <div className="rounded-lg border border-border bg-card p-8 text-center">
+          <p className="text-lg font-medium text-muted-foreground">{t("offerApplications.empty")}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{t("offerApplications.emptyHint")}</p>
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          {applications.map((application) => (
+            <ApplicationCard
+              key={application.id}
+              application={application}
+              onShortlist={handleShortlist}
+              onAccept={handleAccept}
+              onReject={handleReject}
+              processing={processing}
+              t={t}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

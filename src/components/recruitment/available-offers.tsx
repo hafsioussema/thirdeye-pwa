@@ -1,0 +1,291 @@
+"use client";
+
+import { Search, ChevronDown, ChevronUp } from "lucide-react";
+import { useTranslations } from "next-intl";
+import * as React from "react";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Field } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import { api } from "@/lib/client/api";
+
+type Offer = {
+  id: string;
+  targetRole: string;
+  title: string;
+  description: string;
+  headcount: number;
+  city: string;
+  startDate: string;
+  endDate: string;
+  schedule: { days: string[]; from: string; to: string };
+  payCents: number;
+  payUnit: string;
+  requiredSkills: string[];
+  minLevel: string;
+  status: string;
+};
+
+type SkillOption = { id: string; name: string; category: string };
+
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+}
+
+function formatPay(cents: number): string {
+  return (cents / 1000).toFixed(3).replace(/\.?0+$/, "");
+}
+
+type OfferDetailProps = {
+  offer: Offer;
+  skills: SkillOption[];
+  expanded: boolean;
+  onToggle: () => void;
+  onApply: (offerId: string) => Promise<void>;
+  applying: boolean;
+  t: ReturnType<typeof useTranslations<"recruitment.offers">>;
+};
+
+function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, t }: OfferDetailProps) {
+  const offerSkills = skills.filter((s) => offer.requiredSkills.includes(s.id));
+  const daysText = offer.schedule.days.map((d) => t(`daysOfWeek.${d}`)).join(", ");
+
+  async function handleApply() {
+    await onApply(offer.id);
+  }
+
+  return (
+    <div className="rounded-lg border border-border bg-card">
+      <button type="button" onClick={onToggle} className="w-full p-5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex-1">
+            <h3 className="mb-1 text-lg font-semibold">{offer.title}</h3>
+            <p className="text-sm text-muted-foreground">{offer.city}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <Badge className="bg-success-soft text-success">{t(`status.${offer.status}`)}</Badge>
+            {expanded ? <ChevronUp className="size-5 text-muted-foreground" /> : <ChevronDown className="size-5 text-muted-foreground" />}
+          </div>
+        </div>
+        <p className={expanded ? "text-sm" : "line-clamp-2 text-sm text-muted-foreground"}>{offer.description}</p>
+      </button>
+      {expanded && (
+        <div className="border-t border-border px-5 pb-5 pt-4">
+          <div className="mb-4 grid gap-3 text-sm">
+            <div>
+              <span className="font-semibold">{t("detail.headcount", { count: offer.headcount })}:</span> {offer.headcount}
+            </div>
+            <div>
+              <span className="font-semibold">{t("detail.period")}:</span> {formatDate(offer.startDate)} - {formatDate(offer.endDate)}
+            </div>
+            <div>
+              <span className="font-semibold">{t("detail.schedule")}:</span> {daysText}, {offer.schedule.from} - {offer.schedule.to}
+            </div>
+            <div>
+              <span className="font-semibold">{t("detail.pay")}:</span>{" "}
+              <span className="font-mono">
+                {formatPay(offer.payCents)} TND {t(`payUnits.${offer.payUnit}`).toLowerCase()}
+              </span>
+            </div>
+            <div>
+              <span className="font-semibold">{t("detail.level")}:</span> {t(`levels.${offer.minLevel}`)}
+            </div>
+          </div>
+          {offerSkills.length > 0 ? (
+            <div className="mb-4">
+              <p className="mb-2 text-sm font-semibold">{t("detail.skills")}:</p>
+              <div className="flex flex-wrap gap-2">
+                {offerSkills.map((skill) => (
+                  <Badge key={skill.id} className="bg-muted text-foreground">
+                    {skill.name}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <p className="mb-4 text-sm text-muted-foreground">{t("detail.noSkills")}</p>
+          )}
+          <Button onClick={handleApply} disabled={applying}>
+            {applying ? t("actions.applying") : t("actions.apply")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AvailableOffers() {
+  const t = useTranslations("recruitment.offers");
+  const [offers, setOffers] = React.useState<Offer[]>([]);
+  const [skills, setSkills] = React.useState<SkillOption[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [loadingMore, setLoadingMore] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [nextCursor, setNextCursor] = React.useState<string | null>(null);
+  const [expandedId, setExpandedId] = React.useState<string | null>(null);
+  const [filters, setFilters] = React.useState({ city: "", skill: "", minPay: "" });
+  const [activeFilters, setActiveFilters] = React.useState({ city: "", skill: "", minPay: "" });
+  const [applying, setApplying] = React.useState(false);
+  const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
+
+  async function loadSkills() {
+    const result = await api<SkillOption[]>("/api/skills");
+    if (result.ok && result.data) {
+      setSkills(result.data);
+    }
+  }
+
+  async function loadOffers(cursor?: string, append = false) {
+    if (append) setLoadingMore(true);
+    else setLoading(true);
+    setError(null);
+
+    const params = new URLSearchParams({ limit: "20" });
+    if (cursor) params.set("cursor", cursor);
+    if (activeFilters.city) params.set("city", activeFilters.city);
+    if (activeFilters.skill) params.set("skill", activeFilters.skill);
+    if (activeFilters.minPay) params.set("minPayCents", String(Math.round(parseFloat(activeFilters.minPay) * 1000)));
+
+    const result = await api<{ items: Offer[]; nextCursor: string | null }>(`/api/offers/open?${params}`);
+    setLoading(false);
+    setLoadingMore(false);
+
+    if (result.ok && result.data) {
+      setOffers((prev) => (append ? [...prev, ...result.data.items] : result.data.items));
+      setNextCursor(result.data.nextCursor);
+    } else {
+      setError(t("errors.load"));
+    }
+  }
+
+  async function handleApply(offerId: string) {
+    setApplying(true);
+    setError(null);
+    setSuccessMessage(null);
+
+    const result = await api(`/api/offers/${offerId}/applications`, {
+      method: "POST",
+    });
+
+    setApplying(false);
+
+    if (result.ok) {
+      setSuccessMessage(t("success.applied"));
+      // Retirer l'offre de la liste car on a déjà postulé
+      setOffers((prev) => prev.filter((o) => o.id !== offerId));
+      setExpandedId(null);
+      // Message disparaît après 3 secondes
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } else {
+      if (result.status === 409) {
+        setError(t("errors.alreadyApplied"));
+      } else if (result.status === 403) {
+        setError(t("errors.notEligible"));
+      } else if (result.status === 404) {
+        setError(t("errors.offerNotFound"));
+      } else {
+        setError(t("errors.apply"));
+      }
+    }
+  }
+
+  React.useEffect(() => {
+    loadSkills();
+    loadOffers();
+  }, []);
+
+  function handleSearch(e: React.FormEvent) {
+    e.preventDefault();
+    setActiveFilters(filters);
+    setExpandedId(null);
+    loadOffers();
+  }
+
+  function handleReset() {
+    setFilters({ city: "", skill: "", minPay: "" });
+    setActiveFilters({ city: "", skill: "", minPay: "" });
+    setExpandedId(null);
+    loadOffers();
+  }
+
+  function handleLoadMore() {
+    if (nextCursor) {
+      loadOffers(nextCursor, true);
+    }
+  }
+
+  function toggleExpand(id: string) {
+    setExpandedId((prev) => (prev === id ? null : id));
+  }
+
+  if (loading && offers.length === 0) {
+    return (
+      <div className="flex items-center justify-center py-12">
+        <p className="text-muted-foreground">Chargement…</p>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <form onSubmit={handleSearch} className="mb-6 rounded-lg border border-input bg-card p-4">
+        <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <Field id="filter-city" name="city" value={filters.city} onChange={(e) => setFilters((f) => ({ ...f, city: e.target.value }))} label={t("filters.city")} placeholder="Tunis, Sfax…" />
+          <div className="grid gap-1.5">
+            <Label htmlFor="filter-skill">{t("filters.skill")}</Label>
+            <select id="filter-skill" name="skill" value={filters.skill} onChange={(e) => setFilters((f) => ({ ...f, skill: e.target.value }))} className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              <option value="">Toutes</option>
+              {skills.map((skill) => (
+                <option key={skill.id} value={skill.id}>
+                  {skill.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <Field id="filter-minPay" name="minPay" type="number" step="0.001" min={0} value={filters.minPay} onChange={(e) => setFilters((f) => ({ ...f, minPay: e.target.value }))} label={t("filters.minPay")} placeholder="0.000" />
+        </div>
+        <div className="flex flex-wrap gap-3">
+          <Button type="submit">
+            <Search />
+            {t("filters.search")}
+          </Button>
+          <Button type="button" variant="outline" onClick={handleReset}>
+            {t("filters.reset")}
+          </Button>
+        </div>
+      </form>
+
+      {successMessage && (
+        <div className="mb-4 rounded-lg border border-success bg-success-soft p-4 text-success">
+          <p>{successMessage}</p>
+        </div>
+      )}
+
+      {error && (
+        <div className="mb-4 rounded-lg border border-danger bg-danger-soft p-4 text-danger">
+          <p>{error}</p>
+        </div>
+      )}
+
+      {offers.length === 0 && !error ? (
+        <div className="rounded-lg border border-border bg-card p-8 text-center">
+          <p className="text-lg font-medium text-muted-foreground">{t("emptyAvailable")}</p>
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          {offers.map((offer) => (
+            <OfferDetail key={offer.id} offer={offer} skills={skills} expanded={expandedId === offer.id} onToggle={() => toggleExpand(offer.id)} onApply={handleApply} applying={applying} t={t} />
+          ))}
+        </div>
+      )}
+
+      {nextCursor && (
+        <div className="mt-6 flex justify-center">
+          <Button onClick={handleLoadMore} disabled={loadingMore} variant="outline">
+            {loadingMore ? "Chargement…" : t("loadMore")}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}

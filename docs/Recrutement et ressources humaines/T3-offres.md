@@ -69,7 +69,7 @@ Volontairement hors périmètre : aucune candidature, aucun modèle `Application
 | PATCH | `/api/offers/:id` | `PROJECT_MANAGER`, `HR_MANAGER` | non | Propriétaire et statut `DRAFT` uniquement | 400, 401, 403, 404, 409 |
 | POST | `/api/offers/:id/publish` | `PROJECT_MANAGER`, `HR_MANAGER` | non | Propriétaire et transition conditionnelle `DRAFT` vers `OPEN` | 400 ID, 401, 403, 404, 409 |
 | POST | `/api/offers/:id/close` | `PROJECT_MANAGER`, `HR_MANAGER` | non | Propriétaire et transition conditionnelle `OPEN` vers `CLOSED` | 400 ID, 401, 403, 404, 409 |
-| GET | `/api/offers/open` | `SALES_PROMOTER`, `PROJECT_MANAGER` | non | `status: OPEN` et `targetRole` correspondant au rôle du principal dans la requête | 400 filtre/curseur, 401, 403, 429 non applicable |
+| GET | `/api/offers/open` | `SALES_PROMOTER`, `PROJECT_MANAGER` | non | `status: OPEN` et `targetRole` correspondant au rôle du principal dans la requête | 400 filtre/curseur, 401, 403 |
 
 La pagination des listes est bornée à 100 éléments par page. La réponse contient `items` et `nextCursor`.
 

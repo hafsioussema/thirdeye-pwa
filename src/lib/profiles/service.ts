@@ -120,7 +120,8 @@ async function createOrLoadProfile(user: UserDoc): Promise<ProfessionalProfileDo
 
 async function userByIdInScope(actor: Principal, id: string) {
   if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Not Found');
-  const user = await User.findOne({ $and: [{ _id: id }, profileScopeFor(actor)] }).lean();
+  const scope = await profileScopeFor(actor);
+  const user = await User.findOne({ $and: [{ _id: id }, scope] }).lean();
   if (!user) throw new HttpError(404, 'Not Found');
   return user;
 }
@@ -198,7 +199,8 @@ export async function getProfile(actor: Principal, targetId: string) {
 }
 
 export async function listProfiles(actor: Principal, query: { skill?: string; city?: string; minLevel?: CareerLevelKey; near?: [number, number]; maxKm?: number; cursor?: string }) {
-  const users = await User.find(profileScopeFor(actor)).select({ _id: 1, email: 1, name: 1 }).lean();
+  const scope = await profileScopeFor(actor);
+  const users = await User.find(scope).select({ _id: 1, email: 1, name: 1 }).lean();
   const profiles = await Promise.all(users.map(async (user) => ({ user, profile: await createOrLoadProfile(user as UserDoc) })));
   const filters: QueryFilter<ProfessionalProfileDoc>[] = [{ userId: { $in: profiles.map(({ user }) => user._id) } }];
   if (query.city) filters.push({ city: new RegExp(query.city.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i') });

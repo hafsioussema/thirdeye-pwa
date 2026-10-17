@@ -6,7 +6,7 @@ import { listProfiles } from '@/lib/profiles/service';
 export const GET = route(
   {
     summary: 'Search professional profiles',
-    description: 'HR managers and admins can search staff profiles. Project-manager relation scope is deferred to T4/T5.',
+    description: 'HR managers and admins can search staff profiles.',
     access: [Role.HR_MANAGER, Role.ADMIN],
     query: profileQuery,
     response: profileListResponse,

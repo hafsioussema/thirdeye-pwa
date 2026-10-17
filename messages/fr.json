@@ -299,7 +299,10 @@
       "profile": "Profil",
       "applicants": "Candidatures",
       "staff": "Personnel",
-      "users": "Utilisateurs"
+      "users": "Utilisateurs",
+      "offers": "Mes offres",
+      "available": "Offres disponibles",
+      "myApplications": "Mes candidatures"
     },
     "dash": {
       "title": "Tableau de bord",
@@ -402,7 +405,218 @@
       "reservations": "Résa.",
       "bookings": "Réserv.",
       "payments": "Paiements",
-      "applicants": "Candidats"
+      "applicants": "Candidats",
+      "myApplications": "Mes candidatures"
+    }
+  },
+  "recruitment": {
+    "offers": {
+      "title": "Mes offres",
+      "titleAvailable": "Offres disponibles",
+      "create": "Créer une offre",
+      "edit": "Modifier l'offre",
+      "empty": "Aucune offre pour le moment.",
+      "emptyHint": "Créez votre première offre pour commencer à recruter.",
+      "emptyAvailable": "Aucune offre disponible pour le moment.",
+      "targetRole": {
+        "SALES_PROMOTER": "Offre pour les agents terrain",
+        "PROJECT_MANAGER": "Offre pour les chefs de projet"
+      },
+      "form": {
+        "title": "Titre de l'offre",
+        "description": "Description",
+        "headcount": "Nombre de postes",
+        "city": "Ville",
+        "startDate": "Date de début",
+        "endDate": "Date de fin",
+        "days": "Jours de travail",
+        "from": "Heure de début",
+        "to": "Heure de fin",
+        "payCents": "Rémunération",
+        "payUnit": "Unité",
+        "minLevel": "Palier minimum",
+        "skills": "Compétences requises",
+        "submit": "Enregistrer",
+        "submitting": "Enregistrement…",
+        "cancel": "Annuler"
+      },
+      "payUnits": {
+        "HOUR": "Par heure",
+        "DAY": "Par jour",
+        "MISSION": "Par mission"
+      },
+      "levels": {
+        "BEGINNER": "Débutant",
+        "CONFIRMED": "Confirmé",
+        "SENIOR": "Senior"
+      },
+      "status": {
+        "DRAFT": "Brouillon",
+        "OPEN": "Ouverte",
+        "CLOSED": "Fermée",
+        "FILLED": "Pourvue"
+      },
+      "actions": {
+        "publish": "Publier l'offre",
+        "publishing": "Publication…",
+        "close": "Fermer l'offre",
+        "closing": "Fermeture…",
+        "edit": "Modifier",
+        "view": "Voir le détail",
+        "apply": "Postuler",
+        "applying": "Envoi…"
+      },
+      "confirmPublish": "Voulez-vous publier cette offre ? Elle sera visible par les candidats.",
+      "confirmClose": "Voulez-vous fermer cette offre ? Elle ne sera plus visible par les candidats.",
+      "editDisabled": "Cette offre ne peut être modifiée que lorsqu'elle est en brouillon.",
+      "filters": {
+        "city": "Ville",
+        "skill": "Compétence",
+        "minPay": "Rémunération minimale",
+        "search": "Rechercher",
+        "reset": "Réinitialiser"
+      },
+      "detail": {
+        "headcount": "{count} poste",
+        "headcount_plural": "{count} postes",
+        "period": "Période",
+        "schedule": "Horaires",
+        "pay": "Rémunération",
+        "level": "Niveau requis",
+        "skills": "Compétences",
+        "noSkills": "Aucune compétence requise"
+      },
+      "loadMore": "Charger plus",
+      "errors": {
+        "load": "Impossible de charger les offres. Rechargez la page.",
+        "create": "Impossible de créer l'offre. Vérifiez les champs puis réessayez.",
+        "update": "Impossible de modifier l'offre. Vérifiez les champs puis réessayez.",
+        "publish": "Impossible de publier l'offre. Réessayez.",
+        "close": "Impossible de fermer l'offre. Réessayez.",
+        "alreadyPublished": "Cette offre est déjà publiée.",
+        "alreadyClosed": "Cette offre est déjà fermée.",
+        "notDraft": "Seules les offres en brouillon peuvent être modifiées.",
+        "validation": "Certains champs sont invalides. Corrigez les champs signalés.",
+        "invalidSkills": "Une ou plusieurs compétences sont invalides ou inactives.",
+        "network": "Connexion impossible. Vérifiez votre réseau puis réessayez.",
+        "unauthorized": "Vous n'êtes pas autorisé à effectuer cette action.",
+        "notHired": "Vous devez être embauché pour accéder aux offres.",
+        "session": "Votre session a expiré. Reconnectez-vous.",
+        "apply": "Impossible de postuler à cette offre. Réessayez.",
+        "alreadyApplied": "Vous avez déjà postulé à cette offre.",
+        "notEligible": "Vous ne remplissez pas les critères pour cette offre.",
+        "offerNotFound": "Offre introuvable."
+      },
+      "success": {
+        "applied": "Votre candidature a été envoyée avec succès."
+      },
+      "categories": {
+        "TERRAIN": "Terrain",
+        "VENTE": "Vente",
+        "ANIMATION": "Animation",
+        "GESTION": "Gestion",
+        "LOGISTIQUE": "Logistique",
+        "LANGUES": "Langues"
+      },
+      "daysOfWeek": {
+        "monday": "Lundi",
+        "tuesday": "Mardi",
+        "wednesday": "Mercredi",
+        "thursday": "Jeudi",
+        "friday": "Vendredi",
+        "saturday": "Samedi",
+        "sunday": "Dimanche"
+      }
+    },
+    "applications": {
+      "myApplications": {
+        "title": "Mes candidatures",
+        "lead": "Toutes vos candidatures aux offres de missions.",
+        "empty": "Vous n'avez postulé à aucune offre.",
+        "emptyHint": "Consultez les offres disponibles pour postuler.",
+        "period": "Période",
+        "pay": "Rémunération",
+        "score": "Score de correspondance",
+        "appliedAt": "Postulé le",
+        "decidedAt": "Décidé le",
+        "withdraw": "Retirer ma candidature",
+        "withdrawing": "Retrait…",
+        "confirmWithdraw": "Voulez-vous vraiment retirer votre candidature ? Cette action est irréversible.",
+        "errors": {
+          "load": "Impossible de charger vos candidatures. Rechargez la page.",
+          "withdraw": "Impossible de retirer la candidature. Réessayez.",
+          "cannotWithdraw": "Cette candidature ne peut plus être retirée (déjà traitée).",
+          "notFound": "Candidature introuvable."
+        },
+        "success": {
+          "withdrawn": "Candidature retirée avec succès."
+        }
+      },
+      "offerApplications": {
+        "title": "Candidatures de l'offre",
+        "lead": "Liste des candidats classés par score de correspondance.",
+        "empty": "Aucune candidature pour cette offre.",
+        "emptyHint": "Les candidatures apparaîtront ici dès qu'un candidat postule.",
+        "filled": "Postes pourvus",
+        "level": "Niveau",
+        "email": "E-mail",
+        "phone": "Téléphone",
+        "appliedAt": "Candidature du",
+        "decidedAt": "Décision du",
+        "scoreBreakdown": "Détail du score",
+        "actions": {
+          "shortlist": "Présélectionner",
+          "accept": "Accepter",
+          "reject": "Refuser"
+        },
+        "confirmAccept": "Voulez-vous accepter cette candidature ? Le candidat sera embauché.",
+        "confirmReject": "Voulez-vous refuser cette candidature ? Le candidat sera notifié.",
+        "errors": {
+          "load": "Impossible de charger les candidatures. Rechargez la page.",
+          "offerNotFound": "Offre introuvable.",
+          "notOwner": "Vous n'êtes pas propriétaire de cette offre.",
+          "applicationNotFound": "Candidature introuvable.",
+          "invalidTransition": "Cette action n'est pas autorisée pour le statut actuel.",
+          "offerFilled": "Impossible d'accepter : tous les postes sont déjà pourvus.",
+          "action": "Impossible d'effectuer cette action. Réessayez."
+        },
+        "success": {
+          "shortlisted": "Candidat présélectionné.",
+          "accepted": "Candidat accepté.",
+          "rejected": "Candidat refusé."
+        }
+      },
+      "status": {
+        "APPLIED": "Postulée",
+        "SHORTLISTED": "Présélectionnée",
+        "ACCEPTED": "Acceptée",
+        "REJECTED": "Refusée",
+        "WITHDRAWN": "Retirée"
+      },
+      "offerStatus": {
+        "DRAFT": "Brouillon",
+        "OPEN": "Ouverte",
+        "CLOSED": "Fermée",
+        "FILLED": "Pourvue"
+      },
+      "payUnits": {
+        "HOUR": "heure",
+        "DAY": "jour",
+        "MISSION": "mission"
+      },
+      "levels": {
+        "BEGINNER": "Débutant",
+        "CONFIRMED": "Confirmé",
+        "SENIOR": "Senior"
+      },
+      "criteria": {
+        "skills": "Compétences",
+        "rating": "Évaluations",
+        "reliability": "Fiabilité",
+        "experience": "Expérience",
+        "brandExperience": "Expérience marque",
+        "proximity": "Proximité"
+      }
     }
   }
 }

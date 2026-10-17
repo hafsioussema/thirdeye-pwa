@@ -6,6 +6,17 @@ export const CareerLevelKey = {
 } as const;
 export type CareerLevelKey = (typeof CareerLevelKey)[keyof typeof CareerLevelKey];
 
+/**
+ * Ordre des niveaux de carrière (du plus bas au plus élevé).
+ * Utilisé pour les comparaisons de palier minimum.
+ */
+export const CAREER_LEVEL_ORDER = [
+  CareerLevelKey.BEGINNER,
+  CareerLevelKey.CONFIRMED,
+  CareerLevelKey.SENIOR,
+  CareerLevelKey.PROJECT_MANAGER,
+] as const;
+
 export type CareerCriterion = 'missions' | 'hours' | 'ratingAvg' | 'reliability' | 'ratingCount';
 
 export type CareerLevelRule = {

@@ -56,6 +56,7 @@ Le recrutement est volontairement séparé en deux étapes :
 | T2 | [ProfessionalProfile, compatibilité profil historique et CV public](T2-profil-professionnel.md) | 2026-10-16, **terminée** |
 | T3 | [JobOffer, publication et consultation](T3-offres.md) | 2026-10-16, **terminée** |
 | T2b | [Profil UI et référentiel de compétences](T2b-profil-ui.md) | 2026-10-16, **terminée** |
+| T3b | [Écrans minimaux pour les offres (UI)](T3b-offres-ui.md) | 2026-10-16, **terminée** |
 | T4 | Modèle `Application` et dépôt de candidature | À faire |
 | T5 | Qualification et traitement des candidatures agents | À faire |
 | T6 | Recrutement des chefs de projet par les RH | À faire |

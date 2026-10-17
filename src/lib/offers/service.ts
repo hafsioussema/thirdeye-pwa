@@ -7,6 +7,7 @@ import { emit } from '@/lib/events/bus';
 import { HttpError } from '@/lib/http/errors';
 import { JobOffer, OfferStatus, type JobOfferDoc, type OfferTargetRole } from '@/models/JobOffer';
 import { Skill } from '@/models/Skill';
+import { User } from '@/models/User';
 
 type OfferFields = {
   title: string;
@@ -181,4 +182,142 @@ export async function listOpenOffers(actor: Principal, query: { city?: string; s
   if (query.near) filters.push({ location: { $near: { $geometry: { type: 'Point', coordinates: query.near }, $maxDistance: (query.maxKm ?? 25) * 1000 } } });
   const offers = await JobOffer.find({ $and: filters }).sort({ _id: 1 }).limit(query.limit + 1).lean();
   return { items: offers.slice(0, query.limit).map(toPublicJobOffer), nextCursor: offers.length > query.limit ? String(offers[query.limit - 1]._id) : null };
+}
+
+/**
+ * Suggérer des candidats pour une offre (propriétaire seulement).
+ * Applique hardFilters, calcule le score, exclut ceux qui ont déjà postulé, trie par score décroissant.
+ */
+export async function suggestCandidates(actor: Principal, offerId: string, limit = 20) {
+  if (!Types.ObjectId.isValid(offerId)) throw new HttpError(404, 'Not Found');
+
+  // Vérifier que l'acteur est bien le propriétaire de l'offre
+  const offer = await JobOffer.findOne({ _id: offerId, ownerId: actor.id }).lean();
+  if (!offer) throw new HttpError(404, 'Not Found');
+
+  // Charger les IDs des candidats qui ont déjà postulé
+  const { Application } = await import('@/models/Application');
+  const existingApplications = await Application.find({ offerId: offer._id }).select({ applicantId: 1 }).lean();
+  const appliedIds = new Set(existingApplications.map((app) => String(app.applicantId)));
+
+  // Charger les utilisateurs du rôle cible qui sont embauchés ET actifs
+  const users = await User.find({
+    role: offer.targetRole,
+    hiredAt: { $ne: null },
+    deactivatedAt: null, // Seulement les utilisateurs actifs
+  }).lean();
+
+  // Charger leurs profils
+  const { ProfessionalProfile } = await import('@/models/ProfessionalProfile');
+  const profiles = await ProfessionalProfile.find({
+    userId: { $in: users.map((u) => u._id) },
+  }).lean();
+
+  const profileByUserId = new Map(profiles.map((p) => [String(p.userId), p]));
+
+  // Préparer l'offre pour le matching
+  const { hardFilters, score } = await import('@/lib/matching');
+  const offerData = {
+    targetRole: offer.targetRole,
+    requiredSkills: offer.requiredSkills.map(String),
+    minLevel: offer.minLevel,
+    startDate: offer.startDate,
+    endDate: offer.endDate,
+    schedule: offer.schedule, // Inclure les jours de travail
+    location: offer.location,
+    campaignBrand: undefined, // À enrichir avec le module campagnes
+  };
+
+  // Évaluer chaque candidat
+  type ScoredCandidate = {
+    userId: string;
+    profile: typeof profiles[0];
+    score: number;
+    breakdown: ReturnType<typeof score>['breakdown'];
+  };
+
+  const candidates: ScoredCandidate[] = [];
+
+  for (const user of users) {
+    const userId = String(user._id);
+
+    // Exclure ceux qui ont déjà postulé
+    if (appliedIds.has(userId)) continue;
+
+    const profile = profileByUserId.get(userId);
+    if (!profile) continue;
+
+    // Préparer le profil pour le matching
+    const profileData = {
+      userId,
+      role: user.role,
+      careerLevel: profile.careerLevel,
+      skills: profile.skills.map(String),
+      availability: profile.availability,
+      location: profile.location,
+      stats: profile.stats,
+    };
+
+    // Appliquer les filtres durs
+    const filterResult = hardFilters(offerData, profileData);
+    if (!filterResult.passed) continue;
+
+    // Calculer le score
+    const matchScore = score(offerData, profileData);
+
+    candidates.push({
+      userId,
+      profile,
+      score: matchScore.total,
+      breakdown: matchScore.breakdown,
+    });
+  }
+
+  // Trier par score décroissant puis userId pour stabilité
+  candidates.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    return a.userId.localeCompare(b.userId);
+  });
+
+  // Limiter à 20 résultats
+  const topCandidates = candidates.slice(0, Math.min(limit, 20));
+
+  // Charger les compétences pour la sérialisation
+  const { Skill } = await import('@/models/Skill');
+  const allSkillIds = new Set<string>();
+  for (const candidate of topCandidates) {
+    for (const skillId of candidate.profile.skills) {
+      allSkillIds.add(String(skillId));
+    }
+  }
+
+  const skills = await Skill.find({ _id: { $in: [...allSkillIds].map((id) => new Types.ObjectId(id)) }, isActive: true }).lean();
+  const skillById = new Map(skills.map((skill) => [String(skill._id), skill]));
+
+  // Sérialiser sans révéler les contacts
+  return topCandidates.map((candidate) => {
+    const skillDocs = candidate.profile.skills
+      .map((skillId) => skillById.get(String(skillId)))
+      .filter((skill): skill is NonNullable<typeof skill> => skill !== undefined)
+      .map((skill) => ({ id: String(skill._id), name: skill.name, category: skill.category }));
+
+    return {
+      id: candidate.userId,
+      headline: candidate.profile.headline ?? null,
+      bio: candidate.profile.bio ?? null,
+      city: candidate.profile.city ?? null,
+      location: candidate.profile.location ?? null,
+      skills: skillDocs,
+      careerLevel: candidate.profile.careerLevel,
+      stats: {
+        missions: candidate.profile.stats.missions,
+        hours: candidate.profile.stats.hours,
+        ratingAvg: candidate.profile.stats.ratingAvg,
+        ratingCount: candidate.profile.stats.ratingCount,
+        reliability: candidate.profile.stats.reliability,
+      },
+      score: candidate.score,
+      scoreBreakdown: candidate.breakdown,
+    };
+  });
 }

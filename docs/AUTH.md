@@ -75,7 +75,7 @@ Interactive docs with request/response shapes: **`/api/docs`** (see [Swagger](#s
 | `GET /api/profiles/me` | `PROJECT_MANAGER`, `SALES_PROMOTER`, allowed while restricted | Read the caller's professional profile |
 | `PATCH /api/profiles/me` | `PROJECT_MANAGER`, `SALES_PROMOTER`, allowed while restricted | Edit professional fields and active `skillIds`; server-owned stats and career fields are rejected |
 | `GET /api/profiles` | `ADMIN`, `HR_MANAGER` | Search profiles with skill, city, level, location and cursor filters (max 50) |
-| `GET /api/profiles/:id` | `ADMIN`, `HR_MANAGER` | Read a scoped professional profile with contact fields |
+| `GET /api/profiles/:id` | `ADMIN`, `HR_MANAGER`, `PROJECT_MANAGER` | Read a scoped professional profile; PM sees only candidates who applied (not withdrawn) to their offers; contacts visible only for ACCEPTED applications |
 | `POST /api/profiles/me/share` | `PROJECT_MANAGER`, `SALES_PROMOTER` | Enable or regenerate the public CV link; requires a hired account |
 | `DELETE /api/profiles/me/share` | `PROJECT_MANAGER`, `SALES_PROMOTER` | Disable the public CV link; requires a hired account |
 | `GET /api/cv/:token` | public (30/min/IP) | Read the public CV view without email or phone |
@@ -87,6 +87,14 @@ Interactive docs with request/response shapes: **`/api/docs`** (see [Swagger](#s
 | `POST /api/offers/:id/publish` | `PROJECT_MANAGER`, `HR_MANAGER` | Atomically publish a DRAFT offer |
 | `POST /api/offers/:id/close` | `PROJECT_MANAGER`, `HR_MANAGER` | Atomically close an OPEN offer |
 | `GET /api/offers/open` | `PROJECT_MANAGER`, `SALES_PROMOTER` | List OPEN offers targeting the caller's business role |
+| `POST /api/offers/:id/applications` | `PROJECT_MANAGER`, `SALES_PROMOTER` | Apply to an OPEN offer; checks role match, level, hired status; calculates matching score |
+| `GET /api/applications/me` | `PROJECT_MANAGER`, `SALES_PROMOTER` | List own applications with offer details and status |
+| `DELETE /api/applications/:id` | owner | Withdraw own application (APPLIED or SHORTLISTED only) |
+| `GET /api/offers/:id/applications/list` | owner of offer | List applications to an owned offer, sorted by score DESC |
+| `GET /api/offers/:id/suggestions` | owner of offer | Get up to 20 scored candidates who haven't applied; contacts hidden |
+| `PATCH /api/applications/:id/shortlist` | owner of offer | Transition APPLIED → SHORTLISTED |
+| `PATCH /api/applications/:id/accept` | owner of offer | Atomic: reserve position (if OPEN and not full), transition APPLIED/SHORTLISTED → ACCEPTED, mark offer FILLED if headcount reached; 403 if offer not OPEN, 409 if full |
+| `PATCH /api/applications/:id/reject` | owner of offer | Transition APPLIED/SHORTLISTED → REJECTED |
 | `GET /api/users?role=&hired=` | `ADMIN` (everyone), `HR_MANAGER` (PM/SP only) | List users (max 100). `hired=false` = applicants |
 | `POST /api/users` | `ADMIN` | Create `ADMIN` / `HYPERMARKET` / `HR_MANAGER` with a temporary password |
 | `PATCH /api/users/:id/hire` | `HR_MANAGER` | Hire an applicant PM/SP |
