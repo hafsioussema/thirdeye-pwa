@@ -29,7 +29,7 @@
 | 1 | Discovery and validation | README, this plan, approved decisions | 3 d | Docs done; decisions waiting for the professor |
 | 2 | Overview and assignments | `TeamAssignment` model, team API, real `/app/teams` on phone and desktop, demo data | 6 d | Done (axe scan and installed-PWA check left) |
 | 3 | Team coordination and Team map | Week planner, **real 3D Team map (city view)**, conflicts, member page, replacement | 8.5 d | In progress: Team map done (S3-7, S3-8, S3-9), replacement and inactive flag done on the map (S3-3, S3-5), gaps shown on the map (part of S3-1), visit plan added |
-| 4 | Monitoring, 3D store plan and quality | PM dashboard, PM reports, **3D store plan with stands and promoters**, attendance (if available), quality pass | 7 d | To do |
+| 4 | Monitoring, 3D store plan and quality | PM dashboard, PM reports, **3D store plan with stands and promoters**, attendance (if available), quality pass | 7 d | In progress: 3D store plan done, stands placed by the PM (S4-6, S4-7), walk in the store with the guided round and animated promoters (S4-8) |
 
 ```mermaid
 gantt
@@ -230,9 +230,9 @@ mobile and PWA behaviour, accessibility and English consistency.
 | S4-3 | P2 | As a PM, I want to see who checked in today, once attendance is stored (D8) |
 | S4-4 | P2 | As a PM, I want a report of assignment coverage (and attendance when available) per promoter and period (D7) |
 | S4-5 | P3 | As a PM, I want my team's missions of the day on `/app/missions` (D7, needs missions in the backend) |
-| S4-6 | P2 | As a PM, I want to tap a store on the map and see a 3D plan of it with each stand and the promoter on it |
-| S4-7 | P2 | As a PM, I want to place a stand on the 3D plan so my team knows exactly where to go |
-| S4-8 | P3 | As a PM, I want 3D promoter figures at close zoom (D12, bonus) |
+| S4-6 | P2 | As a PM, I want to tap a store on the map and see a 3D plan of it with each stand and the promoter on it. **Done** (MapLibre inside the real building, stands placed from their names until S4-7) |
+| S4-7 | P2 | As a PM, I want to place a stand on the 3D plan so my team knows exactly where to go. **Done** (pin in the middle of the map, shared by every promoter on the stand) |
+| S4-8 | P3 | As a PM, I want 3D promoter figures at close zoom (D12, bonus). **Done** (animated promoters in the walk-through: team outfit, head turn, wave when the round arrives) |
 
 ### Tasks
 | Task | Estimate |

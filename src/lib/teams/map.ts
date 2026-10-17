@@ -1,5 +1,5 @@
 // Team map data, shared by the server page and the client map (no server-only imports here).
-import type { TeamMember } from './schemas';
+import type { FloorSpot, TeamMember } from './schemas';
 
 /** OpenFreeMap: free vector tiles from OpenStreetMap, no API key. Swap these URLs to change provider (README 6.4). */
 export const MAP_STYLES = {
@@ -36,6 +36,11 @@ export type MapStore = {
   /** Promoters working at this store on the chosen day. */
   members: TeamMember[];
   /**
+   * The current (planned or active) assignments' places in the store, e.g. "Aisle 7": the stands of the store plan, with
+   * the spot the PM gave each on the plan and an assignment to change it through.
+   */
+  places: { id: string; place: string | null; spot: FloorSpot | null }[];
+  /**
    * Nobody can work here that day although the store is staffed: nobody is planned between two periods (a gap), or
    * only accounts HR deactivated are. The PM finds cover from the map.
    */
@@ -66,9 +71,10 @@ export function storesOnDay(members: TeamMember[], day: string): { stores: MapSt
     const working = worksOn(m, day);
     if (working && (!key || !m.location)) unpinned.push(m);
     if (!key || !m.location || m.status === 'cancelled') continue;
-    const store = byKey.get(key) ?? { key, name: m.storeName ?? m.place ?? '', lat: m.location.lat, lng: m.location.lng, footprint: null, members: [], uncovered: false };
+    const store = byKey.get(key) ?? { key, name: m.storeName ?? m.place ?? '', lat: m.location.lat, lng: m.location.lng, footprint: null, members: [], places: [], uncovered: false };
     store.footprint ??= m.footprint;
     byKey.set(key, store);
+    if (m.status === 'active' || m.status === 'planned') store.places.push({ id: m.id, place: m.place, spot: m.floorSpot });
     if (working) store.members.push(m);
     else if (m.startsAt < day) before.add(key);
     else if (m.startsAt > day) after.add(key);

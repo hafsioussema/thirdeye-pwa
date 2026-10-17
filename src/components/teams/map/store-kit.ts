@@ -21,10 +21,15 @@ export type StoreShape = {
   bearing: number;
   /** Zoom of the store view, so the whole building fits. */
   zoom: number;
+  /** The inside, in local metres around the pin, for the store plan (`store-floor.ts`). */
+  floor: Floor;
 };
 
+/** The shop floor: its outline, the middle of the facade, and two directions (along the facade, into the store). */
+export type Floor = { ring: Vec[]; door: Vec; right: Vec; inward: Vec };
+
 type Store = { key: string; lat: number; lng: number; footprint?: [number, number][] | null };
-type Vec = { x: number; y: number };
+export type Vec = { x: number; y: number };
 type Box = { part: KitPart; c: Vec; u: Vec; w: number; d: number; base: number; height: number };
 
 const METRES_PER_DEGREE = 111_320;
@@ -41,7 +46,7 @@ const bearingOf = (v: Vec) => (Math.atan2(v.x, v.y) * 180) / Math.PI;
 /** Direction for a bearing. */
 const fromBearing = (deg: number): Vec => ({ x: Math.sin((deg * Math.PI) / 180), y: Math.cos((deg * Math.PI) / 180) });
 
-function frame(store: Store) {
+export function frame(store: Store) {
   const cos = Math.cos((store.lat * Math.PI) / 180);
   return {
     toLocal: ([lng, lat]: [number, number]): Vec => ({ x: (lng - store.lng) * METRES_PER_DEGREE * cos, y: (lat - store.lat) * METRES_PER_DEGREE }),
@@ -130,6 +135,7 @@ function realShape(store: Store, outline: [number, number][]): StoreShape | null
     focus: toLngLat(mid),
     bearing: bearingOf({ x: -out.x, y: -out.y }),
     zoom: Math.min(18.6, Math.max(16.2, 18.4 - Math.log2(size / 70))),
+    floor: { ring, door: mid, right, inward: { x: -out.x, y: -out.y } },
   };
 }
 
@@ -164,6 +170,12 @@ function genericShape(store: Store): StoreShape {
     focus: toLngLat(turn({ x: 0, y: -22 })),
     bearing: DEFAULT_BEARING,
     zoom: 18.2,
+    floor: {
+      ring: [[-55, -25], [55, -25], [55, 45], [-55, 45]].map(([x, y]) => turn({ x, y })),
+      door: turn({ x: 0, y: -25 }),
+      right,
+      inward: turn({ x: 0, y: 1 }),
+    },
   };
 }
 
