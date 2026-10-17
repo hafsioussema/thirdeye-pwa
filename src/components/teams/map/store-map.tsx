@@ -130,8 +130,11 @@ function storeKits(stores: MapStore[], selected: string | null, plan: StorePlan 
 /** Store names on the sign bands, except on the store whose plan is open (its walls are cut down). */
 const signedStores = (stores: MapStore[], selected: string | null, plan: StorePlan | null) => (plan ? stores.filter((s) => s.key !== selected) : stores);
 
-/** The city's own 3D buildings (from the style, or ours for the dark style): faded in the store view. */
-const cityBuildings = (map: MapLibreMap) => map.getStyle().layers.filter((l) => l.type === "fill-extrusion" && l.id !== "te-stores").map((l) => l.id);
+/**
+ * The city's own 3D buildings (from the style, or ours for the dark style): faded in the store view.
+ * None while a style is loading (theme switch): `style.load` fades them again once it is there.
+ */
+const cityBuildings = (map: MapLibreMap) => (map.getStyle()?.layers ?? []).filter((l) => l.type === "fill-extrusion" && l.id !== "te-stores").map((l) => l.id);
 
 /**
  * Store view: the neighbouring buildings turn translucent so the hypermarket stands out (and real buildings that happen
@@ -508,6 +511,9 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       placed.clear();
       m.remove();
       map.current = null;
+      // Leaving the page and coming back (Next keeps it, hidden, and runs this effect again) builds a new map: nothing
+      // may touch it before its style has loaded.
+      setReady(false);
     };
   }, []);
 
