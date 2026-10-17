@@ -362,6 +362,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
         <StoreWalk
           store={current}
           live={live}
+          today={today}
           dayName={dayName}
           onClose={leaveWalk}
           onReplace={(m) => { setWalk(null); startCover(current.key, m); }}

@@ -51,6 +51,9 @@ export type MapStore = {
 export const worksOn = (m: TeamMember, day: string) =>
   (m.status === 'active' || m.status === 'planned') && m.startsAt <= day && m.endsAt >= day;
 
+/** Same stand whatever the spelling ("Aisle 7", " aisle 7"); "" for promoters with no place given. */
+export const standKey = (place: string | null | undefined) => (place ?? '').trim().toLowerCase();
+
 /** Store identity on the map: same name and same pin (about 1 m). */
 export const storeKey = (m: TeamMember) =>
   m.location ? `${(m.storeName ?? m.place ?? '').toLowerCase()}|${m.location.lat.toFixed(5)}|${m.location.lng.toFixed(5)}` : null;

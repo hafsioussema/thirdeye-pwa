@@ -3,7 +3,7 @@ import type { MapStore } from '@/lib/teams/map';
 import { inside } from '@/lib/teams/outline';
 import type { TeamMember } from '@/lib/teams/schemas';
 import { floorFrame } from '../store-floor';
-import { buildInterior, STAND_CLEAR } from './interior';
+import { buildInterior, departmentOf, STAND_CLEAR } from './interior';
 import { findPath, isFree, lineFree, pathLength, promoterAt, roundOrder, standStop, walkGrid } from './nav';
 
 const pin = { lat: 36.8018, lng: 10.1834 };
@@ -113,5 +113,25 @@ describe('walking', () => {
   it('orders the round so it walks least', () => {
     const order = roundOrder({ a: 0, b: 0 }, [{ a: 30, b: 0 }, { a: 10, b: 0 }, { a: 20, b: 0 }]);
     expect(order).toEqual([1, 2, 0]);
+  });
+});
+
+describe('departments', () => {
+  it('reads the department a stand is named after, in English or French', () => {
+    expect(departmentOf('Beauty aisle')).toBe('beauty');
+    expect(departmentOf('Telecom corner')).toBe('telecom');
+    expect(departmentOf('Rayon fruits et légumes')).toBe('fresh');
+    expect(departmentOf('Aisle 7')).toBeNull();
+  });
+
+  it('puts the department of a stand on the rows next to it, and only once', () => {
+    const interior = buildInterior(floorFrame(store(box(80, 60), ['Telecom corner', 'Beauty aisle'])));
+    for (const name of ['Telecom corner', 'Beauty aisle']) {
+      const s = interior.stands.find((x) => x.place === name)!;
+      const nearest = interior.gondolas.reduce((best, g) => (Math.abs(g.a - s.a) < Math.abs(best.a - s.a) ? g : best));
+      expect(nearest.dept).toBe(departmentOf(name));
+    }
+    const telecomRows = new Set(interior.gondolas.filter((g) => g.dept === 'telecom').map((g) => g.a));
+    expect(telecomRows.size).toBeLessThanOrEqual(2); // one pair of rows
   });
 });

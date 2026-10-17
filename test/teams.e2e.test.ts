@@ -4,6 +4,7 @@ import { POST as login } from '@/app/api/auth/login/route';
 import { PATCH as endRoute } from '@/app/api/teams/assignments/[id]/end/route';
 import { POST as replaceRoute } from '@/app/api/teams/assignments/[id]/replace/route';
 import { PATCH as spotRoute } from '@/app/api/teams/assignments/[id]/spot/route';
+import { GET as listInspectionsRoute, POST as saveInspectionRoute } from '@/app/api/teams/inspections/route';
 import { POST as assignRoute } from '@/app/api/teams/assignments/route';
 import { GET as availableRoute } from '@/app/api/teams/available-promoters/route';
 import { GET as myTeamRoute } from '@/app/api/teams/me/route';
@@ -12,6 +13,7 @@ import { connectDb } from '@/lib/db';
 import { addDays, dayString, today } from '@/lib/teams/days';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
+import { StoreInspection } from '@/models/StoreInspection';
 import { TeamAssignment } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
@@ -33,6 +35,9 @@ const replace = (c: Client, id: string, body: Record<string, unknown>) =>
   c.call(replaceRoute, 'POST', `/api/teams/assignments/${id}/replace`, { params: { id }, body });
 const setSpot = (c: Client, id: string, body: Record<string, unknown>) =>
   c.call(spotRoute, 'PATCH', `/api/teams/assignments/${id}/spot`, { params: { id }, body });
+const inspections = (c: Client) => c.call(listInspectionsRoute, 'GET', '/api/teams/inspections');
+const inspect = (c: Client, body: Record<string, unknown>) => c.call(saveInspectionRoute, 'POST', '/api/teams/inspections', { body });
+const allOk = { stand: 'ok', stock: 'ok', signage: 'ok', promoter: 'ok' };
 
 /** A hired PM (logged in) and a hired promoter. */
 async function team() {
@@ -43,11 +48,11 @@ async function team() {
 
 beforeAll(async () => {
   await connectDb();
-  await Promise.all([User.init(), Session.init(), TeamAssignment.init()]);
+  await Promise.all([User.init(), Session.init(), TeamAssignment.init(), StoreInspection.init()]);
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({}), StoreInspection.deleteMany({})]);
 });
 
 describe('teams: access', () => {
@@ -60,6 +65,8 @@ describe('teams: access', () => {
       expect((await assign(c, { promoterId: String(u._id), startsAt: day(1), endsAt: day(2) })).status).toBe(403);
       expect((await replace(c, String(u._id), { promoterId: String(u._id) })).status).toBe(403);
       expect((await setSpot(c, String(u._id), { spot: { x: 0.5, y: 0.5 } })).status).toBe(403);
+      expect((await inspections(c)).status).toBe(403);
+      expect((await inspect(c, { storeName: 'MG Maxi', location: { lat: 36.87, lng: 10.3 }, stands: [{ place: null, checks: allOk }] })).status).toBe(403);
     }
   });
 
@@ -68,7 +75,7 @@ describe('teams: access', () => {
     const sp = await makeUser(Role.SALES_PROMOTER, { hired: true });
     const c = await loginAs(pm.email);
     const someId = String(sp._id);
-    for (const res of [await myTeam(c), await available(c), await assign(c, { promoterId: someId, startsAt: day(1), endsAt: day(2) }), await replace(c, someId, { promoterId: someId }), await setSpot(c, someId, { spot: null })]) {
+    for (const res of [await myTeam(c), await available(c), await assign(c, { promoterId: someId, startsAt: day(1), endsAt: day(2) }), await replace(c, someId, { promoterId: someId }), await setSpot(c, someId, { spot: null }), await inspections(c), await inspect(c, { storeName: 'MG Maxi', location: { lat: 36.87, lng: 10.3 }, stands: [{ place: null, checks: allOk }] })]) {
       expect(res.status).toBe(403);
       expect(res.body.code).toBe('NOT_HIRED');
     }
@@ -325,6 +332,62 @@ describe('teams: stands on the store plan', () => {
     const theirs = (await assign(other, { promoterId: theirSp, startsAt: day(0), endsAt: day(2), ...store, place: 'Aisle 7' })).body;
     expect((await setSpot(pm, mine.id, { spot: { x: 0.1, y: 0.1 } })).body).toHaveLength(1);
     expect((await myTeam(other)).body.find((m: { id: string }) => m.id === theirs.id).floorSpot).toBeNull();
+  });
+});
+
+describe('teams: store inspections', () => {
+  const store = { storeName: 'Monoprix Express La Marsa', location: { lat: 36.889746, lng: 10.321257 } };
+
+  it("saves today's checks of a store with who worked on each stand, and updates them the same day", async () => {
+    const { pm, spId } = await team();
+    await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(3), ...store, place: 'Aisle 7' });
+    const res = await inspect(pm, {
+      ...store,
+      stands: [
+        { place: 'aisle 7', checks: { ...allOk, stock: 'issue' }, note: 'Shelf half empty' },
+        { place: 'Entrance', checks: { stand: 'ok', stock: null, signage: null, promoter: 'issue' } },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ day: day(0), storeName: store.storeName, issues: 2 });
+    expect(res.body.stands[0]).toMatchObject({ place: 'aisle 7', note: 'Shelf half empty', promoters: [{ id: spId, name: Role.SALES_PROMOTER }] });
+    expect(res.body.stands[1].promoters).toEqual([]); // nobody on the entrance stand today
+    expect(JSON.stringify(res.body)).not.toMatch(/phone|email|passwordHash/);
+
+    // Again the same day: one inspection, updated.
+    const again = await inspect(pm, { ...store, stands: [{ place: 'Aisle 7', checks: allOk }] });
+    expect(again.body.id).toBe(res.body.id);
+    expect(again.body.issues).toBe(0);
+    const list = await inspections(pm);
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(1);
+  });
+
+  it("refuses a store that is not the caller's, bad checks and smuggled fields", async () => {
+    const { pm, spId } = await team();
+    await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(3), ...store, place: 'Aisle 7' });
+    const ok = { ...store, stands: [{ place: 'Aisle 7', checks: allOk }] };
+    expect((await inspect(pm, { ...ok, storeName: 'Somewhere else' })).status).toBe(404);
+    expect((await inspect(pm, { ...ok, stands: [{ place: 'Aisle 7', checks: { ...allOk, stock: 'maybe' } }] })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, stands: [{ place: 'Aisle 7', checks: { stand: 'ok' } }] })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, stands: [{ place: 'Aisle 7', checks: allOk, note: 'x'.repeat(281) }] })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, stands: [] })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, projectManagerId: spId })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, stands: [{ place: 'Aisle 7', checks: allOk, promoterIds: [spId] }] })).status).toBe(400);
+  });
+
+  it("never shows or touches another PM's inspections, even at the same store", async () => {
+    const { pm, spId } = await team();
+    const other = await loginAs((await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true })).email);
+    const theirSp = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp2@test.dev', hired: true }))._id);
+    await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(2), ...store, place: 'Aisle 7' });
+    await assign(other, { promoterId: theirSp, startsAt: day(0), endsAt: day(2), ...store, place: 'Aisle 7' });
+    const mine = (await inspect(pm, { ...store, stands: [{ place: 'Aisle 7', checks: allOk }] })).body;
+    const theirs = (await inspect(other, { ...store, stands: [{ place: 'Aisle 7', checks: { ...allOk, promoter: 'issue' } }] })).body;
+    expect(theirs.id).not.toBe(mine.id);
+    expect(theirs.stands[0].promoters.map((p: { id: string }) => p.id)).toEqual([theirSp]);
+    expect((await inspections(pm)).body.map((i: { id: string }) => i.id)).toEqual([mine.id]);
+    expect((await inspections(other)).body.map((i: { id: string }) => i.id)).toEqual([theirs.id]);
   });
 });
 

@@ -1,16 +1,20 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { ArrowLeft, ChevronLeft, ChevronRight, CircleDashed, Footprints, Pause, Play, RotateCcw, Route, UserRoundSearch } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, ClipboardCheck, Footprints, Pause, Play, RotateCcw, Route, Smartphone, TriangleAlert, UserRoundSearch, Volume2, VolumeX } from "lucide-react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import type { MapStore } from "@/lib/teams/map";
-import type { TeamMember } from "@/lib/teams/schemas";
+import { api } from "@/lib/client/api";
+import { type MapStore, standKey } from "@/lib/teams/map";
+import { CHECK_ITEMS, type Inspection, type TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { type AB, floorFrame } from "../store-floor";
 import { initials } from "../../format";
 import { MemberRow } from "../store-list";
+import { NO_CHECKS, StandChecklist, type StandState, tally } from "./checklist";
+import { Joystick, startAmbience, startPhoneLook } from "./controls";
 import { buildInterior, type WalkStand } from "./interior";
 import { findPath, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
 import { type Look, StoreScene } from "./store-scene";
@@ -44,9 +48,11 @@ type Mode = "round" | "free";
  * and shows who they are; or the PM walks freely (drag to look, tap the floor or a stand, arrow keys).
  * Opened from the store plan; a modal <dialog>, so Escape leaves and the page behind is inert.
  */
-export default function StoreWalk({ store, live, dayName, onClose, onReplace, onCover }: {
+export default function StoreWalk({ store, live, today, dayName, onClose, onReplace, onCover }: {
   store: MapStore;
+  /** Today: the round is an inspection (check each stand, save the visit); another day it only shows the stands. */
   live: boolean;
+  today: string;
   dayName: string;
   /** "lost": the browser stopped the 3D (out of graphics memory). */
   onClose: (reason?: "lost") => void;
@@ -72,7 +78,31 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
   const order = React.useMemo(() => roundOrder(walker.pos, stops.map((s) => s.at)).map((i) => stops[i]), [stops, walker]);
   const [look] = React.useState(readLook);
   const [light] = React.useState(lightDevice);
-  const departments = t.raw("walk.departments") as string[];
+  const [coarse] = React.useState(() => window.matchMedia("(pointer: coarse)").matches);
+  const [still] = React.useState(reducedMotion);
+  const canTilt = coarse && "DeviceOrientationEvent" in window;
+  // Phone look (gyroscope) and the store's sound: off until the PM turns them on; stopped when leaving.
+  const [tilt, setTilt] = React.useState(false);
+  const [sound, setSound] = React.useState(false);
+  const stopTilt = React.useRef<(() => void) | null>(null);
+  const stopSound = React.useRef<(() => void) | null>(null);
+  React.useEffect(
+    () => () => {
+      stopTilt.current?.();
+      stopSound.current?.();
+    },
+    [],
+  );
+  const panel = React.useRef<HTMLElement>(null);
+  const [panelHeight, setPanelHeight] = React.useState(0);
+  React.useEffect(() => {
+    const el = panel.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setPanelHeight(el.offsetHeight));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const departments = t.raw("walk.departments") as Record<string, string>;
 
   const [mode, setMode] = React.useState<Mode>("round");
   const [step, setStep] = React.useState(-1); // index in `order`; -1 before the first stand
@@ -80,6 +110,30 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
   const [card, setCard] = React.useState<string | null>(null);
   const [done, setDone] = React.useState(false);
   const [shown, setShown] = React.useState(false);
+  // The inspection (today only): what was checked at each stand, by stand key, and whether it is saved.
+  const [checks, setChecks] = React.useState<Record<string, StandState>>({});
+  const [save, setSave] = React.useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [announce, setAnnounce] = React.useState("");
+
+  // Today's inspection of this store, if the PM already saved one: the checks start from it.
+  React.useEffect(() => {
+    if (!live) return;
+    let stale = false;
+    api<Inspection[]>("/api/teams/inspections").then((r) => {
+      if (stale || !r.ok) return;
+      const mine = r.data.find((i) => i.day === today && i.storeName === store.name && i.location.lat === store.lat && i.location.lng === store.lng);
+      if (!mine) return;
+      setChecks((now) => {
+        const next = { ...now };
+        for (const s of mine.stands) next[standKey(s.place)] ??= { checks: s.checks, note: s.note ?? "" };
+        return next;
+      });
+      setSave("saved");
+    });
+    return () => {
+      stale = true;
+    };
+  }, [live, today, store.name, store.lat, store.lng]);
 
   const close = React.useRef(onClose);
   React.useEffect(() => {
@@ -125,6 +179,8 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
       goal.current = key;
       const arrived = () => {
         setCard(key);
+        const s = interior.stands.find((x) => x.key === key);
+        if (s) setAnnounce(t("walk.arrived", { place: s.place ?? t("plan.noPlace") }));
         then?.();
       };
       if (reducedMotion()) {
@@ -136,7 +192,7 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
       }
       nudge();
     },
-    [stops, grid, walker, nudge],
+    [stops, grid, walker, nudge, interior, t],
   );
 
   const goStep = React.useCallback(
@@ -153,12 +209,13 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
     [order, visit],
   );
 
-  // The round walks on by itself after a while at each stand, unless paused.
+  // The round walks on by itself after a while at each stand, unless paused. Today it is an inspection: it waits at
+  // each stand until the PM has checked it and taps "Next".
   React.useEffect(() => {
-    if (mode !== "round" || paused || done || step < 0 || card !== order[step]?.stand.key) return;
+    if (live || mode !== "round" || paused || done || step < 0 || card !== order[step]?.stand.key) return;
     timer.current = window.setTimeout(() => goStep(step + 1), STAY_MS);
     return () => window.clearTimeout(timer.current);
-  }, [mode, paused, done, step, card, order, goStep]);
+  }, [live, mode, paused, done, step, card, order, goStep]);
 
   // Start the round once the store is on screen.
   React.useEffect(() => {
@@ -181,6 +238,41 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
     }
     nudge();
   }
+
+  async function toggleTilt() {
+    if (tilt) {
+      stopTilt.current?.();
+      stopTilt.current = null;
+      setTilt(false);
+      return;
+    }
+    const stop = await startPhoneLook(walker.yaw, (yaw, pitch) => {
+      walker.setLook(yaw, pitch ?? walker.pitch);
+      nudge();
+    });
+    stopTilt.current = stop;
+    setTilt(stop !== null);
+  }
+
+  function toggleSound() {
+    if (sound) {
+      stopSound.current?.();
+      stopSound.current = null;
+    } else {
+      stopSound.current = startAmbience();
+    }
+    setSound(!sound);
+  }
+
+  const onStick = React.useCallback(
+    (x: number, y: number) => {
+      if ((x || y) && mode === "round") chooseMode("free"); // walking with the stick means walking freely
+      walker.setStick(x, y);
+      nudge();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode, walker, nudge],
+  );
 
   function togglePause() {
     const next = !paused;
@@ -260,6 +352,35 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
     nudge();
   }
 
+  const setStand = (key: string, next: StandState) => {
+    setChecks((now) => ({ ...now, [key]: next }));
+    setSave("idle");
+  };
+  const totals = interior.stands.reduce(
+    (n, s) => {
+      const x = tally(checks[s.key]);
+      return { checked: n.checked + (x.checked ? 1 : 0), issues: n.issues + x.issues };
+    },
+    { checked: 0, issues: 0 },
+  );
+  async function saveVisit() {
+    setSave("saving");
+    const r = await api<Inspection>("/api/teams/inspections", {
+      method: "POST",
+      body: {
+        storeName: store.name,
+        location: { lat: store.lat, lng: store.lng },
+        stands: interior.stands.map((s) => {
+          const c = checks[s.key];
+          const note = c?.note.trim();
+          return { place: s.place, checks: c?.checks ?? NO_CHECKS, ...(note ? { note } : {}) };
+        }),
+      },
+    });
+    setSave(r.ok ? "saved" : "failed");
+    setAnnounce(t(r.ok ? "walk.check.saved" : "walk.check.saveFailed"));
+  }
+
   const current = card ? interior.stands.find((s) => s.key === card) ?? null : null;
   const { minA, maxA, minB, maxB } = interior.extent;
   const staffedCount = interior.stands.filter((s) => s.members.length).length;
@@ -303,6 +424,7 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
               selected={card}
               standName={name}
               storeName={store.name}
+              shoppers={light || still ? 0 : 7}
               onFloor={onFloor}
               you={you}
               tags={tags}
@@ -322,7 +444,7 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
                 key={s.key}
                 ref={(el) => { if (el) tags.current.set(s.key, el); else tags.current.delete(s.key); }}
                 type="button"
-                aria-label={tagLabel(s)}
+                aria-label={live && tally(checks[s.key]).checked ? `${tagLabel(s)}. ${tally(checks[s.key]).issues ? t("walk.check.issuesTag", { count: tally(checks[s.key]).issues }) : t("walk.check.checkedTag")}` : tagLabel(s)}
                 aria-pressed={card === s.key}
                 onClick={() => onStand(s.key)}
                 // Screen position from the 3D projection: physical pixels from the top left, in any writing direction.
@@ -341,6 +463,19 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
                   </span>
                 )}
                 <span aria-hidden="true">{tagText(s)}</span>
+                {live && (() => {
+                  const x = tally(checks[s.key]);
+                  if (!x.checked) return null;
+                  return x.issues ? (
+                    <span className="inline-flex items-center gap-1 rounded-pill bg-warning-soft px-2 py-0.5 text-xs text-warning">
+                      <TriangleAlert className="size-3.5" aria-hidden="true" />{t("walk.check.issuesTag", { count: x.issues })}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded-pill bg-success-soft px-2 py-0.5 text-xs text-success">
+                      <CircleCheck className="size-3.5" aria-hidden="true" />{t("walk.check.checkedTag")}
+                    </span>
+                  );
+                })()}
               </button>
             );
           })}
@@ -375,14 +510,14 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
         </div>
 
         {/* Minimap: where you are and the stands; tap to walk there. The panel lists the same stands as buttons. */}
-        <div className="absolute end-2 top-28 z-10 w-32 rounded-md border border-border bg-card/90 p-1 shadow-[var(--shadow-float)] sm:end-3 sm:top-20 sm:w-52">
+        <div className="absolute end-2 top-32 z-10 w-28 rounded-md border border-border bg-card/90 p-1 shadow-[var(--shadow-float)] sm:end-3 sm:top-20 sm:w-52">
           <svg viewBox={`0 0 ${maxA - minA} ${maxB - minB}`} role="img" aria-label={t("walk.minimap")} className="block h-auto w-full cursor-pointer" onClick={minimapTap}>
             <polygon points={interior.outline.map((p) => `${p.a - minA},${maxB - p.b}`).join(" ")} className="fill-muted stroke-input" strokeWidth={(maxA - minA) / 120} />
             {interior.gondolas.map((g, i) => (
               <rect key={i} x={g.a - g.w / 2 - minA} y={maxB - g.b - g.d / 2} width={g.w} height={g.d} className="fill-muted-foreground/40" />
             ))}
             {interior.stands.map((s) => (
-              <circle key={s.key} cx={s.a - minA} cy={maxB - s.b} r={Math.max(1.4, (maxA - minA) / 45)} className={cn(s.members.length ? "fill-pop" : "fill-card stroke-warning", card === s.key && "stroke-primary")} strokeWidth={(maxA - minA) / 150} />
+              <circle key={s.key} cx={s.a - minA} cy={maxB - s.b} r={Math.max(1.4, (maxA - minA) / 45)} className={cn(s.members.length ? "fill-pop" : "fill-card stroke-warning", live && tally(checks[s.key]).checked && (tally(checks[s.key]).issues ? "stroke-warning" : "stroke-success"), card === s.key && "stroke-primary")} strokeWidth={(maxA - minA) / 150} />
             ))}
             <g ref={you}>
               <path d={`M0 ${-(maxA - minA) / 22} L${(maxA - minA) / 40} ${(maxA - minA) / 60} L${-(maxA - minA) / 40} ${(maxA - minA) / 60} Z`} className="fill-primary stroke-card" strokeWidth={(maxA - minA) / 200} />
@@ -391,8 +526,21 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
         </div>
 
         {/* Bottom panel: the stand in front of you, the round's controls, or the list of stands. */}
-        <section aria-live="polite" className="absolute inset-x-2 bottom-2 z-10 grid max-h-[45%] gap-2 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-[var(--shadow-float)] sm:inset-x-auto sm:bottom-3 sm:start-3 sm:w-[25rem]">
+        <p aria-live="polite" className="sr-only">{announce}</p>
+        {coarse && <Joystick label={t("walk.joystick")} onMove={onStick} className="absolute end-3 z-10" style={{ bottom: panelHeight + 20 }} />}
+        <section ref={panel} aria-label={t("walk.panel")} className="absolute inset-x-2 bottom-2 z-10 grid max-h-[46%] gap-2 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-[var(--shadow-float)] sm:inset-x-auto sm:bottom-3 sm:start-3 sm:max-h-[70%] sm:w-[26rem]">
           <>
+              {/* Secondary controls: the store's sound, and on phones looking around by turning the phone. */}
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" aria-pressed={sound} onClick={toggleSound}>
+                  {sound ? <Volume2 /> : <VolumeX />}{t("walk.sound")}
+                </Button>
+                {canTilt && (
+                  <Button variant="outline" size="sm" aria-pressed={tilt} onClick={toggleTilt}>
+                    <Smartphone />{t("walk.tilt")}
+                  </Button>
+                )}
+              </div>
               {mode === "round" && !done && step >= 0 && order[step] && (
                 <p className="text-sm text-muted-foreground">{t("walk.stop", { number: step + 1, count: order.length })}</p>
               )}
@@ -407,11 +555,42 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
                       {store.uncovered && <Button size="sm" onClick={onCover}><UserRoundSearch />{t("findCover")}</Button>}
                     </div>
                   )}
+                  {live ? (
+                    <div className="mt-1 border-t border-border pt-2">
+                      <StandChecklist id={`check-${standKey(current.place) || "none"}`} value={checks[current.key] ?? { checks: NO_CHECKS, note: "" }} onChange={(v) => setStand(current.key, v)} />
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">{t("walk.check.notToday")}</p>
+                  )}
                 </div>
               ) : mode === "round" ? (
-                <p className="text-sm text-muted-foreground">{order.length ? t("walk.walking") : t("plan.noStands")}</p>
+                <p className="text-sm text-muted-foreground">{order.length ? t(live && step < 0 ? "walk.check.intro" : "walk.walking") : t("plan.noStands")}</p>
               ) : (
                 <p className="text-sm text-muted-foreground">{t("walk.hint")}</p>
+              )}
+              {live && (done || totals.checked > 0) && (
+                <div className="grid gap-2 rounded-md border border-border bg-muted/40 p-2">
+                  <p className="flex items-center gap-2 text-sm font-medium">
+                    <ClipboardCheck className="size-4 shrink-0" aria-hidden="true" />
+                    {t("walk.check.summary", { checked: totals.checked, count: interior.stands.length, issues: totals.issues })}
+                  </p>
+                  {done && totals.issues > 0 && (
+                    <ul className="grid gap-0.5 text-sm text-muted-foreground">
+                      {interior.stands.flatMap((s) =>
+                        CHECK_ITEMS.filter((item) => checks[s.key]?.checks[item] === "issue").map((item) => (
+                          <li key={`${s.key}-${item}`} className="flex items-center gap-1.5"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden="true" />{name(s)}: {t(`walk.check.items.${item}`)}</li>
+                        )),
+                      )}
+                    </ul>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button size="sm" disabled={save === "saving" || save === "saved" || totals.checked === 0} onClick={saveVisit}>
+                      <ClipboardCheck />{t(save === "saving" ? "walk.check.saving" : save === "saved" ? "walk.check.savedShort" : "walk.check.save")}
+                    </Button>
+                    {save === "saved" && <Link href="/app/rapports" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline underline-offset-4">{t("walk.check.openReports")}</Link>}
+                  </div>
+                  {save === "failed" && <p role="alert" className="text-sm font-medium text-danger">{t("walk.check.saveFailed")}</p>}
+                </div>
               )}
               {done ? (
                 <>
@@ -424,7 +603,7 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
               ) : mode === "round" && order.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" variant="outline" disabled={step <= 0} onClick={() => goStep(step - 1)}><ChevronLeft />{t("walk.previous")}</Button>
-                  <Button size="sm" variant="outline" onClick={togglePause} aria-pressed={paused}>{paused ? <Play /> : <Pause />}{t(paused ? "walk.resume" : "walk.pause")}</Button>
+                  {!live && <Button size="sm" variant="outline" onClick={togglePause} aria-pressed={paused}>{paused ? <Play /> : <Pause />}{t(paused ? "walk.resume" : "walk.pause")}</Button>}
                   <Button size="sm" onClick={() => goStep(step + 1)}>{t("walk.next")}<ChevronRight /></Button>
                 </div>
               )}

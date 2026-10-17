@@ -1,8 +1,10 @@
 // Textures of the walk-through, drawn at run time on canvases: nothing to download, no brand logos.
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace, type Texture } from "three";
 
-/** One product texture: 4 bands (boxes, bottles, cans and jars, small packs), each 256 px high for about 4 m of shelf. */
-export const PRODUCT_BANDS = 4;
+/** One product texture: bands of 256 px, each about 4 m of shelf: boxes, bottles, cans and jars, small packs, bread, and
+ *  (seen from above) crates of fruit and vegetables. */
+export const BAND = { boxes: 0, bottles: 1, jars: 2, packs: 3, bread: 4, fruit: 5 } as const;
+export const PRODUCT_BANDS = 6;
 /** Metres of shelf one product texture covers across. */
 export const PRODUCT_METRES = 4;
 
@@ -36,7 +38,9 @@ export function productTexture(seed = 7): Texture {
   const rnd = random(seed);
   g.fillStyle = "hsl(200 6% 22%)"; // shelf back, in the shadow of the boards
   g.fillRect(0, 0, W, H);
-  for (let band = 0; band < PRODUCT_BANDS; band++) {
+  bread(g, 4 * 256, rnd);
+  fruit(g, 5 * 256, rnd);
+  for (let band = 0; band < 4; band++) {
     const floor = (band + 1) * 256 - 8;
     let x = 2;
     while (x < W - 10) {
@@ -88,6 +92,89 @@ export function productTexture(seed = 7): Texture {
     g.fillRect(0, floor, W, 8);
   }
   return finish(c);
+}
+
+/** Bread on wooden shelves: round loaves, baguettes in baskets, small rolls. Band starting at canvas row `y`. */
+function bread(g: CanvasRenderingContext2D, y: number, rnd: () => number) {
+  g.fillStyle = "hsl(28, 35%, 30%)"; // wooden back
+  g.fillRect(0, y, 1024, 256);
+  const floor = y + 248;
+  const crust = () => `hsl(${26 + rnd() * 12} ${55 + rnd() * 20}% ${38 + rnd() * 16}%)`;
+  let x = 4;
+  while (x < 1000) {
+    const kind = rnd();
+    if (kind < 0.4) {
+      // Round loaves, two high.
+      const r = 26 + rnd() * 10;
+      for (let k = 0; k < 3 && x + 2 * r < 1020; k++) {
+        for (const lift of [0, 1]) {
+          const cy = floor - r * 0.75 - lift * r * 1.2;
+          const grad = g.createRadialGradient(x + r * 0.8, cy - r * 0.4, 2, x + r, cy, r * 1.1);
+          grad.addColorStop(0, "hsl(38 70% 70%)");
+          grad.addColorStop(1, crust());
+          g.fillStyle = grad;
+          g.beginPath();
+          g.ellipse(x + r, cy, r, r * 0.75, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+        x += 2 * r + 2;
+      }
+    } else if (kind < 0.75) {
+      // Baguettes standing in a basket.
+      const w = 70 + rnd() * 40;
+      for (let k = 0; k < 7; k++) {
+        g.fillStyle = crust();
+        g.beginPath();
+        g.roundRect(x + 4 + k * (w / 7), floor - 200 - rnd() * 30, w / 7 - 2, 200, 6);
+        g.fill();
+      }
+      g.fillStyle = "hsl(35 45% 45%)";
+      g.fillRect(x, floor - 70, w + 6, 70);
+      g.fillStyle = "rgb(0 0 0 / 0.18)";
+      for (let k = 0; k < 4; k++) g.fillRect(x, floor - 64 + k * 16, w + 6, 3);
+      x += w + 14;
+    } else {
+      // Small rolls in a heap.
+      for (let k = 0; k < 9; k++) {
+        g.fillStyle = crust();
+        g.beginPath();
+        g.ellipse(x + 14 + (k % 3) * 26 + (k > 5 ? 13 : 0), floor - 14 - Math.floor(k / 3) * 22, 14, 11, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+      x += 96;
+    }
+  }
+  g.fillStyle = "hsl(25 30% 18%)";
+  g.fillRect(0, floor, 1024, 8);
+}
+
+/** Crates of fruit and vegetables seen from above: 8 columns of 128 px, one kind each, on a wooden crate colour. */
+function fruit(g: CanvasRenderingContext2D, y: number, rnd: () => number) {
+  const kinds = [
+    [0, 75, 45], [28, 90, 52], [52, 92, 55], [100, 55, 38], [8, 80, 40], [120, 40, 30], [45, 70, 60], [330, 55, 40],
+  ]; // apples, oranges, lemons, limes and greens, tomatoes, courgettes, potatoes, onions
+  g.fillStyle = "hsl(32 40% 50%)"; // crate wood
+  g.fillRect(0, y, 1024, 256);
+  kinds.forEach(([h, sat, l], col) => {
+    const x0 = col * 128;
+    g.fillStyle = "hsl(32 35% 38%)";
+    g.fillRect(x0 + 20, y + 6, 85, 244);
+    for (let k = 0; k < 120; k++) {
+      const r = col === 5 ? 9 : 10 + rnd() * 3;
+      const cx = x0 + 24 + rnd() * 77;
+      const cy = y + 10 + rnd() * 236;
+      const grad = g.createRadialGradient(cx - r * 0.35, cy - r * 0.35, 1, cx, cy, r);
+      grad.addColorStop(0, `hsl(${h} ${sat}% ${Math.min(85, l + 25)}%)`);
+      grad.addColorStop(1, `hsl(${h + (rnd() - 0.5) * 10} ${sat}% ${l - 8}%)`);
+      g.fillStyle = grad;
+      g.beginPath();
+      if (col === 5) g.ellipse(cx, cy, r * 2, r * 0.8, rnd() * Math.PI, 0, Math.PI * 2);
+      else g.arc(cx, cy, r, 0, Math.PI * 2);
+      g.fill();
+    }
+  });
+  g.fillStyle = "hsl(32 40% 46%)"; // the crate's sides (other faces use this row)
+  g.fillRect(0, y + 248, 1024, 8);
 }
 
 /** Large light floor tiles with thin grout lines, 4 × 4 tiles per texture. */

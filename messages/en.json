@@ -348,23 +348,67 @@
           "goTo": "Go to a stand",
           "roundDone": "Round done: {count, plural, one {# stand} other {# stands}} visited, {staffed, plural, =0 {nobody on duty} one {# with a promoter} other {# with a promoter}}.",
           "lost": "The store view stopped: this device ran out of graphics memory. The plan and the list still work.",
-          "departments": [
-            "Fresh food",
-            "Drinks",
-            "Bakery",
-            "Dairy",
-            "Snacks",
-            "Household",
-            "Beauty",
-            "Breakfast",
-            "Frozen",
-            "Baby",
-            "Pets",
-            "Telecom"
-          ]
+          "departments": {
+            "fresh": "Fresh food",
+            "drinks": "Drinks",
+            "bakery": "Bakery",
+            "dairy": "Dairy",
+            "snacks": "Snacks",
+            "household": "Household",
+            "beauty": "Beauty",
+            "breakfast": "Breakfast",
+            "frozen": "Frozen",
+            "baby": "Baby",
+            "pets": "Pets",
+            "telecom": "Telecom"
+          },
+          "panel": "The stand in front of you",
+          "arrived": "At the {place} stand.",
+          "check": {
+            "title": "Check the stand",
+            "items": {
+              "stand": "Stand set up",
+              "stock": "Products in stock",
+              "signage": "Signage in place",
+              "promoter": "Promoter there, in uniform"
+            },
+            "ok": "OK",
+            "issue": "Issue",
+            "note": "Note (optional)",
+            "intro": "Today's round is a store check: at each stand, check what you see, then go to the next one.",
+            "notToday": "Stand checks are for today's visit. Pick today on the map to check the stands.",
+            "summary": "{checked} of {count, plural, one {# stand} other {# stands}} checked, {issues, plural, =0 {no issue} one {# issue} other {# issues}}",
+            "save": "Save the visit",
+            "saving": "Saving…",
+            "savedShort": "Visit saved",
+            "saved": "Visit saved. You find it in Reports.",
+            "saveFailed": "The visit could not be saved. Check your connection and try again.",
+            "openReports": "Open Reports",
+            "checkedTag": "Checked",
+            "issuesTag": "{count, plural, one {# issue} other {# issues}}"
+          },
+          "tilt": "Phone look",
+          "sound": "Store sound",
+          "joystick": "Joystick: drag to walk. On a keyboard, the arrow keys on the 3D view do the same."
         }
       },
-      "showOnMap": "Map"
+      "showOnMap": "Map",
+      "reports": {
+        "title": "Reports",
+        "lead": "Your store visits: what you checked at each stand during the round in the 3D store.",
+        "empty": {
+          "title": "No store visit yet",
+          "text": "Walk in a store from the Team map and check its stands today: the visit shows up here.",
+          "action": "Open the Team map"
+        },
+        "visitedAt": "Visited at {time}",
+        "stands": "{count, plural, one {# stand} other {# stands}}",
+        "issues": "{count, plural, =0 {No issue} one {# issue} other {# issues}}",
+        "nobody": "Nobody on this stand",
+        "noPlace": "Stand not given",
+        "notChecked": "Not checked",
+        "note": "Note"
+      }
     }
   }
 }

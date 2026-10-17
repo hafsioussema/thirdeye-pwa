@@ -11,6 +11,7 @@ import { COUNTER, type Interior, type WalkStand } from "./interior";
 import { floorTexture, productTexture, random, shadowTexture, signTexture, wallTexture } from "./textures";
 import { type Grid, lineFree, promoterAt } from "./nav";
 import { Promoter } from "./promoter";
+import { Shoppers } from "./shoppers";
 import type { Walker } from "./walker";
 
 export type Look = {
@@ -27,13 +28,16 @@ export type SceneProps = {
   look: Look;
   /** Phones and small devices: no mirror floor, fewer pixels. */
   light: boolean;
-  departments: string[];
+  /** Department names by key (interior.ts DEPARTMENTS), on the hanging signs. */
+  departments: Record<string, string>;
   /** The stand whose card is open. */
   selected: string | null;
   /** The stand's name, on its banner. */
   standName: (s: WalkStand) => string;
   /** On the welcome banner over the front of the store. */
   storeName: string;
+  /** Shoppers walking the aisles (0 on phones and with reduced motion: they keep the scene drawn all the time). */
+  shoppers: number;
   onFloor: (p: AB) => void;
   /** "You" on the minimap, moved every frame. */
   you: React.RefObject<SVGGElement | null>;
@@ -323,12 +327,13 @@ export function StoreScene(props: SceneProps) {
       <Shell interior={interior} look={look} light={light} onFloor={props.onFloor} />
       <Furniture interior={interior} look={look} />
       {interior.signs.map((s, i) => (
-        <Sign key={i} at={s} height={interior.height} text={props.departments[s.dept % props.departments.length]} colour={deptColour(s.dept)} font={look.font} />
+        <Sign key={i} at={s} height={interior.height} text={props.departments[s.dept] ?? s.dept} colour={deptColour(s.dept)} font={look.font} />
       ))}
       {interior.welcome && <Welcome at={interior.welcome} height={interior.height} text={props.storeName} look={look} />}
       {interior.stands.map((s) => (
         <StandModel key={s.key} s={s} look={look} selected={props.selected === s.key} name={props.standName(s)} />
       ))}
+      {props.shoppers > 0 && <Shoppers count={props.shoppers} grid={props.grid} walker={props.walker} />}
       <LookControls walker={props.walker} />
       <Driver walker={props.walker} you={props.you} tags={props.tags} grid={props.grid} goal={props.goal} stands={interior.stands} onInvalidate={props.onInvalidate} extent={interior.extent} />
     </>

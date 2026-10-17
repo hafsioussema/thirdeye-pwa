@@ -15,7 +15,7 @@ const RECENT_DAYS = 14;
  * THE scope rule of this module: a Project Manager only ever sees their own team.
  * Every query on assignments ANDs this in; the owner always comes from the principal, never from the request.
  */
-const scopeFor = (pm: Principal) => ({ projectManagerId: new Types.ObjectId(pm.id) });
+export const scopeFor = (pm: Principal) => ({ projectManagerId: new Types.ObjectId(pm.id) });
 
 /** Only hired, active Sales Promoters can join a team. Hiring stays with HR. */
 const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true, hiredAt: { $ne: null } };

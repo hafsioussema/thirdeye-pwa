@@ -11,7 +11,7 @@
 //
 // Geometry is in local metres around the pin, along the facade (a, to the right as you walk in) and into the store (b).
 import { inside } from "@/lib/teams/outline";
-import type { MapStore } from "@/lib/teams/map";
+import { type MapStore, standKey } from "@/lib/teams/map";
 import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { type Floor, frame, storeShape, type Vec } from "./store-kit";
 
@@ -39,7 +39,7 @@ export type StorePlan = {
   outline: [number, number][];
 };
 
-export const standKey = (place: string | null | undefined) => (place ?? "").trim().toLowerCase();
+export { standKey };
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const dot = (p: Vec, q: Vec) => p.x * q.x + p.y * q.y;
