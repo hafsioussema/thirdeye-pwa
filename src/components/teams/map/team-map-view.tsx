@@ -31,6 +31,18 @@ function MapLoading() {
 // MapLibre (WebGL, ~200 kB gzip) is only downloaded on this screen, never with the rest of the app.
 const StoreMap = dynamic(() => import("./store-map").then((m) => m.StoreMap), { ssr: false, loading: MapLoading });
 
+function WalkLoading() {
+  const t = useTranslations("App.teams.map");
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-background" role="status">
+      <span className="text-muted-foreground">{t("walk.loading")}</span>
+    </div>
+  );
+}
+
+// three.js and the walk-through are downloaded only when the PM walks into a store.
+const StoreWalk = dynamic(() => import("./walk/store-walk"), { ssr: false, loading: WalkLoading });
+
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
 const dayNumber = new Intl.DateTimeFormat("en-GB", { day: "numeric", timeZone: "UTC" });
 const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -111,6 +123,9 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   // Placing a stand on the plan (S4-7): which one, and where the pin in the middle of the map is.
   const [placing, setPlacing] = React.useState<string | null>(null);
   const [aim, setAim] = React.useState<FloorSpot | null>(null);
+  // Walking in the store: the camera dives to the entrance on the map, then the walk-through opens.
+  const [walk, setWalk] = React.useState<"entering" | "open" | null>(null);
+  const [walkLost, setWalkLost] = React.useState(false);
   const saved = React.useSyncExternalStore(layerStore.subscribe, layerStore.get, () => "map" as MapLayer);
   const [credits, setCredits] = React.useState("");
   const [photoFailed, setPhotoFailed] = React.useState<false | "load" | "lost">(false);
@@ -244,8 +259,19 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
     return null;
   }, [cover, current, candidates, visits, position, plan, day, t]);
 
+  const enter = React.useCallback(() => {
+    setWalkLost(false);
+    setWalk("entering");
+  }, []);
+  const entered = React.useCallback(() => setWalk("open"), []);
+  const leaveWalk = React.useCallback((reason?: "lost") => {
+    setWalk(null);
+    setWalkLost(reason === "lost");
+    setFitNonce((n) => n + 1); // back to the whole plan
+  }, []);
+
   const panel = planOpen && current ? (
-    <StorePlanPanel store={current} live={live} dayName={dayName} stand={stand} onStand={setStand} placing={placing} onPlacing={place} aim={aim} onReplace={(m) => startCover(current.key, m)} onClose={leaveInside} />
+    <StorePlanPanel store={current} live={live} dayName={dayName} stand={stand} onStand={setStand} placing={placing} onPlacing={place} aim={aim} onReplace={(m) => startCover(current.key, m)} onEnter={enter} onClose={leaveInside} />
   ) : cover && current ? (
     <CoverPanel key={`${current.key}:${cover.member?.id ?? ""}`} store={current} member={cover.member} day={day} today={today} members={members} onCandidates={setCandidates} onClose={closeTask} onDone={coverDone} />
   ) : visits ? (
@@ -331,6 +357,17 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
         )}
       </div>
       {notice && <p role="status" className="rounded-sm border border-success bg-success-soft px-4 py-3 text-sm font-medium text-success">{notice}</p>}
+      {walkLost && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t("walk.lost")}</p>}
+      {walk === "open" && planOpen && current && (
+        <StoreWalk
+          store={current}
+          live={live}
+          dayName={dayName}
+          onClose={leaveWalk}
+          onReplace={(m) => { setWalk(null); startCover(current.key, m); }}
+          onCover={() => { setWalk(null); startCover(current.key, null); }}
+        />
+      )}
       {photoFailed && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t(photoFailed === "lost" ? "photoLost" : "photoFailed")}</p>}
       {unavailable && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t("unavailable")}</p>}
 
@@ -361,6 +398,8 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
               onStand={setStand}
               placing={planOpen && placing !== null}
               onAim={setAim}
+              entering={walk === "entering" && planOpen}
+              onEntered={entered}
               standLabel={standLabel}
               standText={standText}
             />

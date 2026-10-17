@@ -239,3 +239,24 @@ export function storePlan(store: MapStore, selected: string | null): StorePlan {
     ],
   };
 }
+
+/** A point of the plan's frame: metres across the store (a, to the right as you walk in) and into it (b). */
+export type AB = { a: number; b: number };
+
+/**
+ * The store in its own frame, for the walk-through (`walk/`): the building outline, its extent, and each stand where
+ * the plan puts it, so the 3D store and the plan always agree.
+ */
+export function floorFrame(store: MapStore) {
+  const { floor } = storeShape(store);
+  const f = planFrame(floor);
+  const groups = standsOf(store);
+  const { spots } = layout(floor, groups);
+  return {
+    outline: floor.ring.map(f.toAB),
+    extent: { minA: f.minA, maxA: f.maxA, minB: f.minB, maxB: f.maxB },
+    stands: groups.map((g) => ({ ...g, ...f.toAB(spots.get(g.key)!) })),
+  };
+}
+
+export type FloorFrame = ReturnType<typeof floorFrame>;

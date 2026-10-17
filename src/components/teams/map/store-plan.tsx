@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, CircleDashed, Crosshair, MapPin, RotateCcw } from "lucide-react";
+import { ArrowLeft, Check, CircleDashed, Crosshair, Footprints, MapPin, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -18,7 +18,7 @@ import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
  * "Place on the plan" (S4-7): the map shows a pin in its middle, the PM moves the map under it (drag, tap, arrow keys)
  * and confirms; every promoter on that stand then finds it there.
  */
-export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, onPlacing, aim, onReplace, onClose }: {
+export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, onPlacing, aim, onReplace, onEnter, onClose }: {
   store: MapStore;
   live: boolean;
   dayName: string;
@@ -30,6 +30,8 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
   /** Where the pin in the middle of the map is on the plan; null when it is outside the store. */
   aim: FloorSpot | null;
   onReplace: (member: TeamMember) => void;
+  /** Walk in the store, at eye height (walk/store-walk.tsx). */
+  onEnter: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("App.teams");
@@ -82,6 +84,12 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
           <p className="text-sm text-muted-foreground">{t("map.plan.lead", { day: dayName, count: stands.length })}</p>
         </div>
       </div>
+
+      {!target && (
+        <Button className="justify-self-start" onClick={onEnter}>
+          <Footprints />{t("map.walk.enter")}<span className="sr-only">: {store.name}</span>
+        </Button>
+      )}
 
       <p aria-live="polite" className={cn("text-sm font-medium text-success", !notice && "sr-only")}>{notice}</p>
       {error && <p role="alert" className="rounded-sm border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{error}</p>}

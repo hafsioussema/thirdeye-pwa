@@ -326,6 +326,42 @@
           "placed": "{place} is placed. Your team sees it there.",
           "resetDone": "{place} is placed from its name again.",
           "gone": "This stand can no longer be changed. Refresh the page and try again."
+        },
+        "walk": {
+          "enter": "Walk in the store",
+          "loading": "Opening the store…",
+          "leave": "Leave the store",
+          "lead": "{day}: {count, plural, =0 {no stand} one {# stand} other {# stands}}",
+          "mode": "How to visit",
+          "round": "Guided round",
+          "free": "Walk freely",
+          "canvas": "3D view inside {store}. Arrow keys walk and turn, W A S D too, Shift walks faster.",
+          "minimap": "Plan of the store, with you and the stands. Tap it to walk there.",
+          "hint": "Drag to look around and tap the floor to walk there. A stand's name takes you to it.",
+          "walking": "Walking to the next stand…",
+          "stop": "Stand {number} of {count}",
+          "previous": "Previous",
+          "next": "Next",
+          "pause": "Pause",
+          "resume": "Resume",
+          "again": "Start again",
+          "goTo": "Go to a stand",
+          "roundDone": "Round done: {count, plural, one {# stand} other {# stands}} visited, {staffed, plural, =0 {nobody on duty} one {# with a promoter} other {# with a promoter}}.",
+          "lost": "The store view stopped: this device ran out of graphics memory. The plan and the list still work.",
+          "departments": [
+            "Fresh food",
+            "Drinks",
+            "Bakery",
+            "Dairy",
+            "Snacks",
+            "Household",
+            "Beauty",
+            "Breakfast",
+            "Frozen",
+            "Baby",
+            "Pets",
+            "Telecom"
+          ]
         }
       },
       "showOnMap": "Map"

@@ -74,6 +74,9 @@ export type StoreMapProps = {
   placing: boolean;
   /** Where that pin is on the plan after each move; null when it is outside the store. */
   onAim: (spot: FloorSpot | null) => void;
+  /** Walking in: the camera dives to the shop entrance, then `onEntered` opens the walk-through. */
+  entering: boolean;
+  onEntered: () => void;
 };
 
 const FRAME = { pitch: 55, bearing: -17 };
@@ -439,7 +442,7 @@ function standElement(s: Stand, index: number, label: string, text: string, live
 }
 
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText, placing, onAim }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText, placing, onAim, entering, onEntered }: StoreMapProps) {
   const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
@@ -450,13 +453,13 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
   const stopTour = React.useRef<(() => void) | null>(null);
   const current = stores.find((s) => s.key === selected) ?? null;
   const plan = React.useMemo(() => (inside && current ? storePlan(current, null) : null), [inside, current]);
-  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand, onAim });
+  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand, onAim, onEntered });
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? "dark" : "light";
   const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand, onAim };
+    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand, onAim, onEntered };
   });
 
   const orderKey = guide ? JSON.stringify(guide.order) : "";
@@ -782,6 +785,23 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     const padding = hasSheet() ? { ...NO_PADDING, bottom: Math.round(m.getContainer().clientHeight * 0.45) } : NO_PADDING; // above the phone sheet
     m.easeTo({ center: at, zoom: Math.max(m.getZoom(), 19), padding, duration: reducedMotion() ? 0 : 800 });
   }, [stand, plan, ready]);
+
+  // Walking in: a short dive to the shop entrance at street level, then the walk-through takes over.
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !entering || !current) return;
+    const go = () => latest.current.onEntered();
+    if (reducedMotion()) {
+      go();
+      return;
+    }
+    const shape = storeShape(current);
+    m.flyTo({ center: shape.focus, zoom: Math.min(21.5, shape.zoom + 2.4), pitch: 76, bearing: shape.bearing, padding: NO_PADDING, duration: 1400 });
+    m.once("moveend", go);
+    return () => {
+      m.off("moveend", go);
+    };
+  }, [entering, ready, current]);
 
   // Placing a stand (S4-7): a pin in the middle of the map; a tap on the map brings that spot under it, and after each
   // move the parent learns where the pin is on the plan (or that it is outside the store).
