@@ -19,3 +19,8 @@
 .dark .te-photo {
   background: linear-gradient(to bottom, var(--panel), var(--bg) 45%);
 }
+
+/* Placing a stand on the store plan: a tap picks a spot. */
+.te-placing .maplibregl-canvas {
+  cursor: crosshair;
+}

@@ -1,6 +1,6 @@
 // The store plan: the inside of a team store, drawn in its real building on the Team map (README 6.4, store view).
 //
-// Stands are not stored as positions yet (S4-7 adds `floorSpot`), so each stand is placed from its name:
+// A stand the PM placed on the plan (S4-7) stands at its `floorSpot`. The others are placed from their name:
 // * "Entrance", "Front stand", a stand without a name: just inside the entrance;
 // * "Aisle 7": at the head of the 7th aisle (counted from the left as you walk in); in a store with fewer aisles the
 //   count goes round again, at the far end of the aisles;
@@ -12,7 +12,7 @@
 // Geometry is in local metres around the pin, along the facade (a, to the right as you walk in) and into the store (b).
 import { inside } from "@/lib/teams/outline";
 import type { MapStore } from "@/lib/teams/map";
-import type { TeamMember } from "@/lib/teams/schemas";
+import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { type Floor, frame, storeShape, type Vec } from "./store-kit";
 
 export type StandPart = "floor" | "wall" | "shelf" | "stand" | "empty";
@@ -21,6 +21,10 @@ export type Stand = {
   /** Same place, any spelling ("Aisle 7", "aisle 7 "): one stand. "" for promoters with no place given. */
   key: string;
   place: string | null;
+  /** An assignment on this stand, to place the stand through (`PATCH /api/teams/assignments/:id/spot`). */
+  id: string;
+  /** Where the PM placed it on the plan; null: placed from its name. */
+  spot: FloorSpot | null;
   /** Where its avatars stand, [lng, lat]. */
   at: [number, number];
   /** Who works on it on the chosen day. */
@@ -44,13 +48,15 @@ const sub = (p: Vec, q: Vec): Vec => ({ x: p.x - q.x, y: p.y - q.y });
 /** Stands of the store: every place of its current assignments, with the promoters of the day on each. */
 export function standsOf(store: Pick<MapStore, "places" | "members">): Omit<Stand, "at">[] {
   const byKey = new Map<string, Omit<Stand, "at">>();
-  const add = (place: string | null) => {
+  const add = (place: string | null, id: string, spot: FloorSpot | null) => {
     const key = standKey(place);
-    if (!byKey.has(key)) byKey.set(key, { key, place: place?.trim() || null, members: [] });
-    return byKey.get(key)!;
+    const stand = byKey.get(key) ?? { key, place: place?.trim() || null, id, spot: null, members: [] };
+    stand.spot ??= spot;
+    byKey.set(key, stand);
+    return stand;
   };
-  for (const place of store.places) add(place);
-  for (const m of store.members) add(m.place).members.push(m);
+  for (const p of store.places) add(p.place, p.id, p.spot);
+  for (const m of store.members) add(m.place, m.id, m.floorSpot).members.push(m);
   // A place nobody uses that day is still a stand; "no place given" only while someone stands there.
   return [...byKey.values()]
     .filter((s) => s.key || s.members.length)
@@ -59,19 +65,39 @@ export function standsOf(store: Pick<MapStore, "places" | "members">): Omit<Stan
 
 type Box = { part: StandPart; c: Vec; w: number; d: number; height: number; stand?: string };
 
-/** Shelves and stand spots for a floor, in local metres. Exported for the tests. */
-export function layout(floor: Floor, keys: { key: string; place: string | null }[]) {
+/**
+ * The plan's frame: the building's extent across (a, to the right as you walk in) and into the store (b), measured
+ * from the middle of the facade. A `floorSpot` is a point of this box, 0 to 1 on each side.
+ */
+function planFrame(floor: Floor) {
   const { ring, door, right, inward } = floor;
   const rel = ring.map((p) => ({ a: dot(sub(p, door), right), b: dot(sub(p, door), inward) }));
   const minA = Math.min(...rel.map((r) => r.a));
   const maxA = Math.max(...rel.map((r) => r.a));
   const minB = Math.min(...rel.map((r) => r.b));
   const maxB = Math.max(...rel.map((r) => r.b));
-  const W = maxA - minA;
-  const D = maxB - minB;
-  const at = (a: number, b: number): Vec => ({ x: door.x + right.x * a + inward.x * b, y: door.y + right.y * a + inward.y * b });
   const tuple = ring.map((p) => [p.x, p.y] as [number, number]);
-  const isIn = (p: Vec) => inside(tuple, [p.x, p.y]);
+  return {
+    minA, maxA, minB, maxB, W: maxA - minA, D: maxB - minB,
+    at: (a: number, b: number): Vec => ({ x: door.x + right.x * a + inward.x * b, y: door.y + right.y * a + inward.y * b }),
+    toAB: (p: Vec) => ({ a: dot(sub(p, door), right), b: dot(sub(p, door), inward) }),
+    isIn: (p: Vec) => inside(tuple, [p.x, p.y]),
+  };
+}
+
+/** The `floorSpot` of a point of the map ([lng, lat]), or null when it is outside the store's building. */
+export function spotAt(store: Pick<MapStore, "key" | "lat" | "lng" | "footprint">, lngLat: [number, number]): FloorSpot | null {
+  const f = planFrame(storeShape(store).floor);
+  const p = frame(store).toLocal(lngLat);
+  if (!f.isIn(p)) return null;
+  const { a, b } = f.toAB(p);
+  const round = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+  return { x: round((a - f.minA) / f.W), y: round((b - f.minB) / f.D) };
+}
+
+/** Shelves and stand spots for a floor, in local metres. Exported for the tests. */
+export function layout(floor: Floor, keys: { key: string; place: string | null; spot?: FloorSpot | null }[]) {
+  const { minA, maxA, minB, maxB, W, D, at, isIn } = planFrame(floor);
   const centre = at((minA + maxA) / 2, (minB + maxB) / 2);
 
   const margin = clamp(Math.min(W, D) * 0.06, 1, 4);
@@ -107,11 +133,13 @@ export function layout(floor: Floor, keys: { key: string; place: string | null }
   const frontB = minB + margin + front * 0.45;
   const backB = maxB - margin - back / 2;
   const headB = b1 - b0 >= 3 ? b0 + Math.min(4, (b1 - b0) * 0.25) : frontB;
-  const others = keys.filter((k) => kind(k.place) === "other");
+  const others = keys.filter((k) => !k.spot && kind(k.place) === "other");
   let corners = 0;
   const spots = new Map<string, Vec>();
-  const taken: { a: number; b: number }[] = [];
-  for (const k of keys) {
+  // Stands the PM placed stay exactly there; the others are placed around them.
+  const taken = keys.filter((k) => k.spot).map((k) => ({ a: minA + k.spot!.x * W, b: minB + k.spot!.y * D }));
+  for (const k of keys) if (k.spot) spots.set(k.key, at(minA + k.spot.x * W, minB + k.spot.y * D));
+  for (const k of keys.filter((x) => !x.spot)) {
     const what = kind(k.place);
     let a: number;
     let b: number;

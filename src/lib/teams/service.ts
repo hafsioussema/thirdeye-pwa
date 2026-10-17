@@ -6,7 +6,7 @@ import { HttpError } from '../http/errors';
 import { TeamAssignment, type TeamAssignmentDoc } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { addDays, dayString, statusOf, toDay, today } from './days';
-import type { TeamMember } from './schemas';
+import type { FloorSpot, TeamMember } from './schemas';
 
 /** How long finished assignments stay in "My team". */
 const RECENT_DAYS = 14;
@@ -44,6 +44,7 @@ async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
         location: r.location ? { lat: r.location.lat, lng: r.location.lng } : null,
         footprint: r.footprint?.length ? r.footprint.map(([lng, lat]) => [lng, lat] as [number, number]) : null,
         place: r.place ?? null,
+        floorSpot: r.floorSpot ? { x: r.floorSpot.x, y: r.floorSpot.y } : null,
         promoter: { id: String(p._id), name: p.name, skills: p.skills ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
       },
     ];
@@ -71,6 +72,26 @@ async function assertFree(promoterId: string, from: Date, to: Date) {
   }
 }
 
+/**
+ * The caller's current assignments on the same stand as `row`: same store, same pin, same place whatever its case
+ * (as the store plan groups them). Use with `STAND_COLLATION`.
+ */
+const sameStand = (pm: Principal, row: Pick<TeamAssignmentDoc, 'storeName' | 'location' | 'place'>) => ({
+  $and: [
+    scopeFor(pm),
+    { cancelledAt: null, endsAt: { $gte: today() } },
+    { storeName: row.storeName, 'location.lat': row.location!.lat, 'location.lng': row.location!.lng, place: row.place ?? null },
+  ],
+});
+const STAND_COLLATION = { locale: 'en', strength: 2 } as const;
+
+/** A new promoter on a stand the PM already placed on the store plan stands at the same spot. */
+async function spotOfStand(pm: Principal, row: Pick<TeamAssignmentDoc, 'storeName' | 'location' | 'place'>) {
+  if (!row.storeName || !row.location) return undefined;
+  const placed = await TeamAssignment.findOne({ $and: [sameStand(pm, row), { floorSpot: { $ne: null } }] }, { floorSpot: 1 }).collation(STAND_COLLATION).lean();
+  return placed?.floorSpot ?? undefined;
+}
+
 /** Adds a hired promoter to the caller's team. Refuses past starts, unknown promoters and overlapping periods. */
 export async function assign(
   pm: Principal,
@@ -91,7 +112,8 @@ export async function assign(
   await assertFree(b.promoterId, startsAt, endsAt);
 
   const { storeName, location, footprint, place } = b;
-  const row = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt, endsAt, storeName, location, footprint, place, createdBy: pm.id });
+  const floorSpot = await spotOfStand(pm, { storeName, location, place });
+  const row = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt, endsAt, storeName, location, footprint, place, floorSpot, createdBy: pm.id });
   // Two requests can pass assertFree at the same time: re-check after the insert and back out if another one landed.
   const raced = await TeamAssignment.exists({ $and: [{ _id: { $ne: row._id }, promoterId: b.promoterId }, busyDuring(startsAt, endsAt)] });
   if (raced) {
@@ -121,8 +143,8 @@ export async function replace(pm: Principal, id: string, b: { promoterId: string
   if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
   await assertFree(b.promoterId, from, row.endsAt);
 
-  const { storeName, location, footprint, place } = row;
-  const next = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt: from, endsAt: row.endsAt, storeName, location, footprint, place, createdBy: pm.id });
+  const { storeName, location, footprint, place, floorSpot } = row;
+  const next = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt: from, endsAt: row.endsAt, storeName, location, footprint, place, floorSpot: floorSpot ?? undefined, createdBy: pm.id });
   try {
     const raced = await TeamAssignment.exists({ $and: [{ _id: { $ne: next._id }, promoterId: b.promoterId }, busyDuring(from, row.endsAt)] });
     if (raced) throw new HttpError(409, 'Promoter was just assigned for these days', 'ASSIGNMENT_CONFLICT');
@@ -156,4 +178,20 @@ export async function endAssignment(pm: Principal, id: string) {
     throw new HttpError(409, 'Assignment is already over');
   }
   return (await toMembers([(await TeamAssignment.findById(id).lean())!]))[0];
+}
+
+/**
+ * Places a stand on the 3D store plan (S4-7), or (null) lets the plan place it from its name again. A stand is shared:
+ * every current assignment of the caller on the same store, pin and place moves with it.
+ */
+export async function setSpot(pm: Principal, id: string, spot: FloorSpot | null) {
+  const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scopeFor(pm)] }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  const status = statusOf(row, today());
+  if (status !== 'planned' && status !== 'active') throw new HttpError(409, 'Assignment is already over');
+  if (!row.storeName || !row.location) throw new HttpError(409, 'Assignment has no store on the map');
+  const ids = (await TeamAssignment.find(sameStand(pm, row), { _id: 1 }).collation(STAND_COLLATION).lean()).map((r) => r._id);
+  await TeamAssignment.updateMany({ $and: [{ _id: { $in: ids } }, scopeFor(pm)] }, spot ? { $set: { floorSpot: spot } } : { $unset: { floorSpot: 1 } });
+  audit('team.stand_placed', { actorId: pm.id, assignmentId: id, assignments: ids.length, cleared: !spot });
+  return toMembers(await TeamAssignment.find({ _id: { $in: ids } }).sort({ startsAt: 1 }).lean());
 }

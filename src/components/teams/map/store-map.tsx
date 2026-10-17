@@ -14,7 +14,8 @@ import { initials } from "../format";
 import { currentStyle, foldAttribution, hasWebGL, prepareMapLibre } from "./maplibre";
 import type { Google3D, PhotoAccess, PhotoStore } from "./google-3d";
 import { type SignLayer, signLayer } from "./sign-layer";
-import { type Stand, type StorePlan, storePlan } from "./store-floor";
+import type { FloorSpot } from "@/lib/teams/schemas";
+import { type Stand, type StorePlan, spotAt, storePlan } from "./store-floor";
 import { storeShape } from "./store-kit";
 
 export type MapLayer = "map" | "satellite" | "photo";
@@ -69,6 +70,10 @@ export type StoreMapProps = {
   onStand: (key: string) => void;
   standLabel: (s: Stand) => string;
   standText: (s: Stand) => string;
+  /** Placing a stand: a pin stays in the middle of the map, the PM moves the map under it. */
+  placing: boolean;
+  /** Where that pin is on the plan after each move; null when it is outside the store. */
+  onAim: (spot: FloorSpot | null) => void;
 };
 
 const FRAME = { pitch: 55, bearing: -17 };
@@ -245,6 +250,10 @@ function guidePin(pin: MapGuide["pins"][number]) {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
+
+/** The pin in the middle of the map while a stand is placed: a ring and a dot, in the petrol primary colour. */
+const CROSSHAIR =
+  '<svg width="44" height="44" viewBox="0 0 44 44" fill="none" class="text-primary drop-shadow"><circle cx="22" cy="22" r="13" stroke="currentColor" stroke-width="3"/><circle cx="22" cy="22" r="3.5" fill="currentColor"/><path d="M22 2v8M22 34v8M2 22h8M34 22h8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
 
 /** Lines and labels of the guide, in screen space (redrawn as the camera moves), between the photo and the markers. */
 function drawGuide(svg: SVGSVGElement, m: MapLibreMap, guide: MapGuide | null) {
@@ -427,7 +436,7 @@ function standElement(s: Stand, index: number, label: string, text: string, live
 }
 
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText, placing, onAim }: StoreMapProps) {
   const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
@@ -438,13 +447,13 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
   const stopTour = React.useRef<(() => void) | null>(null);
   const current = stores.find((s) => s.key === selected) ?? null;
   const plan = React.useMemo(() => (inside && current ? storePlan(current, null) : null), [inside, current]);
-  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand });
+  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand, onAim });
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? "dark" : "light";
   const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand };
+    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand, onAim };
   });
 
   const orderKey = guide ? JSON.stringify(guide.order) : "";
@@ -767,6 +776,41 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     const padding = hasSheet() ? { ...NO_PADDING, bottom: Math.round(m.getContainer().clientHeight * 0.45) } : NO_PADDING; // above the phone sheet
     m.easeTo({ center: at, zoom: Math.max(m.getZoom(), 19), padding, duration: reducedMotion() ? 0 : 800 });
   }, [stand, plan, ready]);
+
+  // Placing a stand (S4-7): a pin in the middle of the map; a tap on the map brings that spot under it, and after each
+  // move the parent learns where the pin is on the plan (or that it is outside the store).
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !placing || !current) return;
+    const el = document.createElement("div");
+    el.setAttribute("aria-hidden", "true");
+    el.className = "pointer-events-none grid size-11 place-items-center";
+    el.innerHTML = CROSSHAIR;
+    const pin = new Marker({ element: el, anchor: "center" }).setLngLat(m.getCenter()).addTo(m);
+    const tag = stands.current.get(latest.current.stand ?? "")?.getElement(); // the stand being placed: the pin shows it
+    if (tag) tag.hidden = true;
+    const follow = () => pin.setLngLat(m.getCenter());
+    const aim = () => latest.current.onAim(spotAt(current, m.getCenter().toArray() as [number, number]));
+    const tap = (e: { lngLat: { lng: number; lat: number } }) => m.easeTo({ center: [e.lngLat.lng, e.lngLat.lat], duration: reducedMotion() ? 0 : 300 });
+    m.getCanvasContainer().classList.add("te-placing");
+    // Start on the stand, close up; the pin is the middle of the part of the map the phone sheet leaves visible.
+    const sheet = hasSheet() ? Math.round(m.getContainer().clientHeight * 0.45) : 0;
+    const from = latest.current.plan?.stands.find((x) => x.key === latest.current.stand)?.at ?? m.getCenter();
+    m.easeTo({ center: from, zoom: Math.max(m.getZoom(), 19), padding: { ...NO_PADDING, bottom: sheet }, duration: reducedMotion() ? 0 : 800 });
+    follow();
+    aim();
+    m.on("move", follow);
+    m.on("moveend", aim);
+    m.on("click", tap);
+    return () => {
+      m.off("move", follow);
+      m.off("moveend", aim);
+      m.off("click", tap);
+      m.getCanvasContainer().classList.remove("te-placing");
+      if (tag) tag.hidden = false;
+      pin.remove();
+    };
+  }, [placing, ready, current]);
 
   return (
     // MapLibre's CSS makes its container `position: relative`, so the container fills a positioned wrapper instead.

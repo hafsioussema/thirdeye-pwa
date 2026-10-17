@@ -7,7 +7,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import type { Candidate } from "@/lib/teams/cover";
 import { type MapStore, nextDays, storeKey, storesOnDay, worksOn } from "@/lib/teams/map";
-import type { TeamMember } from "@/lib/teams/schemas";
+import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { planVisits } from "@/lib/teams/visits";
 import { cn } from "@/lib/utils";
 import { formatKm, initials } from "../format";
@@ -108,6 +108,9 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   // Store plan (S4-6): the chosen store opened up, with its stands and who works on each.
   const [inside, setInside] = React.useState(false);
   const [stand, setStand] = React.useState<string | null>(null);
+  // Placing a stand on the plan (S4-7): which one, and where the pin in the middle of the map is.
+  const [placing, setPlacing] = React.useState<string | null>(null);
+  const [aim, setAim] = React.useState<FloorSpot | null>(null);
   const saved = React.useSyncExternalStore(layerStore.subscribe, layerStore.get, () => "map" as MapLayer);
   const [credits, setCredits] = React.useState("");
   const [photoFailed, setPhotoFailed] = React.useState<false | "load" | "lost">(false);
@@ -156,6 +159,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
     setTask(null);
     setInside(false);
     setStand(null);
+    setPlacing(null);
   }, []);
   const seeInside = React.useCallback((key: string) => {
     setPicked(key);
@@ -167,9 +171,15 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   const leaveInside = React.useCallback(() => {
     setInside(false);
     setStand(null);
+    setPlacing(null);
+  }, []);
+  const place = React.useCallback((key: string | null) => {
+    setPlacing(key);
+    if (key) setStand(key); // the camera goes to the stand first
   }, []);
   const startCover = React.useCallback((key: string, member: TeamMember | null) => {
     setInside(false);
+    setPlacing(null);
     setPicked(key);
     setView("map");
     setNotice(null);
@@ -235,7 +245,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   }, [cover, current, candidates, visits, position, plan, day, t]);
 
   const panel = planOpen && current ? (
-    <StorePlanPanel store={current} live={live} dayName={dayName} stand={stand} onStand={setStand} onReplace={(m) => startCover(current.key, m)} onClose={leaveInside} />
+    <StorePlanPanel store={current} live={live} dayName={dayName} stand={stand} onStand={setStand} placing={placing} onPlacing={place} aim={aim} onReplace={(m) => startCover(current.key, m)} onClose={leaveInside} />
   ) : cover && current ? (
     <CoverPanel key={`${current.key}:${cover.member?.id ?? ""}`} store={current} member={cover.member} day={day} today={today} members={members} onCandidates={setCandidates} onClose={closeTask} onDone={coverDone} />
   ) : visits ? (
@@ -276,7 +286,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
                   active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
                 )}
               >
-                <input type="radio" name="map-day" value={d} checked={active} onChange={() => { setDay(d); setTask(null); setNotice(null); setStand(null); }} className="sr-only" />
+                <input type="radio" name="map-day" value={d} checked={active} onChange={() => { setDay(d); setTask(null); setNotice(null); setStand(null); setPlacing(null); }} className="sr-only" />
                 {gapsPerDay[i] > 0 && (
                   <span className="absolute -end-1.5 -top-1.5 grid size-5 place-items-center rounded-pill bg-warning-soft text-warning ring-2 ring-card" title={t("gapsOnDay", { count: gapsPerDay[i] })}>
                     <TriangleAlert className="size-3" aria-hidden="true" />
@@ -349,6 +359,8 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
               inside={planOpen}
               stand={stand}
               onStand={setStand}
+              placing={planOpen && placing !== null}
+              onAim={setAim}
               standLabel={standLabel}
               standText={standText}
             />

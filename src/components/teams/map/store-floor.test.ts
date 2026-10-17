@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MapStore } from '@/lib/teams/map';
 import { inside } from '@/lib/teams/outline';
 import type { TeamMember } from '@/lib/teams/schemas';
-import { layout, standsOf, storePlan } from './store-floor';
+import { layout, spotAt, standsOf, storePlan } from './store-floor';
 import { storeShape } from './store-kit';
 
 const pin = { lat: 36.8018, lng: 10.1834 };
@@ -16,11 +16,11 @@ const box = (w: number, d: number): [number, number][] => {
 const local = ([lng, lat]: [number, number]) => ({ x: (lng - pin.lng) * k, y: (lat - pin.lat) * 111_320 });
 
 const member = (id: string, place: string | null): TeamMember => ({
-  id, status: 'active', startsAt: '2026-10-14', endsAt: '2026-10-20', storeName: 'Store', location: pin, footprint: null, place,
+  id, status: 'active', startsAt: '2026-10-14', endsAt: '2026-10-20', storeName: 'Store', location: pin, footprint: null, place, floorSpot: null,
   promoter: { id: `p${id}`, name: `Promoter ${id}`, skills: [], isActive: true, phone: null },
 });
 const store = (footprint: [number, number][] | null, members: TeamMember[], places: (string | null)[] = members.map((m) => m.place)): MapStore => ({
-  key: 'store', name: 'Store', ...pin, footprint, members, places, uncovered: false,
+  key: 'store', name: 'Store', ...pin, footprint, members, places: places.map((place, i) => ({ id: `a${i}`, place, spot: null })), uncovered: false,
 });
 
 describe('standsOf', () => {
@@ -97,5 +97,38 @@ describe('storePlan', () => {
     const plan = storePlan(store(null, [member('1', 'Aisle 7'), member('2', 'Entrance')]), null);
     expect(plan.stands).toHaveLength(2);
     expect(plan.features.filter((f) => f.properties?.part === 'shelf').length).toBeGreaterThan(10);
+  });
+});
+
+describe('stands placed by the PM (S4-7)', () => {
+  const footprint = box(40, 30);
+  const floor = storeShape({ key: 's', ...pin, footprint }).floor;
+
+  it('turns a tap inside the building into a spot, and refuses one outside', () => {
+    // 10 m right of the middle of the shop front and 6 m in (the facade is the south wall, 15 m south of the pin).
+    const tap: [number, number] = [pin.lng + 10 / k, pin.lat - 9 / 111_320];
+    const spot = spotAt({ key: 's', ...pin, footprint }, tap)!;
+    expect(spot.x).toBeCloseTo(0.75, 2);
+    expect(spot.y).toBeCloseTo(0.2, 2);
+    expect(spotAt({ key: 's', ...pin, footprint }, [pin.lng + 30 / k, pin.lat])).toBeNull();
+  });
+
+  it('puts a placed stand exactly at its spot and keeps the others clear of it', () => {
+    const { spots } = layout(floor, [{ key: 'e', place: 'Entrance' }, { key: 'p', place: 'Promo', spot: { x: 0.5, y: 0.1 } }]);
+    const placed = spots.get('p')!;
+    expect(placed.x).toBeCloseTo(0, 6); // middle across
+    expect(placed.y).toBeCloseTo(-15 + 3, 6); // 10 % of 30 m in from the front
+    const auto = spots.get('e')!;
+    expect(Math.hypot(auto.x - placed.x, auto.y - placed.y)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('takes the spot from any assignment of the stand and keeps an id to move it', () => {
+    const m = { ...member('1', 'Aisle 2'), floorSpot: { x: 0.2, y: 0.8 } };
+    const [stand] = standsOf(store(footprint, [m], []));
+    expect(stand).toMatchObject({ id: '1', spot: { x: 0.2, y: 0.8 } });
+    const plan = storePlan(store(footprint, [m], []), null);
+    const at = local(plan.stands[0].at);
+    expect(at.x).toBeCloseTo(-20 + 0.2 * 40, 1);
+    expect(at.y).toBeCloseTo(-15 + 0.8 * 30, 1);
   });
 });
