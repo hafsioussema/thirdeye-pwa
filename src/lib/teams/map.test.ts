@@ -11,6 +11,7 @@ const member = (id: string, over: Partial<TeamMember> = {}): TeamMember => ({
   location: { lat: 36.8781, lng: 10.3247 },
   footprint: null,
   place: null,
+  floorSpot: null,
   promoter: { id: `p${id}`, name: `P ${id}`, skills: [], isActive: true, phone: null },
   ...over,
 });

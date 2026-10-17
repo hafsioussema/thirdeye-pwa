@@ -17,6 +17,7 @@ import * as teamsAvailable from '@/app/api/teams/available-promoters/route';
 import * as teamsAssignments from '@/app/api/teams/assignments/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
+import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -36,4 +37,5 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments', module: teamsAssignments },
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
+  { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
 ];

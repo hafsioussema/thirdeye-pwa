@@ -34,6 +34,14 @@ export const createAssignmentBody = z
     { path: ['footprint'], message: 'must be around the location' },
   );
 
+/** A spot on the 3D store plan: x across the store as you walk in, y from the shop front to the back, 0 to 1. */
+export const floorSpot = z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
+
+/** Places a stand on the store plan, or (null) goes back to placing it from its name. */
+export const setSpotBody = z.strictObject({
+  spot: floorSpot.nullable().describe('null: the plan places the stand from its name again'),
+});
+
 /** Hands the rest of an assignment to another promoter, from `from` (today if left out) to its last day. */
 export const replaceAssignmentBody = z.strictObject({
   promoterId: objectId,
@@ -58,6 +66,7 @@ export const teamMemberResponse = z.object({
   location: z.object({ lat: z.number(), lng: z.number() }).nullable(),
   footprint: z.array(z.tuple([z.number(), z.number()])).nullable().describe('Building outline, [lng, lat] points'),
   place: z.string().nullable(),
+  floorSpot: z.object({ x: z.number(), y: z.number() }).nullable().describe('Where the stand is on the 3D store plan, 0 to 1'),
   promoter: z.object({
     id: z.string(),
     name: z.string(),
@@ -72,8 +81,11 @@ export const replaceResponse = z.object({
   replacement: teamMemberResponse.describe('The new assignment, same store and place, until the original last day'),
 });
 
+export const setSpotResponse = z.array(teamMemberResponse).describe('Every current assignment on that stand, now at the new spot');
+
 export const availablePromoterResponse = z.object({ id: z.string(), name: z.string(), skills: z.array(z.string()) });
 
 // Shared with client components (this file has no server-only imports).
 export type TeamMember = z.infer<typeof teamMemberResponse>;
+export type FloorSpot = z.infer<typeof floorSpot>;
 export type AvailablePromoter = z.infer<typeof availablePromoterResponse>;
