@@ -1,0 +1,203 @@
+// The shared store catalog: real stores any Project Manager adds from the map, and their optional 3D scan.
+import { Types } from 'mongoose';
+import { audit } from '../auth/audit';
+import type { Principal } from '../auth/principal';
+import { env } from '../env';
+import { HttpError } from '../http/errors';
+import { storeKeyOf } from '../teams/map';
+import { centreOf, outlineFrom } from '../teams/outline';
+import { Store, type StoreDoc } from '@/models/Store';
+import type { CatalogStore, Place, ScanTransform } from './schemas';
+
+/** The catalog, by name. Every PM sees every store (teams and visits stay private). */
+export async function listStores(pm: Principal): Promise<CatalogStore[]> {
+  const rows = await Store.find({}).sort({ name: 1 }).limit(500).lean();
+  return rows.map((r) => toStore(r, pm));
+}
+
+function toStore(r: StoreDoc, pm: Principal): CatalogStore {
+  return {
+    id: String(r._id),
+    key: r.key,
+    name: r.name,
+    location: { lat: r.location.lat, lng: r.location.lng },
+    footprint: r.footprint?.length ? r.footprint.map(([lng, lat]) => [lng, lat] as [number, number]) : null,
+    address: r.address ?? null,
+    mine: String(r.createdBy) === pm.id,
+    scan: r.scan
+      ? {
+          url: r.scan.url,
+          format: r.scan.format,
+          size: r.scan.size,
+          uploadedAt: r.scan.uploadedAt.toISOString(),
+          transform: { up: r.scan.transform?.up ?? 'y', yaw: r.scan.transform?.yaw ?? 0, scale: r.scan.transform?.scale ?? 1, x: r.scan.transform?.x ?? 0, y: r.scan.transform?.y ?? 0, z: r.scan.transform?.z ?? 0 },
+          spots: (r.scanSpots ?? []).map((s) => ({ key: s.key, x: s.x, z: s.z, yaw: s.yaw })),
+        }
+      : null,
+  };
+}
+
+/** Adds a real store to the catalog. The same store (name and pin) twice is a 409 with the existing one's id. */
+export async function createStore(
+  pm: Principal,
+  b: { name: string; location: { lat: number; lng: number }; footprint?: [number, number][]; address?: string; osm?: { type: 'node' | 'way' | 'relation'; id: number } },
+) {
+  const key = storeKeyOf(b.name, b.location);
+  const existing = await Store.findOne({ key }, { _id: 1 }).lean();
+  if (existing) throw new HttpError(409, 'Store already in the catalog', 'STORE_EXISTS');
+  try {
+    const row = await Store.create({ key, name: b.name, location: b.location, footprint: b.footprint, address: b.address, osmType: b.osm?.type, osmId: b.osm?.id, createdBy: pm.id });
+    audit('store.created', { actorId: pm.id, storeId: String(row._id) });
+    return toStore(row.toObject(), pm);
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) throw new HttpError(409, 'Store already in the catalog', 'STORE_EXISTS');
+    throw e;
+  }
+}
+
+/** Only who added a store can remove it (404 for everyone else: it is not theirs to remove). */
+export async function deleteStore(pm: Principal, id: string) {
+  const row = await Store.findOne({ $and: [{ _id: id }, { createdBy: new Types.ObjectId(pm.id) }] }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  await Store.deleteOne({ _id: id });
+  if (row.scan) await removeScanFile(row.scan.url);
+  audit('store.deleted', { actorId: pm.id, storeId: id });
+}
+
+// ---- Searching real stores (OpenStreetMap, Nominatim) ----
+
+type NominatimItem = {
+  osm_type: 'node' | 'way' | 'relation';
+  osm_id: number;
+  lat: string;
+  lon: string;
+  name?: string;
+  display_name: string;
+  category?: string;
+  type?: string;
+  geojson?: GeoJSON.Geometry;
+};
+
+const SHOP_BUILDINGS = new Set(['retail', 'supermarket', 'commercial']);
+
+/**
+ * Real places matching a name, shops and markets first, with the building outline when OpenStreetMap has one.
+ * Nominatim's usage policy: an identifying User-Agent, searches on demand only (no type-ahead), and its attribution
+ * shown with the results. Our rate limit keeps well under its one request a second.
+ */
+export async function searchStores(q: { q: string; lat?: number; lng?: number }): Promise<Place[]> {
+  const params = new URLSearchParams({ q: q.q, format: 'jsonv2', limit: '12', polygon_geojson: '1', polygon_threshold: '0.00002' });
+  if (q.lat !== undefined && q.lng !== undefined) {
+    params.set('viewbox', `${q.lng - 0.6},${q.lat + 0.6},${q.lng + 0.6},${q.lat - 0.6}`); // nearby first, not only nearby
+  }
+  let items: NominatimItem[];
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+      headers: { 'User-Agent': 'ThirdEye-PWA/1.0 (school project; team map store search)', 'Accept-Language': 'en' },
+      signal: AbortSignal.timeout(8000),
+      cache: 'no-store',
+    });
+    if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+    items = (await res.json()) as NominatimItem[];
+  } catch {
+    throw new HttpError(502, 'Store search is unavailable right now', 'SEARCH_UNAVAILABLE');
+  }
+  const places = items.map((i): Place => {
+    const footprint = i.geojson ? outlineFrom(i.geojson) : null;
+    const name = (i.name || i.display_name.split(',')[0]).trim().slice(0, 80);
+    const rest = i.display_name.split(',').slice(1).join(',').trim();
+    return {
+      name,
+      address: rest ? rest.slice(0, 200) : null,
+      kind: i.type ?? i.category ?? 'place',
+      location: footprint ? centreOf(footprint) : { lat: Number(Number(i.lat).toFixed(6)), lng: Number(Number(i.lon).toFixed(6)) },
+      footprint,
+      osm: { type: i.osm_type, id: i.osm_id },
+      shop: i.category === 'shop' || (i.category === 'amenity' && i.type === 'marketplace') || (i.category === 'building' && SHOP_BUILDINGS.has(i.type ?? '')),
+    };
+  });
+  return places.sort((a, b) => Number(b.shop) - Number(a.shop));
+}
+
+// ---- 3D scans ----
+
+/** Where scan files go: Vercel Blob when its token is set; the local disk in development; nowhere otherwise. */
+export function scanMode(): 'blob' | 'local' | null {
+  const e = env();
+  if (e.blobToken) return 'blob';
+  return e.isProd ? null : 'local';
+}
+
+/** Local scans (development only): `.data/scans/<store id>/<file>`, served by the store's scan file route. */
+export const LOCAL_SCAN_PATH = /^\/api\/stores\/([a-f\d]{24})\/scan\/file\/([\w.-]{1,120})$/i;
+export const SCAN_FILE = /^[\w-]{1,80}\.(spz|ply|splat|ksplat|glb)$/i;
+
+/** The store must exist (any PM may scan any store of the catalog). */
+async function storeOr404(id: string) {
+  const row = await Store.findById(id).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  return row;
+}
+
+/** Checks a Vercel Blob upload request: only into this store's folder, only scan files. */
+export async function checkScanUpload(id: string, pathname: string) {
+  await storeOr404(id);
+  const file = pathname.split('/').pop() ?? '';
+  if (!pathname.startsWith(`stores/${id}/`) || !SCAN_FILE.test(file)) throw new HttpError(400, 'pathname: must be stores/<id>/<name>.<spz|ply|splat|ksplat|glb>');
+}
+
+/** Attaches an uploaded file as the store's scan (replacing the previous one, whose file is removed). */
+export async function attachScan(pm: Principal, id: string, b: { url: string; format: 'spz' | 'ply' | 'splat' | 'ksplat' | 'glb'; size: number }) {
+  const row = await storeOr404(id);
+  const url = new URL(b.url);
+  const mode = scanMode();
+  const blob = mode === 'blob' && url.protocol === 'https:' && url.hostname.endsWith('.public.blob.vercel-storage.com') && url.pathname.startsWith(`/stores/${id}/`);
+  const local = mode === 'local' && LOCAL_SCAN_PATH.exec(url.pathname)?.[1] === id;
+  if (!blob && !local) throw new HttpError(400, "url: must be this store's uploaded scan");
+  if (row.scan && row.scan.url !== b.url) await removeScanFile(row.scan.url);
+  const transform: ScanTransform = { up: 'y', yaw: 0, scale: 1, x: 0, y: 0, z: 0 };
+  await Store.updateOne({ _id: id }, { $set: { scan: { url: b.url, format: b.format, size: b.size, uploadedAt: new Date(), uploadedBy: pm.id, transform }, scanSpots: [] } });
+  audit('store.scan_attached', { actorId: pm.id, storeId: id, format: b.format, size: b.size });
+  return toStore((await Store.findById(id).lean())!, pm);
+}
+
+/** How the scan sits (alignment) and where the stands are inside it. */
+export async function updateScanSettings(pm: Principal, id: string, b: { transform?: ScanTransform; spots?: { key: string; x: number; z: number; yaw: number }[] }) {
+  const row = await storeOr404(id);
+  if (!row.scan) throw new HttpError(409, 'This store has no scan yet');
+  const set: Record<string, unknown> = {};
+  if (b.transform) set['scan.transform'] = b.transform;
+  if (b.spots) set.scanSpots = b.spots;
+  if (Object.keys(set).length) await Store.updateOne({ _id: id }, { $set: set });
+  audit('store.scan_updated', { actorId: pm.id, storeId: id, transform: Boolean(b.transform), spots: b.spots?.length });
+  return toStore((await Store.findById(id).lean())!, pm);
+}
+
+/** Removes the scan (who uploaded it or who added the store); the store goes back to the drawn one. */
+export async function removeScan(pm: Principal, id: string) {
+  const row = await storeOr404(id);
+  if (!row.scan) throw new HttpError(404, 'Not Found');
+  if (String(row.scan.uploadedBy) !== pm.id && String(row.createdBy) !== pm.id) throw new HttpError(404, 'Not Found');
+  await Store.updateOne({ _id: id }, { $unset: { scan: 1 }, $set: { scanSpots: [] } });
+  await removeScanFile(row.scan.url);
+  audit('store.scan_removed', { actorId: pm.id, storeId: id });
+  return toStore((await Store.findById(id).lean())!, pm);
+}
+
+/** Best effort: a file that can't be removed only wastes space. */
+async function removeScanFile(url: string) {
+  try {
+    const u = new URL(url);
+    if (u.hostname.endsWith('.public.blob.vercel-storage.com') && env().blobToken) {
+      const { del } = await import('@vercel/blob');
+      await del(url, { token: env().blobToken });
+    } else if (LOCAL_SCAN_PATH.test(u.pathname) && !env().isProd) {
+      const [, sid, name] = LOCAL_SCAN_PATH.exec(u.pathname)!;
+      const { rm } = await import('node:fs/promises');
+      const { join } = await import('node:path');
+      await rm(join(process.cwd(), '.data', 'scans', sid, name), { force: true });
+    }
+  } catch (e) {
+    console.warn('Scan file not removed:', (e as Error).message);
+  }
+}

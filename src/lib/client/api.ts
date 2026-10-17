@@ -1,13 +1,32 @@
 // Browser-side helper for our own API. Cookies carry the session, so there is nothing to store here.
 export type ApiResult<T = unknown> = { ok: boolean; status: number; data: T; network?: boolean };
 
+// The access cookie lives 15 minutes. On a 401 the client refreshes once and retries (docs/AUTH.md): concurrent 401s
+// wait for the same refresh, because two refreshes with one cookie look like token reuse and end the session.
+let refreshing: Promise<boolean> | null = null;
+export function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch("/api/auth/refresh", { method: "POST", credentials: "same-origin" })
+    .then((r) => r.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+/** fetch for our own API that refreshes the session once on a 401 and tries again (not for the auth routes themselves). */
+export async function sessionFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(path, { credentials: "same-origin", ...init });
+  if (res.status !== 401 || path.startsWith("/api/auth/") || !(await refreshSession())) return res;
+  return fetch(path, { credentials: "same-origin", ...init });
+}
+
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<ApiResult<T>> {
   try {
-    const res = await fetch(path, {
+    const res = await sessionFetch(path, {
       method: init.method ?? "GET",
       headers: init.body !== undefined ? { "content-type": "application/json" } : undefined,
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-      credentials: "same-origin",
     });
     const text = await res.text();
     let data: unknown = null;

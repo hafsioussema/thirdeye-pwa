@@ -54,3 +54,4 @@ docs/design/references/
 
 # project-scoped third-party skills (reinstall, see docs/COMMANDS.md)
 /.claude/skills/
+/.data

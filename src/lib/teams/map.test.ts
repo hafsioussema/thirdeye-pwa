@@ -93,3 +93,21 @@ describe('nextDays', () => {
     expect(nextDays('2026-10-30', 4)).toEqual(['2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02']);
   });
 });
+
+describe('storesOnDay with the shared catalog', () => {
+  const entry = (name: string, location: { lat: number; lng: number }, id: string) => ({
+    id, key: `${name.toLowerCase()}|${location.lat.toFixed(5)}|${location.lng.toFixed(5)}`, name, location, footprint: null, address: null, mine: false, scan: null,
+  });
+
+  it('adds catalog stores nobody works at after the team stores, and links the ones the team works at', () => {
+    const team = [member('1')];
+    const catalog = [entry('Carrefour La Marsa', { lat: 36.8781, lng: 10.3247 }, 'c1'), entry('Aziza Ariana', { lat: 36.86, lng: 10.19 }, 'c2'), entry('Azur City', { lat: 36.75, lng: 10.22 }, 'c3')];
+    const { stores } = storesOnDay(team, '2026-10-16', catalog);
+    expect(stores.map((s) => [s.name, s.members.length, s.catalog?.id])).toEqual([
+      ['Carrefour La Marsa', 1, 'c1'],
+      ['Azur City', 0, 'c3'],
+      ['Aziza Ariana', 0, 'c2'],
+    ].sort((a, b) => (a[1] !== b[1] ? Number(b[1]) - Number(a[1]) : String(a[0]).localeCompare(String(b[0])))));
+    expect(stores.filter((s) => s.uncovered)).toEqual([]); // a store nobody works at is not a gap
+  });
+});

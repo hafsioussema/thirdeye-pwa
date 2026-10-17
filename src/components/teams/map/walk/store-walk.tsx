@@ -1,12 +1,14 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { ArrowLeft, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, ClipboardCheck, Footprints, Pause, Play, RotateCcw, Route, Smartphone, TriangleAlert, UserRoundSearch, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Box, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, ClipboardCheck, Footprints, Pause, Play, RotateCcw, Route, Smartphone, TriangleAlert, UserRoundSearch, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
+import type { ScanTransform } from "@/lib/stores/schemas";
 import { type MapStore, standKey } from "@/lib/teams/map";
 import { CHECK_ITEMS, type Inspection, type TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
@@ -16,7 +18,8 @@ import { MemberRow } from "../store-list";
 import { NO_CHECKS, StandChecklist, type StandState, tally } from "./checklist";
 import { Joystick, startAmbience, startPhoneLook } from "./controls";
 import { buildInterior, type WalkStand } from "./interior";
-import { findPath, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
+import { findPath, type Grid, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
+import { entranceHere, floorHeight, guessAlignment, openGrid, placePoints, SCAN_ENTRANCE, scanGrid, scanStands, turnOf } from "./scan-nav";
 import { type Look, StoreScene } from "./store-scene";
 import { ROUND_SPEED, Walker, WALK_SPEED } from "./walker";
 
@@ -73,9 +76,50 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
     const { minA, maxA, minB, maxB } = interior.extent;
     return walkGrid(interior, Math.max(0.5, Math.sqrt(((maxA - minA) * (maxB - minB)) / 120_000)));
   }, [interior]);
-  const [walker] = React.useState(() => new Walker(grid, nearestFree(grid, interior.entrance) ?? interior.entrance, 0));
-  const stops = React.useMemo(() => interior.stands.map((s) => ({ stand: s, ...standStop(grid, s) })), [interior, grid]);
-  const order = React.useMemo(() => roundOrder(walker.pos, stops.map((s) => s.at)).map((i) => stops[i]), [stops, walker]);
+  // The real store from its 3D scan (shown first when there is one), or the drawn store. Alignment and stand spots
+  // are edited here and saved for every PM (the catalog is shared).
+  const router = useRouter();
+  const scan = store.catalog?.scan ?? null;
+  const [view, setView] = React.useState<"scan" | "drawn">(scan ? "scan" : "drawn");
+  const [align, setAlign] = React.useState<ScanTransform | null>(scan?.transform ?? null);
+  const [spots, setSpots] = React.useState(scan?.spots ?? []);
+  const [alignDirty, setAlignDirty] = React.useState(false);
+  const [alignSave, setAlignSave] = React.useState<"idle" | "saving" | "saved" | "failed">("idle");
+  const [raw, setRaw] = React.useState<Float32Array | null>(null);
+  const [scanState, setScanState] = React.useState<"loading" | "ready" | "failed">("loading");
+  const [scanPct, setScanPct] = React.useState(0);
+  const showScan = view === "scan" && scan !== null && align !== null && scanState !== "failed";
+  const scanPoints = React.useMemo(() => (raw && align ? placePoints(raw, align) : null), [raw, align]);
+  const scanWalk = React.useMemo(() => (scanPoints ? scanGrid(scanPoints) : openGrid()), [scanPoints]);
+  const activeGrid: Grid = showScan ? scanWalk : grid;
+  // In the scan, a stand not placed yet waits on the nearest free spot ahead of the entrance (never inside a shelf).
+  const stands = React.useMemo(
+    () => (showScan ? scanStands(interior.stands, spots).map((st) => (st.placed ? st : { ...st, ...(nearestFree(scanWalk, st) ?? st) })) : interior.stands),
+    [showScan, interior, spots, scanWalk],
+  );
+  const entrance = showScan ? SCAN_ENTRANCE : interior.entrance;
+  const [walker] = React.useState(() => new Walker(activeGrid, nearestFree(activeGrid, entrance) ?? entrance, 0));
+  const stops = React.useMemo(() => stands.map((s) => ({ stand: s, ...standStop(activeGrid, s) })), [stands, activeGrid]);
+  const order = React.useMemo(() => roundOrder(entrance, stops.map((s) => s.at)).map((i) => stops[i]), [stops, entrance]);
+  // The minimap's frame: the drawn store, or the area the scan covers.
+  const mapExtent = React.useMemo(
+    () => (showScan ? { minA: scanWalk.minA, maxA: scanWalk.minA + scanWalk.cols * scanWalk.cell, minB: scanWalk.minB, maxB: scanWalk.minB + scanWalk.rows * scanWalk.cell } : interior.extent),
+    [showScan, scanWalk, interior],
+  );
+  // The scan's walkable area as a picture for the minimap (blocked cells shaded).
+  const scanMap = React.useMemo(() => {
+    if (!showScan || !scanPoints) return null;
+    const c = document.createElement("canvas");
+    c.width = scanWalk.cols;
+    c.height = scanWalk.rows;
+    const g = c.getContext("2d")!;
+    const css = getComputedStyle(document.documentElement);
+    g.fillStyle = css.getPropertyValue("--muted").trim();
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = css.getPropertyValue("--ink-muted").trim();
+    for (let r = 0; r < scanWalk.rows; r++) for (let col = 0; col < scanWalk.cols; col++) if (scanWalk.blocked[r * scanWalk.cols + col]) g.fillRect(col, scanWalk.rows - 1 - r, 1, 1);
+    return c.toDataURL();
+  }, [showScan, scanPoints, scanWalk]);
   const [look] = React.useState(readLook);
   const [light] = React.useState(lightDevice);
   const [coarse] = React.useState(() => window.matchMedia("(pointer: coarse)").matches);
@@ -162,6 +206,89 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
   }, []);
 
   const nudge = React.useCallback(() => invalidate.current(), []);
+
+  // The walker walks the grid of what is shown; switching between the scan and the drawn store starts again at the
+  // entrance, with the round from the start.
+  React.useEffect(() => {
+    walker.setGrid(activeGrid);
+    nudge();
+  }, [walker, activeGrid, nudge]);
+  /** Switching between the scan and the drawn store starts again at its entrance, with the round from the start. */
+  function startOver(kind: "scan" | "drawn") {
+    const at = kind === "scan" ? SCAN_ENTRANCE : nearestFree(grid, interior.entrance) ?? interior.entrance;
+    walker.teleport(at);
+    walker.setLook(0, -0.05);
+    window.clearTimeout(timer.current);
+    goal.current = null;
+    setStep(-1);
+    setCard(null);
+    setDone(false);
+    nudge();
+  }
+  function chooseView(next: "scan" | "drawn") {
+    if (next === view) return;
+    setView(next);
+    startOver(next === "scan" && scanState !== "failed" ? "scan" : "drawn");
+  }
+  /** The scan's points arrived. A new scan (never aligned) is stood upright with its floor at 0; the PM then sets the entrance and saves. */
+  function receivePoints(points: Float32Array) {
+    setRaw(points);
+    const t0 = scan?.transform;
+    if (!t0 || t0.x || t0.y || t0.z || t0.yaw || t0.scale !== 1 || t0.up !== "y") return;
+    const guess = guessAlignment(points);
+    if (!guess) return;
+    setAlign((now) => (now ? { ...now, ...guess } : now));
+    setAlignDirty(true);
+  }
+  function scanFailed() {
+    setScanState("failed");
+    startOver("drawn");
+  }
+
+  function nudgeAlign(change: (t: ScanTransform) => ScanTransform) {
+    setAlign((now) => (now ? change(now) : now));
+    setAlignDirty(true);
+    setAlignSave("idle");
+  }
+  function findFloor() {
+    if (!raw || !align) return;
+    const f = floorHeight(placePoints(raw, { ...align, y: 0 }));
+    if (f !== null) nudgeAlign((t) => ({ ...t, y: -f }));
+  }
+  function entranceIsHere() {
+    if (!align) return;
+    setAlign(entranceHere(align, walker.pos, walker.yaw));
+    setAlignDirty(true);
+    setAlignSave("idle");
+    walker.teleport(SCAN_ENTRANCE);
+    walker.setLook(0, -0.05);
+    nudge();
+  }
+  async function saveScanSettings(body: { transform?: ScanTransform; spots?: typeof spots }) {
+    const id = store.catalog?.id;
+    if (!id) return false;
+    const r = await api(`/api/stores/${id}/scan/settings`, { method: "PATCH", body });
+    if (r.ok) startTransition(() => router.refresh());
+    return r.ok;
+  }
+  async function saveAlignment() {
+    if (!align) return;
+    setAlignSave("saving");
+    const ok = await saveScanSettings({ transform: align });
+    setAlignSave(ok ? "saved" : "failed");
+    if (ok) setAlignDirty(false);
+  }
+  /** The stand goes 2.2 m in front of you, facing you. */
+  async function placeStandHere(key: string) {
+    const at = { a: walker.pos.a + Math.sin(walker.yaw) * 2.2, b: walker.pos.b + Math.cos(walker.yaw) * 2.2 };
+    const spot = { key, x: at.a, z: -at.b, yaw: turnOf({ a: -Math.sin(walker.yaw), b: -Math.cos(walker.yaw) }) };
+    const next = [...spots.filter((p) => p.key !== key), spot];
+    setSpots(next);
+    const ok = await saveScanSettings({ spots: next });
+    setAnnounce(t(ok ? "walk.scan.placed" : "walk.scan.placeFailed"));
+    nudge();
+  }
+  const [, startTransition] = React.useTransition();
   const name = React.useCallback((s: Pick<WalkStand, "place">) => s.place ?? t("plan.noPlace"), [t]);
   const tagLabel = React.useCallback(
     (s: WalkStand) => (s.members.length ? t("plan.standLabel", { place: name(s), names: s.members.map((m) => m.promoter.name).join(", ") }) : t("plan.standEmpty", { place: name(s) })),
@@ -179,7 +306,7 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
       goal.current = key;
       const arrived = () => {
         setCard(key);
-        const s = interior.stands.find((x) => x.key === key);
+        const s = stands.find((x) => x.key === key);
         if (s) setAnnounce(t("walk.arrived", { place: s.place ?? t("plan.noPlace") }));
         then?.();
       };
@@ -187,12 +314,12 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
         walker.teleport(stop.at, stop.look);
         arrived();
       } else {
-        const path = findPath(grid, walker.pos, stop.at) ?? [walker.pos, stop.at];
+        const path = findPath(activeGrid, walker.pos, stop.at) ?? [walker.pos, stop.at];
         walker.walk(path, paceFor(path, speed), () => walker.lookAt(stop.look, 1.55, arrived));
       }
       nudge();
     },
-    [stops, grid, walker, nudge, interior, t],
+    [stops, activeGrid, walker, nudge, stands, t],
   );
 
   const goStep = React.useCallback(
@@ -287,15 +414,15 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
       setCard(null);
       goal.current = null;
       if (reducedMotion()) {
-        const to = nearestFree(grid, p);
+        const to = nearestFree(activeGrid, p);
         if (to) walker.teleport(to);
       } else {
-        const path = findPath(grid, walker.pos, p);
+        const path = findPath(activeGrid, walker.pos, p);
         if (path) walker.walk(path, paceFor(path, WALK_SPEED));
       }
       nudge();
     },
-    [mode, grid, walker, nudge],
+    [mode, activeGrid, walker, nudge],
   );
 
   const onStand = React.useCallback(
@@ -342,9 +469,9 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
     if (!m) return;
     const p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
     if (mode === "round") chooseMode("free");
-    const target = { a: interior.extent.minA + p.x, b: interior.extent.maxB - p.y };
+    const target = { a: mapExtent.minA + p.x, b: mapExtent.maxB - p.y };
     setCard(null);
-    const path = findPath(grid, walker.pos, target);
+    const path = findPath(activeGrid, walker.pos, target);
     if (path) {
       if (reducedMotion()) walker.teleport(path.at(-1)!);
       else walker.walk(path, paceFor(path, WALK_SPEED * 2));
@@ -381,8 +508,8 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
     setAnnounce(t(r.ok ? "walk.check.saved" : "walk.check.saveFailed"));
   }
 
-  const current = card ? interior.stands.find((s) => s.key === card) ?? null : null;
-  const { minA, maxA, minB, maxB } = interior.extent;
+  const current = card ? stands.find((s) => s.key === card) ?? null : null;
+  const { minA, maxA, minB, maxB } = mapExtent;
   const staffedCount = interior.stands.filter((s) => s.members.length).length;
 
   return (
@@ -428,8 +555,24 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
               onFloor={onFloor}
               you={you}
               tags={tags}
-              grid={grid}
+              grid={activeGrid}
               goal={goal}
+              stands={stands}
+              extent={mapExtent}
+              scan={
+                showScan && scan && align
+                  ? {
+                      url: scan.url,
+                      format: scan.format,
+                      transform: align,
+                      onPoints: receivePoints,
+                      onProgress: (ok) => setScanState(ok ? "ready" : "loading"),
+                      onFailed: scanFailed,
+                      onPercent: setScanPct,
+                      onFloor,
+                    }
+                  : null
+              }
               onInvalidate={(fn) => { invalidate.current = fn; }}
             />
           </Canvas>
@@ -437,7 +580,7 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
 
         {/* Name tags over the promoters: real buttons, in the page's order, moved every frame by the scene. */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
-          {interior.stands.map((s) => {
+          {stands.map((s) => {
             const staffed = s.members.length > 0;
             return (
               <button
@@ -512,11 +655,17 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
         {/* Minimap: where you are and the stands; tap to walk there. The panel lists the same stands as buttons. */}
         <div className="absolute end-2 top-32 z-10 w-28 rounded-md border border-border bg-card/90 p-1 shadow-[var(--shadow-float)] sm:end-3 sm:top-20 sm:w-52">
           <svg viewBox={`0 0 ${maxA - minA} ${maxB - minB}`} role="img" aria-label={t("walk.minimap")} className="block h-auto w-full cursor-pointer" onClick={minimapTap}>
-            <polygon points={interior.outline.map((p) => `${p.a - minA},${maxB - p.b}`).join(" ")} className="fill-muted stroke-input" strokeWidth={(maxA - minA) / 120} />
-            {interior.gondolas.map((g, i) => (
-              <rect key={i} x={g.a - g.w / 2 - minA} y={maxB - g.b - g.d / 2} width={g.w} height={g.d} className="fill-muted-foreground/40" />
-            ))}
-            {interior.stands.map((s) => (
+            {showScan ? (
+              scanMap && <image href={scanMap} x={0} y={0} width={maxA - minA} height={maxB - minB} preserveAspectRatio="none" style={{ imageRendering: "pixelated" }} />
+            ) : (
+              <>
+                <polygon points={interior.outline.map((p) => `${p.a - minA},${maxB - p.b}`).join(" ")} className="fill-muted stroke-input" strokeWidth={(maxA - minA) / 120} />
+                {interior.gondolas.map((g, i) => (
+                  <rect key={i} x={g.a - g.w / 2 - minA} y={maxB - g.b - g.d / 2} width={g.w} height={g.d} className="fill-muted-foreground/40" />
+                ))}
+              </>
+            )}
+            {stands.map((s) => (
               <circle key={s.key} cx={s.a - minA} cy={maxB - s.b} r={Math.max(1.4, (maxA - minA) / 45)} className={cn(s.members.length ? "fill-pop" : "fill-card stroke-warning", live && tally(checks[s.key]).checked && (tally(checks[s.key]).issues ? "stroke-warning" : "stroke-success"), card === s.key && "stroke-primary")} strokeWidth={(maxA - minA) / 150} />
             ))}
             <g ref={you}>
@@ -530,6 +679,60 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
         {coarse && <Joystick label={t("walk.joystick")} onMove={onStick} className="absolute end-3 z-10" style={{ bottom: panelHeight + 20 }} />}
         <section ref={panel} aria-label={t("walk.panel")} className="absolute inset-x-2 bottom-2 z-10 grid max-h-[46%] gap-2 overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-[var(--shadow-float)] sm:inset-x-auto sm:bottom-3 sm:start-3 sm:max-h-[70%] sm:w-[26rem]">
           <>
+              {scan && (
+                <div role="radiogroup" aria-label={t("walk.scan.view")} className="inline-flex justify-self-start rounded-pill border border-input bg-card p-1">
+                  {(["scan", "drawn"] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="radio"
+                      aria-checked={view === v}
+                      onClick={() => chooseView(v)}
+                      className={cn("inline-flex min-h-11 items-center gap-2 rounded-pill px-3 text-sm font-medium", view === v ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+                    >
+                      <Box className="size-4" aria-hidden="true" />{t(v === "scan" ? "walk.scan.real" : "walk.scan.drawn")}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {scan && view === "scan" && scanState === "loading" && <p role="status" className="text-sm text-muted-foreground">{scanPct > 0 && scanPct < 100 ? t("walk.scan.loadingPct", { pct: scanPct }) : t("walk.scan.loading")}</p>}
+              {scan && view === "scan" && scanState === "failed" && <p role="status" className="text-sm font-medium text-warning">{t("walk.scan.failed")}</p>}
+              {showScan && align && (
+                <details className="rounded-md border border-border p-2 text-sm" open={alignDirty || undefined}>
+                  <summary className="flex min-h-11 cursor-pointer items-center font-medium">{t("walk.scan.align")}{alignDirty ? ` · ${t("walk.scan.unsaved")}` : ""}</summary>
+                  <div className="grid gap-2 pt-1">
+                    <p className="text-muted-foreground">{t("walk.scan.alignHint")}</p>
+                    <Button size="sm" className="justify-self-start" onClick={entranceIsHere}>{t("walk.scan.entranceHere")}</Button>
+                    <fieldset className="flex flex-wrap items-center gap-2">
+                      <legend className="mb-1 w-full">{t("walk.scan.up")}</legend>
+                      {(["y", "z", "-y"] as const).map((u) => (
+                        <Button key={u} size="sm" variant={align.up === u ? "default" : "outline"} aria-pressed={align.up === u} onClick={() => nudgeAlign((x) => ({ ...x, up: u }))}>{t(`walk.scan.ups.${u === "-y" ? "down" : u}`)}</Button>
+                      ))}
+                    </fieldset>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-24">{t("walk.scan.turn", { deg: Math.round((align.yaw * 180) / Math.PI) })}</span>
+                      {[-15, -1, 1, 15].map((d) => (
+                        <Button key={d} size="sm" variant="outline" onClick={() => nudgeAlign((x) => ({ ...x, yaw: Math.atan2(Math.sin(x.yaw + (d * Math.PI) / 180), Math.cos(x.yaw + (d * Math.PI) / 180)) }))}>{d > 0 ? `+${d}°` : `${d}°`}</Button>
+                      ))}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-24">{t("walk.scan.floor", { cm: Math.round(align.y * 100) })}</span>
+                      <Button size="sm" variant="outline" onClick={findFloor}>{t("walk.scan.findFloor")}</Button>
+                      <Button size="sm" variant="outline" aria-label={t("walk.scan.floorUp")} onClick={() => nudgeAlign((x) => ({ ...x, y: x.y + 0.05 }))}>+5 cm</Button>
+                      <Button size="sm" variant="outline" aria-label={t("walk.scan.floorDown")} onClick={() => nudgeAlign((x) => ({ ...x, y: x.y - 0.05 }))}>−5 cm</Button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="min-w-24">{t("walk.scan.scale", { pct: Math.round(align.scale * 100) })}</span>
+                      <Button size="sm" variant="outline" onClick={() => nudgeAlign((x) => ({ ...x, scale: Math.max(0.01, +(x.scale * 0.95).toFixed(4)) }))}>−5%</Button>
+                      <Button size="sm" variant="outline" onClick={() => nudgeAlign((x) => ({ ...x, scale: Math.min(100, +(x.scale * 1.05).toFixed(4)) }))}>+5%</Button>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" disabled={!alignDirty || alignSave === "saving"} onClick={saveAlignment}>{t(alignSave === "saving" ? "walk.scan.saving" : "walk.scan.save")}</Button>
+                      <p aria-live="polite" className={cn("text-sm", alignSave === "failed" ? "text-danger" : "text-muted-foreground")}>{alignSave === "saved" ? t("walk.scan.saved") : alignSave === "failed" ? t("walk.scan.saveFailed") : ""}</p>
+                    </div>
+                  </div>
+                </details>
+              )}
               {/* Secondary controls: the store's sound, and on phones looking around by turning the phone. */}
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" aria-pressed={sound} onClick={toggleSound}>
@@ -547,6 +750,12 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
               {current ? (
                 <div className="grid gap-1">
                   <h3 className="font-semibold">{name(current)}</h3>
+                  {showScan && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {"placed" in current && !current.placed && <p className="text-sm text-warning">{t("walk.scan.notPlaced")}</p>}
+                      <Button size="sm" variant="outline" onClick={() => placeStandHere(current.key)}>{t("walk.scan.placeHere")}</Button>
+                    </div>
+                  )}
                   {current.members.length ? (
                     <ul className="divide-y divide-border">{current.members.map((m) => <MemberRow key={m.id} member={m} live={live} onReplace={() => onReplace(m)} />)}</ul>
                   ) : (

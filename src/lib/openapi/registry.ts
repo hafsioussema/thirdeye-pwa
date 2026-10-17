@@ -19,6 +19,13 @@ import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route'
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
 import * as teamsInspections from '@/app/api/teams/inspections/route';
+import * as stores from '@/app/api/stores/route';
+import * as storesSearch from '@/app/api/stores/search/route';
+import * as storeById from '@/app/api/stores/[id]/route';
+import * as storeScan from '@/app/api/stores/[id]/scan/route';
+import * as storeScanToken from '@/app/api/stores/[id]/scan/token/route';
+import * as storeScanSettings from '@/app/api/stores/[id]/scan/settings/route';
+import * as storeScanFile from '@/app/api/stores/[id]/scan/file/[name]/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -40,4 +47,11 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
   { path: '/api/teams/inspections', module: teamsInspections },
+  { path: '/api/stores', module: stores },
+  { path: '/api/stores/search', module: storesSearch },
+  { path: '/api/stores/[id]', module: storeById },
+  { path: '/api/stores/[id]/scan', module: storeScan },
+  { path: '/api/stores/[id]/scan/token', module: storeScanToken },
+  { path: '/api/stores/[id]/scan/settings', module: storeScanSettings },
+  { path: '/api/stores/[id]/scan/file/[name]', module: storeScanFile },
 ];

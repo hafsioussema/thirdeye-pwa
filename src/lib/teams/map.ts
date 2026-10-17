@@ -1,4 +1,5 @@
 // Team map data, shared by the server page and the client map (no server-only imports here).
+import type { CatalogStore } from '../stores/schemas';
 import type { FloorSpot, TeamMember } from './schemas';
 
 /** OpenFreeMap: free vector tiles from OpenStreetMap, no API key. Swap these URLs to change provider (README 6.4). */
@@ -45,6 +46,8 @@ export type MapStore = {
    * only accounts HR deactivated are. The PM finds cover from the map.
    */
   uncovered: boolean;
+  /** The store in the shared catalog, when it is there: its id, whether the caller added it, and its 3D scan. */
+  catalog?: { id: string; mine: boolean; scan: CatalogStore['scan'] } | null;
 };
 
 /** Works on that day: a current assignment (planned or active) whose period covers it. Days are "YYYY-MM-DD". */
@@ -54,9 +57,12 @@ export const worksOn = (m: TeamMember, day: string) =>
 /** Same stand whatever the spelling ("Aisle 7", " aisle 7"); "" for promoters with no place given. */
 export const standKey = (place: string | null | undefined) => (place ?? '').trim().toLowerCase();
 
-/** Store identity on the map: same name and same pin (about 1 m). */
-export const storeKey = (m: TeamMember) =>
-  m.location ? `${(m.storeName ?? m.place ?? '').toLowerCase()}|${m.location.lat.toFixed(5)}|${m.location.lng.toFixed(5)}` : null;
+/** Store identity: same name and same pin (about 1 m). Shared by assignments and the store catalog. */
+export const storeKeyOf = (name: string, location: { lat: number; lng: number }) =>
+  `${name.toLowerCase()}|${location.lat.toFixed(5)}|${location.lng.toFixed(5)}`;
+
+/** Store identity on the map of an assignment, or null without a pin. */
+export const storeKey = (m: TeamMember) => (m.location ? storeKeyOf(m.storeName ?? m.place ?? '', m.location) : null);
 
 /**
  * Who works where on `day`, grouped by store, stores that need cover first (also the order of the list next to the
@@ -64,7 +70,7 @@ export const storeKey = (m: TeamMember) =>
  * and someone is planned after (a campaign that has not started or is over is not a gap).
  * People working that day without a pin are returned apart so the list can still show them.
  */
-export function storesOnDay(members: TeamMember[], day: string): { stores: MapStore[]; unpinned: TeamMember[] } {
+export function storesOnDay(members: TeamMember[], day: string, catalog: CatalogStore[] = []): { stores: MapStore[]; unpinned: TeamMember[] } {
   const byKey = new Map<string, MapStore>();
   const before = new Set<string>();
   const after = new Set<string>();
@@ -88,7 +94,22 @@ export function storesOnDay(members: TeamMember[], day: string): { stores: MapSt
     s.uncovered = !s.members.some((m) => m.promoter.isActive);
   }
   stores.sort((a, b) => Number(b.uncovered) - Number(a.uncovered) || b.members.length - a.members.length || a.name.localeCompare(b.name));
-  return { stores, unpinned };
+  // The shared catalog: stores the team works at get their catalog entry; the others follow, by name, with nobody.
+  const shown = new Map(stores.map((st) => [st.key, st]));
+  const extra: MapStore[] = [];
+  for (const c of catalog) {
+    const entry = { id: c.id, mine: c.mine, scan: c.scan };
+    const known = shown.get(c.key) ?? byKey.get(c.key);
+    if (known) {
+      known.catalog = entry;
+      known.footprint ??= c.footprint;
+      if (!shown.has(c.key) && !known.members.length) extra.push({ ...known, uncovered: false }); // out of the day's list
+      continue;
+    }
+    extra.push({ key: c.key, name: c.name, lat: c.location.lat, lng: c.location.lng, footprint: c.footprint, members: [], places: [], uncovered: false, catalog: entry });
+  }
+  extra.sort((a, b) => a.name.localeCompare(b.name));
+  return { stores: [...stores, ...extra], unpinned };
 }
 
 /** Straight-line distance in km between two points (haversine). */

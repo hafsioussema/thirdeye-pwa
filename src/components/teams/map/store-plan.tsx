@@ -10,6 +10,7 @@ import type { MapStore } from "@/lib/teams/map";
 import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { type Stand, standsOf } from "./store-floor";
+import { ScanPanel } from "./scan-panel";
 import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
 
 /**
@@ -157,6 +158,7 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
         </ul>
       )}
       {!target && <p className="text-xs text-muted-foreground">{t("map.plan.estimated")}</p>}
+      {!target && <ScanPanel store={store} onRemoved={onClose} />}
       {!target && <DirectionsLink store={store} />}
     </section>
   );

@@ -11,6 +11,7 @@ import { COUNTER, type Interior, type WalkStand } from "./interior";
 import { floorTexture, productTexture, random, shadowTexture, signTexture, wallTexture } from "./textures";
 import { type Grid, lineFree, promoterAt } from "./nav";
 import { Promoter } from "./promoter";
+import { ScanStore } from "./scan-store";
 import { Shoppers } from "./shoppers";
 import type { Walker } from "./walker";
 
@@ -38,6 +39,12 @@ export type SceneProps = {
   storeName: string;
   /** Shoppers walking the aisles (0 on phones and with reduced motion: they keep the scene drawn all the time). */
   shoppers: number;
+  /** The stands to show (the drawn store's, or where they are inside the scan). */
+  stands: WalkStand[];
+  /** The minimap's frame (for "you" on it). */
+  extent: Interior["extent"];
+  /** The real store from its 3D scan, shown instead of the drawn one. */
+  scan: React.ComponentProps<typeof ScanStore> | null;
   onFloor: (p: AB) => void;
   /** "You" on the minimap, moved every frame. */
   you: React.RefObject<SVGGElement | null>;
@@ -311,8 +318,8 @@ export function StoreScene(props: SceneProps) {
   const { interior, look, light } = props;
   return (
     <>
-      <color attach="background" args={["hsl(40, 10%, 88%)"]} />
-      <fog attach="fog" args={["hsl(40, 10%, 88%)", 28, 95]} />
+      <color attach="background" args={[props.scan ? "hsl(210, 10%, 18%)" : "hsl(40, 10%, 88%)"]} />
+      {!props.scan && <fog attach="fog" args={["hsl(40, 10%, 88%)", 28, 95]} />}
       <hemisphereLight args={["hsl(0, 0%, 100%)", "hsl(35, 20%, 70%)", 1.25]} />
       <directionalLight position={[8, 20, 6]} intensity={0.9} />
       <ambientLight intensity={0.25} />
@@ -324,18 +331,24 @@ export function StoreScene(props: SceneProps) {
         ))}
         <Lightformer form="rect" intensity={0.6} position={[0, 2, -20]} scale={[40, 4, 1]} />
       </Environment>
-      <Shell interior={interior} look={look} light={light} onFloor={props.onFloor} />
-      <Furniture interior={interior} look={look} />
-      {interior.signs.map((s, i) => (
-        <Sign key={i} at={s} height={interior.height} text={props.departments[s.dept] ?? s.dept} colour={deptColour(s.dept)} font={look.font} />
-      ))}
-      {interior.welcome && <Welcome at={interior.welcome} height={interior.height} text={props.storeName} look={look} />}
-      {interior.stands.map((s) => (
+      {props.scan ? (
+        <ScanStore {...props.scan} />
+      ) : (
+        <>
+          <Shell interior={interior} look={look} light={light} onFloor={props.onFloor} />
+          <Furniture interior={interior} look={look} />
+          {interior.signs.map((s, i) => (
+            <Sign key={i} at={s} height={interior.height} text={props.departments[s.dept] ?? s.dept} colour={deptColour(s.dept)} font={look.font} />
+          ))}
+          {interior.welcome && <Welcome at={interior.welcome} height={interior.height} text={props.storeName} look={look} />}
+        </>
+      )}
+      {props.stands.map((s) => (
         <StandModel key={s.key} s={s} look={look} selected={props.selected === s.key} name={props.standName(s)} />
       ))}
-      {props.shoppers > 0 && <Shoppers count={props.shoppers} grid={props.grid} walker={props.walker} />}
+      {props.shoppers > 0 && !props.scan && <Shoppers count={props.shoppers} grid={props.grid} walker={props.walker} />}
       <LookControls walker={props.walker} />
-      <Driver walker={props.walker} you={props.you} tags={props.tags} grid={props.grid} goal={props.goal} stands={interior.stands} onInvalidate={props.onInvalidate} extent={interior.extent} />
+      <Driver walker={props.walker} you={props.you} tags={props.tags} grid={props.grid} goal={props.goal} stands={props.stands} onInvalidate={props.onInvalidate} extent={props.extent} />
     </>
   );
 }

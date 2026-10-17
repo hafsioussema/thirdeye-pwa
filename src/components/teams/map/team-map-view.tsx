@@ -5,12 +5,14 @@ import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import type { CatalogStore } from "@/lib/stores/schemas";
 import type { Candidate } from "@/lib/teams/cover";
 import { type MapStore, nextDays, storeKey, storesOnDay, worksOn } from "@/lib/teams/map";
 import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { planVisits } from "@/lib/teams/visits";
 import { cn } from "@/lib/utils";
 import { formatKm, initials } from "../format";
+import { AddStoreDialog } from "./add-store-dialog";
 import { CoverPanel, SAME_STORE_KM } from "./cover-panel";
 import type { PhotoAccess } from "./google-3d";
 import type { Stand } from "./store-floor";
@@ -108,7 +110,7 @@ function initialFocus(members: TeamMember[], days: string[], focus: string | nul
  * Team map: pick a day of the coming week, see who works where on a real 3D map, with the list beside it (desktop)
  * or a Map / List switch (phone).
  */
-export function TeamMapView({ members, today, focus, photo: photoAccess }: { members: TeamMember[]; today: string; focus: string | null; photo: PhotoAccess | null }) {
+export function TeamMapView({ members, catalog, today, focus, photo: photoAccess }: { members: TeamMember[]; catalog: CatalogStore[]; today: string; focus: string | null; photo: PhotoAccess | null }) {
   const t = useTranslations("App.teams.map");
   const days = React.useMemo(() => nextDays(today), [today]);
   const start = React.useMemo(() => initialFocus(members, days, focus), [members, days, focus]);
@@ -137,7 +139,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   // The PM's position for the visit plan: asked only when they tap "Plan my visits", kept in this page only.
   const [here, setHere] = React.useState<{ lat: number; lng: number } | "locating" | null>(null);
 
-  const { stores, unpinned } = React.useMemo(() => storesOnDay(members, day), [members, day]);
+  const { stores, unpinned } = React.useMemo(() => storesOnDay(members, day, catalog), [members, day, catalog]);
   const perDay = React.useMemo(() => days.map((d) => members.filter((m) => worksOn(m, d)).length), [days, members]);
   const gapsPerDay = React.useMemo(() => days.map((d) => storesOnDay(members, d).stores.filter((s) => s.uncovered).length), [days, members]);
   const current = stores.find((s) => s.key === picked) ?? null;
@@ -148,7 +150,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   const gaps = stores.filter((s) => s.uncovered).length;
   const dayName = live ? t("today") : longDay.format(asDate(day));
   const position = here && here !== "locating" ? here : null;
-  const visitable = React.useMemo(() => stores.filter((s) => !s.uncovered), [stores]);
+  const visitable = React.useMemo(() => stores.filter((s) => !s.uncovered && s.members.length > 0), [stores]);
   const plan = React.useMemo(() => planVisits(visitable, position), [visitable, position]);
   const cover = task?.kind === "cover" && current?.key === task.store ? task : null;
   const visits = task?.kind === "visits" && plan.stops.length > 0;
@@ -158,10 +160,10 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   const photo = layer === "photo";
 
   const markerLabel = React.useCallback(
-    (s: MapStore) => (s.uncovered ? t("markerUncovered", { store: s.name }) : t("marker", { store: s.name, count: s.members.length, state: live ? "duty" : "working" })),
+    (s: MapStore) => (s.uncovered ? t("markerUncovered", { store: s.name }) : !s.members.length ? t("markerEmpty", { store: s.name }) : t("marker", { store: s.name, count: s.members.length, state: live ? "duty" : "working" })),
     [t, live],
   );
-  const markerText = React.useCallback((s: MapStore) => (s.uncovered ? t("needsCover") : t(live ? "onDuty" : "working", { count: s.members.length })), [t, live]);
+  const markerText = React.useCallback((s: MapStore) => (s.uncovered ? t("needsCover") : !s.members.length ? t("noPromoter") : t(live ? "onDuty" : "working", { count: s.members.length })), [t, live]);
   const standLabel = React.useCallback(
     (s: Stand) => (s.members.length ? t("plan.standLabel", { place: s.place ?? t("plan.noPlace"), names: s.members.map((m) => m.promoter.name).join(", ") }) : t("plan.standEmpty", { place: s.place ?? t("plan.noPlace") })),
     [t],
@@ -285,12 +287,13 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
     mapBox.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
   }, [selected]);
 
-  if (!members.some((m) => m.status === "active" || m.status === "planned")) {
+  if (!members.some((m) => m.status === "active" || m.status === "planned") && !catalog.length) {
     return (
       <div className="grid justify-items-start gap-3 rounded-lg border border-dashed border-input bg-card p-6 sm:p-8">
         <span className="grid size-12 place-items-center rounded-pill bg-muted"><MapPinned className="size-6" aria-hidden="true" /></span>
         <h2 className="text-xl font-semibold">{t("empty.title")}</h2>
         <p className="max-w-[48ch] text-muted-foreground">{t("empty.text")}</p>
+        <AddStoreDialog near={null} onAdded={(key) => setPicked(key)} />
       </div>
     );
   }
@@ -333,6 +336,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
           {t("summary", { day: dayName, stores: staffed, people })}
           {gaps > 0 && <span className="text-warning">{` · ${t("gapsOnDay", { count: gaps })}`}</span>}
         </p>
+        <AddStoreDialog near={current ? { lat: current.lat, lng: current.lng } : stores[0] ? { lat: stores[0].lat, lng: stores[0].lng } : null} onAdded={(key) => { setPicked(key); setView("map"); }} />
         {showMap && visitable.length > 0 && (
           <Button variant="outline" size="sm" onClick={planVisitsNow} aria-pressed={task?.kind === "visits"}>
             <Route />{t("visits.button")}

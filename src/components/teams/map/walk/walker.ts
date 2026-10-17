@@ -36,6 +36,12 @@ export class Walker {
     this.yaw = yaw;
   }
 
+  /** Walk on another grid (the scanned store, or the drawn one). */
+  setGrid(grid: Grid) {
+    this.grid = grid;
+  }
+
+
   /** Walk along `path` (its first point is where we are), then call `onArrive`. */
   walk(path: AB[], speed: number, onArrive?: () => void) {
     this.path = path.length > 1 ? path : null;
