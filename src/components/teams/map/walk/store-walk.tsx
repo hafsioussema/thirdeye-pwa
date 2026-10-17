@@ -85,6 +85,16 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
   React.useEffect(() => {
     close.current = onClose;
   });
+  // Leaving the store frees the 3D context on purpose (React Three Fiber forces a context loss when the scene
+  // unmounts): only a loss while we are still inside means the browser stopped the 3D. A layout effect, so it is
+  // cleared before the scene below it is torn down.
+  const inside = React.useRef(false);
+  React.useLayoutEffect(() => {
+    inside.current = true;
+    return () => {
+      inside.current = false;
+    };
+  }, []);
   React.useEffect(() => {
     const d = dialog.current;
     if (!d) return;
@@ -277,8 +287,9 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
             camera={{ fov: 68, near: 0.1, far: 110 }}
             onCreated={({ gl }) => {
               gl.domElement.addEventListener("webglcontextlost", (e) => {
+                if (!inside.current || !gl.domElement.isConnected) return; // we are leaving: not a failure
                 e.preventDefault();
-                onClose("lost");
+                close.current("lost");
               });
               window.setTimeout(() => setShown(true), 60);
             }}
