@@ -291,6 +291,7 @@ export default function StoreWalk({ store, live, dayName, onClose, onReplace, on
               departments={departments}
               selected={card}
               standName={name}
+              storeName={store.name}
               onFloor={onFloor}
               you={you}
               tags={tags}

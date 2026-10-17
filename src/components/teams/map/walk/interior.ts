@@ -34,6 +34,8 @@ export type Interior = {
   lights: AB[];
   /** Where the walk starts: just inside the entrance, looking into the store. */
   entrance: AB;
+  /** Where the store's name hangs, in front of whoever walks in (null when the store is too small for it). */
+  welcome: AB | null;
 };
 
 export const GONDOLA = { depth: 1.3, height: 1.9, aisle: 2.7 } as const;
@@ -176,5 +178,8 @@ export function buildInterior(frame: FloorFrame): Interior {
   }
 
   const height = clamp(4.2 + Math.min(W, D) * 0.01, 4.5, 6);
-  return { outline, extent, height, gondolas, fridges, checkouts, stands, signs, lights, entrance: { a: 0, b: 1.6 } };
+  // The welcome banner: over the front zone, ahead of the entrance, where it fits and no stand stands under it.
+  const wb = Math.min(b0 - 1.5, 9);
+  const welcome = wb > 3.5 && isIn(-2.8, wb) && isIn(2.8, wb) && stands.every((s) => Math.hypot(s.a, s.b - wb) > 2.5) ? { a: 0, b: wb } : null;
+  return { outline, extent, height, gondolas, fridges, checkouts, stands, signs, lights, entrance: { a: 0, b: 1.6 }, welcome };
 }

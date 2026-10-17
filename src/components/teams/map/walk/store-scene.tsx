@@ -10,6 +10,7 @@ import { walls as wallGeometry } from "./geometry";
 import { COUNTER, type Interior, type WalkStand } from "./interior";
 import { floorTexture, productTexture, random, shadowTexture, signTexture, wallTexture } from "./textures";
 import { type Grid, lineFree, promoterAt } from "./nav";
+import { Promoter } from "./promoter";
 import type { Walker } from "./walker";
 
 export type Look = {
@@ -31,6 +32,8 @@ export type SceneProps = {
   selected: string | null;
   /** The stand's name, on its banner. */
   standName: (s: WalkStand) => string;
+  /** On the welcome banner over the front of the store. */
+  storeName: string;
   onFloor: (p: AB) => void;
   /** "You" on the minimap, moved every frame. */
   you: React.RefObject<SVGGElement | null>;
@@ -222,34 +225,6 @@ function Sign({ at, height, text, colour, font }: { at: AB; height: number; text
   );
 }
 
-/** A promoter on the stand, as a simple figure (team shirt in the brand colour). */
-function Figure({ x, brand }: { x: number; brand: string }) {
-  return (
-    <group position={[x, 0, -0.75]}>
-      {[-0.09, 0.09].map((lx) => (
-        <mesh key={lx} position={[lx, 0.43, 0]}>
-          <cylinderGeometry args={[0.075, 0.07, 0.86, 10]} />
-          <meshStandardMaterial color="hsl(220, 15%, 24%)" roughness={0.8} />
-        </mesh>
-      ))}
-      <mesh position={[0, 1.16, 0]}>
-        <capsuleGeometry args={[0.2, 0.42, 6, 14]} />
-        <meshStandardMaterial color={brand} roughness={0.7} />
-      </mesh>
-      {[-0.27, 0.27].map((ax) => (
-        <mesh key={ax} position={[ax, 1.12, 0.02]} rotation-z={ax > 0 ? 0.12 : -0.12}>
-          <capsuleGeometry args={[0.055, 0.46, 4, 8]} />
-          <meshStandardMaterial color={brand} roughness={0.7} />
-        </mesh>
-      ))}
-      <mesh position={[0, 1.6, 0]}>
-        <sphereGeometry args={[0.115, 20, 16]} />
-        <meshStandardMaterial color="hsl(30, 15%, 82%)" roughness={0.6} />
-      </mesh>
-    </group>
-  );
-}
-
 function StandModel({ s, look, selected, name }: { s: WalkStand; look: Look; selected: boolean; name: string }) {
   const staffed = s.members.length > 0;
   const banner = React.useMemo(() => signTexture(name, { background: look.accent, color: look.onAccent, font: look.font, width: 512, height: 1280, stripe: look.accentStrong }), [name, look]);
@@ -296,7 +271,33 @@ function StandModel({ s, look, selected, name }: { s: WalkStand; look: Look; sel
           <meshStandardMaterial map={banner} roughness={0.6} side={DoubleSide} />
         </mesh>
       </group>
-      {s.members.slice(0, 3).map((m, i, all) => <Figure key={m.id} x={(i - (all.length - 1) / 2) * 0.55} brand={look.brand} />)}
+      {s.members.slice(0, 3).map((m, i, all) => (
+        <Promoter key={m.id} x={(i - (all.length - 1) / 2) * 0.55} brand={look.brand} accent={look.accent} seed={seedOf(m.id)} greeting={selected} />
+      ))}
+    </group>
+  );
+}
+
+/** A number from an id, so each promoter moves a little differently (but the same on every visit). */
+const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+/** The store's name on a wide banner hanging over the front of the store, facing whoever walks in. */
+function Welcome({ at, height, text, look }: { at: AB; height: number; text: string; look: Look }) {
+  const tex = React.useMemo(() => signTexture(text, { background: look.brand, color: "hsl(0 0% 100%)", font: look.font, width: 2048, height: 380, stripe: look.accent }), [text, look]);
+  useDispose(tex);
+  const y = height - 1.35;
+  return (
+    <group position={[at.a, y, -at.b]}>
+      <mesh>
+        <planeGeometry args={[5.4, 1]} />
+        <meshStandardMaterial map={tex} roughness={0.6} side={DoubleSide} />
+      </mesh>
+      {[-2.5, 2.5].map((x) => (
+        <mesh key={x} position={[x, (height - y) / 2 + 0.25, 0]}>
+          <cylinderGeometry args={[0.008, 0.008, height - y - 0.5, 4]} />
+          <meshBasicMaterial color="hsl(0, 0%, 35%)" />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -324,6 +325,7 @@ export function StoreScene(props: SceneProps) {
       {interior.signs.map((s, i) => (
         <Sign key={i} at={s} height={interior.height} text={props.departments[s.dept % props.departments.length]} colour={deptColour(s.dept)} font={look.font} />
       ))}
+      {interior.welcome && <Welcome at={interior.welcome} height={interior.height} text={props.storeName} look={look} />}
       {interior.stands.map((s) => (
         <StandModel key={s.key} s={s} look={look} selected={props.selected === s.key} name={props.standName(s)} />
       ))}
