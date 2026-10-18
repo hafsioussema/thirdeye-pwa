@@ -18,9 +18,15 @@ export default function Store3DCanvas(props: Store3DCanvasProps) {
       shadows
       camera={{ position: [0, 16, 22], fov: 42 }}
       className="w-full h-full"
-      style={{ background: '#0b0f19' }}
+      style={{ background: '#070b14' }}
+      gl={{
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.15,
+        antialias: true,
+      }}
       onCreated={({ gl }) => {
-        gl.shadowMap.type = THREE.PCFShadowMap;
+        gl.shadowMap.enabled = true;
+        gl.shadowMap.type = THREE.PCFSoftShadowMap;
       }}
     >
       <Store3DScene {...props} />

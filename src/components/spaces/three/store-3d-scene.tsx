@@ -2,7 +2,7 @@
 
 import { useRef, useState, useMemo, useEffect } from 'react';
 import { type ThreeEvent } from '@react-three/fiber';
-import { OrbitControls } from '@react-three/drei';
+import { OrbitControls, Environment, Lightformer, ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   CARREFOUR_FLOOR_PLAN,
@@ -147,7 +147,7 @@ class CanvasTextureCache {
   }
 }
 
-// 3D Kiosk Booth Model (matching the center booth in reference picture)
+// 3D Kiosk Booth Model (featured active booth with glowing canopy and sneeze guard)
 function PromotionalKiosk({
   position,
   textureCache,
@@ -160,21 +160,21 @@ function PromotionalKiosk({
   return (
     <group position={position}>
       {/* Base Floor Platform / Carpet */}
-      <mesh position={[0, 0.04, 0]}>
+      <mesh position={[0, 0.04, 0]} castShadow receiveShadow>
         <boxGeometry args={[3.2, 0.06, 2.4]} />
-        <meshStandardMaterial color="#6366f1" transparent opacity={0.25} />
+        <meshStandardMaterial color="#6366f1" transparent opacity={0.3} roughness={0.45} metalness={0.08} />
       </mesh>
 
       {/* Main Counter */}
-      <mesh position={[0, 0.55, 0.35]}>
+      <mesh position={[0, 0.55, 0.35]} castShadow receiveShadow>
         <boxGeometry args={[1.8, 0.95, 0.7]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.3} metalness={0.1} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.28} metalness={0.12} />
       </mesh>
 
       {/* Counter Top Wood Inlay */}
-      <mesh position={[0, 1.04, 0.35]}>
+      <mesh position={[0, 1.04, 0.35]} castShadow>
         <boxGeometry args={[1.9, 0.05, 0.75]} />
-        <meshStandardMaterial color="#cbd5e1" roughness={0.2} metalness={0.2} />
+        <meshStandardMaterial color="#b45309" roughness={0.35} metalness={0.04} />
       </mesh>
 
       {/* Front LED Glow Strip on Counter */}
@@ -190,38 +190,30 @@ function PromotionalKiosk({
           color="#ffffff"
           transparent
           opacity={0.35}
-          roughness={0.1}
-          transmission={0.9}
+          roughness={0.08}
+          transmission={0.92}
           thickness={0.05}
         />
       </mesh>
 
       {/* Canopy Vertical Support Pillars */}
-      <mesh position={[-1.2, 1.4, -0.6]}>
-        <cylinderGeometry args={[0.04, 0.04, 2.7, 16]} />
-        <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.2} />
-      </mesh>
-      <mesh position={[1.2, 1.4, -0.6]}>
-        <cylinderGeometry args={[0.04, 0.04, 2.7, 16]} />
-        <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.2} />
-      </mesh>
-      <mesh position={[-1.2, 1.4, 0.8]}>
-        <cylinderGeometry args={[0.04, 0.04, 2.7, 16]} />
-        <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.2} />
-      </mesh>
-      <mesh position={[1.2, 1.4, 0.8]}>
-        <cylinderGeometry args={[0.04, 0.04, 2.7, 16]} />
-        <meshStandardMaterial color="#94a3b8" metalness={0.8} roughness={0.2} />
-      </mesh>
+      {([-1.2, 1.2] as const).flatMap((cx) =>
+        ([-0.6, 0.8] as const).map((cz, i) => (
+          <mesh key={`${cx}-${cz}-${i}`} position={[cx, 1.4, cz]} castShadow>
+            <cylinderGeometry args={[0.035, 0.035, 2.7, 16]} />
+            <meshStandardMaterial color="#94a3b8" metalness={0.88} roughness={0.18} />
+          </mesh>
+        )),
+      )}
 
       {/* Purple Glowing Canopy / Header Box ("Votre marque") */}
       <group position={[0, 2.5, 0.1]}>
-        <mesh>
+        <mesh castShadow>
           <boxGeometry args={[2.6, 0.55, 1.6]} />
           <meshStandardMaterial
             color="#8b5cf6"
             transparent
-            opacity={0.45}
+            opacity={0.65}
             roughness={0.2}
             metalness={0.1}
           />
@@ -233,20 +225,91 @@ function PromotionalKiosk({
         </mesh>
       </group>
 
-      {/* Product Display Podium / Stool */}
-      <mesh position={[-0.8, 0.4, -0.2]}>
+      {/* Product Display Podiums */}
+      <mesh position={[-0.8, 0.4, -0.2]} castShadow receiveShadow>
         <cylinderGeometry args={[0.25, 0.25, 0.8, 24]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.3} />
+        <meshStandardMaterial color="#e2e8f0" roughness={0.3} metalness={0.05} />
       </mesh>
-      <mesh position={[0.8, 0.4, -0.2]}>
+      <mesh position={[0.8, 0.4, -0.2]} castShadow receiveShadow>
         <cylinderGeometry args={[0.25, 0.25, 0.8, 24]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.3} />
+        <meshStandardMaterial color="#e2e8f0" roughness={0.3} metalness={0.05} />
       </mesh>
     </group>
   );
 }
 
-// Architectural Column / Pillar
+// Modular Stand Booth for non-selected or reserved stands
+function StandardStandBooth({
+  width,
+  depth,
+  isSelected,
+  isRecommended,
+  textureCache,
+  name,
+}: {
+  width: number;
+  depth: number;
+  isSelected: boolean;
+  isRecommended?: boolean;
+  textureCache: CanvasTextureCache;
+  name: string;
+}) {
+  const bannerTexture = textureCache.getBannerTexture(name);
+
+  return (
+    <group>
+      {/* Raised Flooring / Carpet Platform */}
+      <mesh position={[0, 0.03, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width, 0.06, depth]} />
+        <meshStandardMaterial
+          color={isSelected ? '#7c3aed' : isRecommended ? '#ea580c' : '#475569'}
+          roughness={0.42}
+          metalness={0.08}
+          transparent
+          opacity={0.32}
+        />
+      </mesh>
+
+      {/* Perimeter LED Accent Trim */}
+      <mesh position={[0, 0.065, depth / 2]}>
+        <boxGeometry args={[width, 0.02, 0.02]} />
+        <meshBasicMaterial color={isSelected ? '#a855f7' : isRecommended ? '#fb923c' : '#38bdf8'} />
+      </mesh>
+
+      {/* Compact Reception / Demo Counter */}
+      <mesh position={[0, 0.48, depth * 0.15]} castShadow receiveShadow>
+        <boxGeometry args={[Math.min(1.4, width * 0.6), 0.86, 0.5]} />
+        <meshStandardMaterial color="#f8fafc" roughness={0.28} metalness={0.12} />
+      </mesh>
+      {/* Wood Top Inlay */}
+      <mesh position={[0, 0.92, depth * 0.15]} castShadow>
+        <boxGeometry args={[Math.min(1.48, width * 0.64), 0.04, 0.54]} />
+        <meshStandardMaterial color="#b45309" roughness={0.38} metalness={0.04} />
+      </mesh>
+
+      {/* Vertical Roll-up Banner Stand at Back Corner */}
+      <group position={[width * 0.32, 0.9, -depth * 0.3]}>
+        {/* Metal Base Cassette */}
+        <mesh position={[0, -0.87, 0]} castShadow>
+          <boxGeometry args={[0.65, 0.06, 0.15]} />
+          <meshStandardMaterial color="#64748b" metalness={0.85} roughness={0.2} />
+        </mesh>
+        {/* Banner Graphic Face */}
+        <mesh position={[0, 0, 0.01]} castShadow>
+          <planeGeometry args={[0.6, 1.7]} />
+          <meshStandardMaterial map={bannerTexture} roughness={0.45} />
+        </mesh>
+        {/* Support Rod */}
+        <mesh position={[0, 0, -0.04]}>
+          <cylinderGeometry args={[0.012, 0.012, 1.8, 12]} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.18} />
+        </mesh>
+      </group>
+    </group>
+  );
+}
+
+// Architectural Column / Pillar with Stainless Collar and Capital
 function Column({
   position,
   height = 5.5,
@@ -258,20 +321,26 @@ function Column({
 }) {
   return (
     <group position={position}>
-      <mesh position={[0, height / 2, 0]}>
-        <cylinderGeometry args={[radius, radius, height, 32]} />
-        <meshStandardMaterial color="#ffffff" roughness={0.25} metalness={0.05} />
+      {/* Base Plinth / Stainless Steel Collar */}
+      <mesh position={[0, 0.15, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[radius + 0.08, radius + 0.12, 0.3, 32]} />
+        <meshStandardMaterial color="#64748b" roughness={0.22} metalness={0.78} />
       </mesh>
-      {/* Plinth */}
-      <mesh position={[0, 0.1, 0]}>
-        <cylinderGeometry args={[radius + 0.1, radius + 0.1, 0.2, 32]} />
-        <meshStandardMaterial color="#cbd5e1" roughness={0.4} />
+      {/* Architectural Concrete / Polished Plaster Shaft */}
+      <mesh position={[0, height / 2, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[radius, radius, height, 32]} />
+        <meshStandardMaterial color="#f1f5f9" roughness={0.45} metalness={0.04} />
+      </mesh>
+      {/* Capital Trim near Ceiling */}
+      <mesh position={[0, height - 0.15, 0]} castShadow>
+        <cylinderGeometry args={[radius + 0.1, radius, 0.3, 32]} />
+        <meshStandardMaterial color="#94a3b8" roughness={0.3} metalness={0.5} />
       </mesh>
     </group>
   );
 }
 
-// Mall Bench
+// Mall Bench with Teak Slats & Black Steel Legs
 function Bench({
   position,
   rotation = [0, 0, 0],
@@ -281,51 +350,63 @@ function Bench({
 }) {
   return (
     <group position={position} rotation={rotation}>
-      {/* Wooden Seat */}
-      <mesh position={[0, 0.45, 0]}>
-        <boxGeometry args={[2.2, 0.08, 0.6]} />
-        <meshStandardMaterial color="#d4a373" roughness={0.5} />
+      {/* Wooden Slats (3 individual slats for realistic wood texture and gaps) */}
+      {[-0.18, 0, 0.18].map((offsetZ, i) => (
+        <mesh key={i} position={[0, 0.45, offsetZ]} castShadow receiveShadow>
+          <boxGeometry args={[2.2, 0.05, 0.15]} />
+          <meshStandardMaterial color="#d97706" roughness={0.4} metalness={0.02} />
+        </mesh>
+      ))}
+      {/* Black Powder-coated Steel Legs */}
+      <mesh position={[-0.85, 0.22, 0]} castShadow>
+        <boxGeometry args={[0.08, 0.44, 0.55]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.35} metalness={0.8} />
       </mesh>
-      {/* Legs */}
-      <mesh position={[-0.8, 0.22, 0]}>
-        <boxGeometry args={[0.1, 0.44, 0.5]} />
-        <meshStandardMaterial color="#64748b" metalness={0.7} />
+      <mesh position={[0.85, 0.22, 0]} castShadow>
+        <boxGeometry args={[0.08, 0.44, 0.55]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.35} metalness={0.8} />
       </mesh>
-      <mesh position={[0.8, 0.22, 0]}>
-        <boxGeometry args={[0.1, 0.44, 0.5]} />
-        <meshStandardMaterial color="#64748b" metalness={0.7} />
+      {/* Crossbar */}
+      <mesh position={[0, 0.15, 0]} rotation={[0, 0, Math.PI / 2]} castShadow>
+        <cylinderGeometry args={[0.02, 0.02, 1.7, 12]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.35} metalness={0.8} />
       </mesh>
     </group>
   );
 }
 
-// Decorative Potted Ficus Plant
+// Decorative Potted Ficus Plant with Architectural Planter
 function PottedPlant({ position }: { position: [number, number, number] }) {
   return (
     <group position={position}>
-      {/* White Pot */}
-      <mesh position={[0, 0.4, 0]}>
-        <cylinderGeometry args={[0.45, 0.35, 0.8, 24]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.3} />
+      {/* Modern Planter Pot */}
+      <mesh position={[0, 0.4, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.42, 0.32, 0.8, 24]} />
+        <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.1} />
       </mesh>
-      {/* Foliage Spheres */}
-      <mesh position={[0, 1.05, 0]}>
+      {/* Soil Rim */}
+      <mesh position={[0, 0.78, 0]} receiveShadow>
+        <cylinderGeometry args={[0.39, 0.39, 0.05, 24]} />
+        <meshStandardMaterial color="#1c1917" roughness={0.95} />
+      </mesh>
+      {/* Natural Foliage Clusters */}
+      <mesh position={[0, 1.1, 0]} castShadow>
         <sphereGeometry args={[0.55, 16, 16]} />
-        <meshStandardMaterial color="#22c55e" roughness={0.7} />
+        <meshStandardMaterial color="#15803d" roughness={0.35} metalness={0.02} />
       </mesh>
-      <mesh position={[-0.15, 1.45, 0.1]}>
-        <sphereGeometry args={[0.45, 16, 16]} />
-        <meshStandardMaterial color="#16a34a" roughness={0.7} />
+      <mesh position={[-0.15, 1.5, 0.1]} castShadow>
+        <sphereGeometry args={[0.42, 16, 16]} />
+        <meshStandardMaterial color="#16a34a" roughness={0.35} metalness={0.02} />
       </mesh>
-      <mesh position={[0.15, 1.35, -0.1]}>
-        <sphereGeometry args={[0.4, 16, 16]} />
-        <meshStandardMaterial color="#4ade80" roughness={0.7} />
+      <mesh position={[0.18, 1.4, -0.12]} castShadow>
+        <sphereGeometry args={[0.38, 16, 16]} />
+        <meshStandardMaterial color="#22c55e" roughness={0.35} metalness={0.02} />
       </mesh>
     </group>
   );
 }
 
-// Storefront with Illuminated Sign
+// Storefront with Illuminated Sign and Architectural Portal
 function Storefront({
   name,
   position,
@@ -341,27 +422,39 @@ function Storefront({
 
   return (
     <group position={position}>
-      {/* Back Wall Panel */}
-      <mesh position={[0, 2.2, 0]}>
-        <boxGeometry args={[width, 4.4, 0.2]} />
-        <meshStandardMaterial color="#e2e8f0" roughness={0.4} />
+      {/* Anthracite Aluminium Frame / Portal */}
+      <mesh position={[0, 2.2, 0]} castShadow receiveShadow>
+        <boxGeometry args={[width, 4.4, 0.25]} />
+        <meshStandardMaterial color="#1e293b" roughness={0.35} metalness={0.6} />
       </mesh>
 
-      {/* Recessed Shop Window Glass */}
-      <mesh position={[0, 1.6, 0.05]}>
-        <planeGeometry args={[width - 0.4, 3]} />
-        <meshPhysicalMaterial
-          color="#94a3b8"
-          transmission={0.8}
+      {/* Recessed Warm Interior Store Box */}
+      <mesh position={[0, 1.7, -0.3]} receiveShadow>
+        <boxGeometry args={[width - 0.4, 3.2, 0.5]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.7} />
+      </mesh>
+
+      {/* Interior Warm Light Glow */}
+      <mesh position={[0, 3.1, -0.1]}>
+        <boxGeometry args={[width - 0.6, 0.06, 0.1]} />
+        <meshStandardMaterial color="#fef08a" emissive="#fde047" emissiveIntensity={0.8} />
+      </mesh>
+
+      {/* Tinted Reflective Glass Window */}
+      <mesh position={[0, 1.7, 0.06]}>
+        <planeGeometry args={[width - 0.35, 3.2]} />
+        <meshStandardMaterial
+          color="#bfdbfe"
           transparent
-          opacity={0.3}
-          roughness={0.1}
+          opacity={0.28}
+          roughness={0.05}
+          metalness={0.2}
         />
       </mesh>
 
-      {/* Illuminated Header Sign Box */}
-      <mesh position={[0, 3.8, 0.18]}>
-        <planeGeometry args={[width - 0.6, 0.7]} />
+      {/* Illuminated Header Sign */}
+      <mesh position={[0, 3.8, 0.14]} castShadow>
+        <planeGeometry args={[width - 0.6, 0.68]} />
         <meshBasicMaterial map={signTexture} />
       </mesh>
     </group>
@@ -381,34 +474,85 @@ export function Store3DScene({
 
   const textureCache = useMemo(() => new CanvasTextureCache(), []);
 
-  // Custom tiled floor texture created programmatically
-  const floorGrid = useMemo(() => {
-    const size = 512;
+  // Procedural tiled floor texture with realistic marble/terrazzo grain and roughness map
+  const floorTextures = useMemo(() => {
+    const size = 1024;
     const canvas = document.createElement('canvas');
     canvas.width = size;
     canvas.height = size;
     const ctx = canvas.getContext('2d');
-    if (ctx) {
-      ctx.fillStyle = '#cbd5e1';
-      ctx.fillRect(0, 0, size, size);
-      ctx.strokeStyle = '#94a3b8';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(0, 0, size, size);
+
+    const roughCanvas = document.createElement('canvas');
+    roughCanvas.width = 512;
+    roughCanvas.height = 512;
+    const roughCtx = roughCanvas.getContext('2d');
+
+    if (ctx && roughCtx) {
+      const tileSize = size / 2;
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 2; c++) {
+          const x = c * tileSize;
+          const y = r * tileSize;
+
+          // Ceramic tile base with subtle checker tone
+          const isAlt = (r + c) % 2 === 1;
+          ctx.fillStyle = isAlt ? '#f8fafc' : '#f1f5f9';
+          ctx.fillRect(x, y, tileSize, tileSize);
+
+          // Subtle terrazzo speckles
+          ctx.fillStyle = isAlt ? 'rgba(148, 163, 184, 0.22)' : 'rgba(203, 213, 225, 0.28)';
+          for (let i = 0; i < 30; i++) {
+            const fx = x + ((i * 37) % (tileSize - 12)) + 6;
+            const fy = y + ((i * 59) % (tileSize - 12)) + 6;
+            const radius = (i % 3) * 0.7 + 0.8;
+            ctx.beginPath();
+            ctx.arc(fx, fy, radius, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Antialiased thin grout line
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 4;
+          ctx.strokeRect(x + 2, y + 2, tileSize - 4, tileSize - 4);
+        }
+      }
+
+      // Roughness map: tiles polished (~0.18 roughness), grout matte (~0.65 roughness)
+      const rTile = 512 / 2;
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 2; c++) {
+          const x = c * rTile;
+          const y = r * rTile;
+          roughCtx.fillStyle = '#2e2e2e';
+          roughCtx.fillRect(x, y, rTile, rTile);
+          roughCtx.strokeStyle = '#a3a3a3';
+          roughCtx.lineWidth = 4;
+          roughCtx.strokeRect(x + 2, y + 2, rTile - 4, rTile - 4);
+        }
+      }
     }
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.wrapS = THREE.RepeatWrapping;
-    texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(plan.widthM, plan.depthM);
-    return texture;
+
+    const map = new THREE.CanvasTexture(canvas);
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.repeat.set(plan.widthM / 2, plan.depthM / 2);
+
+    const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+    roughnessMap.wrapS = THREE.RepeatWrapping;
+    roughnessMap.wrapT = THREE.RepeatWrapping;
+    roughnessMap.repeat.set(plan.widthM / 2, plan.depthM / 2);
+
+    return { map, roughnessMap };
   }, [plan.widthM, plan.depthM]);
 
   // Clean up WebGL textures on unmount to prevent GPU memory leaks
   useEffect(() => {
     return () => {
       textureCache.disposeAll();
-      floorGrid.dispose();
+      floorTextures.map.dispose();
+      floorTextures.roughnessMap.dispose();
     };
-  }, [textureCache, floorGrid]);
+  }, [textureCache, floorTextures]);
 
   const handleFloorClick = (e: ThreeEvent<MouseEvent>) => {
     if (!drawMode) return;
@@ -441,20 +585,98 @@ export function Store3DScene({
         dampingFactor={0.06}
       />
 
-      {/* Lighting */}
-      <ambientLight intensity={0.8} color="#ffffff" />
+      {/* Offline Realistic Environment Lighting using Lightformers */}
+      <Environment background={false}>
+        {/* Main overhead longitudinal skylight */}
+        <Lightformer
+          form="rect"
+          intensity={2.2}
+          position={[0, (plan.heightM ?? 5.5) + 3, 0]}
+          scale={[plan.widthM * 0.75, 4, 1]}
+          rotation={[Math.PI / 2, 0, 0]}
+          color="#ffffff"
+        />
+        {/* Soft side fill - warm mall gallery tone */}
+        <Lightformer
+          form="rect"
+          intensity={1.4}
+          position={[-plan.widthM * 0.3, (plan.heightM ?? 5.5) + 2, 0]}
+          scale={[plan.widthM * 0.5, 3, 1]}
+          rotation={[Math.PI / 2, 0, 0]}
+          color="#fef3c7"
+        />
+        {/* Soft side fill - cool architectural tone */}
+        <Lightformer
+          form="rect"
+          intensity={1.4}
+          position={[plan.widthM * 0.3, (plan.heightM ?? 5.5) + 2, 0]}
+          scale={[plan.widthM * 0.5, 3, 1]}
+          rotation={[Math.PI / 2, 0, 0]}
+          color="#e0f2fe"
+        />
+        {/* Central circular diffuse glow */}
+        <Lightformer
+          form="ring"
+          intensity={1.6}
+          position={[0, 14, 0]}
+          scale={18}
+          rotation={[Math.PI / 2, 0, 0]}
+          color="#ffffff"
+        />
+      </Environment>
+
+      {/* Primary Key Sunlight / Skylight with Soft Shadows */}
       <directionalLight
-        position={[10, 18, 12]}
-        intensity={1.2}
+        position={[14, 20, 12]}
+        intensity={1.1}
         castShadow
         shadow-mapSize-width={2048}
         shadow-mapSize-height={2048}
+        shadow-camera-near={0.5}
+        shadow-camera-far={65}
+        shadow-camera-left={-plan.widthM / 1.6}
+        shadow-camera-right={plan.widthM / 1.6}
+        shadow-camera-top={plan.depthM / 1.6}
+        shadow-camera-bottom={-plan.depthM / 1.6}
+        shadow-bias={-0.0001}
       />
-      <pointLight position={[0, 5, 0]} intensity={0.6} color="#e0e7ff" distance={20} />
-      <pointLight position={[-10, 4.5, -8]} intensity={0.5} color="#fae8ff" distance={15} />
-      <pointLight position={[10, 4.5, -8]} intensity={0.5} color="#fae8ff" distance={15} />
 
-      {/* Floor */}
+      {/* Balanced Soft Ambient Light */}
+      <ambientLight intensity={0.45} color="#f8fafc" />
+
+      {/* Accent Point Lights at Key Hubs */}
+      <pointLight position={[0, plan.heightM - 1, 0]} intensity={0.6} color="#e0e7ff" distance={25} />
+      <pointLight
+        position={[-plan.widthM / 3, plan.heightM - 1.2, -plan.depthM / 3]}
+        intensity={0.5}
+        color="#fef3c7"
+        distance={20}
+      />
+      <pointLight
+        position={[plan.widthM / 3, plan.heightM - 1.2, -plan.depthM / 3]}
+        intensity={0.5}
+        color="#e0f2fe"
+        distance={20}
+      />
+      <pointLight
+        position={[0, plan.heightM - 1.2, plan.depthM / 3]}
+        intensity={0.5}
+        color="#fae8ff"
+        distance={20}
+      />
+
+      {/* Soft Contact Shadows on Floor under Stands & Furniture */}
+      <ContactShadows
+        position={[0, 0.015, 0]}
+        opacity={0.7}
+        scale={Math.max(plan.widthM, plan.depthM) + 6}
+        blur={2.0}
+        far={5}
+        resolution={1024}
+        color="#090d16"
+      />
+
+      {/* Floor with Realistic Ceramic Tiles & Roughness */}
       <mesh
         rotation={[-Math.PI / 2, 0, 0]}
         position={[0, 0, 0]}
@@ -463,19 +685,36 @@ export function Store3DScene({
         onPointerMove={handleFloorPointerMove}
       >
         <planeGeometry args={[plan.widthM, plan.depthM]} />
-        <meshStandardMaterial map={floorGrid} roughness={0.3} metalness={0.05} />
+        <meshStandardMaterial
+          map={floorTextures.map}
+          roughnessMap={floorTextures.roughnessMap}
+          roughness={0.22}
+          metalness={0.06}
+        />
       </mesh>
 
-      {/* Perimeter Walls (purely data-driven from plan) */}
+      {/* Perimeter Walls with Architectural Skirting / Baseboards */}
       {plan.walls.map((wall, idx) => (
-        <mesh
-          key={idx}
-          position={wall.position}
-          rotation={[0, wall.rotationY ?? 0, 0]}
-        >
-          <boxGeometry args={wall.size} />
-          <meshStandardMaterial color="#f1f5f9" roughness={0.6} />
-        </mesh>
+        <group key={idx}>
+          {/* Main Wall */}
+          <mesh
+            position={wall.position}
+            rotation={[0, wall.rotationY ?? 0, 0]}
+            receiveShadow
+            castShadow
+          >
+            <boxGeometry args={wall.size} />
+            <meshStandardMaterial color="#f8fafc" roughness={0.65} metalness={0.04} />
+          </mesh>
+          {/* Baseboard / Skirting Trim at Floor level */}
+          <mesh
+            position={[wall.position[0], 0.08, wall.position[2]]}
+            rotation={[0, wall.rotationY ?? 0, 0]}
+          >
+            <boxGeometry args={[wall.size[0], 0.16, wall.size[2] + 0.03]} />
+            <meshStandardMaterial color="#334155" roughness={0.4} metalness={0.2} />
+          </mesh>
+        </group>
       ))}
 
       {/* Storefronts (purely data-driven from plan) */}
@@ -540,6 +779,8 @@ export function Store3DScene({
             {/* Ground Stand Footprint / Highlight Pad */}
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}
+              position={[0, 0.005, 0]}
+              receiveShadow
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectStand(stand.id);
@@ -556,39 +797,34 @@ export function Store3DScene({
               <meshStandardMaterial
                 color={isSelected ? '#8b5cf6' : stand.isRecommended ? '#f97316' : '#ec4899'}
                 transparent
-                opacity={isSelected ? 0.45 : 0.25}
-                roughness={0.4}
+                opacity={isSelected ? 0.45 : 0.22}
+                roughness={0.3}
               />
             </mesh>
 
-            {/* Dashed Outline Box Frame */}
-            <lineSegments rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.01, 0]}>
-              <edgesGeometry args={[new THREE.PlaneGeometry(width, depth)]} />
-              <lineBasicMaterial
-                color={isSelected ? '#a855f7' : stand.isRecommended ? '#ea580c' : '#f43f5e'}
-                linewidth={2}
+            {/* Stand Model: Either Full Featured Promotional Kiosk (if selected) or Modular Stand Booth */}
+            {isSelected ? (
+              <PromotionalKiosk position={[0, 0, 0]} textureCache={textureCache} />
+            ) : (
+              <StandardStandBooth
+                width={width}
+                depth={depth}
+                isSelected={isSelected}
+                isRecommended={stand.isRecommended}
+                textureCache={textureCache}
+                name={stand.name}
               />
-            </lineSegments>
+            )}
 
-            {/* 3D Kiosk Booth on Selected Stand or Entrée */}
-            {isSelected && <PromotionalKiosk position={[0, 0, 0]} textureCache={textureCache} />}
-
-            {/* Floating Billboard Label Badge (Matching reference screenshot) */}
+            {/* Floating Billboard Label Badge */}
             <mesh
-              position={[0, isSelected ? 3.3 : 1.9, 0]}
+              position={[0, isSelected ? 3.3 : 2.2, 0]}
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectStand(stand.id);
               }}
-              onPointerOver={(e) => {
-                e.stopPropagation();
-                document.body.style.cursor = 'pointer';
-              }}
-              onPointerOut={() => {
-                document.body.style.cursor = 'auto';
-              }}
             >
-              <planeGeometry args={[3.2, 1.25]} />
+              <planeGeometry args={[2.5, 0.98]} />
               <meshBasicMaterial map={badgeTexture} transparent />
             </mesh>
           </group>
