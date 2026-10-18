@@ -19,6 +19,7 @@ import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route'
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
 import * as storesMine from '@/app/api/stores/mine/route';
+import * as storesMineFloorPlan from '@/app/api/stores/mine/floor-plan/route';
 import * as stores from '@/app/api/stores/route';
 import * as spacesZones from '@/app/api/spaces/zones/route';
 import * as spaces from '@/app/api/spaces/route';
@@ -48,6 +49,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
   { path: '/api/stores/mine', module: storesMine },
+  { path: '/api/stores/mine/floor-plan', module: storesMineFloorPlan },
   { path: '/api/stores', module: stores },
   { path: '/api/spaces/zones', module: spacesZones },
   { path: '/api/spaces', module: spaces },

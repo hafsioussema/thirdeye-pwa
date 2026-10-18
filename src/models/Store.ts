@@ -23,6 +23,7 @@ export interface StoreDoc {
   contactEmail: string;
   contactPhone: string;
   isActive: boolean;
+  floorPlan?: Record<string, unknown> | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -48,6 +49,7 @@ const schema = new Schema<StoreDoc>(
     contactEmail: { type: String, required: true, trim: true, lowercase: true, maxlength: 120 },
     contactPhone: { type: String, required: true, trim: true, maxlength: 30 },
     isActive: { type: Boolean, default: true },
+    floorPlan: { type: Schema.Types.Mixed, default: undefined },
   },
   { timestamps: true },
 );
@@ -80,6 +82,7 @@ export function toPublicStore(doc: StoreDoc) {
     contactEmail: doc.contactEmail,
     contactPhone: doc.contactPhone,
     isActive: doc.isActive,
+    floorPlan: doc.floorPlan ?? null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

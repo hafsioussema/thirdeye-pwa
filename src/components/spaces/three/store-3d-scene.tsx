@@ -5,13 +5,12 @@ import { type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import {
-  DEFAULT_ROOM_DEPTH,
-  DEFAULT_ROOM_HEIGHT,
-  DEFAULT_ROOM_WIDTH,
-  getStandDimensions,
-  spotToWorld,
-  worldToSpot,
-} from '@/lib/spaces/stand-geometry';
+  CARREFOUR_FLOOR_PLAN,
+  floorSpotToWorld,
+  worldToFloorSpot,
+  type FloorPlan,
+} from '@/lib/spaces/floor-plan';
+import { getStandDimensions } from '@/lib/spaces/stand-geometry';
 
 export interface Stand3D {
   id: string;
@@ -26,25 +25,13 @@ export interface Stand3D {
 }
 
 interface Store3DSceneProps {
+  plan?: FloorPlan;
   stands: Stand3D[];
   selectedStandId: string | null;
   onSelectStand: (id: string) => void;
   drawMode: boolean;
   onPlaceStand: (coords: { x: number; y: number; surfaceArea: number }) => void;
   cameraPreset?: 'iso' | 'top' | 'front';
-}
-
-const ROOM_WIDTH = DEFAULT_ROOM_WIDTH;
-const ROOM_DEPTH = DEFAULT_ROOM_DEPTH;
-const ROOM_HEIGHT = DEFAULT_ROOM_HEIGHT;
-
-function toWorldCoords(spot: { x: number; y: number }) {
-  const { x, z } = spotToWorld(spot, ROOM_WIDTH, ROOM_DEPTH);
-  return [x, 0.05, z] as const;
-}
-
-function fromWorldCoords(x: number, z: number) {
-  return worldToSpot(x, z, ROOM_WIDTH, ROOM_DEPTH);
 }
 
 /**
@@ -260,16 +247,24 @@ function PromotionalKiosk({
 }
 
 // Architectural Column / Pillar
-function Column({ position }: { position: [number, number, number] }) {
+function Column({
+  position,
+  height = 5.5,
+  radius = 0.6,
+}: {
+  position: [number, number, number];
+  height?: number;
+  radius?: number;
+}) {
   return (
     <group position={position}>
-      <mesh position={[0, ROOM_HEIGHT / 2, 0]}>
-        <cylinderGeometry args={[0.6, 0.6, ROOM_HEIGHT, 32]} />
+      <mesh position={[0, height / 2, 0]}>
+        <cylinderGeometry args={[radius, radius, height, 32]} />
         <meshStandardMaterial color="#ffffff" roughness={0.25} metalness={0.05} />
       </mesh>
       {/* Plinth */}
       <mesh position={[0, 0.1, 0]}>
-        <cylinderGeometry args={[0.7, 0.7, 0.2, 32]} />
+        <cylinderGeometry args={[radius + 0.1, radius + 0.1, 0.2, 32]} />
         <meshStandardMaterial color="#cbd5e1" roughness={0.4} />
       </mesh>
     </group>
@@ -374,6 +369,7 @@ function Storefront({
 }
 
 export function Store3DScene({
+  plan = CARREFOUR_FLOOR_PLAN,
   stands,
   selectedStandId,
   onSelectStand,
@@ -402,9 +398,9 @@ export function Store3DScene({
     const texture = new THREE.CanvasTexture(canvas);
     texture.wrapS = THREE.RepeatWrapping;
     texture.wrapT = THREE.RepeatWrapping;
-    texture.repeat.set(ROOM_WIDTH, ROOM_DEPTH);
+    texture.repeat.set(plan.widthM, plan.depthM);
     return texture;
-  }, []);
+  }, [plan.widthM, plan.depthM]);
 
   // Clean up WebGL textures on unmount to prevent GPU memory leaks
   useEffect(() => {
@@ -418,7 +414,7 @@ export function Store3DScene({
     if (!drawMode) return;
     e.stopPropagation();
     const { point } = e;
-    const coords = fromWorldCoords(point.x, point.z);
+    const coords = worldToFloorSpot(plan, { x: point.x, z: point.z });
     onPlaceStand({ ...coords, surfaceArea: 10 });
   };
 
@@ -437,7 +433,7 @@ export function Store3DScene({
         ref={controlsRef}
         makeDefault
         minDistance={8}
-        maxDistance={45}
+        maxDistance={50}
         maxPolarAngle={Math.PI / 2.05} // prevent going under floor
         minPolarAngle={Math.PI / 8}
         target={[0, 0.5, 0]}
@@ -466,48 +462,56 @@ export function Store3DScene({
         onClick={handleFloorClick}
         onPointerMove={handleFloorPointerMove}
       >
-        <planeGeometry args={[ROOM_WIDTH, ROOM_DEPTH]} />
+        <planeGeometry args={[plan.widthM, plan.depthM]} />
         <meshStandardMaterial map={floorGrid} roughness={0.3} metalness={0.05} />
       </mesh>
 
-      {/* Perimeter Walls */}
-      {/* Back Wall with Storefronts */}
-      <mesh position={[0, ROOM_HEIGHT / 2, -ROOM_DEPTH / 2]}>
-        <boxGeometry args={[ROOM_WIDTH, ROOM_HEIGHT, 0.2]} />
-        <meshStandardMaterial color="#f1f5f9" roughness={0.6} />
-      </mesh>
+      {/* Perimeter Walls (purely data-driven from plan) */}
+      {plan.walls.map((wall, idx) => (
+        <mesh
+          key={idx}
+          position={wall.position}
+          rotation={[0, wall.rotationY ?? 0, 0]}
+        >
+          <boxGeometry args={wall.size} />
+          <meshStandardMaterial color="#f1f5f9" roughness={0.6} />
+        </mesh>
+      ))}
 
-      {/* Left Wall */}
-      <mesh position={[-ROOM_WIDTH / 2, ROOM_HEIGHT / 2, 0]} rotation={[0, Math.PI / 2, 0]}>
-        <boxGeometry args={[ROOM_DEPTH, ROOM_HEIGHT, 0.2]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.6} />
-      </mesh>
+      {/* Storefronts (purely data-driven from plan) */}
+      {plan.shops.map((shop, idx) => (
+        <Storefront
+          key={idx}
+          name={shop.name}
+          position={[shop.rect.x, 0, shop.rect.z]}
+          width={shop.rect.width}
+          textureCache={textureCache}
+        />
+      ))}
 
-      {/* Right Wall */}
-      <mesh position={[ROOM_WIDTH / 2, ROOM_HEIGHT / 2, 0]} rotation={[0, -Math.PI / 2, 0]}>
-        <boxGeometry args={[ROOM_DEPTH, ROOM_HEIGHT, 0.2]} />
-        <meshStandardMaterial color="#f8fafc" roughness={0.6} />
-      </mesh>
+      {/* Columns (purely data-driven from plan) */}
+      {plan.columns.map((col, idx) => (
+        <Column
+          key={idx}
+          position={col.position}
+          height={plan.heightM}
+          radius={col.radius ?? 0.6}
+        />
+      ))}
 
-      {/* Back Storefronts */}
-      <Storefront name="MODA 21" position={[-10.5, 0, -ROOM_DEPTH / 2 + 0.2]} textureCache={textureCache} />
-      <Storefront name="PHARMA+" position={[-3.5, 0, -ROOM_DEPTH / 2 + 0.2]} textureCache={textureCache} />
-      <Storefront name="SPORT ZONE" position={[3.5, 0, -ROOM_DEPTH / 2 + 0.2]} textureCache={textureCache} />
-      <Storefront name="CAFÉ LAC" position={[10.5, 0, -ROOM_DEPTH / 2 + 0.2]} textureCache={textureCache} />
+      {/* Benches (purely data-driven from plan) */}
+      {plan.benches.map((bench, idx) => (
+        <Bench
+          key={idx}
+          position={bench.position}
+          rotation={[0, bench.rotationY ?? 0, 0]}
+        />
+      ))}
 
-      {/* Columns */}
-      <Column position={[-4.5, 0, 1]} />
-      <Column position={[4.5, 0, 1]} />
-
-      {/* Benches */}
-      <Bench position={[-7.5, 0, 1.2]} />
-      <Bench position={[7.5, 0, 1.2]} />
-
-      {/* Potted Plants */}
-      <PottedPlant position={[-13.5, 0, -ROOM_DEPTH / 2 + 2.5]} />
-      <PottedPlant position={[13.5, 0, -ROOM_DEPTH / 2 + 2.5]} />
-      <PottedPlant position={[-13.5, 0, ROOM_DEPTH / 2 - 4.5]} />
-      <PottedPlant position={[13.5, 0, ROOM_DEPTH / 2 - 4.5]} />
+      {/* Potted Plants (purely data-driven from plan) */}
+      {plan.plants.map((plant, idx) => (
+        <PottedPlant key={idx} position={plant.position} />
+      ))}
 
       {/* Live Drawing Cursor Preview */}
       {drawMode && hoveredFloor && (
@@ -521,7 +525,7 @@ export function Store3DScene({
 
       {/* Render Stands on Floor */}
       {stands.map((stand) => {
-        const [x, y, z] = toWorldCoords(stand.floorSpot);
+        const [x, y, z] = floorSpotToWorld(plan, stand.floorSpot);
         const isSelected = stand.id === selectedStandId;
         const { width, depth } = getStandDimensions(stand.surfaceArea);
         const badgeTexture = textureCache.getBadgeTexture(

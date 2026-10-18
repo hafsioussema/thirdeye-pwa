@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { Store3DScene, type Stand3D } from './store-3d-scene';
+import type { FloorPlan } from '@/lib/spaces/floor-plan';
 
 export interface Store3DCanvasProps {
+  plan?: FloorPlan;
   stands: Stand3D[];
   selectedStandId: string | null;
   onSelectStand: (id: string) => void;

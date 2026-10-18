@@ -18,6 +18,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import type { FloorPlan } from '@/lib/spaces/floor-plan';
 import { Store3DStudio } from './three/store-3d-studio';
 
 interface StoreData {
@@ -30,6 +31,7 @@ interface StoreData {
   openingHours: string;
   contactEmail: string;
   contactPhone: string;
+  floorPlan?: Record<string, unknown> | null;
 }
 
 interface ZoneData {
@@ -279,6 +281,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
         <Store3DStudio
           storeId={store.id}
           storeName={store.name}
+          initialFloorPlan={(store.floorPlan as unknown as FloorPlan) || undefined}
           initialZones={zones}
           initialSpaces={spaces}
           onSpacesUpdated={() => {

@@ -15,6 +15,7 @@ import type {
   updateSpaceBody,
   updateStoreBody,
 } from './schemas';
+import { CARREFOUR_FLOOR_PLAN, type FloorPlan } from './floor-plan';
 import { z } from 'zod';
 
 function parseUtcMidnight(ymd: string): Date {
@@ -82,13 +83,29 @@ export async function updateStore(user: Principal, input: z.infer<typeof updateS
   return toPublicStore(store);
 }
 
-export async function listStores(filter?: { city?: string }) {
+export async function listStores(filter: { city?: string } = {}) {
   const query: Record<string, unknown> = { isActive: true };
-  if (filter?.city) {
+  if (filter.city) {
     query['address.city'] = new RegExp(filter.city, 'i');
   }
-  const stores = await Store.find(query).sort({ name: 1 }).limit(100);
+  const stores = await Store.find(query).sort({ name: 1 });
   return stores.map(toPublicStore);
+}
+
+export async function getStoreFloorPlan(user: Principal): Promise<FloorPlan> {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store || !store.floorPlan) {
+    return CARREFOUR_FLOOR_PLAN;
+  }
+  return store.floorPlan as unknown as FloorPlan;
+}
+
+export async function updateStoreFloorPlan(user: Principal, plan: FloorPlan): Promise<FloorPlan> {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) throw new HttpError(404, 'Store profile not found');
+  store.floorPlan = plan;
+  await store.save();
+  return store.floorPlan as unknown as FloorPlan;
 }
 
 // ==========================================
@@ -145,6 +162,7 @@ export async function createSpace(user: Principal, input: z.infer<typeof createS
     photos: input.photos,
     locationDetails: input.locationDetails,
     floorSpot: input.floorSpot,
+    dimensions: input.dimensions,
     status: 'ACTIVE',
   });
   return toPublicPromotionSpace(space);
@@ -168,6 +186,7 @@ export async function updateSpace(user: Principal, id: string, input: z.infer<ty
   if (input.photos !== undefined) space.photos = input.photos;
   if (input.locationDetails !== undefined) space.locationDetails = input.locationDetails;
   if (input.floorSpot !== undefined) space.floorSpot = input.floorSpot;
+  if (input.dimensions !== undefined) space.dimensions = input.dimensions;
   if (input.status !== undefined) space.status = input.status;
   if (input.zoneId !== undefined) {
     const zone = await SpaceZone.findOne({ _id: new Types.ObjectId(input.zoneId), storeId: store._id });

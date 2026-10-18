@@ -48,6 +48,7 @@ export const storeResponse = z.object({
   contactEmail: z.string(),
   contactPhone: z.string(),
   isActive: z.boolean(),
+  floorPlan: z.any().nullable().optional(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -87,6 +88,13 @@ export const createSpaceBody = z.strictObject({
       y: z.number().min(0).max(1),
     })
     .optional(),
+  dimensions: z
+    .strictObject({
+      widthM: z.number().min(0.5),
+      depthM: z.number().min(0.5),
+      rotationDeg: z.number().optional(),
+    })
+    .optional(),
 });
 
 export const updateSpaceBody = z.strictObject({
@@ -104,6 +112,13 @@ export const updateSpaceBody = z.strictObject({
       y: z.number().min(0).max(1),
     })
     .optional(),
+  dimensions: z
+    .strictObject({
+      widthM: z.number().min(0.5),
+      depthM: z.number().min(0.5),
+      rotationDeg: z.number().optional(),
+    })
+    .optional(),
   status: z.enum(['ACTIVE', 'MAINTENANCE', 'INACTIVE']).optional(),
 });
 
@@ -119,6 +134,11 @@ export const spaceResponse = z.object({
   photos: z.array(z.string()),
   locationDetails: z.string().nullable(),
   floorSpot: z.object({ x: z.number(), y: z.number() }).nullable(),
+  dimensions: z.object({
+    widthM: z.number(),
+    depthM: z.number(),
+    rotationDeg: z.number().optional(),
+  }),
   status: z.enum(['ACTIVE', 'MAINTENANCE', 'INACTIVE']),
   createdAt: z.date(),
   updatedAt: z.date(),

@@ -23,7 +23,12 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { standFitsAndFree } from '@/lib/spaces/stand-geometry';
+import {
+  CARREFOUR_FLOOR_PLAN,
+  GEANT_FLOOR_PLAN,
+  type FloorPlan,
+  standFitsInFloorPlan,
+} from '@/lib/spaces/floor-plan';
 import {
   BLUEPRINT_TEMPLATES,
   analyzeUploadedFloorPlan,
@@ -36,6 +41,7 @@ import Store3DCanvas from './store-3d-canvas';
 interface Store3DStudioProps {
   storeId?: string;
   storeName?: string;
+  initialFloorPlan?: FloorPlan;
   initialZones: { id: string; name: string }[];
   initialSpaces: {
     id: string;
@@ -54,11 +60,15 @@ interface Store3DStudioProps {
 
 export function Store3DStudio({
   storeName,
+  initialFloorPlan,
   initialZones,
   initialSpaces,
   onSpacesUpdated,
 }: Store3DStudioProps) {
   const mounted = useMounted();
+  const [floorPlan, setFloorPlan] = useState<FloorPlan>(
+    initialFloorPlan || CARREFOUR_FLOOR_PLAN,
+  );
   const [template, setTemplate] = useState<StoreBlueprintTemplate>(BLUEPRINT_TEMPLATES[0]);
   const [recommendations, setRecommendations] = useState<PlanRecommendation[]>(
     BLUEPRINT_TEMPLATES[0].defaultRecommendations,
@@ -157,6 +167,7 @@ export function Store3DStudio({
   const handleSelectTemplate = (t: StoreBlueprintTemplate) => {
     setTemplate(t);
     setRecommendations(t.defaultRecommendations);
+    setFloorPlan(t.id === 'geant-mall' ? GEANT_FLOOR_PLAN : CARREFOUR_FLOOR_PLAN);
     setNotificationType('info');
     setNotification(`Gabarit "${t.name}" chargé.`);
     setTimeout(() => setNotification(null), 3000);
@@ -224,7 +235,7 @@ export function Store3DStudio({
       floorSpot: { x: coords.x, y: coords.y },
       surfaceArea: coords.surfaceArea || 8,
     };
-    const fitCheck = standFitsAndFree(candidate, sceneStands);
+    const fitCheck = standFitsInFloorPlan(floorPlan, candidate, sceneStands);
     if (!fitCheck.ok) {
       setNotificationType('error');
       setNotification(fitCheck.message);
@@ -247,7 +258,7 @@ export function Store3DStudio({
       floorSpot: { x: pendingPlacement.x, y: pendingPlacement.y },
       surfaceArea,
     };
-    const fitCheck = standFitsAndFree(candidate, sceneStands);
+    const fitCheck = standFitsInFloorPlan(floorPlan, candidate, sceneStands);
     if (!fitCheck.ok) {
       setNotificationType('error');
       setNotification(fitCheck.message);
@@ -449,6 +460,7 @@ export function Store3DStudio({
               </div>
             ) : (
               <Store3DCanvas
+                plan={floorPlan}
                 stands={sceneStands}
                 selectedStandId={selectedStandId}
                 onSelectStand={(id: string) => setSelectedStandId(id)}
