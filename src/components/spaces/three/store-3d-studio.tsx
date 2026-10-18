@@ -1,0 +1,644 @@
+'use client';
+
+import { useState, useRef, useSyncExternalStore } from 'react';
+
+const emptySubscribe = () => () => {};
+function useMounted() {
+  return useSyncExternalStore(emptySubscribe, () => true, () => false);
+}
+import {
+  Sparkles,
+  Upload,
+  MousePointer,
+  Pencil,
+  Check,
+  X,
+  Compass,
+  CheckCircle2,
+  Building2,
+} from 'lucide-react';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  BLUEPRINT_TEMPLATES,
+  analyzeUploadedFloorPlan,
+  type PlanRecommendation,
+  type StoreBlueprintTemplate,
+} from '@/lib/spaces/ai-plan';
+import type { Stand3D } from './store-3d-scene';
+import Store3DCanvas from './store-3d-canvas';
+
+interface Store3DStudioProps {
+  storeId?: string;
+  storeName?: string;
+  initialZones: { id: string; name: string }[];
+  initialSpaces: {
+    id: string;
+    zoneId: string;
+    name: string;
+    surfaceArea: number;
+    agentCapacity: number;
+    allowedActivities: string[];
+    equipmentProvided: string[];
+    photos: string[];
+    floorSpot?: { x: number; y: number } | null;
+    status: 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE';
+  }[];
+  onSpacesUpdated?: () => void;
+}
+
+export function Store3DStudio({
+  storeName,
+  initialZones,
+  initialSpaces,
+  onSpacesUpdated,
+}: Store3DStudioProps) {
+  const mounted = useMounted();
+  const [template, setTemplate] = useState<StoreBlueprintTemplate>(BLUEPRINT_TEMPLATES[0]);
+  const [recommendations, setRecommendations] = useState<PlanRecommendation[]>(
+    BLUEPRINT_TEMPLATES[0].defaultRecommendations,
+  );
+  const [spaces, setSpaces] = useState(initialSpaces);
+  const [selectedStandId, setSelectedStandId] = useState<string | null>(
+    initialSpaces[0]?.id || null,
+  );
+  const [drawMode, setDrawMode] = useState(false);
+  const [isScanning, setIsScanning] = useState(false);
+  const [scanProgress, setScanProgress] = useState(0);
+  const [showAiPanel, setShowAiPanel] = useState(true);
+  const [notification, setNotification] = useState<string | null>(null);
+
+  // New Stand Placement State
+  const [pendingPlacement, setPendingPlacement] = useState<{
+    x: number;
+    y: number;
+    surfaceArea: number;
+  } | null>(null);
+  const [newStandName, setNewStandName] = useState('');
+  const [newStandZoneId, setNewStandZoneId] = useState(initialZones[0]?.id || '');
+  const [newStandSurface, setNewStandSurface] = useState('8');
+  const [isSaving, setIsSaving] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Combine real database stands with AI recommendations for 3D visualization
+  const sceneStands: Stand3D[] = [
+    // Real stored spaces
+    ...spaces.map((s, idx) => ({
+      id: s.id,
+      name: s.name,
+      surfaceArea: s.surfaceArea,
+      agentCapacity: s.agentCapacity,
+      status: s.status,
+      floorSpot: s.floorSpot || {
+        x: 0.25 + (idx % 3) * 0.25,
+        y: 0.3 + Math.floor(idx / 3) * 0.25,
+      },
+      isRecommended: false,
+    })),
+    // Pending AI recommendations not yet confirmed
+    ...recommendations
+      .filter((r) => r.status === 'PENDING')
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        zoneName: r.zoneName,
+        surfaceArea: r.surfaceArea,
+        agentCapacity: r.agentCapacity,
+        status: 'ACTIVE' as const,
+        floorSpot: r.floorSpot,
+        isRecommended: true,
+        dailyRate: r.suggestedPricePerDay,
+      })),
+  ];
+
+  const selectedStand =
+    spaces.find((s) => s.id === selectedStandId) ||
+    recommendations.find((r) => r.id === selectedStandId);
+
+  // Handle plan file upload
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsScanning(true);
+    setScanProgress(15);
+
+    const interval = setInterval(() => {
+      setScanProgress((prev) => {
+        if (prev >= 90) {
+          clearInterval(interval);
+          return 90;
+        }
+        return prev + 25;
+      });
+    }, 350);
+
+    setTimeout(() => {
+      clearInterval(interval);
+      setScanProgress(100);
+      const generated = analyzeUploadedFloorPlan(file.name);
+      setRecommendations(generated);
+      setIsScanning(false);
+      setShowAiPanel(true);
+      setNotification(`Plan "${file.name}" analysé : ${generated.length} emplacements optimaux identifiés !`);
+      setTimeout(() => setNotification(null), 4000);
+    }, 1500);
+  };
+
+  // Switch template
+  const handleSelectTemplate = (t: StoreBlueprintTemplate) => {
+    setTemplate(t);
+    setRecommendations(t.defaultRecommendations);
+    setNotification(`Gabarit "${t.name}" chargé.`);
+    setTimeout(() => setNotification(null), 3000);
+  };
+
+  // Confirm / Accept an AI recommendation -> creates a real stand in DB
+  const handleConfirmRecommendation = async (rec: PlanRecommendation) => {
+    try {
+      // Find or pick a zone
+      const targetZoneId =
+        initialZones.find((z) => z.name.toLowerCase().includes(rec.zoneName.toLowerCase()))?.id ||
+        initialZones[0]?.id;
+
+      if (!targetZoneId) return;
+
+      const res = await fetch('/api/spaces', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          zoneId: targetZoneId,
+          name: rec.name,
+          surfaceArea: rec.surfaceArea,
+          agentCapacity: rec.agentCapacity,
+          allowedActivities: rec.allowedActivities,
+          equipmentProvided: rec.equipmentProvided,
+          photos: [],
+          floorSpot: rec.floorSpot,
+        }),
+      });
+
+      if (res.ok) {
+        const created = await res.json();
+        setSpaces((prev) => [created, ...prev]);
+        setRecommendations((prev) =>
+          prev.map((r) => (r.id === rec.id ? { ...r, status: 'CONFIRMED' } : r)),
+        );
+        setSelectedStandId(created.id);
+        setNotification(`Stand "${rec.name}" confirmé et ajouté au magasin !`);
+        setTimeout(() => setNotification(null), 3500);
+        onSpacesUpdated?.();
+      }
+    } catch {
+      setNotification('Erreur lors de la confirmation du stand.');
+    }
+  };
+
+  // Reject / Refuse an AI recommendation
+  const handleRejectRecommendation = (recId: string) => {
+    setRecommendations((prev) =>
+      prev.map((r) => (r.id === recId ? { ...r, status: 'REJECTED' } : r)),
+    );
+  };
+
+  // Accept all pending recommendations
+  const handleAcceptAllRecommendations = async () => {
+    const pending = recommendations.filter((r) => r.status === 'PENDING');
+    for (const rec of pending) {
+      await handleConfirmRecommendation(rec);
+    }
+  };
+
+  // Handle click on 3D floor during drawing mode
+  const handlePlaceStand = (coords: { x: number; y: number; surfaceArea: number }) => {
+    setPendingPlacement(coords);
+    setNewStandName(`Stand Allée ${spaces.length + 1}`);
+    setNewStandSurface(String(coords.surfaceArea || 8));
+  };
+
+  // Save custom stand created via 3D drawing
+  const handleSaveCustomStand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pendingPlacement || !newStandName.trim() || !newStandZoneId) return;
+
+    setIsSaving(true);
+    try {
+      const res = await fetch('/api/spaces', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          zoneId: newStandZoneId,
+          name: newStandName.trim(),
+          surfaceArea: parseFloat(newStandSurface) || 8,
+          agentCapacity: 2,
+          allowedActivities: ['ANIMATION', 'VENTE_DIRECTE', 'DEGUSTATION'],
+          equipmentProvided: ['Prise 220V', 'Wifi'],
+          photos: [],
+          floorSpot: { x: pendingPlacement.x, y: pendingPlacement.y },
+        }),
+      });
+
+      if (res.ok) {
+        const created = await res.json();
+        setSpaces((prev) => [created, ...prev]);
+        setSelectedStandId(created.id);
+        setPendingPlacement(null);
+        setDrawMode(false);
+        setNotification(`Nouveau stand "${created.name}" créé avec succès en 3D !`);
+        setTimeout(() => setNotification(null), 3500);
+        onSpacesUpdated?.();
+      }
+    } catch {
+      setNotification('Erreur lors de la création du stand.');
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const pendingRecommendations = recommendations.filter((r) => r.status === 'PENDING');
+
+  return (
+    <div className="grid gap-4">
+      {/* Top Controls Toolbar */}
+      <Card className="p-3 sm:p-4 bg-card border-input flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Gabarit Selector */}
+          <div className="flex items-center gap-1.5 text-xs">
+            <span className="text-muted-foreground font-medium hidden sm:inline">Gabarit :</span>
+            <select
+              value={template.id}
+              onChange={(e) => {
+                const found = BLUEPRINT_TEMPLATES.find((t) => t.id === e.target.value);
+                if (found) handleSelectTemplate(found);
+              }}
+              className="min-h-[40px] px-3 py-1.5 rounded-lg border border-input bg-background text-xs sm:text-sm font-medium"
+            >
+              {BLUEPRINT_TEMPLATES.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Upload Plan Button */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*,.pdf,.svg"
+            className="hidden"
+            onChange={handleFileUpload}
+          />
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-[40px] text-xs"
+            onClick={() => fileInputRef.current?.click()}
+          >
+            <Upload className="size-3.5 me-1.5" />
+            Importer un plan (CAD/Image/PDF)
+          </Button>
+
+          {/* AI Recommendations Toggle Badge Button */}
+          {pendingRecommendations.length > 0 && (
+            <Button
+              variant={showAiPanel ? 'default' : 'outline'}
+              size="sm"
+              className="min-h-[40px] text-xs"
+              onClick={() => setShowAiPanel(!showAiPanel)}
+            >
+              <Sparkles className="size-3.5 me-1.5 text-amber-300" />
+              Recommandations IA ({pendingRecommendations.length})
+            </Button>
+          )}
+        </div>
+
+        {/* 3D Interaction Mode Toggles */}
+        <div className="flex items-center gap-2">
+          <Button
+            variant={!drawMode ? 'default' : 'outline'}
+            size="sm"
+            className="min-h-[40px] text-xs flex-1 sm:flex-initial"
+            onClick={() => setDrawMode(false)}
+          >
+            <MousePointer className="size-3.5 me-1.5" />
+            Explorer 3D
+          </Button>
+          <Button
+            variant={drawMode ? 'default' : 'outline'}
+            size="sm"
+            className="min-h-[40px] text-xs flex-1 sm:flex-initial"
+            onClick={() => {
+              setDrawMode(!drawMode);
+              if (!drawMode) {
+                setNotification('Mode Dessin activé : cliquez sur le sol 3D pour placer un stand.');
+                setTimeout(() => setNotification(null), 3500);
+              }
+            }}
+          >
+            <Pencil className="size-3.5 me-1.5" />
+            {drawMode ? 'Dessin actif' : 'Dessiner un stand'}
+          </Button>
+        </div>
+      </Card>
+
+      {/* Notification Toast */}
+      {notification && (
+        <div className="p-3 rounded-lg bg-primary/10 border border-primary/20 text-primary text-xs sm:text-sm flex items-center gap-2 animate-in fade-in-50">
+          <CheckCircle2 className="size-4 shrink-0" />
+          <span>{notification}</span>
+        </div>
+      )}
+
+      {/* Scanning AI Banner */}
+      {isScanning && (
+        <Card className="p-4 bg-primary/5 border-primary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-pulse">
+          <div className="flex items-center gap-3">
+            <Sparkles className="size-5 text-primary animate-spin" />
+            <div>
+              <p className="font-semibold text-sm">Analyse IA de votre plan d&apos;architecte...</p>
+              <p className="text-xs text-muted-foreground">
+                Détection automatique des allées maîtresses, têtes de gondole et flux piétons.
+              </p>
+            </div>
+          </div>
+          <div className="w-full sm:w-48 bg-muted rounded-full h-2 overflow-hidden">
+            <div
+              className="bg-primary h-full transition-all duration-300"
+              style={{ width: `${scanProgress}%` }}
+            />
+          </div>
+        </Card>
+      )}
+
+      {/* Main 3D Studio Area + AI Panel */}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 items-start">
+        {/* 3D Canvas Viewport */}
+        <div className="lg:col-span-3 rounded-2xl overflow-hidden border border-input relative bg-slate-950 shadow-2xl h-[520px] sm:h-[620px] flex flex-col">
+          {/* Floating Canvas Badges */}
+          <div className="absolute top-3 start-3 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
+            <Badge tone="neutral" className="bg-slate-900/80 border-slate-700 text-white backdrop-blur">
+              <Building2 className="size-3 me-1 text-primary" />
+              {storeName ? `${storeName} · ${template.name}` : template.name}
+            </Badge>
+            <Badge tone="info" className="bg-slate-900/80 border-slate-700 text-blue-300 backdrop-blur">
+              {sceneStands.length} emplacements modélisés
+            </Badge>
+            {drawMode && (
+              <Badge tone="warning" className="bg-amber-500/90 text-white font-bold animate-pulse">
+                Mode Dessin : Cliquez sur le sol
+              </Badge>
+            )}
+          </div>
+
+          {/* Three.js Canvas */}
+          <div className="flex-1 w-full h-full">
+            {!mounted ? (
+              <div className="w-full h-full min-h-[460px] bg-slate-950 flex flex-col items-center justify-center text-slate-400 gap-3">
+                <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+                <span className="text-sm">Chargement de l&apos;environnement 3D...</span>
+              </div>
+            ) : (
+              <Store3DCanvas
+                stands={sceneStands}
+                selectedStandId={selectedStandId}
+                onSelectStand={(id: string) => setSelectedStandId(id)}
+                drawMode={drawMode}
+                onPlaceStand={handlePlaceStand}
+              />
+            )}
+          </div>
+
+          {/* Bottom Guidance Pill (Identical to reference image) */}
+          <div className="absolute bottom-3 inset-x-3 flex justify-center pointer-events-none">
+            <div className="bg-slate-900/90 border border-slate-800 text-slate-200 text-xs px-4 py-2 rounded-xl shadow-xl backdrop-blur-md flex items-center gap-2 select-none">
+              <Compass className="size-3.5 text-primary shrink-0" />
+              <span>Glisser pour tourner, molette ou pincer pour zoomer, cliquer un emplacement</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Sidebar: AI Recommendations & Stand Inspector */}
+        <div className="space-y-4">
+          {/* AI Recommendations Panel */}
+          {showAiPanel && pendingRecommendations.length > 0 && (
+            <Card className="p-4 bg-card border-primary/30 shadow-md space-y-3">
+              <div className="flex items-center justify-between border-b border-input pb-2.5">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="size-4 text-amber-400" />
+                  <h3 className="font-bold text-sm">Recommandations IA ({pendingRecommendations.length})</h3>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs px-2 text-primary"
+                  onClick={handleAcceptAllRecommendations}
+                >
+                  Tout valider
+                </Button>
+              </div>
+
+              <div className="space-y-3 max-h-[380px] overflow-y-auto pe-1">
+                {pendingRecommendations.map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="p-3 rounded-xl border border-input bg-muted/30 hover:border-primary/40 transition-colors space-y-2 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-1">
+                      <div>
+                        <h4 className="font-bold text-foreground text-sm">{rec.name}</h4>
+                        <span className="text-[11px] text-muted-foreground">{rec.zoneName}</span>
+                      </div>
+                      <Badge tone="warning" className="text-[10px] shrink-0">
+                        {rec.trafficScore}% flux
+                      </Badge>
+                    </div>
+
+                    <div className="flex items-center gap-3 text-muted-foreground text-[11px]">
+                      <span>{rec.surfaceArea} m²</span>
+                      <span>·</span>
+                      <span>{rec.agentCapacity} agents</span>
+                      <span>·</span>
+                      <strong className="text-foreground">{rec.suggestedPricePerDay} TND/j</strong>
+                    </div>
+
+                    <p className="text-[11px] text-muted-foreground italic bg-background/50 p-1.5 rounded border border-border/50">
+                      &quot;{rec.aiRationale}&quot;
+                    </p>
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 text-xs flex-1 text-destructive hover:bg-destructive/10"
+                        onClick={() => handleRejectRecommendation(rec.id)}
+                      >
+                        <X className="size-3 me-1" />
+                        Refuser
+                      </Button>
+                      <Button
+                        size="sm"
+                        className="h-8 text-xs flex-1"
+                        onClick={() => handleConfirmRecommendation(rec)}
+                      >
+                        <Check className="size-3 me-1" />
+                        Confirmer
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          {/* Stand Inspector / Details */}
+          {selectedStand && (
+            <Card className="p-4 bg-card border-input space-y-3">
+              <div className="flex items-start justify-between gap-2 border-b border-input pb-2.5">
+                <div>
+                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+                    Stand sélectionné
+                  </span>
+                  <h3 className="font-bold text-base mt-0.5">{selectedStand.name}</h3>
+                </div>
+                <Badge
+                  tone={'isRecommended' in selectedStand && selectedStand.isRecommended ? 'warning' : 'success'}
+                  className="text-xs"
+                >
+                  {'isRecommended' in selectedStand && selectedStand.isRecommended ? 'Suggestion' : 'Actif'}
+                </Badge>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <div className="p-2 rounded bg-muted/40">
+                  <span className="text-muted-foreground block text-[10px]">Surface</span>
+                  <strong className="text-sm">{selectedStand.surfaceArea} m²</strong>
+                </div>
+                <div className="p-2 rounded bg-muted/40">
+                  <span className="text-muted-foreground block text-[10px]">Capacité</span>
+                  <strong className="text-sm">
+                    {selectedStand.agentCapacity || 2} pers.
+                  </strong>
+                </div>
+              </div>
+
+              {'aiRationale' in selectedStand && selectedStand.aiRationale && (
+                <div className="text-xs p-2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200">
+                  <strong>Analyse IA :</strong> {selectedStand.aiRationale}
+                </div>
+              )}
+
+              {'allowedActivities' in selectedStand && (
+                <div>
+                  <span className="text-xs text-muted-foreground block mb-1">Activités :</span>
+                  <div className="flex flex-wrap gap-1">
+                    {selectedStand.allowedActivities?.map((act) => (
+                      <span key={act} className="px-2 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-medium">
+                        {act.replace('_', ' ')}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {'isRecommended' in selectedStand && selectedStand.isRecommended ? (
+                <Button
+                  className="w-full min-h-[40px] text-xs justify-center"
+                  onClick={() => handleConfirmRecommendation(selectedStand as PlanRecommendation)}
+                >
+                  <Check className="size-3.5 me-1.5" />
+                  Confirmer et créer ce stand
+                </Button>
+              ) : null}
+            </Card>
+          )}
+        </div>
+      </div>
+
+      {/* Modal / Sheet: Placement of Stand drawn on 3D floor */}
+      {pendingPlacement && (
+        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <Card className="w-full sm:max-w-md p-5 sm:p-6 bg-card border-input shadow-2xl animate-in fade-in-50 rounded-t-2xl sm:rounded-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center gap-2 mb-3">
+              <div className="size-8 rounded-lg bg-primary/10 text-primary grid place-items-center">
+                <Pencil className="size-4" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold">Nouveau stand tracé en 3D</h3>
+                <p className="text-xs text-muted-foreground">
+                  Coordonnées 3D enregistrées à l&apos;emplacement cliqué.
+                </p>
+              </div>
+            </div>
+
+            <form onSubmit={handleSaveCustomStand} className="grid gap-4">
+              <div>
+                <Label htmlFor="draw-name">Nom du stand</Label>
+                <Input
+                  id="draw-name"
+                  value={newStandName}
+                  onChange={(e) => setNewStandName(e.target.value)}
+                  placeholder="ex: Kiosque Allée Centrale 2"
+                  className="min-h-[44px]"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="draw-zone">Zone intérieure</Label>
+                  <select
+                    id="draw-zone"
+                    value={newStandZoneId}
+                    onChange={(e) => setNewStandZoneId(e.target.value)}
+                    className="w-full rounded-md border border-input bg-background px-3 min-h-[44px] text-sm"
+                    required
+                  >
+                    {initialZones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <Label htmlFor="draw-surface">Surface ($m^2$)</Label>
+                  <Input
+                    id="draw-surface"
+                    type="number"
+                    min="1"
+                    max="100"
+                    step="0.5"
+                    value={newStandSurface}
+                    onChange={(e) => setNewStandSurface(e.target.value)}
+                    className="min-h-[44px]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 mt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  onClick={() => setPendingPlacement(null)}
+                >
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={isSaving} className="min-h-[44px]">
+                  {isSaving ? 'Création en cours...' : 'Valider et placer en 3D'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

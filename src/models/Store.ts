@@ -65,7 +65,12 @@ export function toPublicStore(doc: StoreDoc) {
     chain: doc.chain,
     type: doc.type,
     ownerId: String(doc.ownerId),
-    address: doc.address,
+    address: {
+      street: doc.address.street,
+      city: doc.address.city,
+      postalCode: doc.address.postalCode,
+      country: doc.address.country,
+    },
     location: {
       lng: doc.location.coordinates[0],
       lat: doc.location.coordinates[1],

@@ -10,7 +10,7 @@ export const instant = false;
 export const metadata = { title: 'Réservations et négociations' };
 
 export default async function ReservationsPage() {
-  const user = await requireRole([Role.HYPERMARKET, Role.COMPANY], {
+  const user = await requireRole([Role.HYPERMARKET, Role.COMPANY, Role.ADMIN], {
     next: '/app/reservations',
   });
   await connectDb();
