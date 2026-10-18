@@ -20,6 +20,7 @@ export const navFor: Record<Role, NavItem[]> = {
   ],
   COMPANY: [
     dashboard,
+    { key: "spaces", href: "/app/espaces", Icon: LayoutGrid },
     { key: "campaigns", href: "/app/campagnes", Icon: Megaphone },
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
     { key: "contracts", href: "/app/contrats", Icon: FileSignature },

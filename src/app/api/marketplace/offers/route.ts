@@ -25,7 +25,7 @@ export const POST = route(
   {
     summary: 'Publish a space offer',
     description: 'Publishes a promotional space with its daily/weekly pricing onto the marketplace.',
-    access: [Role.HYPERMARKET],
+    access: [Role.HYPERMARKET, Role.COMPANY, Role.ADMIN],
     body: createOfferBody,
     response: offerResponse,
     status: 201,

@@ -14,7 +14,7 @@ export const instant = false;
 export const metadata = { title: 'Gestion des espaces' };
 
 export default async function EspacesPage() {
-  const user = await requireRole([Role.HYPERMARKET], { next: '/app/espaces' });
+  const user = await requireRole([Role.HYPERMARKET, Role.COMPANY, Role.ADMIN], { next: '/app/espaces' });
   await connectDb();
 
   const [store, zones, spaces] = await Promise.all([
