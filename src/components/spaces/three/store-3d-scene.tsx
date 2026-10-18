@@ -1,9 +1,17 @@
 'use client';
 
-import { useRef, useState, useMemo } from 'react';
+import { useRef, useState, useMemo, useEffect } from 'react';
 import { type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
+import {
+  DEFAULT_ROOM_DEPTH,
+  DEFAULT_ROOM_HEIGHT,
+  DEFAULT_ROOM_WIDTH,
+  getStandDimensions,
+  spotToWorld,
+  worldToSpot,
+} from '@/lib/spaces/stand-geometry';
 
 export interface Stand3D {
   id: string;
@@ -26,114 +34,141 @@ interface Store3DSceneProps {
   cameraPreset?: 'iso' | 'top' | 'front';
 }
 
-const ROOM_WIDTH = 32;
-const ROOM_DEPTH = 22;
-const ROOM_HEIGHT = 5.5;
+const ROOM_WIDTH = DEFAULT_ROOM_WIDTH;
+const ROOM_DEPTH = DEFAULT_ROOM_DEPTH;
+const ROOM_HEIGHT = DEFAULT_ROOM_HEIGHT;
 
 function toWorldCoords(spot: { x: number; y: number }) {
-  const x = (spot.x - 0.5) * (ROOM_WIDTH - 6);
-  const z = (spot.y - 0.5) * (ROOM_DEPTH - 6);
+  const { x, z } = spotToWorld(spot, ROOM_WIDTH, ROOM_DEPTH);
   return [x, 0.05, z] as const;
 }
 
 function fromWorldCoords(x: number, z: number) {
-  const normX = Math.min(0.95, Math.max(0.05, x / (ROOM_WIDTH - 6) + 0.5));
-  const normY = Math.min(0.95, Math.max(0.05, z / (ROOM_DEPTH - 6) + 0.5));
-  return { x: normX, y: normY };
+  return worldToSpot(x, z, ROOM_WIDTH, ROOM_DEPTH);
 }
 
-// Generates canvas texture for storefront sign boxes
-function createSignTexture(text: string) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, 512, 128);
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, 504, 120);
+/**
+ * Cache for procedurally generated 2D canvas textures mapped onto 3D meshes.
+ * Avoids re-creating canvases & textures on every frame and disposes all GPU memory on unmount.
+ */
+class CanvasTextureCache {
+  private cache = new Map<string, THREE.CanvasTexture>();
 
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 44px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, 256, 64);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.minFilter = THREE.LinearFilter;
-  return texture;
-}
+  getBadgeTexture(
+    title: string,
+    subtitle: string,
+    isSelected: boolean,
+    isRecommended?: boolean,
+  ): THREE.CanvasTexture {
+    const key = `badge|${title}|${subtitle}|${isSelected}|${!!isRecommended}`;
+    const existing = this.cache.get(key);
+    if (existing) return existing;
 
-// Generates canvas texture for canopy banner ("Votre marque")
-function createBannerTexture(text: string) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.fillStyle = '#7c3aed';
-    ctx.fillRect(0, 0, 512, 128);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 46px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, 256, 64);
-  }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.minFilter = THREE.LinearFilter;
-  return texture;
-}
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 200;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = isSelected ? 'rgba(15, 23, 42, 0.96)' : 'rgba(15, 23, 42, 0.88)';
+      ctx.strokeStyle = isSelected ? '#a855f7' : isRecommended ? '#f97316' : '#475569';
+      ctx.lineWidth = isSelected ? 8 : 4;
 
-// Generates canvas texture for stand billboard badge (matching screenshot)
-function createBadgeTexture(
-  title: string,
-  subtitle: string,
-  isSelected: boolean,
-  isRecommended?: boolean,
-) {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 200;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    // Background pill
-    ctx.fillStyle = isSelected ? 'rgba(15, 23, 42, 0.96)' : 'rgba(15, 23, 42, 0.88)';
-    ctx.strokeStyle = isSelected ? '#a855f7' : isRecommended ? '#f97316' : '#475569';
-    ctx.lineWidth = isSelected ? 8 : 4;
+      const r = 32;
+      ctx.beginPath();
+      ctx.roundRect(10, 10, 512 - 20, 200 - 20, r);
+      ctx.fill();
+      ctx.stroke();
 
-    const r = 32;
-    ctx.beginPath();
-    ctx.roundRect(10, 10, 512 - 20, 200 - 20, r);
-    ctx.fill();
-    ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 36px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(title, 256, 75);
 
-    // Stand Title
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 36px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(title, 256, 75);
+      ctx.fillStyle = isRecommended ? '#fb923c' : '#fde047';
+      ctx.font = 'bold 28px sans-serif';
+      ctx.fillText(subtitle, 256, 128);
 
-    // Subtitle ("Libre · 12 m²")
-    ctx.fillStyle = isRecommended ? '#fb923c' : '#fde047';
-    ctx.font = 'bold 28px sans-serif';
-    ctx.fillText(subtitle, 256, 128);
-
-    if (isRecommended) {
-      ctx.fillStyle = '#fb923c';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('★ RECOMMANDÉ IA', 256, 168);
+      if (isRecommended) {
+        ctx.fillStyle = '#fb923c';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText('★ RECOMMANDÉ IA', 256, 168);
+      }
     }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    this.cache.set(key, texture);
+    return texture;
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.minFilter = THREE.LinearFilter;
-  return texture;
+
+  getSignTexture(text: string): THREE.CanvasTexture {
+    const key = `sign|${text}`;
+    const existing = this.cache.get(key);
+    if (existing) return existing;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(4, 4, 504, 120);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 44px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 64);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    this.cache.set(key, texture);
+    return texture;
+  }
+
+  getBannerTexture(text: string): THREE.CanvasTexture {
+    const key = `banner|${text}`;
+    const existing = this.cache.get(key);
+    if (existing) return existing;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#7c3aed';
+      ctx.fillRect(0, 0, 512, 128);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 46px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, 256, 64);
+    }
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.minFilter = THREE.LinearFilter;
+    this.cache.set(key, texture);
+    return texture;
+  }
+
+  disposeAll() {
+    for (const texture of this.cache.values()) {
+      texture.dispose();
+    }
+    this.cache.clear();
+  }
 }
 
 // 3D Kiosk Booth Model (matching the center booth in reference picture)
-function PromotionalKiosk({ position }: { position: [number, number, number] }) {
-  const bannerTexture = useMemo(() => createBannerTexture('Votre marque'), []);
+function PromotionalKiosk({
+  position,
+  textureCache,
+}: {
+  position: [number, number, number];
+  textureCache: CanvasTextureCache;
+}) {
+  const bannerTexture = textureCache.getBannerTexture('Votre marque');
 
   return (
     <group position={position}>
@@ -300,12 +335,14 @@ function Storefront({
   name,
   position,
   width = 4.8,
+  textureCache,
 }: {
   name: string;
   position: [number, number, number];
   width?: number;
+  textureCache: CanvasTextureCache;
 }) {
-  const signTexture = useMemo(() => createSignTexture(name), [name]);
+  const signTexture = textureCache.getSignTexture(name);
 
   return (
     <group position={position}>
@@ -346,6 +383,8 @@ export function Store3DScene({
   const [hoveredFloor, setHoveredFloor] = useState<[number, number] | null>(null);
   const controlsRef = useRef<React.ComponentRef<typeof OrbitControls>>(null);
 
+  const textureCache = useMemo(() => new CanvasTextureCache(), []);
+
   // Custom tiled floor texture created programmatically
   const floorGrid = useMemo(() => {
     const size = 512;
@@ -366,6 +405,14 @@ export function Store3DScene({
     texture.repeat.set(ROOM_WIDTH, ROOM_DEPTH);
     return texture;
   }, []);
+
+  // Clean up WebGL textures on unmount to prevent GPU memory leaks
+  useEffect(() => {
+    return () => {
+      textureCache.disposeAll();
+      floorGrid.dispose();
+    };
+  }, [textureCache, floorGrid]);
 
   const handleFloorClick = (e: ThreeEvent<MouseEvent>) => {
     if (!drawMode) return;
@@ -443,10 +490,10 @@ export function Store3DScene({
       </mesh>
 
       {/* Back Storefronts */}
-      <Storefront name="MODA 21" position={[-10.5, 0, -ROOM_DEPTH / 2 + 0.2]} />
-      <Storefront name="PHARMA+" position={[-3.5, 0, -ROOM_DEPTH / 2 + 0.2]} />
-      <Storefront name="SPORT ZONE" position={[3.5, 0, -ROOM_DEPTH / 2 + 0.2]} />
-      <Storefront name="CAFÉ LAC" position={[10.5, 0, -ROOM_DEPTH / 2 + 0.2]} />
+      <Storefront name="MODA 21" position={[-10.5, 0, -ROOM_DEPTH / 2 + 0.2]} textureCache={textureCache} />
+      <Storefront name="PHARMA+" position={[-3.5, 0, -ROOM_DEPTH / 2 + 0.2]} textureCache={textureCache} />
+      <Storefront name="SPORT ZONE" position={[3.5, 0, -ROOM_DEPTH / 2 + 0.2]} textureCache={textureCache} />
+      <Storefront name="CAFÉ LAC" position={[10.5, 0, -ROOM_DEPTH / 2 + 0.2]} textureCache={textureCache} />
 
       {/* Columns */}
       <Column position={[-4.5, 0, 1]} />
@@ -476,9 +523,8 @@ export function Store3DScene({
       {stands.map((stand) => {
         const [x, y, z] = toWorldCoords(stand.floorSpot);
         const isSelected = stand.id === selectedStandId;
-        const width = Math.min(4.5, Math.max(2.4, Math.sqrt(stand.surfaceArea) * 1.05));
-        const depth = Math.min(3.5, Math.max(1.8, stand.surfaceArea / width));
-        const badgeTexture = createBadgeTexture(
+        const { width, depth } = getStandDimensions(stand.surfaceArea);
+        const badgeTexture = textureCache.getBadgeTexture(
           stand.name,
           `${stand.status === 'ACTIVE' ? 'Libre' : 'Réservé'} · ${stand.surfaceArea} m²`,
           isSelected,
@@ -521,7 +567,7 @@ export function Store3DScene({
             </lineSegments>
 
             {/* 3D Kiosk Booth on Selected Stand or Entrée */}
-            {isSelected && <PromotionalKiosk position={[0, 0, 0]} />}
+            {isSelected && <PromotionalKiosk position={[0, 0, 0]} textureCache={textureCache} />}
 
             {/* Floating Billboard Label Badge (Matching reference screenshot) */}
             <mesh

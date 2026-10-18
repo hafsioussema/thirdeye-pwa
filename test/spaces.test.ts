@@ -30,3 +30,112 @@ describe('Spaces and Bookings business domain rules', () => {
     expect(totalPrice).toBe(450);
   });
 });
+
+describe('Stand 3D Geometry and Collision Validation', () => {
+  it('converts normalized floor spot to world coordinates and back', async () => {
+    const { spotToWorld, worldToSpot } = await import('@/lib/spaces/stand-geometry');
+    const spot = { x: 0.5, y: 0.5 };
+    const world = spotToWorld(spot);
+    expect(world.x).toBeCloseTo(0, 5);
+    expect(world.z).toBeCloseTo(0, 5);
+
+    const roundtrip = worldToSpot(world.x, world.z);
+    expect(roundtrip.x).toBeCloseTo(0.5, 4);
+    expect(roundtrip.y).toBeCloseTo(0.5, 4);
+  });
+
+  it('computes sensible width and depth from surface area', async () => {
+    const { getStandDimensions } = await import('@/lib/spaces/stand-geometry');
+    const small = getStandDimensions(4);
+    expect(small.width).toBeGreaterThanOrEqual(2.0);
+    expect(small.depth).toBeGreaterThanOrEqual(1.5);
+
+    const large = getStandDimensions(25);
+    expect(large.width).toBeLessThanOrEqual(4.5);
+    expect(large.depth).toBeLessThanOrEqual(3.5);
+  });
+
+  it('accepts a stand placed in an empty valid area', async () => {
+    const { standFitsAndFree } = await import('@/lib/spaces/stand-geometry');
+    const result = standFitsAndFree(
+      { floorSpot: { x: 0.5, y: 0.5 }, surfaceArea: 8 },
+      [],
+    );
+    expect(result.ok).toBe(true);
+  });
+
+  it('rejects a stand placed out of bounds (< 0.05 or > 0.95)', async () => {
+    const { standFitsAndFree } = await import('@/lib/spaces/stand-geometry');
+    const resultOutLow = standFitsAndFree(
+      { floorSpot: { x: 0.01, y: 0.5 }, surfaceArea: 8 },
+      [],
+    );
+    expect(resultOutLow.ok).toBe(false);
+    if (!resultOutLow.ok) {
+      expect(resultOutLow.reason).toBe('OUT_OF_BOUNDS');
+    }
+
+    const resultOutHigh = standFitsAndFree(
+      { floorSpot: { x: 0.5, y: 0.99 }, surfaceArea: 8 },
+      [],
+    );
+    expect(resultOutHigh.ok).toBe(false);
+    if (!resultOutHigh.ok) {
+      expect(resultOutHigh.reason).toBe('OUT_OF_BOUNDS');
+    }
+  });
+
+  it('rejects a stand overlapping directly with an existing stand', async () => {
+    const { standFitsAndFree } = await import('@/lib/spaces/stand-geometry');
+    const existing = [
+      { id: 'stand-1', name: 'Stand Allée Centrale', floorSpot: { x: 0.5, y: 0.5 }, surfaceArea: 10 },
+    ];
+    const candidate = { floorSpot: { x: 0.51, y: 0.51 }, surfaceArea: 8 };
+
+    const result = standFitsAndFree(candidate, existing);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe('OVERLAP');
+      expect(result.message).toContain('chevauche');
+    }
+  });
+
+  it('rejects a stand that is too close to an existing stand without sufficient clearance', async () => {
+    const { standFitsAndFree, spotToWorld, getStandDimensions } = await import('@/lib/spaces/stand-geometry');
+    const dims = getStandDimensions(10);
+    const existingSpot = { x: 0.5, y: 0.5 };
+    const existingWorld = spotToWorld(existingSpot);
+
+    // Place candidate just 0.1m beyond edge of existing stand (min distance is 0.5m)
+    const tooCloseWorldX = existingWorld.x + dims.width + 0.1;
+    // Map back to spot
+    const candidateSpot = {
+      x: tooCloseWorldX / (32 - 6) + 0.5,
+      y: 0.5,
+    };
+
+    const existing = [{ id: 'stand-1', name: 'Stand 1', floorSpot: existingSpot, surfaceArea: 10 }];
+    const result = standFitsAndFree(
+      { floorSpot: candidateSpot, surfaceArea: 10 },
+      existing,
+      { minDistance: 0.5 },
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.reason).toBe('TOO_CLOSE');
+      expect(result.message).toContain('Distance de sécurité insuffisante');
+    }
+  });
+
+  it('allows a stand when checking against itself (same id)', async () => {
+    const { standFitsAndFree } = await import('@/lib/spaces/stand-geometry');
+    const existing = [
+      { id: 'stand-me', name: 'Mon stand', floorSpot: { x: 0.5, y: 0.5 }, surfaceArea: 10 },
+    ];
+    const candidate = { id: 'stand-me', floorSpot: { x: 0.5, y: 0.5 }, surfaceArea: 10 };
+
+    const result = standFitsAndFree(candidate, existing);
+    expect(result.ok).toBe(true);
+  });
+});

@@ -16,12 +16,14 @@ import {
   Compass,
   CheckCircle2,
   Building2,
+  AlertCircle,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { standFitsAndFree } from '@/lib/spaces/stand-geometry';
 import {
   BLUEPRINT_TEMPLATES,
   analyzeUploadedFloorPlan,
@@ -70,6 +72,7 @@ export function Store3DStudio({
   const [scanProgress, setScanProgress] = useState(0);
   const [showAiPanel, setShowAiPanel] = useState(true);
   const [notification, setNotification] = useState<string | null>(null);
+  const [notificationType, setNotificationType] = useState<'info' | 'error'>('info');
 
   // New Stand Placement State
   const [pendingPlacement, setPendingPlacement] = useState<{
@@ -144,6 +147,7 @@ export function Store3DStudio({
       setRecommendations(generated);
       setIsScanning(false);
       setShowAiPanel(true);
+      setNotificationType('info');
       setNotification(`Plan "${file.name}" analysé : ${generated.length} emplacements optimaux identifiés !`);
       setTimeout(() => setNotification(null), 4000);
     }, 1500);
@@ -153,6 +157,7 @@ export function Store3DStudio({
   const handleSelectTemplate = (t: StoreBlueprintTemplate) => {
     setTemplate(t);
     setRecommendations(t.defaultRecommendations);
+    setNotificationType('info');
     setNotification(`Gabarit "${t.name}" chargé.`);
     setTimeout(() => setNotification(null), 3000);
   };
@@ -215,6 +220,18 @@ export function Store3DStudio({
 
   // Handle click on 3D floor during drawing mode
   const handlePlaceStand = (coords: { x: number; y: number; surfaceArea: number }) => {
+    const candidate = {
+      floorSpot: { x: coords.x, y: coords.y },
+      surfaceArea: coords.surfaceArea || 8,
+    };
+    const fitCheck = standFitsAndFree(candidate, sceneStands);
+    if (!fitCheck.ok) {
+      setNotificationType('error');
+      setNotification(fitCheck.message);
+      setTimeout(() => setNotification(null), 4000);
+      return;
+    }
+
     setPendingPlacement(coords);
     setNewStandName(`Stand Allée ${spaces.length + 1}`);
     setNewStandSurface(String(coords.surfaceArea || 8));
@@ -225,6 +242,19 @@ export function Store3DStudio({
     e.preventDefault();
     if (!pendingPlacement || !newStandName.trim() || !newStandZoneId) return;
 
+    const surfaceArea = parseFloat(newStandSurface) || 8;
+    const candidate = {
+      floorSpot: { x: pendingPlacement.x, y: pendingPlacement.y },
+      surfaceArea,
+    };
+    const fitCheck = standFitsAndFree(candidate, sceneStands);
+    if (!fitCheck.ok) {
+      setNotificationType('error');
+      setNotification(fitCheck.message);
+      setTimeout(() => setNotification(null), 4000);
+      return;
+    }
+
     setIsSaving(true);
     try {
       const res = await fetch('/api/spaces', {
@@ -233,7 +263,7 @@ export function Store3DStudio({
         body: JSON.stringify({
           zoneId: newStandZoneId,
           name: newStandName.trim(),
-          surfaceArea: parseFloat(newStandSurface) || 8,
+          surfaceArea,
           agentCapacity: 2,
           allowedActivities: ['ANIMATION', 'VENTE_DIRECTE', 'DEGUSTATION'],
           equipmentProvided: ['Prise 220V', 'Wifi'],
@@ -248,12 +278,15 @@ export function Store3DStudio({
         setSelectedStandId(created.id);
         setPendingPlacement(null);
         setDrawMode(false);
+        setNotificationType('info');
         setNotification(`Nouveau stand "${created.name}" créé avec succès en 3D !`);
         setTimeout(() => setNotification(null), 3500);
         onSpacesUpdated?.();
       }
     } catch {
+      setNotificationType('error');
       setNotification('Erreur lors de la création du stand.');
+      setTimeout(() => setNotification(null), 3500);
     } finally {
       setIsSaving(false);
     }
@@ -348,8 +381,20 @@ export function Store3DStudio({
 
       {/* Notification Toast */}
       {notification && (
-        <div className="p-3 rounded-lg bg-primary/10 border border-primary/20 text-primary text-xs sm:text-sm flex items-center gap-2 animate-in fade-in-50">
-          <CheckCircle2 className="size-4 shrink-0" />
+        <div
+          role="alert"
+          aria-live="polite"
+          className={`p-3 rounded-lg border text-xs sm:text-sm flex items-center gap-2 animate-in fade-in-50 ${
+            notificationType === 'error'
+              ? 'bg-destructive/10 border-destructive/30 text-destructive'
+              : 'bg-primary/10 border-primary/20 text-primary'
+          }`}
+        >
+          {notificationType === 'error' ? (
+            <AlertCircle className="size-4 shrink-0 text-destructive" />
+          ) : (
+            <CheckCircle2 className="size-4 shrink-0 text-primary" />
+          )}
           <span>{notification}</span>
         </div>
       )}
