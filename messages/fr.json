@@ -382,6 +382,51 @@
       "bookings": "Réserv.",
       "payments": "Paiements",
       "applicants": "Candidats"
+    },
+    "spaces": {
+      "title": "Gestion des espaces",
+      "subtitle": "Gérez les zones intérieures, les stands et les disponibilités de votre établissement.",
+      "addSpace": "Ajouter un espace",
+      "addZone": "Créer une zone",
+      "storeProfile": "Profil du magasin",
+      "noSpaces": "Aucun stand configuré pour le moment.",
+      "noZones": "Aucune zone définie.",
+      "zone": "Zone",
+      "stand": "Stand",
+      "surface": "Surface",
+      "capacity": "Capacité",
+      "agents": "{count} agents max",
+      "activities": "Activités autorisées",
+      "status": "Statut",
+      "active": "Actif",
+      "maintenance": "En maintenance",
+      "inactive": "Inactif",
+      "publishOffer": "Publier une offre",
+      "pricePerDay": "Prix par jour",
+      "tndPerDay": "{price} TND / jour"
+    },
+    "bookings": {
+      "title": "Demandes de réservation",
+      "subtitle": "Consultez, acceptez ou négociez les créneaux d'occupation de vos stands.",
+      "empty": "Aucune demande de réservation pour le moment.",
+      "status": {
+        "PENDING": "En attente",
+        "ACCEPTED": "Confirmée",
+        "REFUSED": "Refusée",
+        "COUNTER_OFFER": "Contre-proposition",
+        "CANCELLED": "Annulée"
+      },
+      "dates": "Période",
+      "rate": "Tarif journalier",
+      "total": "Total",
+      "accept": "Accepter",
+      "refuse": "Refuser",
+      "counter": "Contre-proposition",
+      "negotiation": "Fil de négociation",
+      "calendar": "Calendrier d'occupation",
+      "confirmSuccess": "Réservation confirmée avec succès.",
+      "refuseSuccess": "Réservation refusée.",
+      "counterSuccess": "Contre-proposition transmise à l'entreprise."
     }
   }
 }

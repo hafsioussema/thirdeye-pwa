@@ -18,6 +18,15 @@ import * as teamsAssignments from '@/app/api/teams/assignments/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
+import * as storesMine from '@/app/api/stores/mine/route';
+import * as stores from '@/app/api/stores/route';
+import * as spacesZones from '@/app/api/spaces/zones/route';
+import * as spaces from '@/app/api/spaces/route';
+import * as spacesId from '@/app/api/spaces/[id]/route';
+import * as marketplaceOffers from '@/app/api/marketplace/offers/route';
+import * as bookings from '@/app/api/bookings/route';
+import * as bookingsRespond from '@/app/api/bookings/[id]/respond/route';
+import * as bookingsCalendar from '@/app/api/bookings/calendar/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -38,4 +47,13 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
+  { path: '/api/stores/mine', module: storesMine },
+  { path: '/api/stores', module: stores },
+  { path: '/api/spaces/zones', module: spacesZones },
+  { path: '/api/spaces', module: spaces },
+  { path: '/api/spaces/[id]', module: spacesId },
+  { path: '/api/marketplace/offers', module: marketplaceOffers },
+  { path: '/api/bookings', module: bookings },
+  { path: '/api/bookings/[id]/respond', module: bookingsRespond },
+  { path: '/api/bookings/calendar', module: bookingsCalendar },
 ];

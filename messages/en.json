@@ -365,6 +365,51 @@
         }
       },
       "showOnMap": "Map"
+    },
+    "spaces": {
+      "title": "Space management",
+      "subtitle": "Manage floor zones, stands, and availability for your store.",
+      "addSpace": "Add space",
+      "addZone": "Create zone",
+      "storeProfile": "Store profile",
+      "noSpaces": "No stands configured yet.",
+      "noZones": "No zones defined.",
+      "zone": "Zone",
+      "stand": "Stand",
+      "surface": "Surface",
+      "capacity": "Capacity",
+      "agents": "{count} agents max",
+      "activities": "Allowed activities",
+      "status": "Status",
+      "active": "Active",
+      "maintenance": "Under maintenance",
+      "inactive": "Inactive",
+      "publishOffer": "Publish offer",
+      "pricePerDay": "Price per day",
+      "tndPerDay": "{price} TND / day"
+    },
+    "bookings": {
+      "title": "Booking requests",
+      "subtitle": "View, accept, or negotiate slot bookings for your stands.",
+      "empty": "No booking requests yet.",
+      "status": {
+        "PENDING": "Pending",
+        "ACCEPTED": "Confirmed",
+        "REFUSED": "Refused",
+        "COUNTER_OFFER": "Counter offer",
+        "CANCELLED": "Cancelled"
+      },
+      "dates": "Period",
+      "rate": "Daily rate",
+      "total": "Total",
+      "accept": "Accept",
+      "refuse": "Refuse",
+      "counter": "Counter offer",
+      "negotiation": "Negotiation thread",
+      "calendar": "Occupancy calendar",
+      "confirmSuccess": "Booking confirmed successfully.",
+      "refuseSuccess": "Booking refused.",
+      "counterSuccess": "Counter offer sent to company."
     }
   }
 }

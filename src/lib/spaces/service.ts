@@ -1,0 +1,436 @@
+import { Types } from 'mongoose';
+import type { Principal } from '@/lib/auth/principal';
+import { HttpError } from '@/lib/http/errors';
+import { Store, toPublicStore } from '@/models/Store';
+import { SpaceZone, toPublicSpaceZone } from '@/models/SpaceZone';
+import { PromotionSpace, toPublicPromotionSpace } from '@/models/PromotionSpace';
+import { SpaceOffer, toPublicSpaceOffer } from '@/models/SpaceOffer';
+import { Booking, toPublicBooking } from '@/models/Booking';
+import type {
+  createBookingBody,
+  createOfferBody,
+  createSpaceBody,
+  createZoneBody,
+  respondBookingBody,
+  updateSpaceBody,
+  updateStoreBody,
+} from './schemas';
+import { z } from 'zod';
+
+function parseUtcMidnight(ymd: string): Date {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
+}
+
+function daysInclusive(from: Date, to: Date): number {
+  const ms = to.getTime() - from.getTime();
+  return Math.max(1, Math.round(ms / 86400000) + 1);
+}
+
+// ==========================================
+// STORE
+// ==========================================
+export async function getOrCreateStoreForUser(user: Principal) {
+  let store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) {
+    store = await Store.create({
+      name: `${user.email.split('@')[0]} Hypermarket`,
+      chain: 'Indépendant',
+      type: 'HYPERMARKET',
+      ownerId: new Types.ObjectId(user.id),
+      address: {
+        street: 'Avenue Principale',
+        city: 'Tunis',
+        postalCode: '1000',
+        country: 'Tunisie',
+      },
+      location: {
+        type: 'Point',
+        coordinates: [10.1815, 36.8065], // Tunis center
+      },
+      openingHours: '08:00 - 22:00, 7j/7',
+      photos: [],
+      contactEmail: user.email,
+      contactPhone: '+216 71 000 000',
+      isActive: true,
+    });
+  }
+  return toPublicStore(store);
+}
+
+export async function updateStore(user: Principal, input: z.infer<typeof updateStoreBody>) {
+  const store = await Store.findOneAndUpdate(
+    { ownerId: new Types.ObjectId(user.id) },
+    {
+      $set: {
+        name: input.name,
+        chain: input.chain,
+        type: input.type,
+        address: input.address,
+        location: {
+          type: 'Point',
+          coordinates: [input.location.lng, input.location.lat],
+        },
+        openingHours: input.openingHours,
+        photos: input.photos,
+        contactEmail: input.contactEmail,
+        contactPhone: input.contactPhone,
+      },
+    },
+    { new: true, upsert: true },
+  );
+  return toPublicStore(store);
+}
+
+export async function listStores(filter?: { city?: string }) {
+  const query: Record<string, unknown> = { isActive: true };
+  if (filter?.city) {
+    query['address.city'] = new RegExp(filter.city, 'i');
+  }
+  const stores = await Store.find(query).sort({ name: 1 }).limit(100);
+  return stores.map(toPublicStore);
+}
+
+// ==========================================
+// ZONES
+// ==========================================
+export async function listZonesForStore(user: Principal) {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) return [];
+  const zones = await SpaceZone.find({ storeId: store._id }).sort({ order: 1, name: 1 });
+  return zones.map(toPublicSpaceZone);
+}
+
+export async function createZone(user: Principal, input: z.infer<typeof createZoneBody>) {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) throw new HttpError(404, 'Store profile not found. Please create your store profile first.');
+  const zone = await SpaceZone.create({
+    storeId: store._id,
+    name: input.name,
+    description: input.description,
+    color: input.color,
+    order: input.order,
+  });
+  return toPublicSpaceZone(zone);
+}
+
+// ==========================================
+// PROMOTION SPACES
+// ==========================================
+export async function listSpacesForStore(user: Principal) {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) return [];
+  const spaces = await PromotionSpace.find({ storeId: store._id }).sort({ createdAt: -1 });
+  return spaces.map(toPublicPromotionSpace);
+}
+
+export async function createSpace(user: Principal, input: z.infer<typeof createSpaceBody>) {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) throw new HttpError(404, 'Store profile not found');
+
+  const zone = await SpaceZone.findOne({
+    _id: new Types.ObjectId(input.zoneId),
+    storeId: store._id,
+  });
+  if (!zone) throw new HttpError(404, 'Space zone not found in your store');
+
+  const space = await PromotionSpace.create({
+    storeId: store._id,
+    zoneId: zone._id,
+    name: input.name,
+    surfaceArea: input.surfaceArea,
+    agentCapacity: input.agentCapacity,
+    allowedActivities: input.allowedActivities,
+    equipmentProvided: input.equipmentProvided,
+    photos: input.photos,
+    locationDetails: input.locationDetails,
+    floorSpot: input.floorSpot,
+    status: 'ACTIVE',
+  });
+  return toPublicPromotionSpace(space);
+}
+
+export async function updateSpace(user: Principal, id: string, input: z.infer<typeof updateSpaceBody>) {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) throw new HttpError(404, 'Store profile not found');
+
+  const space = await PromotionSpace.findOne({
+    _id: new Types.ObjectId(id),
+    storeId: store._id,
+  });
+  if (!space) throw new HttpError(404, 'Promotion space not found');
+
+  if (input.name !== undefined) space.name = input.name;
+  if (input.surfaceArea !== undefined) space.surfaceArea = input.surfaceArea;
+  if (input.agentCapacity !== undefined) space.agentCapacity = input.agentCapacity;
+  if (input.allowedActivities !== undefined) space.allowedActivities = input.allowedActivities;
+  if (input.equipmentProvided !== undefined) space.equipmentProvided = input.equipmentProvided;
+  if (input.photos !== undefined) space.photos = input.photos;
+  if (input.locationDetails !== undefined) space.locationDetails = input.locationDetails;
+  if (input.floorSpot !== undefined) space.floorSpot = input.floorSpot;
+  if (input.status !== undefined) space.status = input.status;
+  if (input.zoneId !== undefined) {
+    const zone = await SpaceZone.findOne({ _id: new Types.ObjectId(input.zoneId), storeId: store._id });
+    if (!zone) throw new HttpError(404, 'Zone not found');
+    space.zoneId = zone._id;
+  }
+
+  await space.save();
+  return toPublicPromotionSpace(space);
+}
+
+export async function deleteSpace(user: Principal, id: string) {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) throw new HttpError(404, 'Store not found');
+
+  const space = await PromotionSpace.findOne({
+    _id: new Types.ObjectId(id),
+    storeId: store._id,
+  });
+  if (!space) throw new HttpError(404, 'Space not found');
+
+  // Check active bookings
+  const activeBookings = await Booking.countDocuments({
+    spaceId: space._id,
+    status: { $in: ['ACCEPTED', 'PENDING'] },
+    endsAt: { $gte: new Date() },
+  });
+  if (activeBookings > 0) {
+    throw new HttpError(400, 'Impossible de supprimer un espace ayant des réservations en cours ou à venir');
+  }
+
+  await PromotionSpace.deleteOne({ _id: space._id });
+  await SpaceOffer.deleteMany({ spaceId: space._id });
+  return { success: true };
+}
+
+// ==========================================
+// OFFERS & MARKETPLACE
+// ==========================================
+export async function createOffer(user: Principal, input: z.infer<typeof createOfferBody>) {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) throw new HttpError(404, 'Store not found');
+
+  const space = await PromotionSpace.findOne({
+    _id: new Types.ObjectId(input.spaceId),
+    storeId: store._id,
+  });
+  if (!space) throw new HttpError(404, 'Space not found in your store');
+
+  const offer = await SpaceOffer.create({
+    spaceId: space._id,
+    storeId: store._id,
+    title: input.title,
+    description: input.description,
+    pricePerDay: input.pricePerDay,
+    pricePerWeek: input.pricePerWeek,
+    pricePerCampaign: input.pricePerCampaign,
+    minDurationDays: input.minDurationDays,
+    maxDurationDays: input.maxDurationDays,
+    restrictions: input.restrictions,
+    isPublished: input.isPublished,
+  });
+  return toPublicSpaceOffer(offer);
+}
+
+export async function listMarketplaceOffers(filters?: {
+  city?: string;
+  minSurface?: number;
+  maxPricePerDay?: number;
+}) {
+  const offerQuery: Record<string, unknown> = { isPublished: true };
+  if (filters?.maxPricePerDay) {
+    offerQuery.pricePerDay = { $lte: filters.maxPricePerDay };
+  }
+
+  const offers = await SpaceOffer.find(offerQuery).sort({ pricePerDay: 1 }).limit(100);
+  const spaceIds = offers.map((o) => o.spaceId);
+  const storeIds = offers.map((o) => o.storeId);
+
+  const [spaces, stores] = await Promise.all([
+    PromotionSpace.find({ _id: { $in: spaceIds }, status: 'ACTIVE' }),
+    Store.find({ _id: { $in: storeIds }, isActive: true }),
+  ]);
+
+  const spaceMap = new Map(spaces.map((s) => [String(s._id), toPublicPromotionSpace(s)]));
+  const storeMap = new Map(stores.map((s) => [String(s._id), toPublicStore(s)]));
+
+  return offers
+    .map((o) => {
+      const sp = spaceMap.get(String(o.spaceId));
+      const st = storeMap.get(String(o.storeId));
+      if (!sp || !st) return null;
+      if (filters?.city && !st.address.city.toLowerCase().includes(filters.city.toLowerCase())) {
+        return null;
+      }
+      if (filters?.minSurface && sp.surfaceArea < filters.minSurface) {
+        return null;
+      }
+      return {
+        ...toPublicSpaceOffer(o),
+        space: sp,
+        store: st,
+      };
+    })
+    .filter(Boolean);
+}
+
+// ==========================================
+// BOOKINGS & CONFLICTS
+// ==========================================
+export async function isSpaceAvailable(spaceId: Types.ObjectId, startsAt: Date, endsAt: Date, excludeBookingId?: Types.ObjectId) {
+  const query: Record<string, unknown> = {
+    spaceId,
+    status: 'ACCEPTED',
+    $or: [
+      { startsAt: { $lte: endsAt }, endsAt: { $gte: startsAt } },
+    ],
+  };
+  if (excludeBookingId) {
+    query._id = { $ne: excludeBookingId };
+  }
+  const conflict = await Booking.findOne(query);
+  return !conflict;
+}
+
+export async function createBookingRequest(user: Principal, input: z.infer<typeof createBookingBody>) {
+  const startsAt = parseUtcMidnight(input.startsAt);
+  const endsAt = parseUtcMidnight(input.endsAt);
+
+  if (startsAt > endsAt) {
+    throw new HttpError(400, 'La date de début doit être antérieure à la date de fin');
+  }
+
+  const space = await PromotionSpace.findById(new Types.ObjectId(input.spaceId));
+  if (!space || space.status !== 'ACTIVE') {
+    throw new HttpError(404, 'Espace promotionnel indisponible ou introuvable');
+  }
+
+  const available = await isSpaceAvailable(space._id, startsAt, endsAt);
+  if (!available) {
+    throw new HttpError(409, 'Cet espace est déjà réservé sur cette période', 'SPACE_CONFLICT');
+  }
+
+  const days = daysInclusive(startsAt, endsAt);
+  const totalPrice = days * input.proposedDailyRate;
+
+  const booking = await Booking.create({
+    spaceId: space._id,
+    storeId: space.storeId,
+    companyId: new Types.ObjectId(user.id),
+    startsAt,
+    endsAt,
+    proposedDailyRate: input.proposedDailyRate,
+    totalPrice,
+    activityType: input.activityType,
+    status: 'PENDING',
+    notes: input.notes,
+    negotiation: [
+      {
+        senderId: new Types.ObjectId(user.id),
+        role: 'COMPANY',
+        message: input.notes || 'Demande initiale de réservation',
+        proposedDailyRate: input.proposedDailyRate,
+        proposedDates: { startsAt, endsAt },
+        createdAt: new Date(),
+      },
+    ],
+  });
+
+  return toPublicBooking(booking);
+}
+
+export async function respondToBooking(user: Principal, bookingId: string, input: z.infer<typeof respondBookingBody>) {
+  const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+  if (!store) throw new HttpError(404, 'Store not found');
+
+  const booking = await Booking.findOne({
+    _id: new Types.ObjectId(bookingId),
+    storeId: store._id,
+  });
+  if (!booking) throw new HttpError(404, 'Demande de réservation introuvable');
+
+  if (booking.status === 'ACCEPTED' || booking.status === 'CANCELLED') {
+    throw new HttpError(400, `Impossible de modifier une réservation au statut ${booking.status}`);
+  }
+
+  if (input.action === 'ACCEPT') {
+    const available = await isSpaceAvailable(booking.spaceId, booking.startsAt, booking.endsAt, booking._id);
+    if (!available) {
+      throw new HttpError(409, 'Conflit de calendrier : un autre créneau a déjà été confirmé sur ces dates');
+    }
+    booking.status = 'ACCEPTED';
+  } else if (input.action === 'REFUSE') {
+    booking.status = 'REFUSED';
+  } else if (input.action === 'COUNTER') {
+    booking.status = 'COUNTER_OFFER';
+    if (input.counterDailyRate) {
+      booking.proposedDailyRate = input.counterDailyRate;
+      const days = daysInclusive(booking.startsAt, booking.endsAt);
+      booking.totalPrice = days * input.counterDailyRate;
+    }
+    if (input.counterDates) {
+      booking.startsAt = parseUtcMidnight(input.counterDates.startsAt);
+      booking.endsAt = parseUtcMidnight(input.counterDates.endsAt);
+      const days = daysInclusive(booking.startsAt, booking.endsAt);
+      booking.totalPrice = days * booking.proposedDailyRate;
+    }
+  }
+
+  booking.negotiation.push({
+    senderId: new Types.ObjectId(user.id),
+    role: 'HYPERMARKET',
+    message: input.message,
+    proposedDailyRate: input.counterDailyRate,
+    proposedDates: input.counterDates
+      ? {
+          startsAt: parseUtcMidnight(input.counterDates.startsAt),
+          endsAt: parseUtcMidnight(input.counterDates.endsAt),
+        }
+      : undefined,
+    createdAt: new Date(),
+  });
+
+  await booking.save();
+  return toPublicBooking(booking);
+}
+
+export async function listBookingsForUser(user: Principal) {
+  let query: Record<string, unknown> = {};
+  if (user.role === 'HYPERMARKET') {
+    const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+    if (!store) return [];
+    query = { storeId: store._id };
+  } else if (user.role === 'COMPANY') {
+    query = { companyId: new Types.ObjectId(user.id) };
+  } else {
+    throw new HttpError(403, 'Rôle non autorisé à consulter les réservations');
+  }
+
+  const bookings = await Booking.find(query).sort({ startsAt: -1 }).limit(100);
+  return bookings.map(toPublicBooking);
+}
+
+export async function getBookingCalendar(user: Principal, spaceId?: string) {
+  let storeId: Types.ObjectId | null = null;
+  if (user.role === 'HYPERMARKET') {
+    const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
+    if (!store) return [];
+    storeId = store._id;
+  }
+
+  const query: Record<string, unknown> = {
+    status: { $in: ['ACCEPTED', 'PENDING'] },
+  };
+  if (storeId) query.storeId = storeId;
+  if (spaceId) query.spaceId = new Types.ObjectId(spaceId);
+
+  const bookings = await Booking.find(query).sort({ startsAt: 1 });
+  return bookings.map((b) => ({
+    id: String(b._id),
+    spaceId: String(b.spaceId),
+    startsAt: b.startsAt,
+    endsAt: b.endsAt,
+    status: b.status,
+  }));
+}
