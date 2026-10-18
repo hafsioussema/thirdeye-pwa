@@ -176,6 +176,19 @@ export const offerResponse = z.object({
 });
 
 // --- Booking ---
+export const standCustomizationSchema = z.strictObject({
+  brandName: z.string().min(1).max(60).optional(),
+  primaryColor: z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+  layout: z.enum(['SAMPLING', 'RECEPTION', 'SHOWCASE']).optional(),
+  accessories: z
+    .strictObject({
+      ledGlow: z.boolean().optional(),
+      brochureRack: z.boolean().optional(),
+      rollupBanner: z.boolean().optional(),
+    })
+    .optional(),
+});
+
 export const createBookingBody = z.strictObject({
   spaceId: z.string().regex(/^[0-9a-f]{24}$/i),
   startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
@@ -183,6 +196,7 @@ export const createBookingBody = z.strictObject({
   activityType: z.enum(ALLOWED_ACTIVITIES),
   proposedDailyRate: z.number().min(1),
   notes: z.string().max(500).optional(),
+  customization: standCustomizationSchema.optional(),
 });
 
 export const respondBookingBody = z.strictObject({
@@ -210,6 +224,7 @@ export const bookingResponse = z.object({
   activityType: z.enum(ALLOWED_ACTIVITIES),
   status: z.enum(BOOKING_STATUSES),
   notes: z.string().nullable(),
+  customization: standCustomizationSchema.nullable().optional(),
   negotiation: z.array(
     z.object({
       senderId: z.string(),

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
-import { Store3DScene, type Stand3D } from './store-3d-scene';
+import { Store3DScene, type Stand3D, type StandCustomizationConfig } from './store-3d-scene';
 import type { FloorPlan } from '@/lib/spaces/floor-plan';
 
 export interface Store3DCanvasProps {
@@ -10,6 +10,7 @@ export interface Store3DCanvasProps {
   onSelectStand: (id: string) => void;
   drawMode: boolean;
   onPlaceStand: (coords: { x: number; y: number; surfaceArea: number }) => void;
+  customization?: StandCustomizationConfig;
 }
 
 export default function Store3DCanvas(props: Store3DCanvasProps) {

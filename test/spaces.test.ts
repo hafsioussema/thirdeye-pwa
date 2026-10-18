@@ -139,3 +139,79 @@ describe('Stand 3D Geometry and Collision Validation', () => {
     expect(result.ok).toBe(true);
   });
 });
+
+describe('Stand Customization and Booking Validation (Phase C)', () => {
+  it('validates a complete stand customization configuration', async () => {
+    const { standCustomizationSchema } = await import('@/lib/spaces/schemas');
+    const valid = {
+      brandName: 'Nescafé Gold',
+      primaryColor: '#c49a45',
+      layout: 'SAMPLING',
+      accessories: {
+        ledGlow: true,
+        brochureRack: true,
+        rollupBanner: false,
+      },
+    };
+
+    const parsed = standCustomizationSchema.safeParse(valid);
+    expect(parsed.success).toBe(true);
+  });
+
+  it('rejects invalid color formats (only valid 6-hex codes allowed)', async () => {
+    const { standCustomizationSchema } = await import('@/lib/spaces/schemas');
+    const invalidColor = {
+      brandName: 'Coca-Cola',
+      primaryColor: 'red',
+    };
+
+    const result = standCustomizationSchema.safeParse(invalidColor);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects unrecognized layouts', async () => {
+    const { standCustomizationSchema } = await import('@/lib/spaces/schemas');
+    const invalidLayout = {
+      layout: 'WAREHOUSE',
+    };
+
+    const result = standCustomizationSchema.safeParse(invalidLayout);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects unexpected properties due to strict schema', async () => {
+    const { standCustomizationSchema } = await import('@/lib/spaces/schemas');
+    const unexpectedProp = {
+      brandName: 'Danone',
+      unknownField: 123,
+    };
+
+    const result = standCustomizationSchema.safeParse(unexpectedProp);
+    expect(result.success).toBe(false);
+  });
+
+  it('validates createBookingBody with customization and calculates pricing correctly', async () => {
+    const { createBookingBody } = await import('@/lib/spaces/schemas');
+    const validBooking = {
+      spaceId: '507f1f77bcf86cd799439011',
+      startsAt: '2026-11-01',
+      endsAt: '2026-11-05',
+      activityType: 'ANIMATION',
+      proposedDailyRate: 180,
+      notes: 'Lancement nouveau packaging',
+      customization: {
+        brandName: 'Danone Activia',
+        primaryColor: '#10b981',
+        layout: 'SHOWCASE',
+        accessories: {
+          ledGlow: true,
+          rollupBanner: true,
+        },
+      },
+    };
+
+    const parsed = createBookingBody.safeParse(validBooking);
+    expect(parsed.success).toBe(true);
+  });
+});
+

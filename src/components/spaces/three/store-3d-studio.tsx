@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useSyncExternalStore } from 'react';
+import { useState, useRef, useSyncExternalStore, useMemo } from 'react';
 
 const emptySubscribe = () => () => {};
 function useMounted() {
@@ -17,12 +17,16 @@ import {
   CheckCircle2,
   Building2,
   AlertCircle,
+  Palette,
+  Calendar,
+  Layers,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { ALLOWED_ACTIVITIES } from '@/models/PromotionSpace';
 import {
   CARREFOUR_FLOOR_PLAN,
   GEANT_FLOOR_PLAN,
@@ -35,12 +39,13 @@ import {
   type PlanRecommendation,
   type StoreBlueprintTemplate,
 } from '@/lib/spaces/ai-plan';
-import type { Stand3D } from './store-3d-scene';
+import type { Stand3D, StandCustomizationConfig } from './store-3d-scene';
 import Store3DCanvas from './store-3d-canvas';
 
 interface Store3DStudioProps {
   storeId?: string;
   storeName?: string;
+  userRole?: 'HYPERMARKET' | 'COMPANY' | 'ADMIN';
   initialFloorPlan?: FloorPlan;
   initialZones: { id: string; name: string }[];
   initialSpaces: {
@@ -83,6 +88,27 @@ export function Store3DStudio({
   const [showAiPanel, setShowAiPanel] = useState(true);
   const [notification, setNotification] = useState<string | null>(null);
   const [notificationType, setNotificationType] = useState<'info' | 'error'>('info');
+
+  // Stand Customizer State (3D live feedback)
+  const [customization, setCustomization] = useState<StandCustomizationConfig>({
+    brandName: 'Ma Marque',
+    primaryColor: '#8b5cf6',
+    layout: 'SAMPLING',
+    accessories: {
+      ledGlow: true,
+      brochureRack: true,
+      rollupBanner: true,
+    },
+  });
+  const [inspectorTab, setInspectorTab] = useState<'info' | 'customize' | 'book'>('info');
+
+  // Booking Form State
+  const [bookingStartsAt, setBookingStartsAt] = useState('2026-11-01');
+  const [bookingEndsAt, setBookingEndsAt] = useState('2026-11-05');
+  const [bookingRate, setBookingRate] = useState('120');
+  const [bookingActivity, setBookingActivity] = useState<string>('ANIMATION');
+  const [bookingNotes, setBookingNotes] = useState('');
+  const [isSubmittingBooking, setIsSubmittingBooking] = useState(false);
 
   // New Stand Placement State
   const [pendingPlacement, setPendingPlacement] = useState<{
@@ -303,6 +329,55 @@ export function Store3DStudio({
     }
   };
 
+  const bookingDays = useMemo(() => {
+    try {
+      const start = new Date(bookingStartsAt);
+      const end = new Date(bookingEndsAt);
+      const diff = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
+      return Math.max(1, diff);
+    } catch {
+      return 1;
+    }
+  }, [bookingStartsAt, bookingEndsAt]);
+
+  const handleCreateBooking = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStand || isSubmittingBooking) return;
+
+    setIsSubmittingBooking(true);
+    try {
+      const res = await fetch('/api/bookings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          spaceId: selectedStand.id,
+          startsAt: bookingStartsAt,
+          endsAt: bookingEndsAt,
+          proposedDailyRate: Number(bookingRate) || 100,
+          activityType: bookingActivity,
+          notes: bookingNotes.trim() || undefined,
+          customization,
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Erreur lors de la réservation');
+      }
+
+      setNotificationType('info');
+      setNotification(`Demande de réservation envoyée pour le stand "${selectedStand.name}" !`);
+      setTimeout(() => setNotification(null), 4000);
+      setInspectorTab('info');
+    } catch (err: unknown) {
+      setNotificationType('error');
+      setNotification(err instanceof Error ? err.message : 'Erreur lors de la réservation');
+      setTimeout(() => setNotification(null), 4000);
+    } finally {
+      setIsSubmittingBooking(false);
+    }
+  };
+
   const pendingRecommendations = recommendations.filter((r) => r.status === 'PENDING');
 
   return (
@@ -466,6 +541,7 @@ export function Store3DStudio({
                 onSelectStand={(id: string) => setSelectedStandId(id)}
                 drawMode={drawMode}
                 onPlaceStand={handlePlaceStand}
+                customization={customization}
               />
             )}
           </div>
@@ -552,67 +628,368 @@ export function Store3DStudio({
             </Card>
           )}
 
-          {/* Stand Inspector / Details */}
-          {selectedStand && (
-            <Card className="p-4 bg-card border-input space-y-3">
-              <div className="flex items-start justify-between gap-2 border-b border-input pb-2.5">
-                <div>
-                  <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
-                    Stand sélectionné
-                  </span>
-                  <h3 className="font-bold text-base mt-0.5">{selectedStand.name}</h3>
-                </div>
-                <Badge
-                  tone={'isRecommended' in selectedStand && selectedStand.isRecommended ? 'warning' : 'success'}
-                  className="text-xs"
-                >
-                  {'isRecommended' in selectedStand && selectedStand.isRecommended ? 'Suggestion' : 'Actif'}
-                </Badge>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-2 rounded bg-muted/40">
-                  <span className="text-muted-foreground block text-[10px]">Surface</span>
-                  <strong className="text-sm">{selectedStand.surfaceArea} m²</strong>
-                </div>
-                <div className="p-2 rounded bg-muted/40">
-                  <span className="text-muted-foreground block text-[10px]">Capacité</span>
-                  <strong className="text-sm">
-                    {selectedStand.agentCapacity || 2} pers.
-                  </strong>
-                </div>
-              </div>
-
-              {'aiRationale' in selectedStand && selectedStand.aiRationale && (
-                <div className="text-xs p-2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200">
-                  <strong>Analyse IA :</strong> {selectedStand.aiRationale}
-                </div>
-              )}
-
-              {'allowedActivities' in selectedStand && (
-                <div>
-                  <span className="text-xs text-muted-foreground block mb-1">Activités :</span>
-                  <div className="flex flex-wrap gap-1">
-                    {selectedStand.allowedActivities?.map((act) => (
-                      <span key={act} className="px-2 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-medium">
-                        {act.replace('_', ' ')}
-                      </span>
-                    ))}
+          {/* Stand Inspector / Details / 3D Customizer / Booking */}
+          {selectedStand && (() => {
+            const isRec = 'isRecommended' in selectedStand && Boolean(selectedStand.isRecommended);
+            return (
+              <Card className="p-4 bg-card border-input space-y-3 shadow-md">
+                <div className="flex items-start justify-between gap-2 border-b border-input pb-2.5">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold tracking-wider text-muted-foreground">
+                      Stand sélectionné
+                    </span>
+                    <h3 className="font-bold text-base mt-0.5">{selectedStand.name}</h3>
                   </div>
+                  <Badge
+                    tone={isRec ? 'warning' : 'success'}
+                    className="text-xs"
+                  >
+                    {isRec ? 'Suggestion' : 'Actif'}
+                  </Badge>
+                </div>
+
+                {/* Inspector Tabs (for active database stands) */}
+                {!isRec ? (
+                  <div className="flex items-center gap-1 bg-muted/60 p-1 rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => setInspectorTab('info')}
+                      className={`flex-1 min-h-[36px] px-2 py-1 text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1.5 ${
+                        inspectorTab === 'info'
+                          ? 'bg-card text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <Layers className="size-3.5" />
+                      <span>Détails</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectorTab('customize')}
+                      className={`flex-1 min-h-[36px] px-2 py-1 text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1.5 ${
+                        inspectorTab === 'customize'
+                          ? 'bg-card text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <Palette className="size-3.5 text-primary" />
+                      <span>Personnaliser</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setInspectorTab('book')}
+                      className={`flex-1 min-h-[36px] px-2 py-1 text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1.5 ${
+                        inspectorTab === 'book'
+                          ? 'bg-card text-foreground shadow-sm'
+                          : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                    >
+                      <Calendar className="size-3.5 text-amber-500" />
+                      <span>Réserver</span>
+                    </button>
+                  </div>
+                ) : null}
+
+                {/* Tab 1: Info & Details */}
+                {(inspectorTab === 'info' || isRec) && (
+                <div className="space-y-3">
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    <div className="p-2 rounded bg-muted/40">
+                      <span className="text-muted-foreground block text-[10px]">Surface</span>
+                      <strong className="text-sm">{selectedStand.surfaceArea} m²</strong>
+                    </div>
+                    <div className="p-2 rounded bg-muted/40">
+                      <span className="text-muted-foreground block text-[10px]">Capacité</span>
+                      <strong className="text-sm">
+                        {selectedStand.agentCapacity || 2} pers.
+                      </strong>
+                    </div>
+                  </div>
+
+                  {'aiRationale' in selectedStand && selectedStand.aiRationale && (
+                    <div className="text-xs p-2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200">
+                      <strong>Analyse IA :</strong> {selectedStand.aiRationale}
+                    </div>
+                  )}
+
+                  {'allowedActivities' in selectedStand && (
+                    <div>
+                      <span className="text-xs text-muted-foreground block mb-1">Activités permises :</span>
+                      <div className="flex flex-wrap gap-1">
+                        {selectedStand.allowedActivities?.map((act) => (
+                          <span
+                            key={act}
+                            className="px-2 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-medium"
+                          >
+                            {act.replace('_', ' ')}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {'isRecommended' in selectedStand && selectedStand.isRecommended ? (
+                    <Button
+                      className="w-full min-h-[44px] text-xs justify-center"
+                      onClick={() => handleConfirmRecommendation(selectedStand as PlanRecommendation)}
+                    >
+                      <Check className="size-3.5 me-1.5" />
+                      Confirmer et créer ce stand
+                    </Button>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2 pt-1">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-[44px] text-xs justify-center flex items-center gap-1.5"
+                        onClick={() => setInspectorTab('customize')}
+                      >
+                        <Palette className="size-3.5 text-primary" />
+                        <span>Personnaliser 3D</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        className="min-h-[44px] text-xs justify-center flex items-center gap-1.5"
+                        onClick={() => setInspectorTab('book')}
+                      >
+                        <Calendar className="size-3.5" />
+                        <span>Réserver</span>
+                      </Button>
+                    </div>
+                  )}
                 </div>
               )}
 
-              {'isRecommended' in selectedStand && selectedStand.isRecommended ? (
-                <Button
-                  className="w-full min-h-[40px] text-xs justify-center"
-                  onClick={() => handleConfirmRecommendation(selectedStand as PlanRecommendation)}
-                >
-                  <Check className="size-3.5 me-1.5" />
-                  Confirmer et créer ce stand
-                </Button>
-              ) : null}
+              {/* Tab 2: 3D Stand Customizer */}
+              {inspectorTab === 'customize' && !('isRecommended' in selectedStand && selectedStand.isRecommended) && (
+                <div className="space-y-3.5 text-xs animate-in fade-in-50">
+                  {/* Brand Name Input */}
+                  <div>
+                    <Label htmlFor="cust-brand-name" className="text-xs font-semibold block mb-1">
+                      Enseigne / Nom de marque (affiché en 3D)
+                    </Label>
+                    <Input
+                      id="cust-brand-name"
+                      value={customization.brandName || ''}
+                      onChange={(e) =>
+                        setCustomization((prev) => ({ ...prev, brandName: e.target.value }))
+                      }
+                      placeholder="ex: Danone, Samsung, Coca-Cola..."
+                      className="min-h-[44px] text-xs"
+                    />
+                  </div>
+
+                  {/* Signature Color Swatches */}
+                  <div>
+                    <Label className="text-xs font-semibold block mb-1.5">Couleur signature</Label>
+                    <div className="grid grid-cols-6 gap-1.5">
+                      {[
+                        { name: 'Violet Pop', hex: '#8b5cf6' },
+                        { name: 'Bleu Royal', hex: '#2563eb' },
+                        { name: 'Rouge Rubis', hex: '#dc2626' },
+                        { name: 'Vert Émeraude', hex: '#059669' },
+                        { name: 'Or Ambré', hex: '#d97706' },
+                        { name: 'Anthracite', hex: '#0f172a' },
+                      ].map((c) => (
+                        <button
+                          key={c.hex}
+                          type="button"
+                          onClick={() =>
+                            setCustomization((prev) => ({ ...prev, primaryColor: c.hex }))
+                          }
+                          style={{ backgroundColor: c.hex }}
+                          className={`size-8 rounded-lg transition-transform min-h-[36px] min-w-[36px] ${
+                            customization.primaryColor === c.hex
+                              ? 'ring-2 ring-primary ring-offset-2 scale-105'
+                              : 'opacity-80 hover:opacity-100'
+                          }`}
+                          title={c.name}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Stand Layout Modes */}
+                  <div>
+                    <Label className="text-xs font-semibold block mb-1.5">Configuration d&apos;agencement</Label>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {[
+                        { id: 'SAMPLING', label: 'Dégustation', desc: 'Comptoir & vitrine' },
+                        { id: 'RECEPTION', label: 'Accueil', desc: 'Comptoir & tabourets' },
+                        { id: 'SHOWCASE', label: 'Lancement', desc: 'Vitrine produit' },
+                      ].map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          onClick={() =>
+                            setCustomization((prev) => ({
+                              ...prev,
+                              layout: l.id as 'SAMPLING' | 'RECEPTION' | 'SHOWCASE',
+                            }))
+                          }
+                          className={`p-2 rounded-lg border text-start transition-all min-h-[44px] ${
+                            customization.layout === l.id
+                              ? 'border-primary bg-primary/10 text-primary font-bold shadow-sm'
+                              : 'border-input bg-card text-muted-foreground hover:bg-muted'
+                          }`}
+                        >
+                          <span className="block text-xs font-semibold">{l.label}</span>
+                          <span className="block text-[10px] opacity-75">{l.desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Accessories Toggles */}
+                  <div className="space-y-1.5">
+                    <Label className="text-xs font-semibold block">Accessoires & Équipements</Label>
+                    <label className="flex items-center justify-between p-2 rounded-lg border border-input text-xs cursor-pointer hover:bg-muted/40 min-h-[44px]">
+                      <span>Bandeau lumineux LED</span>
+                      <input
+                        type="checkbox"
+                        checked={customization.accessories?.ledGlow ?? true}
+                        onChange={(e) =>
+                          setCustomization((prev) => ({
+                            ...prev,
+                            accessories: { ...prev.accessories, ledGlow: e.target.checked },
+                          }))
+                        }
+                        className="size-4 rounded accent-primary"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between p-2 rounded-lg border border-input text-xs cursor-pointer hover:bg-muted/40 min-h-[44px]">
+                      <span>Présentoir brochures acrylique</span>
+                      <input
+                        type="checkbox"
+                        checked={customization.accessories?.brochureRack ?? true}
+                        onChange={(e) =>
+                          setCustomization((prev) => ({
+                            ...prev,
+                            accessories: { ...prev.accessories, brochureRack: e.target.checked },
+                          }))
+                        }
+                        className="size-4 rounded accent-primary"
+                      />
+                    </label>
+                    <label className="flex items-center justify-between p-2 rounded-lg border border-input text-xs cursor-pointer hover:bg-muted/40 min-h-[44px]">
+                      <span>Totem Roll-up de marque</span>
+                      <input
+                        type="checkbox"
+                        checked={customization.accessories?.rollupBanner ?? true}
+                        onChange={(e) =>
+                          setCustomization((prev) => ({
+                            ...prev,
+                            accessories: { ...prev.accessories, rollupBanner: e.target.checked },
+                          }))
+                        }
+                        className="size-4 rounded accent-primary"
+                      />
+                    </label>
+                  </div>
+
+                  <Button
+                    type="button"
+                    className="w-full min-h-[44px] text-xs justify-center mt-2 flex items-center gap-1.5"
+                    onClick={() => setInspectorTab('book')}
+                  >
+                    <Calendar className="size-3.5" />
+                    <span>Valider et réserver ce stand</span>
+                  </Button>
+                </div>
+              )}
+
+              {/* Tab 3: Booking Form Submission */}
+              {inspectorTab === 'book' && !('isRecommended' in selectedStand && selectedStand.isRecommended) && (
+                <form onSubmit={handleCreateBooking} className="space-y-3 text-xs animate-in fade-in-50">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label htmlFor="book-start" className="text-xs">Date début</Label>
+                      <Input
+                        id="book-start"
+                        type="date"
+                        value={bookingStartsAt}
+                        onChange={(e) => setBookingStartsAt(e.target.value)}
+                        className="min-h-[44px] text-xs"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="book-end" className="text-xs">Date fin</Label>
+                      <Input
+                        id="book-end"
+                        type="date"
+                        value={bookingEndsAt}
+                        onChange={(e) => setBookingEndsAt(e.target.value)}
+                        className="min-h-[44px] text-xs"
+                        required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <Label htmlFor="book-rate" className="text-xs">Tarif proposé (TND/j)</Label>
+                      <Input
+                        id="book-rate"
+                        type="number"
+                        min="1"
+                        value={bookingRate}
+                        onChange={(e) => setBookingRate(e.target.value)}
+                        className="min-h-[44px] text-xs"
+                        required
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="book-activity" className="text-xs">Activité</Label>
+                      <select
+                        id="book-activity"
+                        value={bookingActivity}
+                        onChange={(e) => setBookingActivity(e.target.value)}
+                        className="w-full min-h-[44px] px-2 py-1.5 rounded-lg border border-input bg-background text-xs"
+                      >
+                        {ALLOWED_ACTIVITIES.map((act) => (
+                          <option key={act} value={act}>
+                            {act.replace('_', ' ')}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Summary Banner */}
+                  <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20 flex items-center justify-between text-xs">
+                    <span className="text-muted-foreground">
+                      Estimation ({bookingDays} j · {bookingRate} TND/j) :
+                    </span>
+                    <strong className="text-sm text-primary font-bold">
+                      {bookingDays * (Number(bookingRate) || 0)} TND
+                    </strong>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="book-notes" className="text-xs">Notes / Demande particulière</Label>
+                    <textarea
+                      id="book-notes"
+                      rows={2}
+                      value={bookingNotes}
+                      onChange={(e) => setBookingNotes(e.target.value)}
+                      placeholder="Précisez votre concept ou besoin en matériel..."
+                      className="w-full p-2 rounded-lg border border-input bg-background text-xs resize-none"
+                    />
+                  </div>
+
+                  <Button
+                    type="submit"
+                    disabled={isSubmittingBooking}
+                    className="w-full min-h-[44px] text-xs justify-center"
+                  >
+                    {isSubmittingBooking ? 'Envoi en cours...' : 'Envoyer la demande de réservation'}
+                  </Button>
+                </form>
+              )}
             </Card>
-          )}
+          );
+        })()}
         </div>
       </div>
 

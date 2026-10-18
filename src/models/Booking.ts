@@ -23,6 +23,17 @@ export interface NegotiationMessage {
   createdAt: Date;
 }
 
+export interface StandCustomizationData {
+  brandName?: string;
+  primaryColor?: string;
+  layout?: 'SAMPLING' | 'RECEPTION' | 'SHOWCASE';
+  accessories?: {
+    ledGlow?: boolean;
+    brochureRack?: boolean;
+    rollupBanner?: boolean;
+  };
+}
+
 export interface BookingDoc {
   _id: Types.ObjectId;
   spaceId: Types.ObjectId;
@@ -36,6 +47,7 @@ export interface BookingDoc {
   activityType: AllowedActivity;
   status: BookingStatus;
   notes?: string;
+  customization?: StandCustomizationData | null;
   negotiation: NegotiationMessage[];
   cancellationReason?: string;
   createdAt: Date;
@@ -75,6 +87,7 @@ const schema = new Schema<BookingDoc>(
       index: true,
     },
     notes: { type: String, trim: true, maxlength: 500 },
+    customization: { type: Schema.Types.Mixed, default: undefined },
     negotiation: { type: [negotiationSchema], default: [] },
     cancellationReason: { type: String, trim: true, maxlength: 300 },
   },
@@ -102,6 +115,7 @@ export function toPublicBooking(doc: BookingDoc) {
     activityType: doc.activityType,
     status: doc.status,
     notes: doc.notes ?? null,
+    customization: (doc.customization as StandCustomizationData | null | undefined) ?? null,
     negotiation: (doc.negotiation ?? []).map((n) => ({
       senderId: String(n.senderId),
       role: n.role,

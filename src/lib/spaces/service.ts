@@ -344,6 +344,7 @@ export async function createBookingRequest(user: Principal, input: z.infer<typeo
     activityType: input.activityType,
     status: 'PENDING',
     notes: input.notes,
+    customization: input.customization,
     negotiation: [
       {
         senderId: new Types.ObjectId(user.id),
