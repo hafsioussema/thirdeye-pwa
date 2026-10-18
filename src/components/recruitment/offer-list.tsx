@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Edit, CheckCircle, XCircle } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -29,12 +29,14 @@ type Offer = {
 
 type SkillOption = { id: string; name: string; category: string };
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+function formatDate(iso: string, locale: string): string {
+  const dateLocale = locale === "en" ? "en-GB" : "fr-FR";
+  return new Date(iso).toLocaleDateString(dateLocale, { day: "numeric", month: "short", year: "numeric" });
 }
 
-function formatPay(cents: number): string {
-  return (cents / 1000).toFixed(3).replace(/\.?0+$/, "");
+function formatPay(cents: number, locale: string): string {
+  const formatter = new Intl.NumberFormat(locale === "en" ? "en-GB" : "fr-FR", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  return formatter.format(cents / 1000);
 }
 
 type OfferCardProps = {
@@ -45,9 +47,10 @@ type OfferCardProps = {
   publishing: string | null;
   closing: string | null;
   t: ReturnType<typeof useTranslations<"recruitment.offers">>;
+  locale: string;
 };
 
-function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t }: OfferCardProps) {
+function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t, locale }: OfferCardProps) {
   const statusColors = {
     DRAFT: "bg-info-soft text-info",
     OPEN: "bg-success-soft text-success",
@@ -72,13 +75,12 @@ function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t }
       <p className="mb-4 line-clamp-2 text-sm text-muted-foreground">{offer.description}</p>
       <div className="mb-4 grid gap-2 text-sm">
         <div className="flex items-center gap-2">
-          <span className="font-medium">{t("detail.headcount", { count: offer.headcount })}:</span>
-          <span>{offer.headcount}</span>
+          <span>{t("detail.headcount", { count: offer.headcount })}</span>
         </div>
         <div className="flex items-center gap-2">
           <span className="font-medium">{t("detail.period")}:</span>
           <span>
-            {formatDate(offer.startDate)} - {formatDate(offer.endDate)}
+            {formatDate(offer.startDate, locale)} - {formatDate(offer.endDate, locale)}
           </span>
         </div>
         <div className="flex items-center gap-2">
@@ -87,7 +89,7 @@ function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t }
         <div className="flex items-center gap-2">
           <span className="font-medium">{t("detail.pay")}:</span>
           <span className="font-mono">
-            {formatPay(offer.payCents)} TND {t(`payUnits.${offer.payUnit}`).toLowerCase()}
+            {formatPay(offer.payCents, locale)} TND {t(`payUnits.${offer.payUnit}`).toLowerCase()}
           </span>
         </div>
       </div>
@@ -123,6 +125,7 @@ function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t }
 
 export function OfferList() {
   const t = useTranslations("recruitment.offers");
+  const locale = useLocale();
   const [offers, setOffers] = React.useState<Offer[]>([]);
   const [skills, setSkills] = React.useState<SkillOption[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -237,7 +240,7 @@ export function OfferList() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <p className="text-muted-foreground">Chargement…</p>
+        <p className="text-muted-foreground">{t("loading")}</p>
       </div>
     );
   }
@@ -266,7 +269,7 @@ export function OfferList() {
       ) : (
         <div className="grid gap-4">
           {offers.map((offer) => (
-            <OfferCard key={offer.id} offer={offer} onEdit={handleEdit} onPublish={handlePublish} onClose={handleClose} publishing={publishing} closing={closing} t={t} />
+            <OfferCard key={offer.id} offer={offer} onEdit={handleEdit} onPublish={handlePublish} onClose={handleClose} publishing={publishing} closing={closing} t={t} locale={locale} />
           ))}
         </div>
       )}

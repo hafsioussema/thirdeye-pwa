@@ -474,11 +474,11 @@
         "skill": "Compétence",
         "minPay": "Rémunération minimale",
         "search": "Rechercher",
-        "reset": "Réinitialiser"
+        "reset": "Réinitialiser",
+        "all": "Toutes"
       },
       "detail": {
-        "headcount": "{count} poste",
-        "headcount_plural": "{count} postes",
+        "headcount": "{count, plural, one {# poste} other {# postes}}",
         "period": "Période",
         "schedule": "Horaires",
         "pay": "Rémunération",
@@ -526,7 +526,8 @@
         "friday": "Vendredi",
         "saturday": "Samedi",
         "sunday": "Dimanche"
-      }
+      },
+      "loading": "Chargement…"
     },
     "applications": {
       "myApplications": {
@@ -616,7 +617,8 @@
         "experience": "Expérience",
         "brandExperience": "Expérience marque",
         "proximity": "Proximité"
-      }
+      },
+      "loading": "Chargement…"
     }
   }
 }

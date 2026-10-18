@@ -1,7 +1,7 @@
 "use client";
 
 import { Search, ChevronDown, ChevronUp } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -28,12 +28,14 @@ type Offer = {
 
 type SkillOption = { id: string; name: string; category: string };
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+function formatDate(iso: string, locale: string): string {
+  const dateLocale = locale === "en" ? "en-GB" : "fr-FR";
+  return new Date(iso).toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric" });
 }
 
-function formatPay(cents: number): string {
-  return (cents / 1000).toFixed(3).replace(/\.?0+$/, "");
+function formatPay(cents: number, locale: string): string {
+  const formatter = new Intl.NumberFormat(locale === "en" ? "en-GB" : "fr-FR", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  return formatter.format(cents / 1000);
 }
 
 type OfferDetailProps = {
@@ -44,9 +46,10 @@ type OfferDetailProps = {
   onApply: (offerId: string) => Promise<void>;
   applying: boolean;
   t: ReturnType<typeof useTranslations<"recruitment.offers">>;
+  locale: string;
 };
 
-function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, t }: OfferDetailProps) {
+function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, t, locale }: OfferDetailProps) {
   const offerSkills = skills.filter((s) => offer.requiredSkills.includes(s.id));
   const daysText = offer.schedule.days.map((d) => t(`daysOfWeek.${d}`)).join(", ");
 
@@ -73,10 +76,10 @@ function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, t }
         <div className="border-t border-border px-5 pb-5 pt-4">
           <div className="mb-4 grid gap-3 text-sm">
             <div>
-              <span className="font-semibold">{t("detail.headcount", { count: offer.headcount })}:</span> {offer.headcount}
+              <span>{t("detail.headcount", { count: offer.headcount })}</span>
             </div>
             <div>
-              <span className="font-semibold">{t("detail.period")}:</span> {formatDate(offer.startDate)} - {formatDate(offer.endDate)}
+              <span className="font-semibold">{t("detail.period")}:</span> {formatDate(offer.startDate, locale)} - {formatDate(offer.endDate, locale)}
             </div>
             <div>
               <span className="font-semibold">{t("detail.schedule")}:</span> {daysText}, {offer.schedule.from} - {offer.schedule.to}
@@ -84,7 +87,7 @@ function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, t }
             <div>
               <span className="font-semibold">{t("detail.pay")}:</span>{" "}
               <span className="font-mono">
-                {formatPay(offer.payCents)} TND {t(`payUnits.${offer.payUnit}`).toLowerCase()}
+                {formatPay(offer.payCents, locale)} TND {t(`payUnits.${offer.payUnit}`).toLowerCase()}
               </span>
             </div>
             <div>
@@ -116,6 +119,7 @@ function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, t }
 
 export function AvailableOffers() {
   const t = useTranslations("recruitment.offers");
+  const locale = useLocale();
   const [offers, setOffers] = React.useState<Offer[]>([]);
   const [skills, setSkills] = React.useState<SkillOption[]>([]);
   const [loading, setLoading] = React.useState(true);
@@ -221,7 +225,7 @@ export function AvailableOffers() {
   if (loading && offers.length === 0) {
     return (
       <div className="flex items-center justify-center py-12">
-        <p className="text-muted-foreground">Chargement…</p>
+        <p className="text-muted-foreground">{t("loading")}</p>
       </div>
     );
   }
@@ -234,7 +238,7 @@ export function AvailableOffers() {
           <div className="grid gap-1.5">
             <Label htmlFor="filter-skill">{t("filters.skill")}</Label>
             <select id="filter-skill" name="skill" value={filters.skill} onChange={(e) => setFilters((f) => ({ ...f, skill: e.target.value }))} className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring">
-              <option value="">Toutes</option>
+              <option value="">{t("filters.all")}</option>
               {skills.map((skill) => (
                 <option key={skill.id} value={skill.id}>
                   {skill.name}
@@ -274,7 +278,7 @@ export function AvailableOffers() {
       ) : (
         <div className="grid gap-4">
           {offers.map((offer) => (
-            <OfferDetail key={offer.id} offer={offer} skills={skills} expanded={expandedId === offer.id} onToggle={() => toggleExpand(offer.id)} onApply={handleApply} applying={applying} t={t} />
+            <OfferDetail key={offer.id} offer={offer} skills={skills} expanded={expandedId === offer.id} onToggle={() => toggleExpand(offer.id)} onApply={handleApply} applying={applying} t={t} locale={locale} />
           ))}
         </div>
       )}

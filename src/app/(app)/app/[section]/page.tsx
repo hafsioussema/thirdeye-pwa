@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
+import { localeFor } from "@/i18n/locale";
 import { requireUser } from "@/lib/auth/server";
 import { homeRoute, navFor, sectionKeys } from "@/lib/nav";
 
@@ -15,7 +16,7 @@ export default async function Page({ params }: PageProps<"/app/[section]">) {
   const key = sectionKeys[section];
   const user = await requireUser({ next: `/app/${section}` });
   if (!key || !navFor[user.role].some((i) => i.href === `/app/${section}`)) notFound();
-  const t = await getTranslations("App");
+  const t = await getTranslations({ locale: localeFor(user.role), namespace: "App" });
   return (
     <div className="max-w-3xl">
       <PageHeader title={t(`nav.${key}`)} />

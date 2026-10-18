@@ -1,19 +1,37 @@
+import Link from "next/link";
+import { Briefcase } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { AvailableOffers } from "@/components/recruitment/available-offers";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
+import { localeFor } from "@/i18n/locale";
 
 export const instant = false;
 
 export const metadata = { title: "Offres disponibles" };
 
 export default async function Page() {
-  await requireRole([Role.SALES_PROMOTER, Role.PROJECT_MANAGER], { next: "/app/missions/disponibles" });
-  const t = await getTranslations("recruitment.offers");
+  const user = await requireRole([Role.SALES_PROMOTER, Role.PROJECT_MANAGER], { next: "/app/missions/disponibles" });
+  const locale = localeFor(user.role);
+  const t = await getTranslations({ locale, namespace: "recruitment.offers" });
+  const tNav = user.role === Role.PROJECT_MANAGER
+    ? await getTranslations({ locale, namespace: "App.nav" })
+    : null;
+
+  const backLink = tNav ? (
+    <Link
+      href="/app/offres"
+      className="flex min-h-11 items-center gap-2 rounded-pill border border-input px-4 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Briefcase className="size-4" aria-hidden="true" />
+      {tNav("offers")}
+    </Link>
+  ) : undefined;
+
   return (
     <div className="max-w-6xl">
-      <PageHeader title={t("titleAvailable")} />
+      <PageHeader title={t("titleAvailable")} action={backLink} />
       <AvailableOffers />
     </div>
   );

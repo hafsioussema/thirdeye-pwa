@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -25,12 +25,14 @@ type Application = {
   };
 };
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+function formatDate(iso: string, locale: string): string {
+  const dateLocale = locale === "en" ? "en-GB" : "fr-FR";
+  return new Date(iso).toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric" });
 }
 
-function formatPay(cents: number): string {
-  return (cents / 1000).toFixed(3).replace(/\.?0+$/, "");
+function formatPay(cents: number, locale: string): string {
+  const formatter = new Intl.NumberFormat(locale === "en" ? "en-GB" : "fr-FR", { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  return formatter.format(cents / 1000);
 }
 
 function getStatusColor(status: string): string {
@@ -55,9 +57,10 @@ type ApplicationCardProps = {
   onWithdraw: (id: string) => Promise<void>;
   withdrawing: boolean;
   t: ReturnType<typeof useTranslations<"recruitment.applications">>;
+  locale: string;
 };
 
-function ApplicationCard({ application, onWithdraw, withdrawing, t }: ApplicationCardProps) {
+function ApplicationCard({ application, onWithdraw, withdrawing, t, locale }: ApplicationCardProps) {
   const canWithdraw = application.status === "APPLIED" || application.status === "SHORTLISTED";
 
   async function handleWithdraw() {
@@ -78,23 +81,23 @@ function ApplicationCard({ application, onWithdraw, withdrawing, t }: Applicatio
 
       <div className="mb-4 grid gap-2 text-sm">
         <div>
-          <span className="font-semibold">{t("myApplications.period")}:</span> {formatDate(application.offer.startDate)} - {formatDate(application.offer.endDate)}
+          <span className="font-semibold">{t("myApplications.period")}:</span> {formatDate(application.offer.startDate, locale)} - {formatDate(application.offer.endDate, locale)}
         </div>
         <div>
           <span className="font-semibold">{t("myApplications.pay")}:</span>{" "}
           <span className="font-mono">
-            {formatPay(application.offer.payCents)} TND {t(`payUnits.${application.offer.payUnit}`).toLowerCase()}
+            {formatPay(application.offer.payCents, locale)} TND {t(`payUnits.${application.offer.payUnit}`).toLowerCase()}
           </span>
         </div>
         <div>
           <span className="font-semibold">{t("myApplications.score")}:</span> {application.score.toFixed(1)}/100
         </div>
         <div>
-          <span className="font-semibold">{t("myApplications.appliedAt")}:</span> {formatDate(application.appliedAt)}
+          <span className="font-semibold">{t("myApplications.appliedAt")}:</span> {formatDate(application.appliedAt, locale)}
         </div>
         {application.decidedAt && (
           <div>
-            <span className="font-semibold">{t("myApplications.decidedAt")}:</span> {formatDate(application.decidedAt)}
+            <span className="font-semibold">{t("myApplications.decidedAt")}:</span> {formatDate(application.decidedAt, locale)}
           </div>
         )}
       </div>
@@ -110,6 +113,7 @@ function ApplicationCard({ application, onWithdraw, withdrawing, t }: Applicatio
 
 export function MyApplications() {
   const t = useTranslations("recruitment.applications");
+  const locale = useLocale();
   const [applications, setApplications] = React.useState<Application[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -165,7 +169,7 @@ export function MyApplications() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <p className="text-muted-foreground">Chargement…</p>
+        <p className="text-muted-foreground">{t("loading")}</p>
       </div>
     );
   }
@@ -192,7 +196,7 @@ export function MyApplications() {
       ) : (
         <div className="grid gap-4">
           {applications.map((application) => (
-            <ApplicationCard key={application.id} application={application} onWithdraw={handleWithdraw} withdrawing={withdrawing} t={t} />
+            <ApplicationCard key={application.id} application={application} onWithdraw={handleWithdraw} withdrawing={withdrawing} t={t} locale={locale} />
           ))}
         </div>
       )}

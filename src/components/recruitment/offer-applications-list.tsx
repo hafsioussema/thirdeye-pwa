@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -39,8 +39,9 @@ type Offer = {
   status: string;
 };
 
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+function formatDate(iso: string, locale: string): string {
+  const dateLocale = locale === "en" ? "en-GB" : "fr-FR";
+  return new Date(iso).toLocaleDateString(dateLocale, { day: "numeric", month: "long", year: "numeric" });
 }
 
 function getStatusColor(status: string): string {
@@ -67,9 +68,10 @@ type ApplicationCardProps = {
   onReject: (id: string) => Promise<void>;
   processing: boolean;
   t: ReturnType<typeof useTranslations<"recruitment.applications">>;
+  locale: string;
 };
 
-function ApplicationCard({ application, onShortlist, onAccept, onReject, processing, t }: ApplicationCardProps) {
+function ApplicationCard({ application, onShortlist, onAccept, onReject, processing, t, locale }: ApplicationCardProps) {
   const [expanded, setExpanded] = React.useState(false);
 
   const canShortlist = application.status === "APPLIED";
@@ -135,11 +137,11 @@ function ApplicationCard({ application, onShortlist, onAccept, onReject, process
               </div>
             )}
             <div>
-              <span className="font-semibold">{t("offerApplications.appliedAt")}:</span> {formatDate(application.appliedAt)}
+              <span className="font-semibold">{t("offerApplications.appliedAt")}:</span> {formatDate(application.appliedAt, locale)}
             </div>
             {application.decidedAt && (
               <div>
-                <span className="font-semibold">{t("offerApplications.decidedAt")}:</span> {formatDate(application.decidedAt)}
+                <span className="font-semibold">{t("offerApplications.decidedAt")}:</span> {formatDate(application.decidedAt, locale)}
               </div>
             )}
           </div>
@@ -189,6 +191,7 @@ type OfferApplicationsListProps = {
 
 export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
   const t = useTranslations("recruitment.applications");
+  const locale = useLocale();
   const [applications, setApplications] = React.useState<Application[]>([]);
   const [offer, setOffer] = React.useState<Offer | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -296,7 +299,7 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <p className="text-muted-foreground">Chargement…</p>
+        <p className="text-muted-foreground">{t("loading")}</p>
       </div>
     );
   }
@@ -353,6 +356,7 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
               onReject={handleReject}
               processing={processing}
               t={t}
+              locale={locale}
             />
           ))}
         </div>
