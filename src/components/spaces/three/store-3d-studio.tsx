@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useSyncExternalStore, useMemo } from 'react';
+import { useState, useRef, useSyncExternalStore, useMemo, useEffect } from 'react';
 
 const emptySubscribe = () => () => {};
 function useMounted() {
@@ -138,6 +138,25 @@ export function Store3DStudio({
   const [isSavingOfficialPlan, setIsSavingOfficialPlan] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<'iso' | 'top' | 'front'>('iso');
 
+  const [acceptedSpaceIds, setAcceptedSpaceIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let isSubscribed = true;
+    fetch('/api/bookings/calendar')
+      .then((res) => (res.ok ? res.json() : []))
+      .then((items: Array<{ spaceId: string; status: string }>) => {
+        if (!isSubscribed) return;
+        const ids = new Set(
+          items.filter((item) => item.status === 'ACCEPTED').map((item) => item.spaceId),
+        );
+        setAcceptedSpaceIds(ids);
+      })
+      .catch(() => {});
+    return () => {
+      isSubscribed = false;
+    };
+  }, []);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Combine real database stands with AI recommendations for 3D visualization
@@ -154,6 +173,7 @@ export function Store3DStudio({
         y: 0.3 + Math.floor(idx / 3) * 0.25,
       },
       isRecommended: false,
+      isReserved: acceptedSpaceIds.has(s.id),
     })),
     // Pending AI recommendations not yet confirmed
     ...recommendations
@@ -818,6 +838,7 @@ export function Store3DStudio({
               ('isRecommended' in selectedStand && selectedStand.isRecommended) ||
               !/^[0-9a-f]{24}$/i.test(selectedStand.id)
             );
+            const isReserved = !isRec && acceptedSpaceIds.has(selectedStand.id);
             return (
               <Card className="p-4 bg-card border-input space-y-3 shadow-md">
                 <div className="flex items-start justify-between gap-2 border-b border-input pb-2.5">
@@ -828,10 +849,10 @@ export function Store3DStudio({
                     <h3 className="font-bold text-base mt-0.5">{selectedStand.name}</h3>
                   </div>
                   <Badge
-                    tone={isRec ? 'warning' : 'success'}
+                    tone={isRec ? 'warning' : isReserved ? 'neutral' : 'success'}
                     className="text-xs"
                   >
-                    {isRec ? 'Suggestion' : 'Actif'}
+                    {isRec ? 'Suggestion' : isReserved ? 'Réservé' : 'Actif'}
                   </Badge>
                 </div>
 

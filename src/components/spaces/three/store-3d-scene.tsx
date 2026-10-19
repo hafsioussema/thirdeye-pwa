@@ -22,6 +22,7 @@ export interface Stand3D {
   floorSpot: { x: number; y: number };
   isRecommended?: boolean;
   dailyRate?: number;
+  isReserved?: boolean;
 }
 
 export {
@@ -664,9 +665,10 @@ export function Store3DScene({
         const [x, y, z] = floorSpotToWorld(plan, stand.floorSpot);
         const isSelected = stand.id === selectedStandId;
         const { width, depth } = getStandDimensions(stand.surfaceArea);
+        const isReserved = stand.isReserved || stand.status !== 'ACTIVE';
         const badgeTexture = textureCache.getBadgeTexture(
           stand.name,
-          `${stand.status === 'ACTIVE' ? 'Libre' : 'Réservé'} · ${stand.surfaceArea} m²`,
+          `${isReserved ? 'Réservé' : 'Libre'} · ${stand.surfaceArea} m²`,
           isSelected,
           stand.isRecommended,
         );
@@ -692,9 +694,17 @@ export function Store3DScene({
             >
               <planeGeometry args={[width, depth]} />
               <meshStandardMaterial
-                color={isSelected ? '#8b5cf6' : stand.isRecommended ? '#f97316' : '#ec4899'}
+                color={
+                  isSelected
+                    ? '#8b5cf6'
+                    : isReserved
+                    ? '#64748b'
+                    : stand.isRecommended
+                    ? '#f97316'
+                    : '#ec4899'
+                }
                 transparent
-                opacity={isSelected ? 0.45 : 0.22}
+                opacity={isSelected ? 0.45 : isReserved ? 0.35 : 0.22}
                 roughness={0.3}
               />
             </mesh>
