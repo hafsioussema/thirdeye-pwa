@@ -68,6 +68,55 @@ export function getNegotiationTurn(booking: BookingStateSnapshot): BookingActorR
   return last.role === 'HYPERMARKET' ? 'COMPANY' : 'HYPERMARKET';
 }
 
+/**
+ * Pure helper: returns the list of actions a role may perform on a booking
+ * in its current state. The UI calls this so its buttons always match the
+ * server's validation in transitionBooking().
+ */
+export function getAllowedActions(
+  booking: BookingStateSnapshot,
+  role: BookingActorRole,
+): BookingAction[] {
+  const { status } = booking;
+
+  // Terminal states
+  if (status === 'REFUSED' || status === 'CANCELLED') return [];
+
+  // ACCEPTED: only cancel (both roles, but reason required)
+  if (status === 'ACCEPTED') return ['CANCEL'];
+
+  // PENDING: HYPERMARKET decides, COMPANY can only cancel
+  if (status === 'PENDING') {
+    if (role === 'COMPANY') return ['CANCEL'];
+    const actions: BookingAction[] = ['ACCEPT', 'REFUSE'];
+    if (countCounterOffers(booking.negotiation) < MAX_COUNTER_OFFERS) {
+      actions.push('COUNTER');
+    }
+    return actions;
+  }
+
+  // COUNTER_OFFER: only the party whose turn it is may act
+  if (status === 'COUNTER_OFFER') {
+    const activeRole = getNegotiationTurn(booking);
+    if (role !== activeRole) return [];
+
+    const canCounter = countCounterOffers(booking.negotiation) < MAX_COUNTER_OFFERS;
+
+    if (role === 'HYPERMARKET') {
+      const actions: BookingAction[] = ['ACCEPT', 'REFUSE'];
+      if (canCounter) actions.push('COUNTER');
+      return actions;
+    }
+    // COMPANY
+    const actions: BookingAction[] = ['ACCEPT'];
+    if (canCounter) actions.push('COUNTER');
+    actions.push('CANCEL');
+    return actions;
+  }
+
+  return [];
+}
+
 export function countCounterOffers(history?: NegotiationTurn[]): number {
   if (!history || history.length === 0) return 0;
   // A counter offer is any negotiation round after the initial creation that proposes terms

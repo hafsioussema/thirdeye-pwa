@@ -3,8 +3,10 @@ import {
   transitionBooking,
   getNegotiationTurn,
   countCounterOffers,
+  getAllowedActions,
   BookingTransitionError,
   daysInclusive,
+  MAX_COUNTER_OFFERS,
   type BookingStateSnapshot,
 } from '@/lib/spaces/booking-machine';
 
@@ -270,6 +272,116 @@ describe('Booking pure state machine (booking-machine.ts)', () => {
       const d1 = new Date(Date.UTC(2026, 10, 1));
       const d2 = new Date(Date.UTC(2026, 10, 3));
       expect(daysInclusive(d1, d2)).toBe(3);
+    });
+  });
+
+  describe('getAllowedActions (state × role matrix)', () => {
+    const pending: BookingStateSnapshot = {
+      status: 'PENDING',
+      startsAt: new Date(Date.UTC(2026, 10, 1)),
+      endsAt: new Date(Date.UTC(2026, 10, 3)),
+      proposedDailyRate: 150,
+      totalPrice: 450,
+      negotiation: [{ role: 'COMPANY', message: 'Initial' }],
+    };
+
+    const counterFromMall: BookingStateSnapshot = {
+      status: 'COUNTER_OFFER',
+      startsAt: new Date(Date.UTC(2026, 10, 1)),
+      endsAt: new Date(Date.UTC(2026, 10, 3)),
+      proposedDailyRate: 180,
+      totalPrice: 540,
+      negotiation: [
+        { role: 'COMPANY', message: 'Initial' },
+        { role: 'HYPERMARKET', message: 'Counter', proposedDailyRate: 180 },
+      ],
+    };
+
+    const counterFromCompany: BookingStateSnapshot = {
+      ...counterFromMall,
+      negotiation: [
+        ...counterFromMall.negotiation!,
+        { role: 'COMPANY', message: 'Re-counter', proposedDailyRate: 165 },
+      ],
+    };
+
+    const accepted: BookingStateSnapshot = { ...pending, status: 'ACCEPTED' };
+    const refused: BookingStateSnapshot = { ...pending, status: 'REFUSED' };
+    const cancelled: BookingStateSnapshot = { ...pending, status: 'CANCELLED' };
+
+    it('PENDING × HYPERMARKET → ACCEPT, REFUSE, COUNTER', () => {
+      const actions = getAllowedActions(pending, 'HYPERMARKET');
+      expect(actions).toContain('ACCEPT');
+      expect(actions).toContain('REFUSE');
+      expect(actions).toContain('COUNTER');
+      expect(actions).not.toContain('CANCEL');
+    });
+
+    it('PENDING × COMPANY → only CANCEL', () => {
+      expect(getAllowedActions(pending, 'COMPANY')).toEqual(['CANCEL']);
+    });
+
+    it('COUNTER_OFFER × active role (COMPANY after mall counter) → ACCEPT, COUNTER, CANCEL', () => {
+      const actions = getAllowedActions(counterFromMall, 'COMPANY');
+      expect(actions).toContain('ACCEPT');
+      expect(actions).toContain('COUNTER');
+      expect(actions).toContain('CANCEL');
+      expect(actions).not.toContain('REFUSE');
+    });
+
+    it('COUNTER_OFFER × inactive role (HYPERMARKET when COMPANY\'s turn) → empty', () => {
+      expect(getAllowedActions(counterFromMall, 'HYPERMARKET')).toEqual([]);
+    });
+
+    it('COUNTER_OFFER × active role (HYPERMARKET after company counter) → ACCEPT, REFUSE, COUNTER', () => {
+      const actions = getAllowedActions(counterFromCompany, 'HYPERMARKET');
+      expect(actions).toContain('ACCEPT');
+      expect(actions).toContain('REFUSE');
+      expect(actions).toContain('COUNTER');
+      expect(actions).not.toContain('CANCEL');
+    });
+
+    it('COUNTER_OFFER × inactive role (COMPANY when HYPERMARKET\'s turn) → empty', () => {
+      expect(getAllowedActions(counterFromCompany, 'COMPANY')).toEqual([]);
+    });
+
+    it('ACCEPTED × any role → only CANCEL', () => {
+      expect(getAllowedActions(accepted, 'HYPERMARKET')).toEqual(['CANCEL']);
+      expect(getAllowedActions(accepted, 'COMPANY')).toEqual(['CANCEL']);
+    });
+
+    it('REFUSED × any role → empty', () => {
+      expect(getAllowedActions(refused, 'HYPERMARKET')).toEqual([]);
+      expect(getAllowedActions(refused, 'COMPANY')).toEqual([]);
+    });
+
+    it('CANCELLED × any role → empty', () => {
+      expect(getAllowedActions(cancelled, 'HYPERMARKET')).toEqual([]);
+      expect(getAllowedActions(cancelled, 'COMPANY')).toEqual([]);
+    });
+
+    it('maxed counters (6) remove COUNTER from allowed actions', () => {
+      const maxedBooking: BookingStateSnapshot = {
+        status: 'COUNTER_OFFER',
+        startsAt: new Date(Date.UTC(2026, 10, 1)),
+        endsAt: new Date(Date.UTC(2026, 10, 3)),
+        proposedDailyRate: 200,
+        negotiation: [
+          { role: 'COMPANY', message: '0' },
+          { role: 'HYPERMARKET', message: '1', proposedDailyRate: 180 },
+          { role: 'COMPANY', message: '2', proposedDailyRate: 170 },
+          { role: 'HYPERMARKET', message: '3', proposedDailyRate: 185 },
+          { role: 'COMPANY', message: '4', proposedDailyRate: 175 },
+          { role: 'HYPERMARKET', message: '5', proposedDailyRate: 190 },
+          { role: 'COMPANY', message: '6', proposedDailyRate: 180 },
+        ],
+      };
+
+      expect(countCounterOffers(maxedBooking.negotiation)).toBe(MAX_COUNTER_OFFERS);
+      const actions = getAllowedActions(maxedBooking, 'HYPERMARKET');
+      expect(actions).toContain('ACCEPT');
+      expect(actions).toContain('REFUSE');
+      expect(actions).not.toContain('COUNTER');
     });
   });
 });
