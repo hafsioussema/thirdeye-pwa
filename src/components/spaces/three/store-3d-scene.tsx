@@ -90,7 +90,7 @@ class CanvasTextureCache {
       if (isRecommended) {
         ctx.fillStyle = '#fb923c';
         ctx.font = 'bold 20px sans-serif';
-        ctx.fillText('★ RECOMMANDÉ IA', 256, 168);
+        ctx.fillText('★ SUGGÉRÉ', 256, 168);
       }
     }
     const texture = new THREE.CanvasTexture(canvas);

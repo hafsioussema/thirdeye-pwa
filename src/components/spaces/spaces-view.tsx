@@ -257,7 +257,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
           }`}
         >
           <Box className="size-4 shrink-0" />
-          <span>Studio 3D & Plan IA</span>
+          <span>Studio 3D & plan du magasin</span>
           <span className="px-1.5 py-0.5 rounded text-[10px] bg-primary-foreground/20 font-bold uppercase tracking-wider">
             Interactif
           </span>

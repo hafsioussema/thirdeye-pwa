@@ -216,9 +216,9 @@ export function Store3DStudio({
           setShowCalibrationModal(true);
           setShowAiPanel(true);
           setNotificationType('info');
-          setNotification(`Croquis "${file.name}" analysé : modèle 3D généré et échelle calibrée !`);
+          setNotification(`Plan "${file.name}" importé : modèle 3D généré et échelle calibrée !`);
           setTimeout(() => setNotification(null), 4000);
-        }, 500);
+        }, 150);
       };
       img.onerror = () => {
         const result = estimateFloorPlanFromSketch({
@@ -519,7 +519,7 @@ export function Store3DStudio({
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload className="size-3.5 me-1.5" />
-            Scanner un plan (Photo / IA)
+            Importer un plan (photo) et le calibrer
           </Button>
 
           {/* Calibrate scale button */}
@@ -542,7 +542,7 @@ export function Store3DStudio({
               onClick={() => setShowAiPanel(!showAiPanel)}
             >
               <Sparkles className="size-3.5 me-1.5 text-amber-300" />
-              Recommandations IA ({pendingRecommendations.length})
+              Emplacements suggérés ({pendingRecommendations.length})
             </Button>
           )}
         </div>
@@ -602,9 +602,9 @@ export function Store3DStudio({
           <div className="flex items-center gap-3">
             <Sparkles className="size-5 text-primary animate-spin" />
             <div>
-              <p className="font-semibold text-sm">Analyse IA de votre plan d&apos;architecte...</p>
+              <p className="font-semibold text-sm">Lecture des proportions du plan...</p>
               <p className="text-xs text-muted-foreground">
-                Détection automatique des allées maîtresses, têtes de gondole et flux piétons.
+                Calcul du ratio d&apos;aspect et ajustement des dimensions de base.
               </p>
             </div>
           </div>
@@ -742,7 +742,7 @@ export function Store3DStudio({
               <div className="flex items-center justify-between border-b border-input pb-2.5">
                 <div className="flex items-center gap-1.5">
                   <Sparkles className="size-4 text-amber-400" />
-                  <h3 className="font-bold text-sm">Recommandations IA ({pendingRecommendations.length})</h3>
+                  <h3 className="font-bold text-sm">Emplacements suggérés ({pendingRecommendations.length})</h3>
                 </div>
                 <Button
                   variant="ghost"
@@ -766,7 +766,7 @@ export function Store3DStudio({
                         <span className="text-[11px] text-muted-foreground">{rec.zoneName}</span>
                       </div>
                       <Badge tone="warning" className="text-[10px] shrink-0">
-                        {rec.trafficScore}% flux
+                        Flux estimé : {rec.trafficScore} %
                       </Badge>
                     </div>
 
@@ -775,7 +775,9 @@ export function Store3DStudio({
                       <span>·</span>
                       <span>{rec.agentCapacity} agents</span>
                       <span>·</span>
-                      <strong className="text-foreground">{rec.suggestedPricePerDay} TND/j</strong>
+                      <strong className="text-foreground">
+                        Prix suggéré (estimation) : {rec.suggestedPricePerDay} TND/j
+                      </strong>
                     </div>
 
                     <p className="text-[11px] text-muted-foreground italic bg-background/50 p-1.5 rounded border border-border/50">
@@ -804,6 +806,9 @@ export function Store3DStudio({
                   </div>
                 ))}
               </div>
+              <p className="text-[11px] text-muted-foreground pt-2 border-t border-input">
+                Suggestions basées sur un gabarit, non calculées à partir de votre plan.
+              </p>
             </Card>
           )}
 
@@ -890,7 +895,7 @@ export function Store3DStudio({
 
                   {'aiRationale' in selectedStand && selectedStand.aiRationale && (
                     <div className="text-xs p-2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-200">
-                      <strong>Analyse IA :</strong> {selectedStand.aiRationale}
+                      <strong>Estimation :</strong> {selectedStand.aiRationale}
                     </div>
                   )}
 
@@ -1324,7 +1329,7 @@ export function Store3DStudio({
                     </strong>
                   </div>
                   <div className="p-2.5 rounded-lg bg-muted/40 border border-input">
-                    <span className="text-muted-foreground block text-[10px]">Piliers détectés</span>
+                    <span className="text-muted-foreground block text-[10px]">Piliers modélisés</span>
                     <strong className="text-sm font-bold text-foreground">
                       {floorPlan.columns.length} colonnes
                     </strong>

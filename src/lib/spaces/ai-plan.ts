@@ -189,7 +189,7 @@ export function analyzeUploadedFloorPlan(fileName: string): PlanRecommendation[]
       trafficScore: 96,
       dailyTrafficEstimate: '17 000 passages / jour',
       suggestedPricePerDay: 165,
-      aiRationale: 'Analyse IA: flux piéton convergent détecté à 12m de l\'accès principal. Taux d\'arrêt optimal.',
+      aiRationale: 'Estimation : flux piéton convergent détecté à 12m de l\'accès principal. Taux d\'arrêt optimal.',
       status: 'PENDING',
     },
     {
@@ -204,7 +204,7 @@ export function analyzeUploadedFloorPlan(fileName: string): PlanRecommendation[]
       trafficScore: 93,
       dailyTrafficEstimate: '14 900 passages / jour',
       suggestedPricePerDay: 140,
-      aiRationale: 'Analyse IA: croisement des 2 allées maîtresses, dégagement de sécurité conforme (> 3m de circulation).',
+      aiRationale: 'Estimation : croisement des 2 allées maîtresses, dégagement de sécurité conforme (> 3m de circulation).',
       status: 'PENDING',
     },
     {
@@ -219,7 +219,7 @@ export function analyzeUploadedFloorPlan(fileName: string): PlanRecommendation[]
       trafficScore: 90,
       dailyTrafficEstimate: '13 800 passages / jour',
       suggestedPricePerDay: 150,
-      aiRationale: 'Analyse IA: secteur à forte rotation face aux têtes de gondole, excellente affinité dégustation.',
+      aiRationale: 'Estimation : secteur à forte rotation face aux têtes de gondole, excellente affinité dégustation.',
       status: 'PENDING',
     },
     {
@@ -234,7 +234,7 @@ export function analyzeUploadedFloorPlan(fileName: string): PlanRecommendation[]
       trafficScore: 85,
       dailyTrafficEstimate: '11 200 passages / jour',
       suggestedPricePerDay: 130,
-      aiRationale: 'Analyse IA: zone spacieuse permettant un stand interactif immersif de grand format.',
+      aiRationale: 'Estimation : zone spacieuse permettant un stand interactif immersif de grand format.',
       status: 'PENDING',
     },
   ];

@@ -203,7 +203,7 @@ export function estimateFloorPlanFromSketch(options?: {
       trafficScore: 97,
       dailyTrafficEstimate: '19 000 passages / jour',
       suggestedPricePerDay: 190,
-      aiRationale: 'Position frontale directe après l\'entrée détectée sur le croquis. Visibilité à 100%.',
+      aiRationale: 'Position frontale directe après l\'entrée. Visibilité optimale.',
       status: 'PENDING',
     },
     {
