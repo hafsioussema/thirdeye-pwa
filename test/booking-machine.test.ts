@@ -4,9 +4,9 @@ import {
   getNegotiationTurn,
   countCounterOffers,
   getAllowedActions,
+  MAX_COUNTER_OFFERS,
   BookingTransitionError,
   daysInclusive,
-  MAX_COUNTER_OFFERS,
   type BookingStateSnapshot,
 } from '@/lib/spaces/booking-machine';
 
