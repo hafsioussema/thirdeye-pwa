@@ -7,10 +7,13 @@ import { DoubleSide, RepeatWrapping, Shape, ShapeGeometry, Vector3 } from "three
 import type { AB } from "../store-floor";
 import { deptColour, furnish } from "./furnish";
 import { walls as wallGeometry } from "./geometry";
-import { COUNTER, type Interior, type WalkStand } from "./interior";
-import { floorTexture, productTexture, random, shadowTexture, signTexture, wallTexture } from "./textures";
+import type { Interior, WalkStand } from "./interior";
+import { floorTexture, productTexture, shadowTexture, signTexture, wallTexture } from "./textures";
 import { type Grid, lineFree, promoterAt } from "./nav";
-import { Promoter } from "./promoter";
+import { ScanStore } from "./scan-store";
+import { Shoppers } from "./shoppers";
+import { StandModel } from "./stand-models";
+import { useDispose } from "./use-dispose";
 import type { Walker } from "./walker";
 
 export type Look = {
@@ -27,13 +30,22 @@ export type SceneProps = {
   look: Look;
   /** Phones and small devices: no mirror floor, fewer pixels. */
   light: boolean;
-  departments: string[];
+  /** Department names by key (interior.ts DEPARTMENTS), on the hanging signs. */
+  departments: Record<string, string>;
   /** The stand whose card is open. */
   selected: string | null;
   /** The stand's name, on its banner. */
   standName: (s: WalkStand) => string;
   /** On the welcome banner over the front of the store. */
   storeName: string;
+  /** Shoppers walking the aisles (0 on phones and with reduced motion: they keep the scene drawn all the time). */
+  shoppers: number;
+  /** The stands to show (the drawn store's, or where they are inside the scan). */
+  stands: WalkStand[];
+  /** The minimap's frame (for "you" on it). */
+  extent: Interior["extent"];
+  /** The real store from its 3D scan, shown instead of the drawn one. */
+  scan: React.ComponentProps<typeof ScanStore> | null;
   onFloor: (p: AB) => void;
   /** "You" on the minimap, moved every frame. */
   you: React.RefObject<SVGGElement | null>;
@@ -45,11 +57,6 @@ export type SceneProps = {
   /** Lets the page ask for a new frame after an input. */
   onInvalidate: (invalidate: () => void) => void;
 };
-
-/** Free a texture or geometry once it is replaced or the scene goes away. */
-function useDispose(value: { dispose: () => void }) {
-  React.useEffect(() => () => value.dispose(), [value]);
-}
 
 function outlineShape(outline: AB[]) {
   const shape = new Shape();
@@ -225,62 +232,6 @@ function Sign({ at, height, text, colour, font }: { at: AB; height: number; text
   );
 }
 
-function StandModel({ s, look, selected, name }: { s: WalkStand; look: Look; selected: boolean; name: string }) {
-  const staffed = s.members.length > 0;
-  const banner = React.useMemo(() => signTexture(name, { background: look.accent, color: look.onAccent, font: look.font, width: 512, height: 1280, stripe: look.accentStrong }), [name, look]);
-  useDispose(banner);
-  const pos = React.useMemo(() => [s.a, 0, -s.b] as const, [s.a, s.b]);
-  const turn = Math.atan2(s.face.a, -s.face.b);
-  const goods = React.useMemo(() => {
-    const rnd = random(Math.round(s.a * 13 + s.b * 7));
-    // A small display at one end of the counter, so the promoter behind stays in sight.
-    return Array.from({ length: 5 }, (_, i) => ({ x: -0.62 + (i % 3) * 0.17 + (i >= 3 ? 0.085 : 0), y: COUNTER.h + 0.07 + (i >= 3 ? 0.14 : 0), colour: `hsl(${Math.floor(rnd() * 360)}, 60%, 50%)` }));
-  }, [s.a, s.b]);
-  return (
-    <group position={pos} rotation-y={turn}>
-      {/* Floor marking: a ring, dashed when nobody is on the stand. */}
-      {Array.from({ length: staffed ? 1 : 16 }, (_, i) => (
-        <mesh key={i} rotation-x={-Math.PI / 2} position={[0, 0.015, -0.2]}>
-          <ringGeometry args={[1.5, 1.62, staffed ? 64 : 6, 1, staffed ? 0 : (i * Math.PI) / 8, staffed ? Math.PI * 2 : Math.PI / 14]} />
-          <meshBasicMaterial color={look.accent} transparent opacity={selected ? 0.95 : staffed ? 0.55 : 0.8} depthWrite={false} />
-        </mesh>
-      ))}
-      {/* Counter: light body, coral front, product pyramid on top. */}
-      <mesh position={[0, COUNTER.h / 2, 0]}>
-        <boxGeometry args={[COUNTER.w, COUNTER.h, COUNTER.d]} />
-        <meshStandardMaterial color="hsl(0, 0%, 97%)" roughness={0.4} />
-      </mesh>
-      <mesh position={[0, COUNTER.h / 2, COUNTER.d / 2 + 0.003]}>
-        <planeGeometry args={[COUNTER.w - 0.08, COUNTER.h - 0.12]} />
-        <meshStandardMaterial color={look.accent} roughness={0.5} emissive={look.accent} emissiveIntensity={selected ? 0.25 : 0.08} />
-      </mesh>
-      {staffed && goods.map((g, i) => (
-        <mesh key={i} position={[g.x, g.y, 0.1]}>
-          <boxGeometry args={[0.15, 0.14, 0.14]} />
-          <meshStandardMaterial color={g.colour} roughness={0.5} />
-        </mesh>
-      ))}
-      {/* Roll-up banner with the stand's name. */}
-      <group position={[COUNTER.w / 2 + 0.45, 0, -0.15]}>
-        <mesh position={[0, 0.04, 0]}>
-          <boxGeometry args={[0.85, 0.08, 0.22]} />
-          <meshStandardMaterial color="hsl(0, 0%, 30%)" metalness={0.6} roughness={0.35} />
-        </mesh>
-        <mesh position={[0, 1.08, 0]}>
-          <planeGeometry args={[0.8, 2.0]} />
-          <meshStandardMaterial map={banner} roughness={0.6} side={DoubleSide} />
-        </mesh>
-      </group>
-      {s.members.slice(0, 3).map((m, i, all) => (
-        <Promoter key={m.id} x={(i - (all.length - 1) / 2) * 0.55} brand={look.brand} accent={look.accent} seed={seedOf(m.id)} greeting={selected} />
-      ))}
-    </group>
-  );
-}
-
-/** A number from an id, so each promoter moves a little differently (but the same on every visit). */
-const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
-
 /** The store's name on a wide banner hanging over the front of the store, facing whoever walks in. */
 function Welcome({ at, height, text, look }: { at: AB; height: number; text: string; look: Look }) {
   const tex = React.useMemo(() => signTexture(text, { background: look.brand, color: "hsl(0 0% 100%)", font: look.font, width: 2048, height: 380, stripe: look.accent }), [text, look]);
@@ -307,8 +258,8 @@ export function StoreScene(props: SceneProps) {
   const { interior, look, light } = props;
   return (
     <>
-      <color attach="background" args={["hsl(40, 10%, 88%)"]} />
-      <fog attach="fog" args={["hsl(40, 10%, 88%)", 28, 95]} />
+      <color attach="background" args={[props.scan ? "hsl(210, 10%, 18%)" : "hsl(40, 10%, 88%)"]} />
+      {!props.scan && <fog attach="fog" args={["hsl(40, 10%, 88%)", 28, 95]} />}
       <hemisphereLight args={["hsl(0, 0%, 100%)", "hsl(35, 20%, 70%)", 1.25]} />
       <directionalLight position={[8, 20, 6]} intensity={0.9} />
       <ambientLight intensity={0.25} />
@@ -320,17 +271,24 @@ export function StoreScene(props: SceneProps) {
         ))}
         <Lightformer form="rect" intensity={0.6} position={[0, 2, -20]} scale={[40, 4, 1]} />
       </Environment>
-      <Shell interior={interior} look={look} light={light} onFloor={props.onFloor} />
-      <Furniture interior={interior} look={look} />
-      {interior.signs.map((s, i) => (
-        <Sign key={i} at={s} height={interior.height} text={props.departments[s.dept % props.departments.length]} colour={deptColour(s.dept)} font={look.font} />
-      ))}
-      {interior.welcome && <Welcome at={interior.welcome} height={interior.height} text={props.storeName} look={look} />}
-      {interior.stands.map((s) => (
+      {props.scan ? (
+        <ScanStore {...props.scan} />
+      ) : (
+        <>
+          <Shell interior={interior} look={look} light={light} onFloor={props.onFloor} />
+          <Furniture interior={interior} look={look} />
+          {interior.signs.map((s, i) => (
+            <Sign key={i} at={s} height={interior.height} text={props.departments[s.dept] ?? s.dept} colour={deptColour(s.dept)} font={look.font} />
+          ))}
+          {interior.welcome && <Welcome at={interior.welcome} height={interior.height} text={props.storeName} look={look} />}
+        </>
+      )}
+      {props.stands.map((s) => (
         <StandModel key={s.key} s={s} look={look} selected={props.selected === s.key} name={props.standName(s)} />
       ))}
+      {props.shoppers > 0 && !props.scan && <Shoppers count={props.shoppers} grid={props.grid} walker={props.walker} />}
       <LookControls walker={props.walker} />
-      <Driver walker={props.walker} you={props.you} tags={props.tags} grid={props.grid} goal={props.goal} stands={interior.stands} onInvalidate={props.onInvalidate} extent={interior.extent} />
+      <Driver walker={props.walker} you={props.you} tags={props.tags} grid={props.grid} goal={props.goal} stands={props.stands} onInvalidate={props.onInvalidate} extent={props.extent} />
     </>
   );
 }

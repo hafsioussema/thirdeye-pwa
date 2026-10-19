@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, MapPinned, UserPlus, X } from "lucide-react";
+import { Circle, CircleCheck, MapPinned, UserPlus, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -8,6 +8,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
+import type { KnownStore } from "@/lib/teams/map";
 import type { AvailablePromoter } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { initials } from "./format";
@@ -19,11 +20,17 @@ const PinMap = dynamic(() => import("./map/pin-map").then((m) => m.PinMap), {
   loading: () => <div className="absolute inset-0 animate-pulse bg-muted" />,
 });
 
+/** Choices of the store and stand selects that are not a store or a stand. */
+const OTHER = "__other";
+
 /**
  * "Add promoter": a full-screen sheet on phones, a centred dialog from 640px (native <dialog>: focus trap and Esc for free).
  * Days come first, so the list only ever shows promoters who are free on those days: conflicts are visible before submitting.
+ * One or more promoters at once. The store and its stand are picked from the stores the PM knows (the shared catalog and
+ * their team's stores), so the promoters land on that stand of the Team map; a store not on the map yet can still be
+ * typed and pinned.
  */
-export function AddPromoterDialog({ today }: { today: string }) {
+export function AddPromoterDialog({ today, stores }: { today: string; stores: KnownStore[] }) {
   const t = useTranslations("App.teams");
   const router = useRouter();
   const dialog = React.useRef<HTMLDialogElement>(null);
@@ -37,7 +44,9 @@ export function AddPromoterDialog({ today }: { today: string }) {
   const [pinOpen, setPinOpen] = React.useState(false);
   const [pinBroken, setPinBroken] = React.useState(false);
   const [filter, setFilter] = React.useState("");
-  const [picked, setPicked] = React.useState("");
+  const [picked, setPicked] = React.useState<string[]>([]);
+  const [storeKey, setStoreKey] = React.useState("");
+  const [standPick, setStandPick] = React.useState("");
   const [errors, setErrors] = React.useState<string[]>([]);
   const [pending, setPending] = React.useState(false);
   const [reload, setReload] = React.useState(0);
@@ -64,7 +73,11 @@ export function AddPromoterDialog({ today }: { today: string }) {
   const failed = !loading && query !== null && result?.key === key && result.list === null;
   const needle = filter.trim().toLowerCase();
   const shown = list?.filter((p) => `${p.name} ${p.skills.join(" ")}`.toLowerCase().includes(needle)) ?? [];
-  const pickedOk = Boolean(list?.some((p) => p.id === picked));
+  const pickedOk = picked.filter((id) => list?.some((p) => p.id === id));
+  const known = stores.find((x) => x.key === storeKey) ?? null;
+  const typed = storeKey === OTHER;
+  // Where in the store: the stand picked from the list, or typed (another place, or a typed store).
+  const placeValue = known && standPick !== OTHER ? standPick : place;
 
   function show() {
     setOpen(true);
@@ -80,7 +93,9 @@ export function AddPromoterDialog({ today }: { today: string }) {
     setPin(null);
     setPinOpen(false);
     setFilter("");
-    setPicked("");
+    setPicked([]);
+    setStoreKey("");
+    setStandPick("");
     setErrors([]);
     setPending(false);
   }
@@ -89,24 +104,31 @@ export function AddPromoterDialog({ today }: { today: string }) {
     e.preventDefault();
     const next: string[] = [];
     if (!datesOk) next.push(t("errors.dates"));
-    if (!pickedOk) next.push(t("errors.pickPromoter"));
-    if (pin && !storeName.trim()) next.push(t("errors.storeForPin"));
+    if (!pickedOk.length) next.push(t("errors.pickPromoter"));
+    if (typed && pin && !storeName.trim()) next.push(t("errors.storeForPin"));
     setErrors(next);
     if (next.length) return;
 
     setPending(true);
-    const body = {
-      promoterId: picked,
-      startsAt: from,
-      endsAt: to,
-      ...(storeName.trim() && { storeName: storeName.trim() }),
-      ...(pin && { location: { lat: pin.lat, lng: pin.lng } }),
-      ...(pin?.footprint && { footprint: pin.footprint }),
-      ...(place.trim() && { place: place.trim() }),
-    };
-    const r = await api("/api/teams/assignments", { method: "POST", body });
-    if (r.ok) {
-      // Close and refresh in one transition, so the new card appears as the sheet goes away.
+    // A store from the list: its exact name, pin and outline, so the promoters land on its stand on the Team map.
+    const where = known
+      ? { storeName: known.name, location: known.location, ...(known.footprint && { footprint: known.footprint }) }
+      : typed
+        ? { ...(storeName.trim() && { storeName: storeName.trim() }), ...(pin && { location: { lat: pin.lat, lng: pin.lng } }), ...(pin?.footprint && { footprint: pin.footprint }) }
+        : {};
+    const failed: string[] = [];
+    let network = false;
+    let refetch = false;
+    for (const promoterId of pickedOk) {
+      const body = { promoterId, startsAt: from, endsAt: to, ...where, ...(placeValue.trim() && { place: placeValue.trim() }) };
+      const r = await api("/api/teams/assignments", { method: "POST", body });
+      if (r.ok) continue;
+      failed.push(promoterId);
+      network ||= Boolean(r.network);
+      refetch ||= r.status === 409 || r.status === 404;
+    }
+    if (!failed.length) {
+      // Close and refresh in one transition, so the new cards appear as the sheet goes away.
       startTransition(() => {
         dialog.current?.close();
         router.refresh();
@@ -114,11 +136,10 @@ export function AddPromoterDialog({ today }: { today: string }) {
       return;
     }
     setPending(false);
-    if (r.status === 409 || r.status === 404) {
-      setPicked("");
-      setReload((n) => n + 1); // the list changed under us: fetch it again
-    }
-    setErrors([r.network ? t("errors.network") : r.status === 409 ? t("errors.conflict") : r.status === 404 ? t("errors.unavailable") : t("errors.generic")]);
+    setPicked(failed); // those added are done; the others stay picked
+    if (refetch) setReload((n) => n + 1); // the list changed under us: fetch it again
+    if (failed.length < pickedOk.length) startTransition(() => router.refresh());
+    setErrors([network ? t("errors.network") : t("errors.someFailed", { count: failed.length })]);
   }
 
   const status = !query
@@ -173,7 +194,7 @@ export function AddPromoterDialog({ today }: { today: string }) {
               <p aria-live="polite" className={cn("text-sm text-muted-foreground", !status && "sr-only")}>{status}</p>
               <div className="grid gap-2">
                 {shown.map((p) => {
-                  const active = picked === p.id;
+                  const active = pickedOk.includes(p.id);
                   return (
                     <label
                       key={p.id}
@@ -182,48 +203,79 @@ export function AddPromoterDialog({ today }: { today: string }) {
                         active ? "border-primary bg-muted ring-1 ring-primary" : "border-input bg-card hover:bg-muted",
                       )}
                     >
-                      <input type="radio" name="promoter" value={p.id} checked={active} onChange={() => setPicked(p.id)} className="sr-only" />
+                      <input type="checkbox" name="promoter" value={p.id} checked={active} onChange={() => setPicked(active ? pickedOk.filter((x) => x !== p.id) : [...pickedOk, p.id])} className="sr-only" />
                       <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-pill bg-muted text-sm font-semibold text-primary">{initials(p.name)}</span>
                       <span className="grid min-w-0">
                         <span className="font-semibold">{p.name}</span>
                         <span className="truncate text-sm text-muted-foreground">{p.skills.length ? p.skills.join(", ") : t("dialog.noSkills")}</span>
                       </span>
-                      {active && <CircleCheck className="ms-auto size-5 shrink-0 text-primary" aria-hidden="true" />}
+                      {active ? <CircleCheck className="ms-auto size-5 shrink-0 text-primary" aria-hidden="true" /> : <Circle className="ms-auto size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
                     </label>
                   );
                 })}
               </div>
             </fieldset>
 
-            <Field id="team-store" label={t("dialog.store")} hint={t("dialog.storeHint")} value={storeName} maxLength={80} onChange={(e) => setStoreName(e.target.value)}
-              error={pin && !storeName.trim() && errors.length ? t("errors.storeForPin") : undefined} />
+            {/* The store and its stand, picked from the map's stores so the promoters land on that stand. */}
+            <div className="grid gap-1.5">
+              <label htmlFor="team-store-pick" className="text-sm font-medium">{t("dialog.store")}</label>
+              <select id="team-store-pick" value={storeKey} onChange={(e) => { setStoreKey(e.target.value); setStandPick(""); setPlace(""); }} aria-describedby="team-store-pick-hint"
+                className="h-11 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <option value="">{t("dialog.noStore")}</option>
+                {stores.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
+                <option value={OTHER}>{t("dialog.otherStore")}</option>
+              </select>
+              <p id="team-store-pick-hint" className="text-sm text-muted-foreground">{t("dialog.storePickHint")}</p>
+            </div>
 
-            {!pinBroken && (
-              <div className="grid gap-2">
-                {!pinOpen ? (
-                  <Button variant="outline" className="justify-self-start" onClick={() => setPinOpen(true)}><MapPinned />{t("dialog.pin")}</Button>
-                ) : (
-                  <>
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-sm font-medium">{t("dialog.pin")}</p>
-                      {pin && <Button variant="ghost" size="sm" onClick={() => setPin(null)}>{t("dialog.pinClear")}</Button>}
-                    </div>
-                    <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
-                      {pin ? <><CircleCheck className="size-4 text-success" aria-hidden="true" />{t(pin.footprint ? "dialog.buildingSet" : "dialog.pinSet")}</> : t("dialog.pinHint")}
-                    </p>
-                    <div className="relative h-56 overflow-hidden rounded-md border border-input bg-muted">
-                      <PinMap value={pin} onChange={setPin} label={t("dialog.pinMap")} onUnavailable={() => setPinBroken(true)} />
-                    </div>
-                  </>
-                )}
+            {known && (
+              <div className="grid gap-3">
+                <div className="grid gap-1.5">
+                  <label htmlFor="team-stand-pick" className="text-sm font-medium">{t("dialog.stand")}</label>
+                  <select id="team-stand-pick" value={standPick} onChange={(e) => { setStandPick(e.target.value); setPlace(""); }}
+                    className="h-11 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    <option value="">{t("dialog.noStand")}</option>
+                    {known.stands.map((x) => <option key={x} value={x}>{x}</option>)}
+                    <option value={OTHER}>{t("dialog.otherStand")}</option>
+                  </select>
+                </div>
+                {standPick === OTHER && <Field id="team-place" label={t("dialog.place")} hint={t("dialog.placeHint")} value={place} maxLength={120} onChange={(e) => setPlace(e.target.value)} />}
               </div>
             )}
 
-            <Field id="team-place" label={t("dialog.place")} hint={t("dialog.placeHint")} value={place} maxLength={120} onChange={(e) => setPlace(e.target.value)} />
+            {typed && (
+              <>
+              <Field id="team-store" label={t("dialog.storeName")} hint={t("dialog.storeHint")} value={storeName} maxLength={80} onChange={(e) => setStoreName(e.target.value)}
+                error={pin && !storeName.trim() && errors.length ? t("errors.storeForPin") : undefined} />
+
+              {!pinBroken && (
+                <div className="grid gap-2">
+                  {!pinOpen ? (
+                    <Button variant="outline" className="justify-self-start" onClick={() => setPinOpen(true)}><MapPinned />{t("dialog.pin")}</Button>
+                  ) : (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">{t("dialog.pin")}</p>
+                        {pin && <Button variant="ghost" size="sm" onClick={() => setPin(null)}>{t("dialog.pinClear")}</Button>}
+                      </div>
+                      <p aria-live="polite" className="flex items-center gap-2 text-sm text-muted-foreground">
+                        {pin ? <><CircleCheck className="size-4 text-success" aria-hidden="true" />{t(pin.footprint ? "dialog.buildingSet" : "dialog.pinSet")}</> : t("dialog.pinHint")}
+                      </p>
+                      <div className="relative h-56 overflow-hidden rounded-md border border-input bg-muted">
+                        <PinMap value={pin} onChange={setPin} label={t("dialog.pinMap")} onUnavailable={() => setPinBroken(true)} />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <Field id="team-place" label={t("dialog.place")} hint={t("dialog.placeHint")} value={place} maxLength={120} onChange={(e) => setPlace(e.target.value)} />
+              </>
+            )}
           </div>
 
           <footer className="border-t border-border px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
-            <Button type="submit" className="w-full" disabled={pending} aria-busy={pending}>{pending ? t("dialog.submitting") : t("dialog.submit")}</Button>
+            <Button type="submit" className="w-full" disabled={pending} aria-busy={pending}>{pending ? t("dialog.submitting") : t("dialog.submitMany", { count: pickedOk.length })}</Button>
           </footer>
         </form>
       </dialog>
