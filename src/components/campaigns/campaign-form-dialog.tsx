@@ -10,14 +10,9 @@ import { Label } from "@/components/ui/label";
 import type { CampaignView } from "@/lib/campaigns/schemas";
 import { CAMPAIGN_TYPES } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
+import { parseTnd } from "./format";
 
 type Errors = Partial<Record<"name" | "client" | "budget" | "dates", string>>;
-
-/** At most 3 decimals: the API refuses more (millimes). Accepts "1250,5" as typed on a French keyboard. */
-const parseBudget = (raw: string) => {
-  const v = Number(raw.trim().replace(",", "."));
-  return Number.isFinite(v) && v > 0 && Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6 ? v : null;
-};
 
 /**
  * Create a draft, or edit a campaign: a full-screen sheet on phones, a centred dialog from 640px (native <dialog>:
@@ -54,7 +49,7 @@ export function CampaignFormDialog({ today, campaign }: { today: string; campaig
     const name = text("name");
     const client = text("client");
     const objective = text("objective");
-    const budget = parseBudget(text("budget"));
+    const budget = parseTnd(text("budget"));
     const startsAt = text("startsAt");
     const endsAt = text("endsAt");
 
@@ -82,7 +77,14 @@ export function CampaignFormDialog({ today, campaign }: { today: string; campaig
       return;
     }
     setPending(false);
-    setServerError(r.network ? t("errors.network") : r.status === 409 ? t("errors.locked") : r.status === 400 ? t("errors.invalid") : t("errors.generic"));
+    const code = (r.data as { code?: string } | null)?.code;
+    setServerError(
+      r.network ? t("errors.network")
+        : code === "BUDGET_BELOW_SPENT" ? t("errors.budgetBelowSpent")
+          : r.status === 409 ? t("errors.locked")
+            : r.status === 400 ? t("errors.invalid")
+              : t("errors.generic"),
+    );
   }
 
   return (

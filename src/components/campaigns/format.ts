@@ -7,3 +7,9 @@ export const formatDay = (day: string) => dayFormat.format(new Date(`${day}T00:0
 
 /** 1250.5 -> "1 250,5 TND". */
 export const formatTnd = (amount: number) => `${tndFormat.format(amount)} TND`;
+
+/** "1250,5" or "1250.5" -> 1250.5; null unless above 0 with at most 3 decimals (the API refuses more). */
+export const parseTnd = (raw: string) => {
+  const v = Number(raw.trim().replace(/\s/g, "").replace(",", "."));
+  return raw.trim() && Number.isFinite(v) && v > 0 && Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6 ? v : null;
+};

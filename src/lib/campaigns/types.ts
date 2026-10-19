@@ -18,3 +18,12 @@ export const WARNING_RATIO = 0.8;
 
 /** Money is summed in millimes (integers) and rounded back, so 0.1 + 0.2 never shows as 0.30000000000000004. */
 export const sumTnd = (amounts: number[]) => amounts.reduce((s, a) => s + Math.round(a * 1000), 0) / 1000;
+
+/** Spent / budget in %, one decimal. */
+export const percentOf = (spent: number, budget: number) => (budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0);
+
+/** ok below 80 % of the budget, warning from 80 % up to the budget, over past it. */
+export function alertFor(spent: number, budget: number): BudgetAlert {
+  if (spent > budget) return 'over';
+  return spent >= budget * WARNING_RATIO ? 'warning' : 'ok';
+}

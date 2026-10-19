@@ -7,7 +7,7 @@ import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpense';
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign } from './service';
-import { type BudgetAlert, EXPENSE_CATEGORIES, sumTnd, WARNING_RATIO } from './types';
+import { alertFor, EXPENSE_CATEGORIES, percentOf, sumTnd } from './types';
 
 function toExpense(e: CampaignExpenseDoc): ExpenseView {
   return {
@@ -21,12 +21,6 @@ function toExpense(e: CampaignExpenseDoc): ExpenseView {
   };
 }
 
-/** ok below 80 % of the budget, warning from 80 % up to the budget, over past it. */
-export function alertFor(spent: number, budget: number): BudgetAlert {
-  if (spent > budget) return 'over';
-  return spent >= budget * WARNING_RATIO ? 'warning' : 'ok';
-}
-
 /** The budget picture of one campaign, from its expenses (passed newest first). */
 export function summarize(campaign: CampaignDoc, rows: CampaignExpenseDoc[]): BudgetView {
   const spent = sumTnd(rows.map((r) => r.amount));
@@ -36,7 +30,7 @@ export function summarize(campaign: CampaignDoc, rows: CampaignExpenseDoc[]): Bu
     planned: campaign.budget,
     spent,
     remaining: sumTnd([campaign.budget, -spent]),
-    percent: campaign.budget > 0 ? Math.round((spent / campaign.budget) * 1000) / 10 : 0,
+    percent: percentOf(spent, campaign.budget),
     alert: alertFor(spent, campaign.budget),
     categories: EXPENSE_CATEGORIES.map((category) => {
       const catSpent = sumTnd(rows.filter((r) => r.category === category).map((r) => r.amount));

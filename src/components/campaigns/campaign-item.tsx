@@ -1,6 +1,7 @@
 "use client";
 
-import { Archive, CalendarClock, CircleCheck, History, PencilLine, Rocket } from "lucide-react";
+import { Archive, CalendarClock, CircleCheck, History, PencilLine, Rocket, Wallet } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -8,7 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { CampaignView } from "@/lib/campaigns/schemas";
+import { alertFor, percentOf } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
+import { BudgetMeter } from "./budget-meter";
 import { CampaignFormDialog } from "./campaign-form-dialog";
 import { formatDay, formatTnd } from "./format";
 
@@ -68,10 +71,11 @@ export function CampaignItem({ campaign: c, today }: { campaign: CampaignView; t
 
       {c.objective && <p className="text-sm [overflow-wrap:anywhere]">{c.objective}</p>}
 
+      <BudgetMeter spent={c.spent} budget={c.budget} percent={percentOf(c.spent, c.budget)} alert={alertFor(c.spent, c.budget)} />
+
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
 
-      {(canEdit || canLaunch || canArchive) && (
-        <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
+      <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
           {confirming ? (
             <div role="group" aria-label={t(`actions.${confirming}Question`)} className="flex flex-wrap items-center gap-2">
               <span className="text-sm font-medium">{t(`actions.${confirming}Question`)}</span>
@@ -80,6 +84,9 @@ export function CampaignItem({ campaign: c, today }: { campaign: CampaignView; t
             </div>
           ) : (
             <>
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/app/campagnes/${c.id}`}><Wallet />{t("seeBudget")}<span className="sr-only">: {c.name}</span></Link>
+              </Button>
               {canEdit && <CampaignFormDialog today={today} campaign={c} />}
               {canLaunch && (
                 <Button size="sm" onClick={() => run("launch")} disabled={busy} aria-busy={busy}>
@@ -97,8 +104,7 @@ export function CampaignItem({ campaign: c, today }: { campaign: CampaignView; t
               )}
             </>
           )}
-        </div>
-      )}
+      </div>
     </Card>
   );
 }
