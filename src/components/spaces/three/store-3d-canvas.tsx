@@ -28,7 +28,7 @@ export default function Store3DCanvas(props: Store3DCanvasProps) {
       }}
       onCreated={({ gl }) => {
         gl.shadowMap.enabled = true;
-        gl.shadowMap.type = THREE.PCFSoftShadowMap;
+        gl.shadowMap.type = THREE.PCFShadowMap;
       }}
     >
       <Store3DScene {...props} />
