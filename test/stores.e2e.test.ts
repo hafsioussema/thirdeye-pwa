@@ -9,6 +9,8 @@ import { GET as fileGet, PUT as filePut } from '@/app/api/stores/[id]/scan/file/
 import { DELETE as scanDelete, GET as scanMode, PATCH as scanAttach } from '@/app/api/stores/[id]/scan/route';
 import { PATCH as scanSettings } from '@/app/api/stores/[id]/scan/settings/route';
 import { POST as scanToken } from '@/app/api/stores/[id]/scan/token/route';
+import { DELETE as standDelete, PATCH as standPatch } from '@/app/api/stores/[id]/stands/[standId]/route';
+import { POST as standPost } from '@/app/api/stores/[id]/stands/route';
 import { GET as listRoute, POST as createRoute } from '@/app/api/stores/route';
 import { GET as searchRoute } from '@/app/api/stores/search/route';
 import { Role } from '@/lib/auth/roles';
@@ -36,6 +38,10 @@ const getFile = (c: Client, id: string, name: string) => c.call(fileGet, 'GET', 
 const attach = (c: Client, id: string, body: Record<string, unknown>) => c.call(scanAttach, 'PATCH', `/api/stores/${id}/scan`, { params: { id }, body });
 const settings = (c: Client, id: string, body: Record<string, unknown>) => c.call(scanSettings, 'PATCH', `/api/stores/${id}/scan/settings`, { params: { id }, body });
 const unscan = (c: Client, id: string) => c.call(scanDelete, 'DELETE', `/api/stores/${id}/scan`, { params: { id } });
+const addStand = (c: Client, id: string, body: Record<string, unknown>) => c.call(standPost, 'POST', `/api/stores/${id}/stands`, { params: { id }, body });
+const editStand = (c: Client, id: string, standId: string, body: Record<string, unknown>) =>
+  c.call(standPatch, 'PATCH', `/api/stores/${id}/stands/${standId}`, { params: { id, standId }, body });
+const dropStand = (c: Client, id: string, standId: string) => c.call(standDelete, 'DELETE', `/api/stores/${id}/stands/${standId}`, { params: { id, standId } });
 const token = (c: Client, id: string) =>
   c.call(scanToken, 'POST', `/api/stores/${id}/scan/token`, { params: { id }, body: { type: 'blob.generate-client-token', payload: { pathname: `stores/${id}/scan.spz`, multipart: false, clientPayload: null } } });
 
@@ -64,12 +70,15 @@ describe('stores: access', () => {
       expect((await create(c, marsa)).status).toBe(403);
       expect((await search(c, 'q=monoprix')).status).toBe(403);
       expect((await mode(c, '0123456789abcdef01234567')).status).toBe(403);
+      expect((await addStand(c, '0123456789abcdef01234567', { name: 'Ooredoo', template: 'telecom', primary: '#E30613', accent: '#FFFFFF' })).status).toBe(403);
+      expect((await dropStand(c, '0123456789abcdef01234567', '0123456789abcdef01234568')).status).toBe(403);
     }
   });
 
   it('blocks an applicant project manager with NOT_HIRED', async () => {
     const c = await loginAs((await makeUser(Role.PROJECT_MANAGER)).email);
-    for (const res of [await list(c), await create(c, marsa), await search(c, 'q=monoprix')]) {
+    const stand = { name: 'Ooredoo', template: 'telecom', primary: '#E30613', accent: '#FFFFFF' };
+    for (const res of [await list(c), await create(c, marsa), await search(c, 'q=monoprix'), await addStand(c, '0123456789abcdef01234567', stand)]) {
       expect(res.status).toBe(403);
       expect(res.body.code).toBe('NOT_HIRED');
     }
@@ -186,5 +195,93 @@ describe('stores: 3D scans', () => {
     expect((await settings(pm, store.id, { transform: { up: 'y', yaw: 0, scale: 1, x: 0, y: 0, z: 0 } })).status).toBe(409);
     expect((await settings(pm, store.id, { transform: { up: 'x', yaw: 0, scale: 1, x: 0, y: 0, z: 0 } })).status).toBe(400);
     expect((await settings(pm, store.id, { color: 'red' })).status).toBe(400);
+  });
+});
+
+describe('stores: stands from templates', () => {
+  const ooredoo = { name: 'Ooredoo', template: 'telecom', tagline: 'Le réseau qui vous suit', primary: '#E30613', accent: '#FFFFFF' };
+
+  it('adds, customizes and removes a stand; any PM can, names stay unique', async () => {
+    const pm = await pmUser();
+    const store = (await create(pm, marsa)).body;
+    scanFolders.push(store.id);
+    expect(store.stands).toEqual([]);
+
+    const added = await addStand(pm, store.id, { ...ooredoo, spot: { x: 0.3, y: 0.6 } });
+    expect(added.status).toBe(201);
+    const [stand] = added.body.stands;
+    expect(stand).toMatchObject({ key: 'ooredoo', name: 'Ooredoo', template: 'telecom', tagline: 'Le réseau qui vous suit', primary: '#E30613', logoUrl: null, spot: { x: 0.3, y: 0.6 } });
+    expect((await list(pm)).body[0].stands).toHaveLength(1);
+
+    // Same name, any spelling: refused.
+    const dup = await addStand(pm, store.id, { ...ooredoo, name: '  OOREDOO ', template: 'counter' });
+    expect(dup.status).toBe(409);
+    expect(dup.body.code).toBe('STAND_EXISTS');
+
+    // Another PM customizes it (shared catalog).
+    const other = await pmUser('pm2@test.dev');
+    const edited = await editStand(other, store.id, stand.id, { template: 'island', primary: '#00A3E0', tagline: null, spot: null });
+    expect(edited.status).toBe(200);
+    expect(edited.body.stands[0]).toMatchObject({ template: 'island', primary: '#00A3E0', accent: '#FFFFFF', tagline: null, spot: null });
+
+    const second = (await addStand(other, store.id, { name: 'Danone', template: 'endcap', primary: '#0055A4', accent: '#F5F5F5' })).body.stands[1];
+    expect((await editStand(pm, store.id, second.id, { name: 'ooredoo' })).status).toBe(409);
+
+    const dropped = await dropStand(other, store.id, second.id);
+    expect(dropped.status).toBe(200);
+    expect(dropped.body.stands.map((s: { name: string }) => s.name)).toEqual(['Ooredoo']);
+    expect((await dropStand(pm, store.id, second.id)).status).toBe(404);
+  });
+
+  it("renaming moves the stand's spot in the scan; a logo is this store's uploaded image", async () => {
+    const pm = await pmUser();
+    const store = (await create(pm, marsa)).body;
+    const other = (await create(pm, { name: 'MG Maxi', location: { lat: 36.870763, lng: 10.308488 } })).body;
+    scanFolders.push(store.id, other.id);
+    const stand = (await addStand(pm, store.id, ooredoo)).body.stands[0];
+    const up = await put(pm, store.id, 'scan-1.spz', 'scan');
+    await attach(pm, store.id, { url: up.body.url, format: 'spz', size: up.body.size });
+    await settings(pm, store.id, { spots: [{ key: 'ooredoo', x: 2, z: -5, yaw: 0 }] });
+
+    const renamed = await editStand(pm, store.id, stand.id, { name: 'Ooredoo Fibre' });
+    expect(renamed.body.stands[0]).toMatchObject({ key: 'ooredoo fibre', name: 'Ooredoo Fibre' });
+    expect(renamed.body.scan.spots).toEqual([{ key: 'ooredoo fibre', x: 2, z: -5, yaw: 0 }]);
+
+    // A logo: an image uploaded to this store's folder, nothing else.
+    const logo = await put(pm, store.id, 'logo-ooredoo.png', 'png bytes');
+    expect(logo.status).toBe(200);
+    const file = await getFile(pm, store.id, 'logo-ooredoo.png');
+    expect(file.headers.get('content-type')).toBe('image/png');
+    expect((await editStand(pm, store.id, stand.id, { logoUrl: 'https://evil.dev/logo-a.png' })).status).toBe(400);
+    expect((await editStand(pm, store.id, stand.id, { logoUrl: `http://localhost:3000/api/stores/${other.id}/scan/file/logo-a.png` })).status).toBe(400);
+    expect((await editStand(pm, store.id, stand.id, { logoUrl: up.body.url })).status).toBe(400); // the scan is not a logo
+    expect((await attach(pm, store.id, { url: logo.body.url, format: 'spz', size: 9 })).status).toBe(400); // nor the logo a scan
+    expect((await put(pm, store.id, 'logo-a.svg', '<svg/>')).status).toBe(400);
+    const withLogo = await editStand(pm, store.id, stand.id, { logoUrl: logo.body.url });
+    expect(withLogo.body.stands[0].logoUrl).toBe(logo.body.url);
+
+    // A new logo replaces the old file; removing the stand removes its logo and its spot.
+    const logo2 = await put(pm, store.id, 'logo-ooredoo-2.webp', 'webp bytes');
+    await editStand(pm, store.id, stand.id, { logoUrl: logo2.body.url });
+    expect(existsSync(join(process.cwd(), '.data', 'scans', store.id, 'logo-ooredoo.png'))).toBe(false);
+    const gone = await dropStand(pm, store.id, stand.id);
+    expect(gone.body.stands).toEqual([]);
+    expect(gone.body.scan.spots).toEqual([]);
+    expect(existsSync(join(process.cwd(), '.data', 'scans', store.id, 'logo-ooredoo-2.webp'))).toBe(false);
+  });
+
+  it('refuses unknown templates, bad colours, smuggled fields and empty changes', async () => {
+    const pm = await pmUser();
+    const store = (await create(pm, marsa)).body;
+    expect((await addStand(pm, store.id, { ...ooredoo, template: 'castle' })).status).toBe(400);
+    expect((await addStand(pm, store.id, { ...ooredoo, primary: 'red' })).status).toBe(400);
+    expect((await addStand(pm, store.id, { ...ooredoo, name: '' })).status).toBe(400);
+    expect((await addStand(pm, store.id, { ...ooredoo, logoUrl: 'https://evil.dev/x.png' })).status).toBe(400);
+    expect((await addStand(pm, store.id, { ...ooredoo, key: 'x' })).status).toBe(400);
+    expect((await addStand(pm, '0123456789abcdef01234567', ooredoo)).status).toBe(404);
+    const stand = (await addStand(pm, store.id, ooredoo)).body.stands[0];
+    expect((await editStand(pm, store.id, stand.id, {})).status).toBe(400);
+    expect((await editStand(pm, store.id, stand.id, { accent: '#12345' })).status).toBe(400);
+    expect((await editStand(pm, store.id, '0123456789abcdef01234567', { name: 'X' })).status).toBe(404);
   });
 });

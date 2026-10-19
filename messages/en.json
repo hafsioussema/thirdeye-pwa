@@ -421,7 +421,8 @@
             "placed": "Stand placed in the scan.",
             "placeFailed": "The stand could not be placed. Try again.",
             "loadingPct": "Downloading the 3D scan of the store… {pct}%"
-          }
+          },
+          "addStand": "Add a stand here"
         },
         "noPromoter": "No promoter yet",
         "markerEmpty": "{store}: no promoter yet",
@@ -484,6 +485,86 @@
             "storage": "Scan uploads are not set up on this server yet (Vercel Blob).",
             "upload": "The scan could not be uploaded. Check your connection and try again.",
             "notYours": "Only who uploaded the scan or added the store can remove it.",
+            "network": "No connection. Check your network and try again.",
+            "generic": "Something went wrong. Try again."
+          }
+        },
+        "stands": {
+          "add": "Add a stand",
+          "notInCatalog": "Add this store to the shared stores (below) to add stands from ready-made models.",
+          "noStands": "No stand yet. Add one from a ready-made model, or give a place when you assign a promoter.",
+          "customize": "Customize",
+          "brand": "Brand it",
+          "remove": "Remove",
+          "confirmRemove": "Remove {name} from the store for every project manager?",
+          "removeYes": "Yes, remove it",
+          "cancel": "Cancel",
+          "removed": "{name} is removed from the store.",
+          "saved": "{name} is saved. Your team sees it on the plan and in the store.",
+          "model": "Model: {template}",
+          "editor": {
+            "addTitle": "Add a stand",
+            "editTitle": "Customize {name}",
+            "brandTitle": "Brand {name}",
+            "lead": "Pick a model, then give it the brand name, slogan, colours and logo. It shows on the plan and when you walk in the store.",
+            "close": "Close",
+            "template": "Model",
+            "name": "Stand name",
+            "namePlaceholder": "Your brand",
+            "nameHint": "Promoters whose place in the store has this name stand on it.",
+            "tagline": "Slogan (optional)",
+            "colours": "Brand colours",
+            "primary": "Main colour",
+            "accent": "Second colour",
+            "logo": "Logo (optional)",
+            "logoAlt": "The stand logo",
+            "logoHint": "PNG, JPG or WebP, up to 2 MB. It shows on a white plate.",
+            "chooseLogo": "Choose a logo",
+            "changeLogo": "Change the logo",
+            "removeLogo": "Remove the logo",
+            "previewHint": "Preview: drag to turn it.",
+            "uploadingLogo": "Uploading the logo",
+            "uploading": "Uploading the logo… {pct}%",
+            "cancel": "Cancel",
+            "save": "Save the stand",
+            "add": "Add the stand",
+            "saving": "Saving…"
+          },
+          "templates": {
+            "counter": {
+              "name": "Counter",
+              "hint": "A counter and a roll-up banner, the promoter behind it."
+            },
+            "island": {
+              "name": "Promo island",
+              "hint": "Round, products all round, a sign above it."
+            },
+            "totem": {
+              "name": "Totem",
+              "hint": "A tall slim sign and a tablet. Takes little room."
+            },
+            "endcap": {
+              "name": "End of aisle",
+              "hint": "Shelves in the brand colours at the end of an aisle."
+            },
+            "popup": {
+              "name": "Pop-up booth",
+              "hint": "A printed back wall, side walls and a counter."
+            },
+            "telecom": {
+              "name": "Phone bar",
+              "hint": "Phones on a long table in front of a light box."
+            }
+          },
+          "errors": {
+            "name": "Give the stand a name.",
+            "exists": "A stand with this name is already in the store. Pick another name.",
+            "invalid": "Check the fields: the name is needed and the colours must be valid.",
+            "gone": "This stand or store is no longer there. Refresh the page and try again.",
+            "logoFormat": "This logo cannot be used: choose a PNG, JPG or WebP image.",
+            "logoSize": "This logo is too large: 2 MB at most.",
+            "logoUpload": "The stand is saved but its logo could not be uploaded. Try again.",
+            "storage": "The stand is saved, but logo uploads are not set up on this server yet.",
             "network": "No connection. Check your network and try again.",
             "generic": "Something went wrong. Try again."
           }

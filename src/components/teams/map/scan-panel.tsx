@@ -8,22 +8,10 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 import { MAX_SCAN_BYTES, SCAN_FORMATS } from "@/lib/stores/schemas";
 import type { MapStore } from "@/lib/teams/map";
+import { uploadStoreFile } from "./store-files";
 
 type Format = (typeof SCAN_FORMATS)[number];
 const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`);
-
-/** A PUT with upload progress (fetch can't report it): the local scan store in development. */
-function putFile(url: string, file: File, onProgress: (pct: number) => void): Promise<{ url: string }> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", url);
-    xhr.setRequestHeader("content-type", "application/octet-stream");
-    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
-    xhr.onload = () => (xhr.status < 300 ? resolve(JSON.parse(xhr.responseText)) : reject(new Error(String(xhr.status))));
-    xhr.onerror = () => reject(new Error("network"));
-    xhr.send(file);
-  });
-}
 
 /**
  * The store's 3D scan, in the store plan's panel: add the store to the shared catalog if it is not there yet, upload a
@@ -64,20 +52,7 @@ export function ScanPanel({ store, onRemoved }: { store: MapStore; onRemoved: ()
     const name = `scan-${Date.now()}.${ext}`;
     setProgress(0);
     try {
-      let url: string;
-      if (how.data.mode === "blob") {
-        const { upload: send } = await import("@vercel/blob/client");
-        const res = await send(`stores/${id}/${name}`, file, {
-          access: "public",
-          handleUploadUrl: `/api/stores/${id}/scan/token`,
-          contentType: ext === "glb" ? "model/gltf-binary" : "application/octet-stream",
-          multipart: file.size > 50 * 1024 * 1024,
-          onUploadProgress: (e) => setProgress(Math.round(e.percentage)),
-        });
-        url = res.url;
-      } else {
-        url = (await putFile(`/api/stores/${id}/scan/file/${name}`, file, setProgress)).url;
-      }
+      const url = await uploadStoreFile(id, how.data.mode, name, file, ext === "glb" ? "model/gltf-binary" : "application/octet-stream", setProgress);
       const r = await api(`/api/stores/${id}/scan`, { method: "PATCH", body: { url, format: ext, size: file.size } });
       if (!r.ok) throw new Error(String(r.status));
       setProgress(null);

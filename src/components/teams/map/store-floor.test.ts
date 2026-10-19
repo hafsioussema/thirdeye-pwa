@@ -33,6 +33,18 @@ describe('standsOf', () => {
     expect(standsOf(store(null, [], [null])).length).toBe(0);
     expect(standsOf(store(null, [member('1', null)])).map((s) => s.key)).toEqual(['']);
   });
+  it('adds the template stands and puts the promoters whose place has their name on them', () => {
+    const config = (name: string, spot: { x: number; y: number } | null) => ({
+      id: name, key: name.toLowerCase(), name, template: 'telecom' as const, tagline: null, primary: '#E30613', accent: '#FFFFFF', logoUrl: null, spot,
+    });
+    const placed = { ...member('1', ' ooredoo'), floorSpot: { x: 0.9, y: 0.9 } };
+    const s = { ...store(null, [placed], ['ooredoo']), catalog: { id: 'c', mine: true, scan: null, stands: [config('Ooredoo', { x: 0.2, y: 0.3 }), config('Danone', null)] } };
+    const stands = standsOf(s);
+    expect(stands.map((x) => [x.place, x.members.length, x.config?.id ?? null])).toEqual([['Danone', 0, 'Danone'], ['Ooredoo', 1, 'Ooredoo']]);
+    // The template stand keeps its own spot (not the assignment's), and still knows an assignment.
+    expect(stands[1]).toMatchObject({ spot: { x: 0.2, y: 0.3 }, id: 'a0' });
+    expect(stands[0]).toMatchObject({ spot: null, id: '' });
+  });
 });
 
 describe('layout', () => {

@@ -96,7 +96,7 @@ describe('nextDays', () => {
 
 describe('storesOnDay with the shared catalog', () => {
   const entry = (name: string, location: { lat: number; lng: number }, id: string) => ({
-    id, key: `${name.toLowerCase()}|${location.lat.toFixed(5)}|${location.lng.toFixed(5)}`, name, location, footprint: null, address: null, mine: false, scan: null,
+    id, key: `${name.toLowerCase()}|${location.lat.toFixed(5)}|${location.lng.toFixed(5)}`, name, location, footprint: null, address: null, mine: false, stands: [], scan: null,
   });
 
   it('adds catalog stores nobody works at after the team stores, and links the ones the team works at', () => {

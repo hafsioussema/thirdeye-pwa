@@ -1,5 +1,7 @@
 // The store plan: the inside of a team store, drawn in its real building on the Team map (README 6.4, store view).
 //
+// The stands are the places of the current assignments and the stands added from a template (catalog stores): a
+// promoter whose place has a template stand's name stands on it.
 // A stand the PM placed on the plan (S4-7) stands at its `floorSpot`. The others are placed from their name:
 // * "Entrance", "Front stand", a stand without a name: just inside the entrance;
 // * "Aisle 7": at the head of the 7th aisle (counted from the left as you walk in); in a store with fewer aisles the
@@ -12,6 +14,7 @@
 // Geometry is in local metres around the pin, along the facade (a, to the right as you walk in) and into the store (b).
 import { inside } from "@/lib/teams/outline";
 import { type MapStore, standKey } from "@/lib/teams/map";
+import type { StandConfig } from "@/lib/stores/schemas";
 import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { type Floor, frame, storeShape, type Vec } from "./store-kit";
 
@@ -20,11 +23,14 @@ export type StandPart = "floor" | "wall" | "shelf" | "stand" | "empty";
 export type Stand = {
   /** Same place, any spelling ("Aisle 7", "aisle 7 "): one stand. "" for promoters with no place given. */
   key: string;
+  /** Its name: the template stand's name, or the place as the assignments spell it. */
   place: string | null;
-  /** An assignment on this stand, to place the stand through (`PATCH /api/teams/assignments/:id/spot`). */
+  /** An assignment on this stand, to place the stand through (`PATCH /api/teams/assignments/:id/spot`); "" for a template stand nobody works on. */
   id: string;
-  /** Where the PM placed it on the plan; null: placed from its name. */
+  /** Where the PM placed it on the plan; null: placed from its name. A template stand keeps its own spot. */
   spot: FloorSpot | null;
+  /** Made from a template (name, tagline, colours, logo), placed through `PATCH /api/stores/:id/stands/:standId`. */
+  config: StandConfig | null;
   /** Where its avatars stand, [lng, lat]. */
   at: [number, number];
   /** Who works on it on the chosen day. */
@@ -45,13 +51,15 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 const dot = (p: Vec, q: Vec) => p.x * q.x + p.y * q.y;
 const sub = (p: Vec, q: Vec): Vec => ({ x: p.x - q.x, y: p.y - q.y });
 
-/** Stands of the store: every place of its current assignments, with the promoters of the day on each. */
-export function standsOf(store: Pick<MapStore, "places" | "members">): Omit<Stand, "at">[] {
+/** Stands of the store: its template stands and every place of its current assignments, with the promoters of the day on each. */
+export function standsOf(store: Pick<MapStore, "places" | "members" | "catalog">): Omit<Stand, "at">[] {
   const byKey = new Map<string, Omit<Stand, "at">>();
+  for (const c of store.catalog?.stands ?? []) byKey.set(c.key, { key: c.key, place: c.name, id: "", spot: c.spot, config: c, members: [] });
   const add = (place: string | null, id: string, spot: FloorSpot | null) => {
     const key = standKey(place);
-    const stand = byKey.get(key) ?? { key, place: place?.trim() || null, id, spot: null, members: [] };
-    stand.spot ??= spot;
+    const stand = byKey.get(key) ?? { key, place: place?.trim() || null, id, spot: null, config: null, members: [] };
+    stand.id ||= id;
+    if (!stand.config) stand.spot ??= spot;
     byKey.set(key, stand);
     return stand;
   };
@@ -196,7 +204,7 @@ function wallRings(ring: Vec[], t: number): Vec[][] {
   return [ring, [...inner].reverse()];
 }
 
-/** The inside of `store`: floor, low walls, shelves and a coral block for each stand (`selected` one darker). */
+/** The inside of `store`: floor, low walls, shelves and a coral block for each stand (`selected` one darker; a model stand in its brand's colour). */
 export function storePlan(store: MapStore, selected: string | null): StorePlan {
   const { floor } = storeShape(store);
   const { toLngLat } = frame(store);
@@ -215,9 +223,9 @@ export function storePlan(store: MapStore, selected: string | null): StorePlan {
       y: b.c.y + (along.y * i * b.w) / 2 + (n.y * j * b.d) / 2,
     })));
   };
-  const feature = (part: StandPart, rings: [number, number][][], base: number, height: number, stand = ""): GeoJSON.Feature => ({
+  const feature = (part: StandPart, rings: [number, number][][], base: number, height: number, stand = "", colour = ""): GeoJSON.Feature => ({
     type: "Feature",
-    properties: { key: store.key, part, base, height, stand, selected: stand && stand === selected ? 1 : 0 },
+    properties: { key: store.key, part, base, height, stand, colour, selected: stand && stand === selected ? 1 : 0 },
     geometry: { type: "Polygon", coordinates: rings },
   });
 
@@ -232,9 +240,11 @@ export function storePlan(store: MapStore, selected: string | null): StorePlan {
       ...shelves.map((s) => feature("shelf", [box(s)], 0, s.height)),
       ...groups.map((g) => {
         const c = spots.get(g.key)!;
+        // A stand made from a model is drawn in its brand's main colour.
+        const colour = g.config?.primary ?? "";
         return g.members.length
-          ? feature("stand", [box({ part: "stand", c, w: size, d: size * 0.7, height })], 0, height * 0.75, g.key)
-          : feature("empty", [box({ part: "empty", c, w: size, d: size * 0.7, height })], 0, 0.3, g.key);
+          ? feature("stand", [box({ part: "stand", c, w: size, d: size * 0.7, height })], 0, height * 0.75, g.key, colour)
+          : feature("empty", [box({ part: "empty", c, w: size, d: size * 0.7, height })], 0, 0.3, g.key, colour);
       }),
     ],
   };

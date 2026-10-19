@@ -52,7 +52,7 @@ describe('scanGrid', () => {
 });
 
 describe('scanStands and entranceHere', () => {
-  const stand = (key: string) => ({ key, place: key, id: key, spot: null, members: [], a: 0, b: 0, face: { a: 0, b: -1 } });
+  const stand = (key: string) => ({ key, place: key, id: key, spot: null, config: null, members: [], a: 0, b: 0, face: { a: 0, b: -1 } });
 
   it('puts placed stands where the PM put them and lines up the others ahead of the entrance', () => {
     const [a, b, c] = scanStands([stand('aisle 7'), stand('entrance'), stand('promo')], [{ key: 'entrance', x: 1, z: -2, yaw: Math.PI / 2 }]);

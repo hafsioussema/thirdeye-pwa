@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, CircleDashed, Crosshair, Footprints, MapPin, RotateCcw } from "lucide-react";
+import { ArrowLeft, Check, CircleDashed, Crosshair, Footprints, MapPin, Paintbrush, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -11,6 +11,7 @@ import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { type Stand, standsOf } from "./store-floor";
 import { ScanPanel } from "./scan-panel";
+import { type StandDraft, StandEditor } from "./stand-editor";
 import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
 
 /**
@@ -18,6 +19,8 @@ import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
  * It is the accessible equivalent of the plan (README 6.4); picking a stand here or on the plan highlights it in both.
  * "Place on the plan" (S4-7): the map shows a pin in its middle, the PM moves the map under it (drag, tap, arrow keys)
  * and confirms; every promoter on that stand then finds it there.
+ * In a store of the shared catalog, stands are also added from ready-made models (stand-editor.tsx) and branded: name,
+ * slogan, colours, logo; the promoters whose place has a stand's name stand on it.
  */
 export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, onPlacing, aim, onReplace, onEnter, onClose }: {
   store: MapStore;
@@ -42,7 +45,10 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
   const [saving, setSaving] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const [draft, setDraft] = React.useState<StandDraft | null>(null);
+  const [removing, setRemoving] = React.useState<string | null>(null);
   const [, startTransition] = React.useTransition();
+  const catalogId = store.catalog?.id ?? null;
   const target = stands.find((s) => s.key === placing) ?? null;
   const name = (s: Pick<Stand, "place">) => s.place ?? t("map.plan.noPlace");
 
@@ -55,10 +61,13 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
     box.scrollTo({ top: item.offsetTop - box.offsetTop - 8, behavior: smooth ? "smooth" : "auto" });
   }, [stand]);
 
-  async function save(s: Pick<Stand, "id" | "place">, spot: FloorSpot | null) {
+  async function save(s: Pick<Stand, "id" | "place" | "config">, spot: FloorSpot | null) {
     setSaving(true);
     setError(null);
-    const r = await api(`/api/teams/assignments/${s.id}/spot`, { method: "PATCH", body: { spot } });
+    // A stand made from a model keeps its own spot; the others are placed through one of their assignments.
+    const r = s.config && catalogId
+      ? await api(`/api/stores/${catalogId}/stands/${s.config.id}`, { method: "PATCH", body: { spot } })
+      : await api(`/api/teams/assignments/${s.id}/spot`, { method: "PATCH", body: { spot } });
     setSaving(false);
     if (r.ok) {
       startTransition(() => {
@@ -69,6 +78,23 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
       return;
     }
     setError(r.network ? t("errors.network") : r.status === 404 || r.status === 409 ? t("map.plan.gone") : t("errors.generic"));
+  }
+
+  async function remove(s: Omit<Stand, "at">) {
+    if (!s.config || !catalogId) return;
+    setSaving(true);
+    setError(null);
+    const r = await api(`/api/stores/${catalogId}/stands/${s.config.id}`, { method: "DELETE" });
+    setSaving(false);
+    setRemoving(null);
+    if (r.ok) {
+      startTransition(() => {
+        setNotice(t("map.stands.removed", { name: name(s) }));
+        router.refresh();
+      });
+      return;
+    }
+    setError(r.network ? t("errors.network") : r.status === 404 ? t("map.plan.gone") : t("errors.generic"));
   }
 
   return (
@@ -87,10 +113,18 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
       </div>
 
       {!target && (
-        <Button className="justify-self-start" onClick={onEnter}>
-          <Footprints />{t("map.walk.enter")}<span className="sr-only">: {store.name}</span>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={onEnter}>
+            <Footprints />{t("map.walk.enter")}<span className="sr-only">: {store.name}</span>
+          </Button>
+          {catalogId && (
+            <Button variant="outline" onClick={() => { setNotice(null); setError(null); setDraft({ stand: null }); }}>
+              <Plus />{t("map.stands.add")}
+            </Button>
+          )}
+        </div>
       )}
+      {!target && !catalogId && <p className="text-sm text-muted-foreground">{t("map.stands.notInCatalog")}</p>}
 
       <p aria-live="polite" className={cn("text-sm font-medium text-success", !notice && "sr-only")}>{notice}</p>
       {error && <p role="alert" className="rounded-sm border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{error}</p>}
@@ -112,7 +146,7 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
           </div>
         </div>
       ) : stands.length === 0 ? (
-        <p className="rounded-md border border-dashed border-input p-4 text-sm text-muted-foreground">{t("map.plan.noStands")}</p>
+        <p className="rounded-md border border-dashed border-input p-4 text-sm text-muted-foreground">{t(catalogId ? "map.stands.noStands" : "map.plan.noStands")}</p>
       ) : (
         <ul className="grid gap-2">
           {stands.map((s) => {
@@ -130,7 +164,19 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
                   className="flex min-h-11 items-center gap-2 rounded-md px-3 py-2 text-start hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                 >
                   <MapPin className={cn("size-4 shrink-0", s.members.length ? "text-pop-strong" : "text-muted-foreground")} aria-hidden="true" />
-                  <span className="min-w-0 flex-1 truncate font-semibold">{name(s)}</span>
+                  <span className="grid min-w-0 flex-1">
+                    <span className="truncate font-semibold">{name(s)}</span>
+                    {s.config && (
+                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        {/* The brand's colours, as they are: data, not theme. Decorative, the model name says what it is. */}
+                        <span aria-hidden="true" className="flex shrink-0">
+                          <span className="size-3 rounded-full border border-border" style={{ background: s.config.primary }} />
+                          <span className="-ms-1 size-3 rounded-full border border-border" style={{ background: s.config.accent }} />
+                        </span>
+                        {t("map.stands.model", { template: t(`map.stands.templates.${s.config.template}.name`) })}
+                      </span>
+                    )}
+                  </span>
                   <span className="shrink-0 text-sm text-muted-foreground">{t(s.spot ? "map.plan.placedTag" : "map.plan.autoTag")}</span>
                 </button>
                 {s.members.length > 0 ? (
@@ -151,7 +197,28 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
                       <RotateCcw />{t("map.plan.reset")}<span className="sr-only">: {name(s)}</span>
                     </Button>
                   )}
+                  {catalogId && (s.config || s.key) && (
+                    <Button size="sm" variant="outline" onClick={() => { setNotice(null); setError(null); setDraft(s.config ? { stand: s.config } : { stand: null, name: s.place ?? "", spot: s.spot }); }}>
+                      <Paintbrush />{t(s.config ? "map.stands.customize" : "map.stands.brand")}<span className="sr-only">: {name(s)}</span>
+                    </Button>
+                  )}
+                  {s.config && removing !== s.key && (
+                    <Button size="sm" variant="ghost" disabled={saving} onClick={() => setRemoving(s.key)}>
+                      <Trash2 />{t("map.stands.remove")}<span className="sr-only">: {name(s)}</span>
+                    </Button>
+                  )}
                 </div>
+                {s.config && removing === s.key && (
+                  <div role="group" aria-label={t("map.stands.confirmRemove", { name: name(s) })} className="grid gap-2 border-t border-border px-3 py-2">
+                    <p className="text-sm font-medium">{t("map.stands.confirmRemove", { name: name(s) })}</p>
+                    <div className="flex flex-wrap gap-2">
+                      <Button size="sm" variant="destructive" disabled={saving} aria-busy={saving} onClick={() => remove(s)}>
+                        <Trash2 />{t("map.stands.removeYes")}
+                      </Button>
+                      <Button size="sm" variant="outline" disabled={saving} onClick={() => setRemoving(null)}>{t("map.stands.cancel")}</Button>
+                    </div>
+                  </div>
+                )}
               </li>
             );
           })}
@@ -159,6 +226,20 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
       )}
       {!target && <p className="text-xs text-muted-foreground">{t("map.plan.estimated")}</p>}
       {!target && <ScanPanel store={store} onRemoved={onClose} />}
+      {draft && catalogId && (
+        <StandEditor
+          storeId={catalogId}
+          draft={draft}
+          onClose={() => setDraft(null)}
+          onSaved={(saved, key) => {
+            startTransition(() => {
+              setNotice(t("map.stands.saved", { name: saved.stands.find((x) => x.key === key)?.name ?? "" }));
+              router.refresh();
+              onStand(key);
+            });
+          }}
+        />
+      )}
       {!target && <DirectionsLink store={store} />}
     </section>
   );

@@ -46,8 +46,8 @@ export type MapStore = {
    * only accounts HR deactivated are. The PM finds cover from the map.
    */
   uncovered: boolean;
-  /** The store in the shared catalog, when it is there: its id, whether the caller added it, and its 3D scan. */
-  catalog?: { id: string; mine: boolean; scan: CatalogStore['scan'] } | null;
+  /** The store in the shared catalog, when it is there: its id, whether the caller added it, its stands made from templates and its 3D scan. */
+  catalog?: { id: string; mine: boolean; stands: CatalogStore['stands']; scan: CatalogStore['scan'] } | null;
 };
 
 /** Works on that day: a current assignment (planned or active) whose period covers it. Days are "YYYY-MM-DD". */
@@ -98,7 +98,7 @@ export function storesOnDay(members: TeamMember[], day: string, catalog: Catalog
   const shown = new Map(stores.map((st) => [st.key, st]));
   const extra: MapStore[] = [];
   for (const c of catalog) {
-    const entry = { id: c.id, mine: c.mine, scan: c.scan };
+    const entry = { id: c.id, mine: c.mine, stands: c.stands, scan: c.scan };
     const known = shown.get(c.key) ?? byKey.get(c.key);
     if (known) {
       known.catalog = entry;

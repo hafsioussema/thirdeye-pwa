@@ -7,12 +7,13 @@ import { DoubleSide, RepeatWrapping, Shape, ShapeGeometry, Vector3 } from "three
 import type { AB } from "../store-floor";
 import { deptColour, furnish } from "./furnish";
 import { walls as wallGeometry } from "./geometry";
-import { COUNTER, type Interior, type WalkStand } from "./interior";
-import { floorTexture, productTexture, random, shadowTexture, signTexture, wallTexture } from "./textures";
+import type { Interior, WalkStand } from "./interior";
+import { floorTexture, productTexture, shadowTexture, signTexture, wallTexture } from "./textures";
 import { type Grid, lineFree, promoterAt } from "./nav";
-import { Promoter } from "./promoter";
 import { ScanStore } from "./scan-store";
 import { Shoppers } from "./shoppers";
+import { StandModel } from "./stand-models";
+import { useDispose } from "./use-dispose";
 import type { Walker } from "./walker";
 
 export type Look = {
@@ -56,11 +57,6 @@ export type SceneProps = {
   /** Lets the page ask for a new frame after an input. */
   onInvalidate: (invalidate: () => void) => void;
 };
-
-/** Free a texture or geometry once it is replaced or the scene goes away. */
-function useDispose(value: { dispose: () => void }) {
-  React.useEffect(() => () => value.dispose(), [value]);
-}
 
 function outlineShape(outline: AB[]) {
   const shape = new Shape();
@@ -235,62 +231,6 @@ function Sign({ at, height, text, colour, font }: { at: AB; height: number; text
     </group>
   );
 }
-
-function StandModel({ s, look, selected, name }: { s: WalkStand; look: Look; selected: boolean; name: string }) {
-  const staffed = s.members.length > 0;
-  const banner = React.useMemo(() => signTexture(name, { background: look.accent, color: look.onAccent, font: look.font, width: 512, height: 1280, stripe: look.accentStrong }), [name, look]);
-  useDispose(banner);
-  const pos = React.useMemo(() => [s.a, 0, -s.b] as const, [s.a, s.b]);
-  const turn = Math.atan2(s.face.a, -s.face.b);
-  const goods = React.useMemo(() => {
-    const rnd = random(Math.round(s.a * 13 + s.b * 7));
-    // A small display at one end of the counter, so the promoter behind stays in sight.
-    return Array.from({ length: 5 }, (_, i) => ({ x: -0.62 + (i % 3) * 0.17 + (i >= 3 ? 0.085 : 0), y: COUNTER.h + 0.07 + (i >= 3 ? 0.14 : 0), colour: `hsl(${Math.floor(rnd() * 360)}, 60%, 50%)` }));
-  }, [s.a, s.b]);
-  return (
-    <group position={pos} rotation-y={turn}>
-      {/* Floor marking: a ring, dashed when nobody is on the stand. */}
-      {Array.from({ length: staffed ? 1 : 16 }, (_, i) => (
-        <mesh key={i} rotation-x={-Math.PI / 2} position={[0, 0.015, -0.2]}>
-          <ringGeometry args={[1.5, 1.62, staffed ? 64 : 6, 1, staffed ? 0 : (i * Math.PI) / 8, staffed ? Math.PI * 2 : Math.PI / 14]} />
-          <meshBasicMaterial color={look.accent} transparent opacity={selected ? 0.95 : staffed ? 0.55 : 0.8} depthWrite={false} />
-        </mesh>
-      ))}
-      {/* Counter: light body, coral front, product pyramid on top. */}
-      <mesh position={[0, COUNTER.h / 2, 0]}>
-        <boxGeometry args={[COUNTER.w, COUNTER.h, COUNTER.d]} />
-        <meshStandardMaterial color="hsl(0, 0%, 97%)" roughness={0.4} />
-      </mesh>
-      <mesh position={[0, COUNTER.h / 2, COUNTER.d / 2 + 0.003]}>
-        <planeGeometry args={[COUNTER.w - 0.08, COUNTER.h - 0.12]} />
-        <meshStandardMaterial color={look.accent} roughness={0.5} emissive={look.accent} emissiveIntensity={selected ? 0.25 : 0.08} />
-      </mesh>
-      {staffed && goods.map((g, i) => (
-        <mesh key={i} position={[g.x, g.y, 0.1]}>
-          <boxGeometry args={[0.15, 0.14, 0.14]} />
-          <meshStandardMaterial color={g.colour} roughness={0.5} />
-        </mesh>
-      ))}
-      {/* Roll-up banner with the stand's name. */}
-      <group position={[COUNTER.w / 2 + 0.45, 0, -0.15]}>
-        <mesh position={[0, 0.04, 0]}>
-          <boxGeometry args={[0.85, 0.08, 0.22]} />
-          <meshStandardMaterial color="hsl(0, 0%, 30%)" metalness={0.6} roughness={0.35} />
-        </mesh>
-        <mesh position={[0, 1.08, 0]}>
-          <planeGeometry args={[0.8, 2.0]} />
-          <meshStandardMaterial map={banner} roughness={0.6} side={DoubleSide} />
-        </mesh>
-      </group>
-      {s.members.slice(0, 3).map((m, i, all) => (
-        <Promoter key={m.id} x={(i - (all.length - 1) / 2) * 0.55} brand={look.brand} accent={look.accent} seed={seedOf(m.id)} greeting={selected} />
-      ))}
-    </group>
-  );
-}
-
-/** A number from an id, so each promoter moves a little differently (but the same on every visit). */
-const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 /** The store's name on a wide banner hanging over the front of the store, facing whoever walks in. */
 function Welcome({ at, height, text, look }: { at: AB; height: number; text: string; look: Look }) {

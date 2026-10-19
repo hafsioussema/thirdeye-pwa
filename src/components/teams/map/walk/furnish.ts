@@ -2,7 +2,8 @@
 // products (textured fronts), glass, ceiling light units and contact shadows.
 import { type BufferGeometry, Color } from "three";
 import { floorQuads, type Face, type Solid, solids, type Window } from "./geometry";
-import { COUNTER, DEPARTMENTS, type Department, type Gondola, type Interior } from "./interior";
+import { DEPARTMENTS, type Department, type Gondola, type Interior } from "./interior";
+import { standBlock } from "./stand-kit";
 import { BAND, PRODUCT_BANDS, PRODUCT_METRES, random } from "./textures";
 
 export type Furnished = { fixtures: BufferGeometry; products: BufferGeometry; glass: BufferGeometry; lights: BufferGeometry; shadows: BufferGeometry };
@@ -170,7 +171,10 @@ export function furnish(interior: Interior, accent: string): Furnished {
     shadows.push({ a, b, w: c.w + 0.5, d: c.d + 0.5 });
   }
 
-  for (const s of interior.stands) shadows.push({ a: s.a, b: s.b, w: COUNTER.w + 0.8, d: COUNTER.w + 0.8 });
+  for (const s of interior.stands) {
+    const x = standBlock(s);
+    shadows.push({ ...x, w: x.w + 0.4, d: x.d + 0.4 });
+  }
 
   const lights: Solid[] = interior.lights.map((l) => ({ a: l.a, b: l.b, base: interior.height - 0.06, w: 0.34, d: 1.4, h: 0.05 }));
   return { fixtures: solids(fixtures), products: solids(products), glass: solids(glass), lights: solids(lights), shadows: floorQuads(shadows) };

@@ -6,7 +6,7 @@ import { idParams } from '@/lib/users/schemas';
 export const DELETE = route(
   {
     summary: 'Remove a store from the catalog',
-    description: 'Only the Project Manager who added it (404 for anyone else). Its scan file is removed too; assignments keep their store name and pin.',
+    description: 'Only the Project Manager who added it (404 for anyone else). Its scan file and stand logos are removed too; assignments keep their store name and pin.',
     access: [Role.PROJECT_MANAGER],
     params: idParams,
     status: 204,

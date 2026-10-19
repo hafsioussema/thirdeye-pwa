@@ -26,6 +26,8 @@ import * as storeScan from '@/app/api/stores/[id]/scan/route';
 import * as storeScanToken from '@/app/api/stores/[id]/scan/token/route';
 import * as storeScanSettings from '@/app/api/stores/[id]/scan/settings/route';
 import * as storeScanFile from '@/app/api/stores/[id]/scan/file/[name]/route';
+import * as storeStands from '@/app/api/stores/[id]/stands/route';
+import * as storeStandById from '@/app/api/stores/[id]/stands/[standId]/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -54,4 +56,6 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/stores/[id]/scan/token', module: storeScanToken },
   { path: '/api/stores/[id]/scan/settings', module: storeScanSettings },
   { path: '/api/stores/[id]/scan/file/[name]', module: storeScanFile },
+  { path: '/api/stores/[id]/stands', module: storeStands },
+  { path: '/api/stores/[id]/stands/[standId]', module: storeStandById },
 ];

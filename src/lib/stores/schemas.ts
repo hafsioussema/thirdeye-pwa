@@ -1,6 +1,6 @@
 // The shared store catalog: validation for the API, response shapes for the docs, types shared with the client.
 import { z } from 'zod';
-import { footprint, location } from '../teams/schemas';
+import { floorSpot, footprint, location } from '../teams/schemas';
 
 /** About 1 km: an outline belongs to the pinned store, not to a building across town. */
 const NEAR = 0.01;
@@ -60,6 +60,41 @@ export const scanSettingsBody = z.strictObject({
     .describe('Where each stand is inside the scan, by stand key'),
 });
 
+export const STAND_TEMPLATES = ['counter', 'island', 'totem', 'endcap', 'popup', 'telecom'] as const;
+const colour = z.string().regex(/^#[0-9a-f]{6}$/i, 'must be a colour like #FF6B4A');
+/** Largest logo accepted (bytes). */
+export const MAX_LOGO_BYTES = 2 * 1024 * 1024;
+export const LOGO_TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' } as const;
+/** A new stand's colours until the PM picks the brand's: deep blue and gold. */
+export const NEW_STAND_COLOURS = { primary: '#1F4E79', accent: '#F2C14E' } as const;
+
+/** A stand added to a store from a template. Its promoters are the assignments whose place has the same name. */
+export const addStandBody = z.strictObject({
+  name: z.string().trim().min(1).max(60).describe('Shown on the stand; assignments with this place stand on it'),
+  template: z.enum(STAND_TEMPLATES),
+  tagline: z.string().trim().min(1).max(80).optional(),
+  primary: colour,
+  accent: colour,
+  spot: floorSpot.optional().describe('Where it is on the drawn store, 0 to 1'),
+});
+
+export const updateStandBody = z
+  .strictObject({
+    name: z.string().trim().min(1).max(60).optional(),
+    template: z.enum(STAND_TEMPLATES).optional(),
+    tagline: z.string().trim().min(1).max(80).nullable().optional(),
+    primary: colour.optional(),
+    accent: colour.optional(),
+    logoUrl: z.string().url().max(500).nullable().optional().describe("An uploaded image in this store's folder; null removes it"),
+    spot: floorSpot.nullable().optional().describe('null: placed from its name again'),
+  })
+  .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' });
+
+export const standParams = z.strictObject({
+  id: z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id'),
+  standId: z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id'),
+});
+
 /** Vercel Blob's client-upload handshake (the body its upload() sends to our token route). */
 export const blobTokenBody = z.strictObject({
   type: z.literal('blob.generate-client-token'),
@@ -75,6 +110,19 @@ export const storeResponse = z.object({
   footprint: z.array(z.tuple([z.number(), z.number()])).nullable(),
   address: z.string().nullable(),
   mine: z.boolean().describe('Added by the caller (only they can remove it)'),
+  stands: z.array(
+    z.object({
+      id: z.string(),
+      key: z.string(),
+      name: z.string(),
+      template: z.enum(STAND_TEMPLATES),
+      tagline: z.string().nullable(),
+      primary: z.string(),
+      accent: z.string(),
+      logoUrl: z.string().nullable(),
+      spot: z.object({ x: z.number(), y: z.number() }).nullable(),
+    }),
+  ),
   scan: z
     .object({
       url: z.string(),
@@ -104,3 +152,5 @@ export const scanUploadResponse = z.object({
 export type CatalogStore = z.infer<typeof storeResponse>;
 export type Place = z.infer<typeof placeResponse>;
 export type ScanTransform = z.infer<typeof scanTransform>;
+export type StandConfig = CatalogStore['stands'][number];
+export type StandTemplate = (typeof STAND_TEMPLATES)[number];

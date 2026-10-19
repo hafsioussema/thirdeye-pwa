@@ -212,7 +212,10 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
     source: "te-stores",
     paint: {
       "fill-extrusion-color": [
-        "match", ["get", "part"],
+        "case",
+        // A stand made from a model: its brand's colour.
+        ["all", ["match", ["get", "part"], ["stand", "empty"], true, false], ["!=", ["coalesce", ["get", "colour"], ""], ""]], ["to-color", ["get", "colour"]],
+        ["match", ["get", "part"],
         ["sign", "panel", "stand"], brand,
         "floor", c.floor,
         ["wall", "cap"], c.cap,
@@ -224,7 +227,7 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
         "parking", c.parking,
         "bay", c.bay,
         "pole", c.pole,
-        c.hall,
+        c.hall],
       ],
       "fill-extrusion-base": ["get", "base"],
       "fill-extrusion-height": ["get", "height"],

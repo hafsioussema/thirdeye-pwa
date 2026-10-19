@@ -11,7 +11,7 @@ import { animating, lookYaw, pose } from "./pose";
  * download) and animated by pose.ts: breathing, weight shift, the head turning to you, a wave when the round arrives.
  * Frames are only asked for during the greeting; the rest moves when the scene is drawn anyway.
  */
-export function Promoter({ x, brand, accent, seed, greeting }: { x: number; brand: string; accent: string; seed: number; greeting: boolean }) {
+export function Promoter({ x, z = -0.75, brand, accent, seed, greeting }: { x: number; z?: number; brand: string; accent: string; seed: number; greeting: boolean }) {
   const { invalidate } = useThree();
   const root = React.useRef<Group>(null);
   const hips = React.useRef<Group>(null);
@@ -70,7 +70,7 @@ export function Promoter({ x, brand, accent, seed, greeting }: { x: number; bran
   });
 
   return (
-    <group ref={root} position={[x, 0, -0.75]} scale={scale}>
+    <group ref={root} position={[x, 0, z]} scale={scale}>
       {/* Legs and shoes (mostly behind the counter). */}
       {[-0.1, 0.1].map((lx) => (
         <group key={lx}>

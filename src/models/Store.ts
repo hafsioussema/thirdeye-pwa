@@ -28,6 +28,27 @@ export interface ScanSpotDoc {
   yaw: number;
 }
 
+export type StandTemplate = 'counter' | 'island' | 'totem' | 'endcap' | 'popup' | 'telecom';
+
+/**
+ * A stand added to the store from a template, customised (name, tagline, brand colours, logo). Promoters whose
+ * assignment place has the same name ("Aisle 7") stand on it.
+ */
+export interface StandConfigDoc {
+  _id: Types.ObjectId;
+  /** `standKey(name)`: matches assignment places whatever the spelling. */
+  key: string;
+  name: string;
+  template: StandTemplate;
+  tagline?: string;
+  /** Brand colours, "#RRGGBB". */
+  primary: string;
+  accent: string;
+  logoUrl?: string;
+  /** Where it is on the drawn store's plan (0 to 1, like an assignment's floorSpot). In the scan: `scanSpots`. */
+  spot?: { x: number; y: number } | null;
+}
+
 /**
  * A store in the shared catalog: any Project Manager can add a real store found on the map, every PM sees it on their
  * Team map and can walk in it. Teams, assignments and visits stay private to each PM. Optionally a 3D scan of the
@@ -46,6 +67,7 @@ export interface StoreDoc {
   osmId?: number;
   scan?: StoreScanDoc | null;
   scanSpots: ScanSpotDoc[];
+  stands: StandConfigDoc[];
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -81,6 +103,21 @@ const schema = new Schema<StoreDoc>(
       default: undefined,
     },
     scanSpots: { type: [{ _id: false, key: { type: String, maxlength: 120 }, x: Number, z: Number, yaw: Number }], default: [] },
+    stands: {
+      type: [
+        {
+          key: { type: String, required: true, maxlength: 60 },
+          name: { type: String, required: true, trim: true, maxlength: 60 },
+          template: { type: String, enum: ['counter', 'island', 'totem', 'endcap', 'popup', 'telecom'], required: true },
+          tagline: { type: String, trim: true, maxlength: 80 },
+          primary: { type: String, required: true, match: /^#[0-9a-f]{6}$/i },
+          accent: { type: String, required: true, match: /^#[0-9a-f]{6}$/i },
+          logoUrl: { type: String, maxlength: 500 },
+          spot: { type: { _id: false, x: { type: Number, min: 0, max: 1 }, y: { type: Number, min: 0, max: 1 } }, default: undefined },
+        },
+      ],
+      default: [],
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

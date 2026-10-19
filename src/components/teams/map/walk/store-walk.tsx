@@ -1,26 +1,28 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { ArrowLeft, Box, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, ClipboardCheck, Footprints, Pause, Play, RotateCcw, Route, Smartphone, TriangleAlert, UserRoundSearch, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Box, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, ClipboardCheck, Footprints, Paintbrush, Pause, Play, Plus, RotateCcw, Route, Smartphone, TriangleAlert, UserRoundSearch, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
-import type { ScanTransform } from "@/lib/stores/schemas";
+import type { CatalogStore, ScanTransform } from "@/lib/stores/schemas";
 import { type MapStore, standKey } from "@/lib/teams/map";
 import { CHECK_ITEMS, type Inspection, type TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { type AB, floorFrame } from "../store-floor";
 import { initials } from "../../format";
+import { type StandDraft, StandEditor } from "../stand-editor";
 import { MemberRow } from "../store-list";
 import { NO_CHECKS, StandChecklist, type StandState, tally } from "./checklist";
 import { Joystick, startAmbience, startPhoneLook } from "./controls";
 import { buildInterior, type WalkStand } from "./interior";
-import { findPath, type Grid, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
+import { findPath, type Grid, isFree, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
 import { entranceHere, floorHeight, guessAlignment, openGrid, placePoints, SCAN_ENTRANCE, scanGrid, scanStands, turnOf } from "./scan-nav";
-import { type Look, StoreScene } from "./store-scene";
+import { StoreScene } from "./store-scene";
+import { readLook } from "./stand-models";
 import { ROUND_SPEED, Walker, WALK_SPEED } from "./walker";
 
 /** How long the round stays at a stand before walking on (WCAG 2.2.2: it can be paused). */
@@ -36,12 +38,6 @@ const lightDevice = () => {
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   return window.matchMedia("(pointer: coarse), (max-width: 1023px)").matches || (memory !== undefined && memory <= 4);
 };
-
-function readLook(): Look {
-  const css = getComputedStyle(document.documentElement);
-  const v = (name: string) => css.getPropertyValue(name).trim();
-  return { accent: v("--accent"), accentStrong: v("--accent-strong"), onAccent: v("--on-accent"), brand: v("--primary"), font: getComputedStyle(document.body).fontFamily };
-}
 
 type Mode = "round" | "free";
 
@@ -278,15 +274,47 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
     setAlignSave(ok ? "saved" : "failed");
     if (ok) setAlignDirty(false);
   }
+  /**
+   * A spot in front of you with room for a stand: 2.2 m ahead if it is clear, else a little further or to the side,
+   * else the nearest free spot (never a shelf, another stand or outside the store).
+   */
+  const aheadOfYou = () => {
+    const point = (d: number, turn: number) => ({ a: walker.pos.a + Math.sin(walker.yaw + turn) * d, b: walker.pos.b + Math.cos(walker.yaw + turn) * d });
+    const roomy = (p: AB) => isFree(activeGrid, p) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => isFree(activeGrid, { a: p.a + Math.cos(k * Math.PI / 4) * 1.1, b: p.b + Math.sin(k * Math.PI / 4) * 1.1 }));
+    for (const d of [2.2, 3, 4]) for (const turn of [0, 0.45, -0.45, 0.9, -0.9]) if (roomy(point(d, turn))) return point(d, turn);
+    return nearestFree(activeGrid, point(2.2, 0)) ?? walker.pos;
+  };
   /** The stand goes 2.2 m in front of you, facing you. */
   async function placeStandHere(key: string) {
-    const at = { a: walker.pos.a + Math.sin(walker.yaw) * 2.2, b: walker.pos.b + Math.cos(walker.yaw) * 2.2 };
+    const at = aheadOfYou();
     const spot = { key, x: at.a, z: -at.b, yaw: turnOf({ a: -Math.sin(walker.yaw), b: -Math.cos(walker.yaw) }) };
     const next = [...spots.filter((p) => p.key !== key), spot];
     setSpots(next);
     const ok = await saveScanSettings({ spots: next });
     setAnnounce(t(ok ? "walk.scan.placed" : "walk.scan.placeFailed"));
     nudge();
+  }
+  // Adding a stand from a model where you stand, or customizing the one in front of you (catalog stores).
+  const [draft, setDraft] = React.useState<StandDraft | null>(null);
+  /** Where a stand added in the drawn store goes: you turn to it once it is saved. */
+  const newSpot = React.useRef<AB | null>(null);
+  function addStandHere() {
+    if (showScan) return setDraft({ stand: null });
+    const { minA, maxA, minB, maxB } = interior.extent;
+    const at = aheadOfYou();
+    const unit = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+    newSpot.current = at;
+    setDraft({ stand: null, spot: { x: unit((at.a - minA) / (maxA - minA)), y: unit((at.b - minB) / (maxB - minB)) } });
+  }
+  function standSaved(saved: CatalogStore, key: string, added: boolean) {
+    // In the scan, a new stand also gets its spot there; in the drawn store, it was added at its spot.
+    if (added && showScan) void placeStandHere(key);
+    else startTransition(() => router.refresh());
+    if (added && !showScan && newSpot.current) {
+      walker.lookAt(newSpot.current, 1.2);
+      nudge();
+    }
+    setAnnounce(t("stands.saved", { name: saved.stands.find((x) => x.key === key)?.name ?? "" }));
   }
   const [, startTransition] = React.useTransition();
   const name = React.useCallback((s: Pick<WalkStand, "place">) => s.place ?? t("plan.noPlace"), [t]);
@@ -743,13 +771,25 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
                     <Smartphone />{t("walk.tilt")}
                   </Button>
                 )}
+                {store.catalog && (
+                  <Button variant="outline" size="sm" onClick={addStandHere}>
+                    <Plus />{t("walk.addStand")}
+                  </Button>
+                )}
               </div>
               {mode === "round" && !done && step >= 0 && order[step] && (
                 <p className="text-sm text-muted-foreground">{t("walk.stop", { number: step + 1, count: order.length })}</p>
               )}
               {current ? (
                 <div className="grid gap-1">
-                  <h3 className="font-semibold">{name(current)}</h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold">{name(current)}</h3>
+                    {store.catalog && current.key && (
+                      <Button size="sm" variant="ghost" onClick={() => setDraft(current.config ? { stand: current.config } : { stand: null, name: current.place ?? "", spot: current.spot })}>
+                        <Paintbrush />{t(current.config ? "stands.customize" : "stands.brand")}<span className="sr-only">: {name(current)}</span>
+                      </Button>
+                    )}
+                  </div>
                   {showScan && (
                     <div className="flex flex-wrap items-center gap-2">
                       {"placed" in current && !current.placed && <p className="text-sm text-warning">{t("walk.scan.notPlaced")}</p>}
@@ -831,6 +871,9 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
           </>
         </section>
       </div>
+      {draft && store.catalog && (
+        <StandEditor storeId={store.catalog.id} draft={draft} onClose={() => setDraft(null)} onSaved={(saved, key) => standSaved(saved, key, !draft.stand && !draft.name)} />
+      )}
     </dialog>
   );
 }

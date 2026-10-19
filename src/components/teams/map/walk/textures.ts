@@ -280,3 +280,94 @@ export function signTexture(text: string, opts: { background: string; color: str
   }
   return finish(c, false);
 }
+
+/** The largest font size (and lines, at most `max`) at which `text` fits in `w` × `h`. */
+function fit(g: CanvasRenderingContext2D, text: string, w: number, h: number, max: number, weight: number, font: string, start: number) {
+  const words = text.split(/\s+/).filter(Boolean);
+  for (let size = Math.round(start); size > 12; size -= 2) {
+    g.font = `${weight} ${size}px ${font}`;
+    const lines: string[] = [];
+    let line = "";
+    for (const word of words) {
+      const next = line ? `${line} ${word}` : word;
+      if (g.measureText(next).width <= w || !line) line = next;
+      else {
+        lines.push(line);
+        line = word;
+      }
+    }
+    if (line) lines.push(line);
+    if (lines.length <= max && lines.every((l) => g.measureText(l).width <= w) && lines.length * size * 1.12 <= h) return { size, lines };
+  }
+  g.font = `${weight} 12px ${font}`;
+  return { size: 12, lines: [text] };
+}
+
+/**
+ * A brand panel for a stand made from a template: the brand's colour, its logo on a white plate, the stand's name and
+ * its tagline. Tall panels put the logo above the text, wide ones beside it. `name` alone when there is nothing else.
+ */
+export function brandTexture(o: {
+  name: string;
+  tagline?: string | null;
+  logo?: ImageBitmap | null;
+  background: string;
+  color: string;
+  stripe: string;
+  font: string;
+  width: number;
+  height: number;
+}): Texture {
+  const { width: W, height: H } = o;
+  const c = document.createElement("canvas");
+  c.width = W;
+  c.height = H;
+  const g = c.getContext("2d")!;
+  g.fillStyle = o.background;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = o.stripe;
+  g.fillRect(0, H * 0.93, W, H * 0.07);
+  const tall = H > W * 1.2;
+  const pad = Math.min(W, H) * 0.08;
+  // The text box, and the logo's square plate (if any).
+  let box = { x: pad, y: pad, w: W - 2 * pad, h: H * 0.93 - 2 * pad };
+  if (o.logo) {
+    const side = tall ? Math.min(W - 2 * pad, H * 0.36) : Math.min(H * 0.93 - 2 * pad, W * 0.34);
+    const px = tall ? (W - side) / 2 : pad;
+    const py = tall ? pad : (H * 0.93 - side) / 2;
+    g.fillStyle = "hsl(0, 0%, 100%)";
+    g.beginPath();
+    g.roundRect(px, py, side, side, side * 0.12);
+    g.fill();
+    const inner = side * 0.82;
+    const k = Math.min(inner / o.logo.width, inner / o.logo.height);
+    const [lw, lh] = [o.logo.width * k, o.logo.height * k];
+    g.drawImage(o.logo, px + (side - lw) / 2, py + (side - lh) / 2, lw, lh);
+    box = tall ? { x: pad, y: py + side + pad * 0.8, w: W - 2 * pad, h: H * 0.93 - side - pad * 2.8 } : { x: px + side + pad, y: pad, w: W - side - pad * 3, h: H * 0.93 - 2 * pad };
+  }
+  g.fillStyle = o.color;
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  const taglineH = o.tagline ? box.h * 0.3 : 0;
+  const name = fit(g, o.name, box.w, box.h - taglineH, tall ? 3 : 2, 800, o.font, Math.min(box.h * 0.5, box.w * 0.28));
+  const tag = o.tagline ? fit(g, o.tagline, box.w, taglineH, 2, 600, o.font, Math.min(name.size * 0.5, taglineH * 0.6)) : null;
+  const total = name.lines.length * name.size * 1.12 + (tag ? tag.lines.length * tag.size * 1.2 + name.size * 0.3 : 0);
+  let y = box.y + (box.h - total) / 2 + name.size * 0.56;
+  const x = box.x + box.w / 2;
+  g.font = `800 ${name.size}px ${o.font}`;
+  for (const l of name.lines) {
+    g.fillText(l, x, y);
+    y += name.size * 1.12;
+  }
+  if (tag) {
+    y += name.size * 0.3 - name.size * 0.56 + tag.size * 0.6;
+    g.font = `600 ${tag.size}px ${o.font}`;
+    g.globalAlpha = 0.88;
+    for (const l of tag.lines) {
+      g.fillText(l, x, y);
+      y += tag.size * 1.2;
+    }
+    g.globalAlpha = 1;
+  }
+  return finish(c, false);
+}
