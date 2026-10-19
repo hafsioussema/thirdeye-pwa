@@ -34,6 +34,19 @@ export const createAssignmentBody = z
     { path: ['footprint'], message: 'must be around the location' },
   );
 
+/**
+ * Changes an assignment of the caller's team: its days (the first day only before it starts) and its stand in the
+ * same store. The promoter, store and owner never change here (replace the promoter instead).
+ */
+export const updateAssignmentBody = z
+  .strictObject({
+    startsAt: day.optional().describe('Only while the assignment has not started'),
+    endsAt: day.optional().describe('Last working day, inclusive; today or later'),
+    place: z.string().trim().min(1).max(120).nullable().optional().describe('The stand in the store (null: no place given)'),
+  })
+  .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' })
+  .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' });
+
 /** A spot on the 3D store plan: x across the store as you walk in, y from the shop front to the back, 0 to 1. */
 export const floorSpot = z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 

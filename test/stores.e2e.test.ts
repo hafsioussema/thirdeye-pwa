@@ -18,6 +18,7 @@ import { connectDb } from '@/lib/db';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
 import { Store } from '@/models/Store';
+import { TeamAssignment } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
 
@@ -51,14 +52,14 @@ const scanFolders: string[] = [];
 
 beforeAll(async () => {
   await connectDb();
-  await Promise.all([User.init(), Session.init(), Store.init()]);
+  await Promise.all([User.init(), Session.init(), Store.init(), TeamAssignment.init()]);
 });
 afterAll(async () => {
   for (const id of scanFolders) await rm(join(process.cwd(), '.data', 'scans', id), { recursive: true, force: true });
   await mongoose.disconnect();
 });
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), Store.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), Store.deleteMany({}), TeamAssignment.deleteMany({})]);
 });
 afterEach(() => vi.restoreAllMocks());
 
@@ -243,8 +244,18 @@ describe('stores: stands from templates', () => {
     await attach(pm, store.id, { url: up.body.url, format: 'spz', size: up.body.size });
     await settings(pm, store.id, { spots: [{ key: 'ooredoo', x: 2, z: -5, yaw: 0 }] });
 
+    // The caller's promoters on it follow the new name; another PM's team is never touched.
+    const sp = await makeUser(Role.SALES_PROMOTER, { email: 'sp@test.dev', hired: true });
+    const otherPm = await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true });
+    const today = new Date(new Date().toISOString().slice(0, 10));
+    const row = { storeName: marsa.name, location: marsa.location, startsAt: today, endsAt: today };
+    const pmId = (await User.findOne({ email: 'pm@test.dev' }).lean())!._id;
+    const mine = await TeamAssignment.create({ ...row, projectManagerId: pmId, promoterId: sp._id, place: 'ooredoo', createdBy: pmId });
+    const theirs = await TeamAssignment.create({ ...row, projectManagerId: otherPm._id, promoterId: sp._id, place: 'Ooredoo', createdBy: otherPm._id });
     const renamed = await editStand(pm, store.id, stand.id, { name: 'Ooredoo Fibre' });
     expect(renamed.body.stands[0]).toMatchObject({ key: 'ooredoo fibre', name: 'Ooredoo Fibre' });
+    expect((await TeamAssignment.findById(mine._id).lean())!.place).toBe('Ooredoo Fibre');
+    expect((await TeamAssignment.findById(theirs._id).lean())!.place).toBe('Ooredoo');
     expect(renamed.body.scan.spots).toEqual([{ key: 'ooredoo fibre', x: 2, z: -5, yaw: 0 }]);
 
     // A logo: an image uploaded to this store's folder, nothing else.

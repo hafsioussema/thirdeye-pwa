@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas } from "@react-three/fiber";
-import { ArrowLeft, Box, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, ClipboardCheck, Footprints, Paintbrush, Pause, Play, Plus, RotateCcw, Route, Smartphone, TriangleAlert, UserRoundSearch, Volume2, VolumeX } from "lucide-react";
+import { ArrowLeft, Box, ChevronLeft, ChevronRight, CircleCheck, CircleDashed, ClipboardCheck, Footprints, Paintbrush, Pause, Play, Plus, RotateCcw, Users, Route, Smartphone, TriangleAlert, UserRoundSearch, Volume2, VolumeX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { type AB, floorFrame } from "../store-floor";
 import { initials } from "../../format";
 import { type StandDraft, StandEditor } from "../stand-editor";
+import { StandTeamDialog, type TeamStand } from "../stand-team";
 import { MemberRow } from "../store-list";
 import { NO_CHECKS, StandChecklist, type StandState, tally } from "./checklist";
 import { Joystick, startAmbience, startPhoneLook } from "./controls";
@@ -47,8 +48,12 @@ type Mode = "round" | "free";
  * and shows who they are; or the PM walks freely (drag to look, tap the floor or a stand, arrow keys).
  * Opened from the store plan; a modal <dialog>, so Escape leaves and the page behind is inert.
  */
-export default function StoreWalk({ store, live, today, dayName, onClose, onReplace, onCover }: {
+export default function StoreWalk({ store, team, day, live, today, dayName, onClose, onReplace, onCover }: {
   store: MapStore;
+  /** The caller's whole team (a stand's promoters on every day, for "Promoters"). */
+  team: TeamMember[];
+  /** The map's day. */
+  day: string;
   /** Today: the round is an inspection (check each stand, save the visit); another day it only shows the stands. */
   live: boolean;
   today: string;
@@ -296,6 +301,7 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
   }
   // Adding a stand from a model where you stand, or customizing the one in front of you (catalog stores).
   const [draft, setDraft] = React.useState<StandDraft | null>(null);
+  const [staffing, setStaffing] = React.useState<TeamStand | null>(null);
   /** Where a stand added in the drawn store goes: you turn to it once it is saved. */
   const newSpot = React.useRef<AB | null>(null);
   function addStandHere() {
@@ -306,7 +312,7 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
     newSpot.current = at;
     setDraft({ stand: null, spot: { x: unit((at.a - minA) / (maxA - minA)), y: unit((at.b - minB) / (maxB - minB)) } });
   }
-  function standSaved(saved: CatalogStore, key: string, added: boolean) {
+  function standSaved(saved: CatalogStore, key: string, added: boolean, team?: { added: number; failed: number }) {
     // In the scan, a new stand also gets its spot there; in the drawn store, it was added at its spot.
     if (added && showScan) void placeStandHere(key);
     else startTransition(() => router.refresh());
@@ -314,7 +320,8 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
       walker.lookAt(newSpot.current, 1.2);
       nudge();
     }
-    setAnnounce(t("stands.saved", { name: saved.stands.find((x) => x.key === key)?.name ?? "" }));
+    const standName = saved.stands.find((x) => x.key === key)?.name ?? "";
+    setAnnounce(team?.added ? t("stands.savedTeam", { name: standName, count: team.added }) : t("stands.saved", { name: standName }));
   }
   const [, startTransition] = React.useTransition();
   const name = React.useCallback((s: Pick<WalkStand, "place">) => s.place ?? t("plan.noPlace"), [t]);
@@ -784,11 +791,16 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
                 <div className="grid gap-1">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-semibold">{name(current)}</h3>
-                    {store.catalog && current.key && (
-                      <Button size="sm" variant="ghost" onClick={() => setDraft(current.config ? { stand: current.config } : { stand: null, name: current.place ?? "", spot: current.spot })}>
-                        <Paintbrush />{t(current.config ? "stands.customize" : "stands.brand")}<span className="sr-only">: {name(current)}</span>
+                    <div className="flex flex-wrap gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => setStaffing({ key: current.key, name: current.place, template: current.config?.template ?? null, tagline: current.config?.tagline ?? null })}>
+                        <Users />{t("standTeam.open")}<span className="sr-only">: {name(current)}</span>
                       </Button>
-                    )}
+                      {store.catalog && current.key && (
+                        <Button size="sm" variant="ghost" onClick={() => setDraft(current.config ? { stand: current.config } : { stand: null, name: current.place ?? "", spot: current.spot })}>
+                          <Paintbrush />{t(current.config ? "stands.customize" : "stands.brand")}<span className="sr-only">: {name(current)}</span>
+                        </Button>
+                      )}
+                    </div>
                   </div>
                   {showScan && (
                     <div className="flex flex-wrap items-center gap-2">
@@ -872,8 +884,9 @@ export default function StoreWalk({ store, live, today, dayName, onClose, onRepl
         </section>
       </div>
       {draft && store.catalog && (
-        <StandEditor storeId={store.catalog.id} draft={draft} onClose={() => setDraft(null)} onSaved={(saved, key) => standSaved(saved, key, !draft.stand && !draft.name)} />
+        <StandEditor store={store} team={team} today={today} day={day} draft={draft} onClose={() => setDraft(null)} onSaved={(saved, key, added) => standSaved(saved, key, !draft.stand && !draft.name, added)} />
       )}
+      {staffing && <StandTeamDialog store={store} stand={staffing} team={team} today={today} day={day} onClose={() => setStaffing(null)} />}
     </dialog>
   );
 }

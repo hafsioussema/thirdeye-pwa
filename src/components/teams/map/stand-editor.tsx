@@ -2,15 +2,18 @@
 
 import { CircleDot, ImagePlus, Presentation, RectangleVertical, Rows3, Smartphone, Tent, Trash2, X } from "lucide-react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import { type CatalogStore, LOGO_TYPES, MAX_LOGO_BYTES, NEW_STAND_COLOURS, STAND_TEMPLATES, type StandConfig, type StandTemplate } from "@/lib/stores/schemas";
-import type { FloorSpot } from "@/lib/teams/schemas";
-import { standKey } from "@/lib/teams/map";
+import { shiftDay } from "@/lib/teams/cover";
+import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
+import { type MapStore, standKey } from "@/lib/teams/map";
 import { cn } from "@/lib/utils";
+import { addToStand, firstDay, PromoterPicker, StandMembers, standMembers } from "./stand-team";
 import { type FileMode, uploadStoreFile, useLogo, useLogoSrc } from "./store-files";
 
 // The 3D preview (three.js) is only downloaded when the editor opens.
@@ -34,15 +37,26 @@ type Logo = { file: File; image: ImageBitmap; src: string } | null;
  * Add a stand from a template, or customize one: its model, name, slogan, brand colours and logo, with a 3D preview
  * that follows the form. A full-screen sheet on phones, a centred dialog from 640px (native <dialog>). Saved to the
  * shared catalog store; the logo goes to the store's folder (Vercel Blob, or the local disk in development).
+ * Its promoters too: those on it (change their days or stand, take them off it, at once) and new ones picked for
+ * chosen days, added once the stand is saved (stand-team.tsx).
  */
-export function StandEditor({ storeId, draft, onClose, onSaved }: {
-  storeId: string;
+export function StandEditor({ store, team, today, day, draft, onClose, onSaved }: {
+  /** A store of the shared catalog. */
+  store: MapStore;
+  /** The caller's team (who is on the stand, who works nearby). */
+  team: TeamMember[];
+  today: string;
+  /** The map's day: the first day offered for new promoters. */
+  day: string;
   draft: StandDraft;
   onClose: () => void;
-  /** After saving: the store as the server now has it, and the stand's key. */
-  onSaved: (store: CatalogStore, key: string) => void;
+  /** After saving: the store as the server now has it, the stand's key, and how adding its new promoters went. */
+  onSaved: (store: CatalogStore, key: string, team?: { added: number; failed: number }) => void;
 }) {
   const t = useTranslations("App.teams.map.stands");
+  const tTeam = useTranslations("App.teams.map.standTeam");
+  const router = useRouter();
+  const storeId = store.catalog!.id;
   const dialog = React.useRef<HTMLDialogElement>(null);
   const initial = draft.stand;
   const [template, setTemplate] = React.useState<StandTemplate>(initial?.template ?? "counter");
@@ -63,6 +77,17 @@ export function StandEditor({ storeId, draft, onClose, onSaved }: {
   const savedImage = useLogo(dropLogo || logo ? null : (initial?.logoUrl ?? null));
   // Once saved (even if its logo failed to upload), saving again changes this stand.
   const [current, setCurrent] = React.useState<StandConfig | null>(initial);
+  // New promoters for the stand, added once it is saved.
+  const start = firstDay(day, today);
+  const [from, setFrom] = React.useState(start);
+  const [to, setTo] = React.useState(shiftDay(start, 6));
+  const [picked, setPicked] = React.useState<string[]>([]);
+  const [notice, setNotice] = React.useState<string | null>(null);
+  const [, startTransition] = React.useTransition();
+  // Who is on it already: the stand being customized, or the place being branded.
+  const onItKey = current?.key ?? (draft.name ? standKey(draft.name) : null);
+  const onIt = onItKey ? standMembers(team, store, onItKey) : [];
+  const teamStand = React.useMemo(() => ({ key: standKey(name), name: name.trim() || null, template, tagline: tagline.trim() || null }), [name, template, tagline]);
 
   React.useEffect(() => {
     const d = dialog.current;
@@ -106,9 +131,9 @@ export function StandEditor({ storeId, draft, onClose, onSaved }: {
       if (r.status === 409) return setNameError(t("errors.exists"));
       return setError(r.network ? t("errors.network") : r.status === 400 ? t("errors.invalid") : r.status === 404 ? t("errors.gone") : t("errors.generic"));
     }
-    let store = r.data;
+    let saved = r.data;
     const key = standKey(body.name);
-    const stand = store.stands.find((s) => s.key === key);
+    const stand = saved.stands.find((s) => s.key === key);
     if (stand) setCurrent(stand);
     try {
       if (stand && logo) {
@@ -119,10 +144,10 @@ export function StandEditor({ storeId, draft, onClose, onSaved }: {
         const url = await uploadStoreFile(storeId, how.data.mode, `logo-${Date.now()}.${ext}`, logo.file, LOGO_TYPES[ext], setProgress);
         const done = await api<CatalogStore>(`/api/stores/${storeId}/stands/${stand.id}`, { method: "PATCH", body: { logoUrl: url } });
         if (!done.ok) throw new Error("generic");
-        store = done.data;
+        saved = done.data;
       } else if (stand && dropLogo && initial?.logoUrl) {
         const done = await api<CatalogStore>(`/api/stores/${storeId}/stands/${stand.id}`, { method: "PATCH", body: { logoUrl: null } });
-        if (done.ok) store = done.data;
+        if (done.ok) saved = done.data;
       }
     } catch (err) {
       // The stand is saved; only its logo is missing. Say so and keep the dialog open to try again.
@@ -130,13 +155,22 @@ export function StandEditor({ storeId, draft, onClose, onSaved }: {
       setProgress(null);
       const m = (err as Error).message;
       setError(m === "storage" ? t("errors.storage") : m === "network" ? t("errors.network") : t("errors.logoUpload"));
-      onSaved(store, key);
+      onSaved(saved, key);
       return;
     }
+    // Then its new promoters, on the stand under its saved name.
+    const added = picked.length ? await addToStand(store, body.name, picked, from, to) : undefined;
     setSaving(false);
     setProgress(null);
     dialog.current?.close();
-    onSaved(store, key);
+    onSaved(saved, key, added);
+  }
+
+  function teamChanged(message: string) {
+    startTransition(() => {
+      setNotice(message);
+      router.refresh();
+    });
   }
 
   const previewLogo = logo?.image ?? (dropLogo ? null : savedImage);
@@ -252,6 +286,23 @@ export function StandEditor({ storeId, draft, onClose, onSaved }: {
               </div>
             )}
             {error && <p role="alert" className="rounded-sm border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{error}</p>}
+          </div>
+
+          {/* Its promoters, full width under the model and the preview. */}
+          <div className="grid content-start gap-4 border-t border-border pt-4 sm:order-3 sm:col-span-2">
+            <p aria-live="polite" className={cn("text-sm font-medium text-success", !notice && "sr-only")}>{notice}</p>
+            {onItKey !== null && (
+              <section aria-labelledby="stand-editor-now" className="grid gap-2">
+                <h3 id="stand-editor-now" className="font-semibold">{tTeam("sectionNow")}</h3>
+                <StandMembers members={onIt} store={store} today={today} onChanged={teamChanged} />
+              </section>
+            )}
+            <section aria-labelledby="stand-editor-add" className="grid gap-2">
+              <h3 id="stand-editor-add" className="font-semibold">{onItKey !== null ? tTeam("sectionAdd") : tTeam("section")}</h3>
+              <p className="text-sm text-muted-foreground">{tTeam("sectionLead")}</p>
+              <PromoterPicker id="stand-editor-team" stand={teamStand} store={store} team={team} today={today} from={from} to={to}
+                onFrom={(v) => { setFrom(v); setPicked([]); }} onTo={(v) => { setTo(v); setPicked([]); }} picked={picked} onPicked={setPicked} />
+            </section>
           </div>
         </div>
 

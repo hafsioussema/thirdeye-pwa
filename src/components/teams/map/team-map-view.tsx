@@ -273,7 +273,7 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
   }, []);
 
   const panel = planOpen && current ? (
-    <StorePlanPanel store={current} live={live} dayName={dayName} stand={stand} onStand={setStand} placing={placing} onPlacing={place} aim={aim} onReplace={(m) => startCover(current.key, m)} onEnter={enter} onClose={leaveInside} />
+    <StorePlanPanel store={current} team={members} today={today} day={day} live={live} dayName={dayName} stand={stand} onStand={setStand} placing={placing} onPlacing={place} aim={aim} onReplace={(m) => startCover(current.key, m)} onEnter={enter} onClose={leaveInside} />
   ) : cover && current ? (
     <CoverPanel key={`${current.key}:${cover.member?.id ?? ""}`} store={current} member={cover.member} day={day} today={today} members={members} onCandidates={setCandidates} onClose={closeTask} onDone={coverDone} />
   ) : visits ? (
@@ -365,6 +365,8 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
       {walk === "open" && planOpen && current && (
         <StoreWalk
           store={current}
+          team={members}
+          day={day}
           live={live}
           today={today}
           dayName={dayName}

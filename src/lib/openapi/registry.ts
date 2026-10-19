@@ -15,6 +15,7 @@ import * as usersDeactivate from '@/app/api/users/[id]/deactivate/route';
 import * as teamsMe from '@/app/api/teams/me/route';
 import * as teamsAvailable from '@/app/api/teams/available-promoters/route';
 import * as teamsAssignments from '@/app/api/teams/assignments/route';
+import * as teamsAssignmentById from '@/app/api/teams/assignments/[id]/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
@@ -45,6 +46,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/me', module: teamsMe },
   { path: '/api/teams/available-promoters', module: teamsAvailable },
   { path: '/api/teams/assignments', module: teamsAssignments },
+  { path: '/api/teams/assignments/[id]', module: teamsAssignmentById },
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },

@@ -5,6 +5,7 @@ import type { Principal } from '../auth/principal';
 import { env } from '../env';
 import { HttpError } from '../http/errors';
 import { standKey, storeKeyOf } from '../teams/map';
+import { renameStandPlace } from '../teams/service';
 import { centreOf, outlineFrom } from '../teams/outline';
 import { Store, type StoreDoc } from '@/models/Store';
 import type { CatalogStore, Place, ScanTransform, StandTemplate } from './schemas';
@@ -273,6 +274,8 @@ export async function updateStand(
   }
   await Store.updateOne({ _id: id, 'stands._id': standId }, { ...(Object.keys(set).length && { $set: set }), ...(Object.keys(unset).length && { $unset: unset }) });
   if (stand.logoUrl && b.logoUrl !== undefined && b.logoUrl !== stand.logoUrl) await removeScanFile(stand.logoUrl);
+  // Renamed: the caller's promoters on it stay on it.
+  if (b.name !== undefined && b.name !== stand.name) await renameStandPlace(pm, { name: row.name, location: row.location }, stand.name, b.name);
   audit('store.stand_updated', { actorId: pm.id, storeId: id, standId });
   return toStore((await Store.findById(id).lean())!, pm);
 }

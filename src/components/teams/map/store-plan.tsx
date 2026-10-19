@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, CircleDashed, Crosshair, Footprints, MapPin, Paintbrush, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, CircleDashed, Crosshair, Footprints, MapPin, Paintbrush, Plus, RotateCcw, Trash2, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { type Stand, standsOf } from "./store-floor";
 import { ScanPanel } from "./scan-panel";
 import { type StandDraft, StandEditor } from "./stand-editor";
+import { StandTeamDialog, type TeamStand } from "./stand-team";
 import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
 
 /**
@@ -22,8 +23,13 @@ import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
  * In a store of the shared catalog, stands are also added from ready-made models (stand-editor.tsx) and branded: name,
  * slogan, colours, logo; the promoters whose place has a stand's name stand on it.
  */
-export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, onPlacing, aim, onReplace, onEnter, onClose }: {
+export function StorePlanPanel({ store, team, today, day, live, dayName, stand, onStand, placing, onPlacing, aim, onReplace, onEnter, onClose }: {
   store: MapStore;
+  /** The caller's whole team (a stand's promoters on every day, who works nearby). */
+  team: TeamMember[];
+  today: string;
+  /** The map's day. */
+  day: string;
   live: boolean;
   dayName: string;
   stand: string | null;
@@ -47,6 +53,7 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
   const [notice, setNotice] = React.useState<string | null>(null);
   const [draft, setDraft] = React.useState<StandDraft | null>(null);
   const [removing, setRemoving] = React.useState<string | null>(null);
+  const [staffing, setStaffing] = React.useState<TeamStand | null>(null);
   const [, startTransition] = React.useTransition();
   const catalogId = store.catalog?.id ?? null;
   const target = stands.find((s) => s.key === placing) ?? null;
@@ -202,6 +209,9 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
                       <Paintbrush />{t(s.config ? "map.stands.customize" : "map.stands.brand")}<span className="sr-only">: {name(s)}</span>
                     </Button>
                   )}
+                  <Button size="sm" variant="outline" onClick={() => { setNotice(null); setError(null); setStaffing({ key: s.key, name: s.place, template: s.config?.template ?? null, tagline: s.config?.tagline ?? null }); }}>
+                    <Users />{t("map.standTeam.open")}<span className="sr-only">: {name(s)}</span>
+                  </Button>
                   {s.config && removing !== s.key && (
                     <Button size="sm" variant="ghost" disabled={saving} onClick={() => setRemoving(s.key)}>
                       <Trash2 />{t("map.stands.remove")}<span className="sr-only">: {name(s)}</span>
@@ -228,12 +238,17 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
       {!target && <ScanPanel store={store} onRemoved={onClose} />}
       {draft && catalogId && (
         <StandEditor
-          storeId={catalogId}
+          store={store}
+          team={team}
+          today={today}
+          day={day}
           draft={draft}
           onClose={() => setDraft(null)}
-          onSaved={(saved, key) => {
+          onSaved={(saved, key, added) => {
+            const standName = saved.stands.find((x) => x.key === key)?.name ?? "";
+            if (added?.failed) setError(t("map.stands.teamFailed", { count: added.failed }));
             startTransition(() => {
-              setNotice(t("map.stands.saved", { name: saved.stands.find((x) => x.key === key)?.name ?? "" }));
+              setNotice(added?.added ? t("map.stands.savedTeam", { name: standName, count: added.added }) : t("map.stands.saved", { name: standName }));
               router.refresh();
               onStand(key);
             });
@@ -241,6 +256,7 @@ export function StorePlanPanel({ store, live, dayName, stand, onStand, placing, 
         />
       )}
       {!target && <DirectionsLink store={store} />}
+      {staffing && <StandTeamDialog store={store} stand={staffing} team={team} today={today} day={day} onClose={() => { setStaffing(null); }} />}
     </section>
   );
 }
