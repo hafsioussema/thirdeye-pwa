@@ -20,6 +20,9 @@ import {
   Palette,
   Calendar,
   Layers,
+  Ruler,
+  Save,
+  Scan,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -35,10 +38,16 @@ import {
 } from '@/lib/spaces/floor-plan';
 import {
   BLUEPRINT_TEMPLATES,
-  analyzeUploadedFloorPlan,
   type PlanRecommendation,
   type StoreBlueprintTemplate,
 } from '@/lib/spaces/ai-plan';
+import {
+  estimateFloorPlanFromSketch,
+  recalibrateFloorPlan,
+  DEFAULT_SKETCH_CALIBRATION,
+  type SketchCalibration,
+  type SketchAnalysisResult,
+} from '@/lib/spaces/sketch-to-plan';
 import type { Stand3D, StandCustomizationConfig } from './store-3d-scene';
 import Store3DCanvas from './store-3d-canvas';
 
@@ -121,6 +130,13 @@ export function Store3DStudio({
   const [newStandSurface, setNewStandSurface] = useState('8');
   const [isSaving, setIsSaving] = useState(false);
 
+  // Sketch to 3D Plan State (Phase D)
+  const [uploadedSketchImage, setUploadedSketchImage] = useState<string | null>(null);
+  const [sketchAnalysis, setSketchAnalysis] = useState<SketchAnalysisResult | null>(null);
+  const [sketchCalibration, setSketchCalibration] = useState<SketchCalibration>(DEFAULT_SKETCH_CALIBRATION);
+  const [showCalibrationModal, setShowCalibrationModal] = useState(false);
+  const [isSavingOfficialPlan, setIsSavingOfficialPlan] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Combine real database stands with AI recommendations for 3D visualization
@@ -158,35 +174,107 @@ export function Store3DStudio({
     spaces.find((s) => s.id === selectedStandId) ||
     recommendations.find((r) => r.id === selectedStandId);
 
-  // Handle plan file upload
+  // Handle plan file upload & sketch estimation
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     setIsScanning(true);
-    setScanProgress(15);
+    setScanProgress(20);
 
-    const interval = setInterval(() => {
-      setScanProgress((prev) => {
-        if (prev >= 90) {
-          clearInterval(interval);
-          return 90;
-        }
-        return prev + 25;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      setUploadedSketchImage(dataUrl);
+
+      const img = new Image();
+      img.onload = () => {
+        setScanProgress(70);
+        setTimeout(() => {
+          setScanProgress(100);
+          const result = estimateFloorPlanFromSketch({
+            imageWidth: img.naturalWidth,
+            imageHeight: img.naturalHeight,
+            fileName: file.name,
+            calibration: sketchCalibration,
+          });
+
+          setSketchAnalysis(result);
+          setSketchCalibration({
+            widthM: result.plan.widthM,
+            depthM: result.plan.depthM,
+            heightM: result.plan.heightM,
+            theme: result.plan.theme || 'modern',
+          });
+          setFloorPlan(result.plan);
+          setRecommendations(result.recommendations);
+          setIsScanning(false);
+          setShowCalibrationModal(true);
+          setShowAiPanel(true);
+          setNotificationType('info');
+          setNotification(`Croquis "${file.name}" analysé : modèle 3D généré et échelle calibrée !`);
+          setTimeout(() => setNotification(null), 4000);
+        }, 500);
+      };
+      img.onerror = () => {
+        const result = estimateFloorPlanFromSketch({
+          fileName: file.name,
+          calibration: sketchCalibration,
+        });
+        setSketchAnalysis(result);
+        setFloorPlan(result.plan);
+        setRecommendations(result.recommendations);
+        setIsScanning(false);
+        setShowCalibrationModal(true);
+      };
+      img.src = dataUrl;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleUpdateCalibration = (updates: Partial<SketchCalibration>) => {
+    const nextCal: SketchCalibration = { ...sketchCalibration, ...updates };
+    setSketchCalibration(nextCal);
+    if (sketchAnalysis) {
+      const updatedPlan = recalibrateFloorPlan(sketchAnalysis.plan, nextCal);
+      setFloorPlan(updatedPlan);
+      setSketchAnalysis({
+        ...sketchAnalysis,
+        plan: updatedPlan,
+        detectedFeatures: {
+          ...sketchAnalysis.detectedFeatures,
+          estimatedSurfaceM2: Math.round(nextCal.widthM * nextCal.depthM),
+          estimatedAspect: Math.round((nextCal.widthM / nextCal.depthM) * 100) / 100,
+        },
       });
-    }, 350);
+    }
+  };
 
-    setTimeout(() => {
-      clearInterval(interval);
-      setScanProgress(100);
-      const generated = analyzeUploadedFloorPlan(file.name);
-      setRecommendations(generated);
-      setIsScanning(false);
-      setShowAiPanel(true);
+  const handleSaveOfficialPlan = async () => {
+    setIsSavingOfficialPlan(true);
+    try {
+      const res = await fetch('/api/stores/mine/floor-plan', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(floorPlan),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Impossible d\'enregistrer le plan');
+      }
+
       setNotificationType('info');
-      setNotification(`Plan "${file.name}" analysé : ${generated.length} emplacements optimaux identifiés !`);
+      setNotification('Plan architectural officiel enregistré avec succès dans votre magasin !');
       setTimeout(() => setNotification(null), 4000);
-    }, 1500);
+      setShowCalibrationModal(false);
+    } catch (err: unknown) {
+      setNotificationType('error');
+      setNotification(err instanceof Error ? err.message : 'Erreur lors de l\'enregistrement');
+      setTimeout(() => setNotification(null), 4000);
+    } finally {
+      setIsSavingOfficialPlan(false);
+    }
   };
 
   // Switch template
@@ -419,7 +507,18 @@ export function Store3DStudio({
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload className="size-3.5 me-1.5" />
-            Importer un plan (CAD/Image/PDF)
+            Scanner un plan (Photo / IA)
+          </Button>
+
+          {/* Calibrate scale button */}
+          <Button
+            variant="outline"
+            size="sm"
+            className="min-h-[40px] text-xs"
+            onClick={() => setShowCalibrationModal(true)}
+          >
+            <Ruler className="size-3.5 me-1.5 text-primary" />
+            Calibrer le plan ({floorPlan.widthM}m x {floorPlan.depthM}m)
           </Button>
 
           {/* AI Recommendations Toggle Badge Button */}
@@ -1070,6 +1169,210 @@ export function Store3DStudio({
                 </Button>
               </div>
             </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal / Dialog: Plan Calibration & 3D Reconstruction Review (Phase D) */}
+      {showCalibrationModal && (
+        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
+          <Card className="w-full max-w-4xl p-5 sm:p-6 bg-card border-input shadow-2xl rounded-2xl max-h-[92vh] overflow-y-auto space-y-6 animate-in fade-in-50">
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3 border-b border-input pb-4">
+              <div className="flex items-center gap-3">
+                <div className="size-10 rounded-xl bg-primary/10 text-primary grid place-items-center">
+                  <Ruler className="size-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold">Calibration du plan et reconstruction 3D</h3>
+                  <p className="text-xs text-muted-foreground">
+                    Numérisation de votre croquis papier ou plan d&apos;architecte. Ajustez l&apos;échelle métrique réelle avant validation.
+                  </p>
+                </div>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="size-9 p-0"
+                onClick={() => setShowCalibrationModal(false)}
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+
+            {/* Body */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {/* Left Column: Sketch Photo & Detected Metrics */}
+              <div className="space-y-4">
+                <div className="relative rounded-xl overflow-hidden border border-input bg-muted/30 aspect-[4/3] flex items-center justify-center">
+                  {uploadedSketchImage ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={uploadedSketchImage}
+                      alt="Croquis importé"
+                      className="w-full h-full object-contain"
+                    />
+                  ) : (
+                    <div className="text-center p-4 text-muted-foreground space-y-2">
+                      <Scan className="size-8 mx-auto text-primary/60" />
+                      <p className="text-xs">Aucune image téléchargée (gabarit paramétrique actif)</p>
+                    </div>
+                  )}
+                  <Badge
+                    tone="info"
+                    className="absolute top-2 start-2 text-[10px] bg-background/80 backdrop-blur"
+                  >
+                    Aspect ratio : {sketchAnalysis?.detectedFeatures.estimatedAspect || Math.round((floorPlan.widthM / floorPlan.depthM) * 100) / 100}
+                  </Badge>
+                </div>
+
+                {/* Detected Features Grid */}
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="p-2.5 rounded-lg bg-muted/40 border border-input">
+                    <span className="text-muted-foreground block text-[10px]">Surface au sol</span>
+                    <strong className="text-sm font-bold text-foreground">
+                      {Math.round(floorPlan.widthM * floorPlan.depthM)} m²
+                    </strong>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-muted/40 border border-input">
+                    <span className="text-muted-foreground block text-[10px]">Murs et cloisons</span>
+                    <strong className="text-sm font-bold text-foreground">
+                      {floorPlan.walls.length} segments
+                    </strong>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-muted/40 border border-input">
+                    <span className="text-muted-foreground block text-[10px]">Piliers détectés</span>
+                    <strong className="text-sm font-bold text-foreground">
+                      {floorPlan.columns.length} colonnes
+                    </strong>
+                  </div>
+                  <div className="p-2.5 rounded-lg bg-muted/40 border border-input">
+                    <span className="text-muted-foreground block text-[10px]">Entrée principale</span>
+                    <strong className="text-sm font-bold text-foreground">
+                      {floorPlan.entrances[0]?.width || 6} m de dégagement
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Calibration Inputs */}
+              <div className="space-y-4">
+                <div className="p-3 rounded-lg bg-primary/5 border border-primary/20 text-xs text-muted-foreground">
+                  Modifiez les cotes réelles du bâtiment : les murs, allées et emplacements 3D se recalculent instantanément.
+                </div>
+
+                <div className="space-y-3">
+                  <div>
+                    <Label htmlFor="cal-width" className="text-xs font-semibold">
+                      Largeur totale du magasin (mètres)
+                    </Label>
+                    <Input
+                      id="cal-width"
+                      type="number"
+                      min="10"
+                      max="120"
+                      step="1"
+                      value={sketchCalibration.widthM}
+                      onChange={(e) =>
+                        handleUpdateCalibration({ widthM: Math.max(10, Number(e.target.value) || 10) })
+                      }
+                      className="min-h-[44px]"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="cal-depth" className="text-xs font-semibold">
+                      Profondeur totale du magasin (mètres)
+                    </Label>
+                    <Input
+                      id="cal-depth"
+                      type="number"
+                      min="10"
+                      max="100"
+                      step="1"
+                      value={sketchCalibration.depthM}
+                      onChange={(e) =>
+                        handleUpdateCalibration({ depthM: Math.max(10, Number(e.target.value) || 10) })
+                      }
+                      className="min-h-[44px]"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="cal-height" className="text-xs font-semibold">
+                      Hauteur sous plafond (mètres)
+                    </Label>
+                    <Input
+                      id="cal-height"
+                      type="number"
+                      min="3.5"
+                      max="15"
+                      step="0.5"
+                      value={sketchCalibration.heightM}
+                      onChange={(e) =>
+                        handleUpdateCalibration({ heightM: Math.max(3.5, Number(e.target.value) || 3.5) })
+                      }
+                      className="min-h-[44px]"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="cal-theme" className="text-xs font-semibold">
+                      Ambiance architecturale
+                    </Label>
+                    <select
+                      id="cal-theme"
+                      value={sketchCalibration.theme || 'modern'}
+                      onChange={(e) =>
+                        handleUpdateCalibration({
+                          theme: e.target.value as 'modern' | 'warm' | 'dark' | 'default',
+                        })
+                      }
+                      className="w-full rounded-md border border-input bg-background px-3 min-h-[44px] text-sm"
+                    >
+                      <option value="modern">Moderne épuré (carrelage blanc et inox)</option>
+                      <option value="warm">Chaleureux (bois clair et éclairage doux)</option>
+                      <option value="dark">Sombre haut de gamme (sol anthracite)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer Actions */}
+            <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 border-t border-input">
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-[44px]"
+                onClick={() => setShowCalibrationModal(false)}
+              >
+                Fermer
+              </Button>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  onClick={() => {
+                    setShowCalibrationModal(false);
+                    setNotification('Dimensions appliquées au studio 3D.');
+                    setTimeout(() => setNotification(null), 3000);
+                  }}
+                >
+                  Tester dans la vue 3D
+                </Button>
+                <Button
+                  type="button"
+                  disabled={isSavingOfficialPlan}
+                  onClick={handleSaveOfficialPlan}
+                  className="min-h-[44px]"
+                >
+                  <Save className="size-4 me-1.5" />
+                  {isSavingOfficialPlan ? 'Enregistrement...' : 'Enregistrer comme plan officiel'}
+                </Button>
+              </div>
+            </div>
           </Card>
         </div>
       )}

@@ -71,6 +71,13 @@ export const floorPlanSchema = z.strictObject({
 });
 
 export type FloorPlan = z.infer<typeof floorPlanSchema>;
+export type WallItem = z.infer<typeof wallItemSchema>;
+export type ColumnItem = z.infer<typeof columnItemSchema>;
+export type BenchItem = z.infer<typeof benchItemSchema>;
+export type PlantItem = z.infer<typeof plantItemSchema>;
+export type ShopItem = z.infer<typeof shopItemSchema>;
+export type EntranceItem = z.infer<typeof entranceItemSchema>;
+export type ZoneItem = z.infer<typeof zoneItemSchema>;
 
 // ---------------------------------------------------------------------------
 // Standard Template Presets
