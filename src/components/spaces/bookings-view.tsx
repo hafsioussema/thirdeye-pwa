@@ -11,12 +11,27 @@ import {
   CalendarCheck,
   CheckCircle2,
   AlertCircle,
+  Box,
+  Ban,
+  Clock,
+  Sparkles,
 } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  getAllowedActions,
+  getNegotiationTurn,
+  countCounterOffers,
+  daysInclusive,
+  MAX_COUNTER_OFFERS,
+  type BookingStateSnapshot,
+  type BookingActorRole,
+} from '@/lib/spaces/booking-machine';
+import { StandPreview3D } from './three/stand-preview-3d';
+import type { StandCustomizationConfig } from './three/promotional-kiosk';
 
 interface NegotiationItem {
   senderId: string;
@@ -27,7 +42,7 @@ interface NegotiationItem {
   createdAt: string | Date;
 }
 
-interface BookingData {
+export interface BookingData {
   id: string;
   spaceId: string;
   storeId: string;
@@ -39,7 +54,9 @@ interface BookingData {
   activityType: string;
   status: 'PENDING' | 'ACCEPTED' | 'REFUSED' | 'COUNTER_OFFER' | 'CANCELLED';
   notes?: string | null;
+  customization?: StandCustomizationConfig | null;
   negotiation: NegotiationItem[];
+  cancellationReason?: string | null;
   createdAt: string | Date;
 }
 
@@ -51,9 +68,24 @@ interface BookingsViewProps {
 export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
   const [bookings, setBookings] = useState<BookingData[]>(initialBookings);
   const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'ACCEPTED' | 'COUNTER_OFFER'>('ALL');
+  
+  // Modals state
   const [counterModalBooking, setCounterModalBooking] = useState<BookingData | null>(null);
   const [counterRate, setCounterRate] = useState('');
+  const [counterStartsAt, setCounterStartsAt] = useState('');
+  const [counterEndsAt, setCounterEndsAt] = useState('');
   const [counterMessage, setCounterMessage] = useState('');
+  const [counterFormError, setCounterFormError] = useState<string | null>(null);
+
+  const [reasonModalBooking, setReasonModalBooking] = useState<{
+    booking: BookingData;
+    action: 'REFUSE' | 'CANCEL';
+  } | null>(null);
+  const [reasonText, setReasonText] = useState('');
+  const [reasonError, setReasonError] = useState<string | null>(null);
+
+  const [previewBooking, setPreviewBooking] = useState<BookingData | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
 
   const formatDate = (d: string | Date) => {
@@ -64,54 +96,228 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
     });
   };
 
-  const handleRespond = async (bookingId: string, action: 'ACCEPT' | 'REFUSE') => {
+  const toIsoDateString = (d: string | Date) => {
+    return new Date(d).toISOString().slice(0, 10);
+  };
+
+  const refreshBookings = async () => {
     try {
-      const res = await fetch(`/api/bookings/${bookingId}/respond`, {
+      const res = await fetch('/api/bookings');
+      if (res.ok) {
+        const fresh = await res.json();
+        setBookings(fresh);
+      }
+    } catch {
+      // Keep optimistic state if network fails
+    }
+  };
+
+  const mapErrorMessage = (status: number, data: { message?: string; error?: string; code?: string }) => {
+    const raw = data.code || data.error || data.message || '';
+    if (status === 409) {
+      if (raw.includes('NOT_YOUR_TURN') || raw.includes('tour')) {
+        return "Ce n'est pas votre tour de répondre à cette contre-proposition.";
+      }
+      if (raw.includes('SPACE_CONFLICT') || raw.includes('réservé') || raw.includes('conflit')) {
+        return 'Cet emplacement est déjà réservé aux dates sélectionnées.';
+      }
+    }
+    if (status === 400) {
+      if (raw.includes('MAX_COUNTERS_REACHED') || raw.includes('maximal')) {
+        return 'Le nombre maximal de 6 contre-propositions a été atteint pour cette réservation.';
+      }
+      if (raw.includes('CANCELLATION_REASON_REQUIRED') || raw.includes('motif')) {
+        return 'Un motif est obligatoire pour annuler une réservation confirmée.';
+      }
+      if (raw.includes('ALREADY_ACCEPTED')) {
+        return 'Impossible de modifier une réservation déjà confirmée (seule l\'annulation est autorisée).';
+      }
+    }
+    return data.error || data.message || "Une erreur est survenue lors de l'enregistrement de l'action.";
+  };
+
+  const toSnapshot = (b: BookingData): BookingStateSnapshot => ({
+    status: b.status,
+    startsAt: new Date(b.startsAt),
+    endsAt: new Date(b.endsAt),
+    proposedDailyRate: b.proposedDailyRate,
+    totalPrice: b.totalPrice,
+    negotiation: (b.negotiation || []).map((n) => ({
+      role: n.role,
+      proposedDailyRate: n.proposedDailyRate,
+      proposedDates: n.proposedDates
+        ? {
+            startsAt: new Date(n.proposedDates.startsAt),
+            endsAt: new Date(n.proposedDates.endsAt),
+          }
+        : null,
+      message: n.message,
+      createdAt: new Date(n.createdAt),
+    })),
+  });
+
+  const getEndpoint = (bookingId: string) => {
+    return userRole === 'HYPERMARKET'
+      ? `/api/bookings/${bookingId}/respond`
+      : `/api/bookings/${bookingId}/counter`;
+  };
+
+  const handleAccept = async (booking: BookingData) => {
+    setIsSubmitting(true);
+    try {
+      const res = await fetch(getEndpoint(booking.id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action,
-          message: action === 'ACCEPT' ? 'Réservation acceptée' : 'Réservation refusée',
+          action: 'ACCEPT',
+          message: 'Proposition acceptée et réservation confirmée.',
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const updated = await res.json();
-        setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
-        setFeedback({
-          text: action === 'ACCEPT' ? 'Réservation acceptée et confirmée !' : 'Réservation refusée.',
-        });
-        setTimeout(() => setFeedback(null), 3000);
+        setBookings((prev) => prev.map((b) => (b.id === booking.id ? data : b)));
+        await refreshBookings();
+        setFeedback({ text: 'Réservation acceptée et confirmée avec succès !' });
+      } else {
+        setFeedback({ text: mapErrorMessage(res.status, data), error: true });
       }
     } catch {
-      setFeedback({ text: "Erreur lors de l'enregistrement de l'action.", error: true });
+      setFeedback({ text: "Erreur réseau lors de l'enregistrement de l'action.", error: true });
+    } finally {
+      setIsSubmitting(false);
+      setTimeout(() => setFeedback(null), 4000);
     }
+  };
+
+  const handleOpenCounter = (b: BookingData) => {
+    setCounterModalBooking(b);
+    setCounterFormError(null);
+
+    // Default values from current active proposal
+    const latestProposal = [...(b.negotiation || [])]
+      .reverse()
+      .find((n) => n.proposedDailyRate != null || n.proposedDates != null);
+
+    const initialRate = latestProposal?.proposedDailyRate ?? b.proposedDailyRate;
+    const initialStartsAt = latestProposal?.proposedDates?.startsAt ?? b.startsAt;
+    const initialEndsAt = latestProposal?.proposedDates?.endsAt ?? b.endsAt;
+
+    setCounterRate(String(initialRate));
+    setCounterStartsAt(toIsoDateString(initialStartsAt));
+    setCounterEndsAt(toIsoDateString(initialEndsAt));
+    setCounterMessage('');
   };
 
   const handleSendCounter = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!counterModalBooking || !counterRate) return;
+    if (!counterModalBooking) return;
+
+    const rateNum = parseFloat(counterRate);
+    if (isNaN(rateNum) || rateNum < 1) {
+      setCounterFormError('Le tarif journalier doit être supérieur ou égal à 1 TND.');
+      return;
+    }
+
+    if (!counterStartsAt || !counterEndsAt) {
+      setCounterFormError('Les dates de début et de fin sont requises.');
+      return;
+    }
+
+    if (counterStartsAt > counterEndsAt) {
+      setCounterFormError('La date de début doit être antérieure ou égale à la date de fin.');
+      return;
+    }
+
+    const trimmedMsg = counterMessage.trim();
+    if (!trimmedMsg) {
+      setCounterFormError("Un message d'accompagnement est requis (1 à 1000 caractères).");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setCounterFormError(null);
 
     try {
-      const res = await fetch(`/api/bookings/${counterModalBooking.id}/respond`, {
+      const res = await fetch(getEndpoint(counterModalBooking.id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'COUNTER',
-          counterDailyRate: parseFloat(counterRate),
-          message: counterMessage.trim() || `Proposition ajustée à ${counterRate} TND/jour`,
+          counterDailyRate: rateNum,
+          counterDates: {
+            startsAt: counterStartsAt,
+            endsAt: counterEndsAt,
+          },
+          message: trimmedMsg,
         }),
       });
 
+      const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        const updated = await res.json();
-        setBookings((prev) => prev.map((b) => (b.id === counterModalBooking.id ? updated : b)));
+        setBookings((prev) => prev.map((b) => (b.id === counterModalBooking.id ? data : b)));
         setCounterModalBooking(null);
-        setFeedback({ text: 'Contre-proposition envoyée à la marque.' });
-        setTimeout(() => setFeedback(null), 3000);
+        await refreshBookings();
+        setFeedback({ text: 'Contre-proposition transmise avec succès !' });
+      } else {
+        setCounterFormError(mapErrorMessage(res.status, data));
       }
     } catch {
-      setFeedback({ text: "Erreur lors de l'envoi de la contre-proposition.", error: true });
+      setCounterFormError("Erreur réseau lors de l'envoi de la contre-proposition.");
+    } finally {
+      setIsSubmitting(false);
+      setTimeout(() => setFeedback(null), 4000);
+    }
+  };
+
+  const handleOpenReasonModal = (booking: BookingData, action: 'REFUSE' | 'CANCEL') => {
+    setReasonModalBooking({ booking, action });
+    setReasonText('');
+    setReasonError(null);
+  };
+
+  const handleConfirmReasonAction = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reasonModalBooking) return;
+
+    const { booking, action } = reasonModalBooking;
+    const trimmed = reasonText.trim();
+
+    if (booking.status === 'ACCEPTED' && !trimmed) {
+      setReasonError('Un motif d\'annulation est obligatoire pour annuler une réservation confirmée.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setReasonError(null);
+
+    try {
+      const res = await fetch(getEndpoint(booking.id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          message: trimmed || (action === 'REFUSE' ? 'Réservation refusée' : 'Réservation annulée'),
+          cancellationReason: trimmed || undefined,
+        }),
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setBookings((prev) => prev.map((b) => (b.id === booking.id ? data : b)));
+        setReasonModalBooking(null);
+        await refreshBookings();
+        setFeedback({
+          text: action === 'REFUSE' ? 'Demande de réservation refusée.' : 'Réservation annulée.',
+        });
+      } else {
+        setReasonError(mapErrorMessage(res.status, data));
+      }
+    } catch {
+      setReasonError("Erreur réseau lors de l'enregistrement de l'action.");
+    } finally {
+      setIsSubmitting(false);
+      setTimeout(() => setFeedback(null), 4000);
     }
   };
 
@@ -120,27 +326,21 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
     return b.status === activeTab;
   });
 
-  const getStatusBadge = (status: BookingData['status']) => {
-    switch (status) {
-      case 'ACCEPTED':
-        return <Badge tone="success">Confirmée</Badge>;
-      case 'PENDING':
-        return <Badge tone="warning">En attente</Badge>;
-      case 'COUNTER_OFFER':
-        return <Badge tone="info">Contre-proposition</Badge>;
-      case 'REFUSED':
-        return <Badge tone="danger">Refusée</Badge>;
-      default:
-        return <Badge tone="neutral">{status}</Badge>;
-    }
-  };
+  // Calculate recomputed total for counter preview modal
+  const counterDays =
+    counterStartsAt && counterEndsAt && counterStartsAt <= counterEndsAt
+      ? daysInclusive(new Date(counterStartsAt), new Date(counterEndsAt))
+      : 0;
+  const counterPreviewTotal = counterDays * (parseFloat(counterRate) || 0);
 
   return (
     <div className="grid gap-6">
       {/* Toast Feedback */}
       {feedback && (
         <div
-          className={`p-4 rounded-lg text-sm flex items-center gap-2 border ${
+          role="status"
+          aria-live="polite"
+          className={`p-4 rounded-lg text-xs sm:text-sm flex items-center gap-2 border ${
             feedback.error
               ? 'bg-destructive/10 border-destructive/20 text-destructive'
               : 'bg-primary/10 border-primary/20 text-primary'
@@ -166,7 +366,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
             {tab === 'ALL' && `Toutes (${bookings.length})`}
             {tab === 'PENDING' && `En attente (${bookings.filter((b) => b.status === 'PENDING').length})`}
             {tab === 'ACCEPTED' && `Confirmées (${bookings.filter((b) => b.status === 'ACCEPTED').length})`}
-            {tab === 'COUNTER_OFFER' && `Négociations (${bookings.filter((b) => b.status === 'COUNTER_OFFER').length})`}
+            {tab === 'COUNTER_OFFER' && `En négociation (${bookings.filter((b) => b.status === 'COUNTER_OFFER').length})`}
           </button>
         ))}
       </div>
@@ -177,115 +377,313 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
           <CalendarCheck className="size-10 sm:size-12 text-muted-foreground/40 mb-3" />
           <h3 className="font-semibold text-base sm:text-lg">Aucune demande trouvée</h3>
           <p className="text-xs sm:text-sm text-muted-foreground max-w-sm mt-1">
-            Les demandes de réservation soumises par les marques apparaîtront ici avec leurs dates et tarifs.
+            Les demandes de réservation et contre-propositions apparaîtront ici avec leurs dates et tarifs.
           </p>
         </Card>
       ) : (
         <div className="grid gap-4">
-          {filteredBookings.map((b) => (
-            <Card key={b.id} className="p-4 sm:p-5 border-input bg-card flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="space-y-2 min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  {getStatusBadge(b.status)}
-                  <span className="text-xs px-2 py-0.5 rounded bg-muted font-medium">
-                    {b.activityType.replace('_', ' ')}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    Demande #{b.id.slice(-6).toUpperCase()}
-                  </span>
-                </div>
+          {filteredBookings.map((b) => {
+            const snapshot = toSnapshot(b);
+            const isRoleActor = userRole === 'HYPERMARKET' || userRole === 'COMPANY';
+            const allowedActions = isRoleActor
+              ? getAllowedActions(snapshot, userRole as BookingActorRole)
+              : [];
+            const activeTurn = getNegotiationTurn(snapshot);
+            const counterRounds = countCounterOffers(snapshot.negotiation);
 
-                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1.5 sm:gap-4 text-xs sm:text-sm">
-                  <div className="flex items-center gap-1.5 text-foreground font-medium">
-                    <Calendar className="size-4 text-muted-foreground shrink-0" />
-                    <span>
-                      Du {formatDate(b.startsAt)} au {formatDate(b.endsAt)}
+            // Latest proposal terms
+            const latestProposal = [...(b.negotiation || [])]
+              .reverse()
+              .find((n) => n.proposedDailyRate != null || n.proposedDates != null);
+
+            const activeRate = latestProposal?.proposedDailyRate ?? b.proposedDailyRate;
+            const activeStarts = latestProposal?.proposedDates?.startsAt ?? b.startsAt;
+            const activeEnds = latestProposal?.proposedDates?.endsAt ?? b.endsAt;
+            const activeDays = daysInclusive(new Date(activeStarts), new Date(activeEnds));
+            const activeTotalPrice = activeDays * activeRate;
+
+            // Turn Badge determination
+            const renderTurnBadge = () => {
+              if (b.status === 'ACCEPTED') {
+                return <Badge tone="success">Confirmée</Badge>;
+              }
+              if (b.status === 'REFUSED') {
+                return <Badge tone="danger">Refusée</Badge>;
+              }
+              if (b.status === 'CANCELLED') {
+                return <Badge tone="neutral">Annulée</Badge>;
+              }
+              if (b.status === 'PENDING') {
+                if (userRole === 'HYPERMARKET') {
+                  return <Badge tone="warning">À vous de répondre</Badge>;
+                }
+                return <Badge tone="neutral">En attente du magasin</Badge>;
+              }
+              if (b.status === 'COUNTER_OFFER') {
+                if (activeTurn === userRole) {
+                  return <Badge tone="warning">À vous de répondre</Badge>;
+                }
+                if (activeTurn === 'COMPANY') {
+                  return <Badge tone="neutral">En attente de la marque</Badge>;
+                }
+                return <Badge tone="neutral">En attente du magasin</Badge>;
+              }
+              return <Badge tone="neutral">{b.status}</Badge>;
+            };
+
+            return (
+              <Card
+                key={b.id}
+                className="p-4 sm:p-5 border-input bg-card flex flex-col gap-4 transition-shadow hover:shadow-xs"
+              >
+                {/* Header row: status, turn badge, activity and id */}
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    {renderTurnBadge()}
+                    <span className="text-xs px-2 py-0.5 rounded bg-muted font-medium">
+                      {b.activityType.replace('_', ' ')}
+                    </span>
+                    <span className="text-xs text-muted-foreground font-mono">
+                      #{b.id.slice(-6).toUpperCase()}
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5 text-foreground font-medium">
-                    <DollarSign className="size-4 text-muted-foreground shrink-0" />
-                    <span>
-                      {b.proposedDailyRate} TND / jour (Total: <strong>{b.totalPrice} TND</strong>)
+                  {b.status === 'COUNTER_OFFER' && (
+                    <span className="text-xs px-2 py-0.5 rounded bg-muted text-muted-foreground font-medium flex items-center gap-1">
+                      <Clock className="size-3" />
+                      Round {counterRounds}/{MAX_COUNTER_OFFERS}
                     </span>
+                  )}
+                </div>
+
+                {/* Highlighted CURRENTLY PROPOSED terms */}
+                <div className="p-3.5 rounded-lg bg-primary/5 border border-primary/20 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-semibold text-primary text-xs flex items-center gap-1.5">
+                      <CheckCircle2 className="size-3.5" />
+                      Termes actuellement proposés
+                    </span>
+                    <span className="text-xs font-semibold text-foreground">
+                      Total : {activeTotalPrice} TND ({activeDays} jour{activeDays > 1 ? 's' : ''})
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 sm:gap-4 text-xs">
+                    <div className="flex items-center gap-1.5 text-foreground font-medium">
+                      <Calendar className="size-3.5 text-muted-foreground shrink-0" />
+                      <span>
+                        Du {formatDate(activeStarts)} au {formatDate(activeEnds)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 text-foreground font-medium">
+                      <DollarSign className="size-3.5 text-muted-foreground shrink-0" />
+                      <span>{activeRate} TND / jour</span>
+                    </div>
+
+                    {b.customization?.brandName && (
+                      <div className="flex items-center gap-1.5 text-foreground">
+                        <Sparkles className="size-3.5 text-primary shrink-0" />
+                        <span>Enseigne : <strong>{b.customization.brandName}</strong></span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
+                {/* Initial request note or cancellation reason */}
                 {b.notes && (
                   <p className="text-xs text-muted-foreground bg-muted/40 p-2.5 rounded break-words">
-                    <strong>Note :</strong> {b.notes}
+                    <strong>Note initiale :</strong> {b.notes}
                   </p>
                 )}
 
-                {b.negotiation.length > 0 && (
+                {b.cancellationReason && (
+                  <p className="text-xs text-destructive bg-destructive/10 border border-destructive/20 p-2.5 rounded break-words">
+                    <strong>Motif d&apos;annulation :</strong> {b.cancellationReason}
+                  </p>
+                )}
+
+                {/* Negotiation Thread with Term Diffs */}
+                {b.negotiation && b.negotiation.length > 0 && (
                   <details className="text-xs text-muted-foreground cursor-pointer pt-1">
-                    <summary className="hover:text-foreground font-medium flex items-center gap-1 min-h-[32px]">
+                    <summary className="hover:text-foreground font-medium flex items-center gap-1.5 min-h-[36px] select-none">
                       <MessageSquare className="size-3.5 shrink-0" />
                       Historique des échanges ({b.negotiation.length})
                     </summary>
-                    <div className="space-y-1.5 mt-2 ps-2 border-s-2 border-border">
-                      {b.negotiation.map((msg, i) => (
-                        <div key={i} className="text-xs break-words">
-                          <span className="font-semibold text-foreground">
-                            {msg.role === 'HYPERMARKET' ? 'Grande surface' : 'Entreprise'} :
-                          </span>{' '}
-                          {msg.message}
-                          {msg.proposedDailyRate && ` (${msg.proposedDailyRate} TND/j)`}
-                        </div>
-                      ))}
+                    <div className="space-y-2 mt-2 ps-3 border-s-2 border-border">
+                      {b.negotiation.map((msg, i) => {
+                        // Check diff compared to preceding terms
+                        const prevProposal = [...b.negotiation.slice(0, i)]
+                          .reverse()
+                          .find((n) => n.proposedDailyRate != null || n.proposedDates != null);
+
+                        const prevRate = prevProposal?.proposedDailyRate ?? b.proposedDailyRate;
+                        const prevStarts = prevProposal?.proposedDates?.startsAt ?? b.startsAt;
+                        const prevEnds = prevProposal?.proposedDates?.endsAt ?? b.endsAt;
+
+                        const hasRateDiff =
+                          msg.proposedDailyRate != null && msg.proposedDailyRate !== prevRate;
+                        const hasDatesDiff =
+                          msg.proposedDates != null &&
+                          (new Date(msg.proposedDates.startsAt).toISOString().slice(0, 10) !==
+                            new Date(prevStarts).toISOString().slice(0, 10) ||
+                            new Date(msg.proposedDates.endsAt).toISOString().slice(0, 10) !==
+                              new Date(prevEnds).toISOString().slice(0, 10));
+
+                        return (
+                          <div
+                            key={i}
+                            className="p-2.5 rounded-md bg-muted/40 border border-input space-y-1 text-xs break-words"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                              <span className="font-semibold text-foreground">
+                                {msg.role === 'HYPERMARKET' ? 'Magasin (Galerie)' : 'Marque (Entreprise)'}
+                              </span>
+                              <span className="text-muted-foreground">{formatDate(msg.createdAt)}</span>
+                            </div>
+
+                            <p className="text-foreground">{msg.message}</p>
+
+                            {(hasRateDiff || hasDatesDiff) && (
+                              <div className="flex flex-wrap gap-1.5 pt-1">
+                                {hasRateDiff && (
+                                  <span className="px-1.5 py-0.5 rounded bg-primary/10 text-primary text-[10px] font-medium">
+                                    Tarif : {prevRate} → {msg.proposedDailyRate} TND/j
+                                  </span>
+                                )}
+                                {hasDatesDiff && msg.proposedDates && (
+                                  <span className="px-1.5 py-0.5 rounded bg-muted text-foreground text-[10px] font-medium border border-border">
+                                    Dates : {formatDate(prevStarts)} - {formatDate(prevEnds)} →{' '}
+                                    {formatDate(msg.proposedDates.startsAt)} - {formatDate(msg.proposedDates.endsAt)}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </details>
                 )}
-              </div>
 
-              {/* Actions for Hypermarket owner */}
-              {userRole === 'HYPERMARKET' && (b.status === 'PENDING' || b.status === 'COUNTER_OFFER') && (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full md:w-auto shrink-0 pt-3 md:pt-0 border-t md:border-t-0 border-border">
+                {/* Footer Action Controls for BOTH roles */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-border">
+                  {/* Stand 3D preview button */}
                   <Button
+                    type="button"
                     variant="outline"
-                    className="min-h-[44px] justify-center text-xs text-destructive hover:bg-destructive/10"
-                    onClick={() => handleRespond(b.id, 'REFUSE')}
+                    className="min-h-[44px] text-xs flex items-center gap-1.5"
+                    onClick={() => setPreviewBooking(b)}
                   >
-                    <X className="size-3.5 me-1.5 shrink-0" />
-                    Refuser
+                    <Box className="size-3.5 text-primary shrink-0" />
+                    <span>Visualiser le stand 3D</span>
                   </Button>
-                  <Button
-                    variant="outline"
-                    className="min-h-[44px] justify-center text-xs"
-                    onClick={() => {
-                      setCounterModalBooking(b);
-                      setCounterRate(String(b.proposedDailyRate));
-                    }}
-                  >
-                    <ArrowRightLeft className="size-3.5 me-1.5 shrink-0" />
-                    Contre-offre
-                  </Button>
-                  <Button
-                    className="min-h-[44px] justify-center text-xs"
-                    onClick={() => handleRespond(b.id, 'ACCEPT')}
-                  >
-                    <Check className="size-3.5 me-1.5 shrink-0" />
-                    Accepter
-                  </Button>
+
+                  {/* Actions allowed by state machine */}
+                  <div className="flex flex-wrap items-center gap-2 ms-auto">
+                    {allowedActions.includes('CANCEL') && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-[44px] text-xs text-destructive hover:bg-destructive/10"
+                        onClick={() => handleOpenReasonModal(b, 'CANCEL')}
+                        disabled={isSubmitting}
+                      >
+                        <Ban className="size-3.5 me-1.5 shrink-0" />
+                        Annuler
+                      </Button>
+                    )}
+
+                    {allowedActions.includes('REFUSE') && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-[44px] text-xs text-destructive hover:bg-destructive/10"
+                        onClick={() => handleOpenReasonModal(b, 'REFUSE')}
+                        disabled={isSubmitting}
+                      >
+                        <X className="size-3.5 me-1.5 shrink-0" />
+                        Refuser
+                      </Button>
+                    )}
+
+                    {allowedActions.includes('COUNTER') && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-[44px] text-xs"
+                        onClick={() => handleOpenCounter(b)}
+                        disabled={isSubmitting || counterRounds >= MAX_COUNTER_OFFERS}
+                        title={
+                          counterRounds >= MAX_COUNTER_OFFERS
+                            ? 'Nombre maximal de contre-propositions atteint'
+                            : undefined
+                        }
+                      >
+                        <ArrowRightLeft className="size-3.5 me-1.5 shrink-0" />
+                        Contre-offre ({counterRounds}/{MAX_COUNTER_OFFERS})
+                      </Button>
+                    )}
+
+                    {allowedActions.includes('ACCEPT') && (
+                      <Button
+                        type="button"
+                        className="min-h-[44px] text-xs"
+                        onClick={() => handleAccept(b)}
+                        disabled={isSubmitting}
+                      >
+                        <Check className="size-3.5 me-1.5 shrink-0" />
+                        Accepter
+                      </Button>
+                    )}
+                  </div>
                 </div>
-              )}
-            </Card>
-          ))}
+              </Card>
+            );
+          })}
         </div>
       )}
 
-      {/* Modal: Counter Offer */}
+      {/* Modal: Counter Offer Form with live preview */}
       {counterModalBooking && (
-        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <Card className="w-full sm:max-w-md p-5 sm:p-6 bg-card border-input shadow-xl animate-in fade-in-50 rounded-t-2xl sm:rounded-xl max-h-[90vh] overflow-y-auto">
-            <h3 className="text-lg font-bold mb-2">Formuler une contre-proposition</h3>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="counter-title"
+          className="fixed inset-0 z-50 bg-background/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <Card className="w-full sm:max-w-lg p-5 sm:p-6 bg-card border-input shadow-xl animate-in fade-in-50 rounded-t-2xl sm:rounded-xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-2">
+              <h3 id="counter-title" className="text-base sm:text-lg font-bold">
+                Formuler une contre-proposition
+              </h3>
+              <button
+                type="button"
+                onClick={() => setCounterModalBooking(null)}
+                className="size-8 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground"
+                aria-label="Fermer la modal"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
             <p className="text-xs text-muted-foreground mb-4">
-              Proposez un nouveau tarif journalier ou envoyez un message explicatif à l&apos;entreprise.
+              Ajustez le tarif journalier, les dates d&apos;occupation et fournissez un message d&apos;explication.
             </p>
+
+            {counterFormError && (
+              <div
+                role="alert"
+                className="p-3 mb-4 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2"
+              >
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{counterFormError}</span>
+              </div>
+            )}
 
             <form onSubmit={handleSendCounter} className="grid gap-4">
               <div>
-                <Label htmlFor="counter-rate">Nouveau tarif journalier (TND / jour)</Label>
+                <Label htmlFor="counter-rate">Tarif journalier proposé (TND / jour)</Label>
                 <Input
                   id="counter-rate"
                   type="number"
@@ -298,29 +696,204 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="counter-starts">Date de début</Label>
+                  <Input
+                    id="counter-starts"
+                    type="date"
+                    value={counterStartsAt}
+                    onChange={(e) => setCounterStartsAt(e.target.value)}
+                    className="min-h-[44px]"
+                    required
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="counter-ends">Date de fin</Label>
+                  <Input
+                    id="counter-ends"
+                    type="date"
+                    value={counterEndsAt}
+                    onChange={(e) => setCounterEndsAt(e.target.value)}
+                    className="min-h-[44px]"
+                    required
+                  />
+                </div>
+              </div>
+
+              {/* Recomputed Total Price Preview */}
+              <div className="p-3 rounded-lg bg-primary/10 border border-primary/20 text-xs text-primary flex items-center justify-between">
+                <span>Total estimé (aperçu) :</span>
+                <span className="font-bold text-sm">
+                  {counterPreviewTotal > 0 ? `${counterPreviewTotal} TND` : 'Dates invalides'}
+                  {counterDays > 0 && ` (${counterDays} j)`}
+                </span>
+              </div>
+
               <div>
-                <Label htmlFor="counter-msg">Message d&apos;accompagnement</Label>
+                <Label htmlFor="counter-msg">Message d&apos;accompagnement (obligatoire)</Label>
                 <Input
                   id="counter-msg"
                   value={counterMessage}
                   onChange={(e) => setCounterMessage(e.target.value)}
-                  placeholder="ex: Tarif ajusté pour forte affluence le weekend"
+                  placeholder="ex: Proposition ajustée selon la période et les affluences attendues"
                   className="min-h-[44px]"
+                  maxLength={1000}
+                  required
                 />
               </div>
 
-              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 mt-5">
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 mt-4">
                 <Button
                   type="button"
                   variant="outline"
                   className="min-h-[44px]"
                   onClick={() => setCounterModalBooking(null)}
+                  disabled={isSubmitting}
                 >
                   Annuler
                 </Button>
-                <Button type="submit" className="min-h-[44px]">Transmettre la contre-offre</Button>
+                <Button type="submit" className="min-h-[44px]" disabled={isSubmitting}>
+                  {isSubmitting ? 'Transmission...' : 'Transmettre la contre-offre'}
+                </Button>
               </div>
             </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal: Refuse / Cancel with Reason */}
+      {reasonModalBooking && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reason-title"
+          className="fixed inset-0 z-50 bg-background/80 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        >
+          <Card className="w-full sm:max-w-md p-5 sm:p-6 bg-card border-input shadow-xl animate-in fade-in-50 rounded-t-2xl sm:rounded-xl">
+            <div className="flex items-center justify-between mb-2">
+              <h3 id="reason-title" className="text-base sm:text-lg font-bold">
+                {reasonModalBooking.action === 'REFUSE'
+                  ? 'Refuser la demande'
+                  : 'Annuler la réservation'}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setReasonModalBooking(null)}
+                className="size-8 rounded-md flex items-center justify-center hover:bg-muted text-muted-foreground hover:text-foreground"
+                aria-label="Fermer la modal"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-muted-foreground mb-4">
+              {reasonModalBooking.booking.status === 'ACCEPTED'
+                ? 'Cette réservation est confirmée. Vous devez obligatoirement spécifier un motif d\'annulation.'
+                : 'Indiquez un motif d\'annulation ou de refus pour informer l\'autre partie.'}
+            </p>
+
+            {reasonError && (
+              <div
+                role="alert"
+                className="p-3 mb-4 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2"
+              >
+                <AlertCircle className="size-4 shrink-0" />
+                <span>{reasonError}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleConfirmReasonAction} className="grid gap-4">
+              <div>
+                <Label htmlFor="action-reason">
+                  Motif {reasonModalBooking.booking.status === 'ACCEPTED' ? '(obligatoire)' : '(optionnel)'}
+                </Label>
+                <Input
+                  id="action-reason"
+                  value={reasonText}
+                  onChange={(e) => setReasonText(e.target.value)}
+                  placeholder="ex: Indisponibilité de l'équipe, maintenance exceptionnelle..."
+                  className="min-h-[44px]"
+                  maxLength={300}
+                  required={reasonModalBooking.booking.status === 'ACCEPTED'}
+                />
+              </div>
+
+              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 mt-4">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-h-[44px]"
+                  onClick={() => setReasonModalBooking(null)}
+                  disabled={isSubmitting}
+                >
+                  Retour
+                </Button>
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="min-h-[44px] text-destructive hover:bg-destructive/10"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting
+                    ? 'Traitement...'
+                    : reasonModalBooking.action === 'REFUSE'
+                    ? 'Confirmer le refus'
+                    : 'Confirmer l\'annulation'}
+                </Button>
+              </div>
+            </form>
+          </Card>
+        </div>
+      )}
+
+      {/* Modal: Stand 3D Detail Dialog (ONLY one WebGL canvas mounted) */}
+      {previewBooking && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="preview-title"
+          className="fixed inset-0 z-50 bg-background/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+        >
+          <Card className="w-full sm:max-w-2xl p-5 sm:p-6 bg-card border-input shadow-2xl animate-in fade-in-50 rounded-2xl max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
+              <div className="flex items-center gap-2">
+                <Box className="size-5 text-primary shrink-0" />
+                <div>
+                  <h3 id="preview-title" className="font-bold text-base sm:text-lg">
+                    Inspection 3D du Stand
+                  </h3>
+                  <p className="text-xs text-muted-foreground">
+                    Demande #{previewBooking.id.slice(-6).toUpperCase()} · {previewBooking.activityType.replace('_', ' ')}
+                  </p>
+                </div>
+              </div>
+
+              <Button
+                type="button"
+                variant="outline"
+                className="size-9 p-0 flex items-center justify-center rounded-lg"
+                onClick={() => setPreviewBooking(null)}
+                aria-label="Fermer la vue 3D"
+              >
+                <X className="size-4" />
+              </Button>
+            </div>
+
+            <StandPreview3D
+              customization={previewBooking.customization}
+              spaceName={`Demande #${previewBooking.id.slice(-6).toUpperCase()}`}
+            />
+
+            <div className="flex justify-end pt-4 mt-4 border-t border-border">
+              <Button
+                type="button"
+                className="min-h-[44px]"
+                onClick={() => setPreviewBooking(null)}
+              >
+                Fermer l&apos;aperçu
+              </Button>
+            </div>
           </Card>
         </div>
       )}

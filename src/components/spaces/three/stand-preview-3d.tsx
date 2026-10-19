@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useSyncExternalStore } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { OrbitControls, ContactShadows } from '@react-three/drei';
@@ -11,7 +11,7 @@ import {
 } from './promotional-kiosk';
 import { Badge } from '@/components/ui/badge';
 import { Card } from '@/components/ui/card';
-import { Sparkles, Palette, Layers, Box, Check, X, AlertTriangle } from 'lucide-react';
+import { Palette, Layers, Box, Check, X, AlertTriangle } from 'lucide-react';
 
 const emptySubscribe = () => () => {};
 function useMounted() {
@@ -59,20 +59,24 @@ function SceneDisposer({ textureCache }: { textureCache: CanvasTextureCache }) {
   return null;
 }
 
-export interface StandPreview3DProps {
-  customization?: StandCustomizationConfig | null;
-  spaceName?: string;
+function getLayoutLabel(l: string) {
+  switch (l) {
+    case 'SAMPLING':
+      return 'Dégustation & Présentoir (podiums + hygiaphone)';
+    case 'RECEPTION':
+      return 'Accueil & Conseil (comptoir + tabourets)';
+    case 'SHOWCASE':
+      return 'Lancement de produit (vitrine surélevée)';
+    default:
+      return 'Modulaire standard';
+  }
 }
 
-export function StandPreview3D({ customization, spaceName }: StandPreview3DProps) {
-  const mounted = useMounted();
-  const hasWebGL = useMemo(() => checkWebGLSupport(), []);
-  const textureCacheRef = useRef<CanvasTextureCache | null>(null);
+interface StandTextSummaryProps {
+  customization?: StandCustomizationConfig | null;
+}
 
-  if (!textureCacheRef.current) {
-    textureCacheRef.current = new CanvasTextureCache();
-  }
-
+export function StandTextSummary({ customization }: StandTextSummaryProps) {
   const brandName = customization?.brandName?.trim() || 'Votre marque';
   const primaryColor = customization?.primaryColor || '#8b5cf6';
   const layout = customization?.layout || 'SAMPLING';
@@ -80,21 +84,7 @@ export function StandPreview3D({ customization, spaceName }: StandPreview3DProps
   const hasRollup = customization?.accessories?.rollupBanner ?? true;
   const hasBrochure = customization?.accessories?.brochureRack ?? true;
 
-  const getLayoutLabel = (l: string) => {
-    switch (l) {
-      case 'SAMPLING':
-        return 'Dégustation & Présentoir (podiums + hygiaphone)';
-      case 'RECEPTION':
-        return 'Accueil & Conseil (comptoir + tabourets)';
-      case 'SHOWCASE':
-        return 'Lancement de produit (vitrine surélevée)';
-      default:
-        return 'Modulaire standard';
-    }
-  };
-
-  // Text summary fallback component
-  const TextSummary = () => (
+  return (
     <Card className="p-4 sm:p-5 border-input bg-card space-y-3.5">
       <div className="flex items-center justify-between border-b border-border pb-2.5">
         <div className="flex items-center gap-2">
@@ -169,6 +159,17 @@ export function StandPreview3D({ customization, spaceName }: StandPreview3DProps
       </div>
     </Card>
   );
+}
+
+export interface StandPreview3DProps {
+  customization?: StandCustomizationConfig | null;
+  spaceName?: string;
+}
+
+export function StandPreview3D({ customization, spaceName }: StandPreview3DProps) {
+  const mounted = useMounted();
+  const hasWebGL = useMemo(() => checkWebGLSupport(), []);
+  const textureCache = useMemo(() => new CanvasTextureCache(), []);
 
   // If no customization at all or WebGL not available
   if (!customization || !hasWebGL) {
@@ -180,7 +181,7 @@ export function StandPreview3D({ customization, spaceName }: StandPreview3DProps
             <span>WebGL n&apos;est pas supporté par votre navigateur. Affichage du résumé textuel.</span>
           </div>
         )}
-        <TextSummary />
+        <StandTextSummary customization={customization} />
       </div>
     );
   }
@@ -211,7 +212,7 @@ export function StandPreview3D({ customization, spaceName }: StandPreview3DProps
               gl.shadowMap.type = THREE.PCFShadowMap;
             }}
           >
-            <SceneDisposer textureCache={textureCacheRef.current!} />
+            <SceneDisposer textureCache={textureCache} />
 
             {/* Orbit Controls */}
             <OrbitControls
@@ -241,7 +242,7 @@ export function StandPreview3D({ customization, spaceName }: StandPreview3DProps
             {/* Stand Model */}
             <PromotionalKiosk
               position={[0, 0, 0]}
-              textureCache={textureCacheRef.current!}
+              textureCache={textureCache}
               customization={customization}
             />
 
@@ -278,7 +279,7 @@ export function StandPreview3D({ customization, spaceName }: StandPreview3DProps
       </div>
 
       {/* Accordion / Text Summary underneath the 3D canvas */}
-      <TextSummary />
+      <StandTextSummary customization={customization} />
     </div>
   );
 }
