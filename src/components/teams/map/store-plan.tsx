@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, CircleDashed, Crosshair, Footprints, MapPin, Paintbrush, Plus, RotateCcw, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Check, CircleDashed, Crosshair, Footprints, MapPin, Paintbrush, Plus, RotateCcw, Trash2, TriangleAlert, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -9,10 +9,12 @@ import { api } from "@/lib/client/api";
 import type { MapStore } from "@/lib/teams/map";
 import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
+import { formatDay } from "../format";
+import type { Problem } from "./placement";
 import { type Stand, standsOf } from "./store-floor";
 import { ScanPanel } from "./scan-panel";
 import { type StandDraft, StandEditor } from "./stand-editor";
-import { StandTeamDialog, type TeamStand } from "./stand-team";
+import { StandTeamDialog, standMembers, type TeamStand } from "./stand-team";
 import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
 
 /**
@@ -23,7 +25,7 @@ import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
  * In a store of the shared catalog, stands are also added from ready-made models (stand-editor.tsx) and branded: name,
  * slogan, colours, logo; the promoters whose place has a stand's name stand on it.
  */
-export function StorePlanPanel({ store, team, today, day, live, dayName, stand, onStand, placing, onPlacing, aim, onReplace, onEnter, onClose }: {
+export function StorePlanPanel({ store, team, today, day, live, dayName, stand, onStand, placing, onPlacing, placement, onReplace, onEnter, onClose }: {
   store: MapStore;
   /** The caller's whole team (a stand's promoters on every day, who works nearby). */
   team: TeamMember[];
@@ -37,8 +39,8 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
   /** The stand being placed (its key), or null. */
   placing: string | null;
   onPlacing: (key: string | null) => void;
-  /** Where the pin in the middle of the map is on the plan; null when it is outside the store. */
-  aim: FloorSpot | null;
+  /** Where the stand being placed goes: the pin's spot, or the nearest free one and why (placement.ts); null when the store has no free spot near the pin. */
+  placement: { spot: FloorSpot; problem: Problem | null } | null;
   onReplace: (member: TeamMember) => void;
   /** Walk in the store, at eye height (walk/store-walk.tsx). */
   onEnter: () => void;
@@ -141,13 +143,22 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
         <div className="grid gap-3 rounded-md border-2 border-primary bg-card p-3">
           <p className="font-semibold">{t("map.plan.placingTitle", { place: name(target) })}</p>
           <p className="text-sm text-muted-foreground">{t("map.plan.placingHint")}</p>
-          <p aria-live="polite" className={cn("flex items-center gap-2 text-sm font-medium", aim ? "text-success" : "text-warning")}>
-            <Crosshair className="size-4 shrink-0" aria-hidden="true" />
-            {aim ? t("map.plan.aimInside") : t("map.plan.aimOutside")}
+          {/* Never anywhere: a spot a stand can't take moves to the nearest free one (dashed ring), and says why. */}
+          <p aria-live="polite" className={cn("flex items-start gap-2 text-sm font-medium", !placement ? "text-danger" : placement.problem ? "text-warning" : "text-success")}>
+            {!placement || placement.problem ? <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" /> : <Crosshair className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+            {!placement
+              ? t("map.plan.noRoom")
+              : !placement.problem
+                ? t("map.plan.fits")
+                : placement.problem.reason === "stand"
+                  ? t("map.plan.tooClose", { place: placement.problem.near ?? t("map.plan.noPlace") })
+                  : placement.problem.reason === "entrance"
+                    ? t("map.plan.entrance")
+                    : t("map.plan.wall")}
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" disabled={!aim || saving} onClick={() => aim && save(target, aim)}>
-              <Check />{saving ? t("map.cover.saving") : t("map.plan.confirm")}
+            <Button size="sm" disabled={!placement || saving} onClick={() => placement && save(target, placement.spot)}>
+              <Check />{saving ? t("map.cover.saving") : t(placement?.problem ? "map.plan.confirmSnapped" : "map.plan.confirm")}
             </Button>
             <Button size="sm" variant="outline" disabled={saving} onClick={() => { setError(null); onPlacing(null); }}>{t("map.plan.cancel")}</Button>
           </div>
@@ -192,7 +203,12 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
                   </ul>
                 ) : (
                   <p className="flex items-center gap-2 border-t border-dashed border-input px-3 py-2 text-sm text-muted-foreground">
-                    <CircleDashed className="size-4 shrink-0" aria-hidden="true" />{t("map.plan.nobody")}
+                    <CircleDashed className="size-4 shrink-0" aria-hidden="true" />
+                    {/* Nobody that day, but someone booked later: say who and when, rather than an empty stand. */}
+                    {(() => {
+                      const next = standMembers(team, store, s.key).find((m) => m.startsAt > day);
+                      return next ? t("map.plan.next", { name: next.promoter.name, day: formatDay(next.startsAt) }) : t("map.plan.nobody");
+                    })()}
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2 border-t border-border px-3 py-2">
@@ -246,11 +262,14 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
           onClose={() => setDraft(null)}
           onSaved={(saved, key, added) => {
             const standName = saved.stands.find((x) => x.key === key)?.name ?? "";
+            // A brand new stand is placed from its name: the pin opens on it at once, to put it where it really is.
+            const isNew = !draft.stand && !draft.spot && !draft.name;
             if (added?.failed) setError(t("map.stands.teamFailed", { count: added.failed }));
             startTransition(() => {
               setNotice(added?.added ? t("map.stands.savedTeam", { name: standName, count: added.added }) : t("map.stands.saved", { name: standName }));
               router.refresh();
-              onStand(key);
+              if (isNew) onPlacing(key);
+              else onStand(key);
             });
           }}
         />

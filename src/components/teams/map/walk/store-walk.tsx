@@ -12,16 +12,17 @@ import type { CatalogStore, ScanTransform } from "@/lib/stores/schemas";
 import { type MapStore, standKey } from "@/lib/teams/map";
 import { CHECK_ITEMS, type Inspection, type TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
-import { type AB, floorFrame } from "../store-floor";
-import { initials } from "../../format";
+import { freeSpot } from "../placement";
+import { type AB, floorFrame, planRoom, spotOfAB } from "../store-floor";
+import { formatDay, initials } from "../../format";
 import { type StandDraft, StandEditor } from "../stand-editor";
-import { StandTeamDialog, type TeamStand } from "../stand-team";
+import { StandTeamDialog, standMembers, type TeamStand } from "../stand-team";
 import { MemberRow } from "../store-list";
 import { NO_CHECKS, StandChecklist, type StandState, tally } from "./checklist";
 import { Joystick, startAmbience, startPhoneLook } from "./controls";
 import { buildInterior, type WalkStand } from "./interior";
-import { findPath, type Grid, isFree, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
-import { entranceHere, floorHeight, guessAlignment, openGrid, placePoints, SCAN_ENTRANCE, scanGrid, scanStands, turnOf } from "./scan-nav";
+import { findPath, type Grid, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
+import { entranceHere, floorHeight, guessAlignment, openGrid, placePoints, SCAN_ENTRANCE, scanGrid, scanRoom, scanStands, turnOf } from "./scan-nav";
 import { StoreScene } from "./store-scene";
 import { readLook } from "./stand-models";
 import { ROUND_SPEED, Walker, WALK_SPEED } from "./walker";
@@ -94,10 +95,18 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
   const scanWalk = React.useMemo(() => (scanPoints ? scanGrid(scanPoints) : openGrid()), [scanPoints]);
   const activeGrid: Grid = showScan ? scanWalk : grid;
   // In the scan, a stand not placed yet waits on the nearest free spot ahead of the entrance (never inside a shelf).
-  const stands = React.useMemo(
-    () => (showScan ? scanStands(interior.stands, spots).map((st) => (st.placed ? st : { ...st, ...(nearestFree(scanWalk, st) ?? st) })) : interior.stands),
-    [showScan, interior, spots, scanWalk],
-  );
+  // Those waiting are spread on free spots one by one, each clear of the others (placement rules), never piled up.
+  const stands = React.useMemo(() => {
+    if (!showScan) return interior.stands;
+    const all = scanStands(interior.stands, spots);
+    const kept = all.filter((st) => st.placed).map((st) => ({ a: st.a, b: st.b, name: st.place }));
+    return all.map((st) => {
+      if (st.placed) return st;
+      const at = freeSpot(scanRoom(scanWalk, kept), st)?.at ?? nearestFree(scanWalk, st) ?? st;
+      kept.push({ ...at, name: st.place });
+      return { ...st, a: at.a, b: at.b };
+    });
+  }, [showScan, interior, spots, scanWalk]);
   const entrance = showScan ? SCAN_ENTRANCE : interior.entrance;
   const [walker] = React.useState(() => new Walker(activeGrid, nearestFree(activeGrid, entrance) ?? entrance, 0));
   const stops = React.useMemo(() => stands.map((s) => ({ stand: s, ...standStop(activeGrid, s) })), [stands, activeGrid]);
@@ -280,18 +289,18 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
     if (ok) setAlignDirty(false);
   }
   /**
-   * A spot in front of you with room for a stand: 2.2 m ahead if it is clear, else a little further or to the side,
-   * else the nearest free spot (never a shelf, another stand or outside the store).
+   * A spot for a stand in front of you (2.6 m ahead, or the nearest free one): the same rules as on the plan
+   * (placement.ts), never in a shelf or a wall, on another stand (or on you), or in the way in. Null when there is none.
    */
-  const aheadOfYou = () => {
-    const point = (d: number, turn: number) => ({ a: walker.pos.a + Math.sin(walker.yaw + turn) * d, b: walker.pos.b + Math.cos(walker.yaw + turn) * d });
-    const roomy = (p: AB) => isFree(activeGrid, p) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => isFree(activeGrid, { a: p.a + Math.cos(k * Math.PI / 4) * 1.1, b: p.b + Math.sin(k * Math.PI / 4) * 1.1 }));
-    for (const d of [2.2, 3, 4]) for (const turn of [0, 0.45, -0.45, 0.9, -0.9]) if (roomy(point(d, turn))) return point(d, turn);
-    return nearestFree(activeGrid, point(2.2, 0)) ?? walker.pos;
+  const aheadOfYou = (except: string | null) => {
+    const others = [...stands.filter((s) => s.key !== except).map((s) => ({ a: s.a, b: s.b, name: s.place })), { ...walker.pos, name: null }];
+    const room = showScan ? scanRoom(scanWalk, others) : { ...planRoom(store, except), others };
+    return freeSpot(room, { a: walker.pos.a + Math.sin(walker.yaw) * 2.6, b: walker.pos.b + Math.cos(walker.yaw) * 2.6 })?.at ?? null;
   };
-  /** The stand goes 2.2 m in front of you, facing you. */
+  /** The stand goes in front of you (or the nearest free spot), facing you. */
   async function placeStandHere(key: string) {
-    const at = aheadOfYou();
+    const at = aheadOfYou(key);
+    if (!at) return setAnnounce(t("walk.noRoom"));
     const spot = { key, x: at.a, z: -at.b, yaw: turnOf({ a: -Math.sin(walker.yaw), b: -Math.cos(walker.yaw) }) };
     const next = [...spots.filter((p) => p.key !== key), spot];
     setSpots(next);
@@ -305,12 +314,11 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
   /** Where a stand added in the drawn store goes: you turn to it once it is saved. */
   const newSpot = React.useRef<AB | null>(null);
   function addStandHere() {
+    const at = aheadOfYou(null);
+    if (!at) return setAnnounce(t("walk.noRoom"));
     if (showScan) return setDraft({ stand: null });
-    const { minA, maxA, minB, maxB } = interior.extent;
-    const at = aheadOfYou();
-    const unit = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
     newSpot.current = at;
-    setDraft({ stand: null, spot: { x: unit((at.a - minA) / (maxA - minA)), y: unit((at.b - minB) / (maxB - minB)) } });
+    setDraft({ stand: null, spot: spotOfAB(store, at) });
   }
   function standSaved(saved: CatalogStore, key: string, added: boolean, team?: { added: number; failed: number }) {
     // In the scan, a new stand also gets its spot there; in the drawn store, it was added at its spot.
@@ -812,7 +820,10 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                     <ul className="divide-y divide-border">{current.members.map((m) => <MemberRow key={m.id} member={m} live={live} onReplace={() => onReplace(m)} />)}</ul>
                   ) : (
                     <div className="grid justify-items-start gap-2">
-                      <p className="flex items-center gap-2 text-sm text-muted-foreground"><CircleDashed className="size-4" aria-hidden="true" />{t("plan.nobody")}</p>
+                      <p className="flex items-center gap-2 text-sm text-muted-foreground"><CircleDashed className="size-4 shrink-0" aria-hidden="true" />{(() => {
+                        const next = standMembers(team, store, current.key).find((m) => m.startsAt > day);
+                        return next ? t("plan.next", { name: next.promoter.name, day: formatDay(next.startsAt) }) : t("plan.nobody");
+                      })()}</p>
                       {store.uncovered && <Button size="sm" onClick={onCover}><UserRoundSearch />{t("findCover")}</Button>}
                     </div>
                   )}

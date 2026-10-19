@@ -103,12 +103,14 @@ export function buildInterior(frame: FloorFrame): Interior {
         const p = spots[i];
         const q = spots[j];
         const d = Math.hypot(q.a - p.a, q.b - p.b);
-        if (d >= STAND_GAP || (p.fixed && q.fixed)) continue;
+        // Two stands the PM placed stay put, unless they stand on each other (placed before the placement rules).
+        const both = p.fixed && q.fixed;
+        if (d >= STAND_GAP || (both && d >= STAND_GAP / 2)) continue;
         const [ua, ub] = d > 1e-6 ? [(q.a - p.a) / d, (q.b - p.b) / d] : [1, 0];
         const push = STAND_GAP - d;
-        const share = p.fixed || q.fixed ? 1 : 0.5;
+        const share = both || (!p.fixed && !q.fixed) ? 0.5 : 1;
         for (const [x, sign] of [[p, -1], [q, 1]] as const) {
-          if (x.fixed) continue;
+          if (x.fixed && !both) continue;
           const na = x.a + sign * ua * push * share;
           const nb = x.b + sign * ub * push * share;
           if (isIn(na, nb)) {

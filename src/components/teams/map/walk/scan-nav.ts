@@ -2,9 +2,10 @@
 // alignment, the floor found in them, and a walking grid where shelves and walls are whatever stands between knee and
 // head height. Plan metres like the drawn store (a = x across, b = -z into the store); no three.js, unit tested.
 import type { ScanTransform } from "@/lib/stores/schemas";
+import type { Room } from "../placement";
 import type { AB } from "../store-floor";
-import type { WalkStand } from "./interior";
-import type { Grid } from "./nav";
+import { STAND_GAP, type WalkStand } from "./interior";
+import { type Grid, isFree } from "./nav";
 
 /** Rotation that brings the file's up axis to +y (about x). */
 const upAngle = (up: ScanTransform["up"]) => (up === "z" ? -Math.PI / 2 : up === "-y" ? Math.PI : 0);
@@ -152,6 +153,15 @@ export function entranceHere(t: ScanTransform, at: AB, yaw: number): ScanTransfo
   const [c, s] = [Math.cos(yaw), Math.sin(yaw)];
   const wrap = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
   return { ...t, yaw: wrap(t.yaw + yaw), x: dx * c + dz * s, z: -dx * s + dz * c };
+}
+
+/**
+ * The placement rules inside a scan (placement.ts): a stand stands on free floor with room round it (never in a shelf
+ * or a wall the scan saw), away from the other stands, and out of the way in (just ahead of the entrance).
+ */
+export function scanRoom(grid: Grid, others: (AB & { name: string | null })[]): Room {
+  const roomy = (p: AB) => isFree(grid, p) && [0, 1, 2, 3, 4, 5, 6, 7].every((k) => isFree(grid, { a: p.a + Math.cos((k * Math.PI) / 4) * 1.1, b: p.b + Math.sin((k * Math.PI) / 4) * 1.1 }));
+  return { fits: roomy, others, gap: STAND_GAP, entrance: { half: 1.5, depth: 3 }, reach: 25, step: 0.5 };
 }
 
 /** Where the walk starts in a scan: the alignment puts the entrance at the origin, looking into the store. */

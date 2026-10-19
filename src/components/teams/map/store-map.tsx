@@ -14,8 +14,7 @@ import { initials } from "../format";
 import { currentStyle, foldAttribution, hasWebGL, prepareMapLibre } from "./maplibre";
 import type { Google3D, PhotoAccess, PhotoStore } from "./google-3d";
 import { type SignLayer, signLayer } from "./sign-layer";
-import type { FloorSpot } from "@/lib/teams/schemas";
-import { type Stand, type StorePlan, spotAt, storePlan } from "./store-floor";
+import { type Stand, type StorePlan, storePlan } from "./store-floor";
 import { storeShape } from "./store-kit";
 
 export type MapLayer = "map" | "satellite" | "photo";
@@ -72,8 +71,10 @@ export type StoreMapProps = {
   standText: (s: Stand) => string;
   /** Placing a stand: a pin stays in the middle of the map, the PM moves the map under it. */
   placing: boolean;
-  /** Where that pin is on the plan after each move; null when it is outside the store. */
-  onAim: (spot: FloorSpot | null) => void;
+  /** Where that pin is after each move, [lng, lat]. */
+  onAim: (at: [number, number]) => void;
+  /** Where the stand will go instead, when the pin is on a spot a stand can't take (placement.ts): a dashed ring. */
+  snap?: [number, number] | null;
   /** Walking in: the camera dives to the shop entrance, then `onEntered` opens the walk-through. */
   entering: boolean;
   onEntered: () => void;
@@ -449,7 +450,7 @@ function standElement(s: Stand, index: number, label: string, text: string, live
 }
 
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText, placing, onAim, entering, onEntered }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText, placing, onAim, snap = null, entering, onEntered }: StoreMapProps) {
   const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
@@ -823,27 +824,44 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     const tag = stands.current.get(latest.current.stand ?? "")?.getElement(); // the stand being placed: the pin shows it
     if (tag) tag.hidden = true;
     const follow = () => pin.setLngLat(m.getCenter());
-    const aim = () => latest.current.onAim(spotAt(current, m.getCenter().toArray() as [number, number]));
+    const aim = () => latest.current.onAim(m.getCenter().toArray() as [number, number]);
     const tap = (e: { lngLat: { lng: number; lat: number } }) => m.easeTo({ center: [e.lngLat.lng, e.lngLat.lat], duration: reducedMotion() ? 0 : 300 });
     m.getCanvasContainer().classList.add("te-placing");
     // Start on the stand, close up; the pin is the middle of the part of the map the phone sheet leaves visible.
     const sheet = hasSheet() ? Math.round(m.getContainer().clientHeight * 0.45) : 0;
     const from = latest.current.plan?.stands.find((x) => x.key === latest.current.stand)?.at ?? m.getCenter();
     m.easeTo({ center: from, zoom: Math.max(m.getZoom(), 19), padding: { ...NO_PADDING, bottom: sheet }, duration: reducedMotion() ? 0 : 800 });
+    // A phone turned or a window resized while placing: keep the pin above the sheet, where the PM can see it.
+    const resize = () => m.easeTo({ padding: { ...NO_PADDING, bottom: hasSheet() ? Math.round(m.getContainer().clientHeight * 0.45) : 0 }, duration: 0 });
     follow();
     aim();
     m.on("move", follow);
     m.on("moveend", aim);
     m.on("click", tap);
+    m.on("resize", resize);
     return () => {
       m.off("move", follow);
       m.off("moveend", aim);
       m.off("click", tap);
+      m.off("resize", resize);
       m.getCanvasContainer().classList.remove("te-placing");
       if (tag) tag.hidden = false;
       pin.remove();
     };
   }, [placing, ready, current]);
+
+  // The free spot the stand goes to when the pin is somewhere it can't stand: a dashed ring, so the PM sees it first.
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !placing || !snap) return;
+    const el = document.createElement("div");
+    el.setAttribute("aria-hidden", "true");
+    el.className = "pointer-events-none size-10 rounded-full border-[3px] border-dashed border-primary bg-primary/15";
+    const ring = new Marker({ element: el, anchor: "center" }).setLngLat(snap).addTo(m);
+    return () => {
+      ring.remove();
+    };
+  }, [placing, ready, snap]);
 
   return (
     // MapLibre's CSS makes its container `position: relative`, so the container fills a positioned wrapper instead.

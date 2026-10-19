@@ -8,14 +8,14 @@ import { Button } from "@/components/ui/button";
 import type { CatalogStore } from "@/lib/stores/schemas";
 import type { Candidate } from "@/lib/teams/cover";
 import { type MapStore, nextDays, storeKey, storesOnDay, worksOn } from "@/lib/teams/map";
-import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
+import type { TeamMember } from "@/lib/teams/schemas";
 import { planVisits } from "@/lib/teams/visits";
 import { cn } from "@/lib/utils";
 import { formatKm, initials } from "../format";
 import { AddStoreDialog } from "./add-store-dialog";
 import { CoverPanel, SAME_STORE_KM } from "./cover-panel";
 import type { PhotoAccess } from "./google-3d";
-import type { Stand } from "./store-floor";
+import { lngLatOfSpot, placementAt, type Stand } from "./store-floor";
 import type { MapGuide, MapLayer } from "./store-map";
 import { CoverHint, DirectionsLink, MemberRow, StoreCount, StoreList } from "./store-list";
 import { StorePlanPanel } from "./store-plan";
@@ -124,7 +124,7 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
   const [stand, setStand] = React.useState<string | null>(null);
   // Placing a stand on the plan (S4-7): which one, and where the pin in the middle of the map is.
   const [placing, setPlacing] = React.useState<string | null>(null);
-  const [aim, setAim] = React.useState<FloorSpot | null>(null);
+  const [aim, setAim] = React.useState<[number, number] | null>(null);
   // Walking in the store: the camera dives to the entrance on the map, then the walk-through opens.
   const [walk, setWalk] = React.useState<"entering" | "open" | null>(null);
   const [walkLost, setWalkLost] = React.useState(false);
@@ -143,6 +143,9 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
   const perDay = React.useMemo(() => days.map((d) => members.filter((m) => worksOn(m, d)).length), [days, members]);
   const gapsPerDay = React.useMemo(() => days.map((d) => storesOnDay(members, d).stores.filter((s) => s.uncovered).length), [days, members]);
   const current = stores.find((s) => s.key === picked) ?? null;
+  // Where the stand being placed goes: the pin's spot, or the nearest free one (placement.ts).
+  const placement = React.useMemo(() => (placing && aim && current ? placementAt(current, placing, aim) : null), [placing, aim, current]);
+  const snap = React.useMemo(() => (current && placement?.problem ? lngLatOfSpot(current, placement.spot) : null), [current, placement]);
   const selected = current?.key ?? null; // a store nobody works at that day is not selected
   const live = day === today;
   const people = stores.reduce((n, s) => n + s.members.length, 0) + unpinned.length;
@@ -273,7 +276,7 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
   }, []);
 
   const panel = planOpen && current ? (
-    <StorePlanPanel store={current} team={members} today={today} day={day} live={live} dayName={dayName} stand={stand} onStand={setStand} placing={placing} onPlacing={place} aim={aim} onReplace={(m) => startCover(current.key, m)} onEnter={enter} onClose={leaveInside} />
+    <StorePlanPanel store={current} team={members} today={today} day={day} live={live} dayName={dayName} stand={stand} onStand={setStand} placing={placing} onPlacing={place} placement={placement} onReplace={(m) => startCover(current.key, m)} onEnter={enter} onClose={leaveInside} />
   ) : cover && current ? (
     <CoverPanel key={`${current.key}:${cover.member?.id ?? ""}`} store={current} member={cover.member} day={day} today={today} members={members} onCandidates={setCandidates} onClose={closeTask} onDone={coverDone} />
   ) : visits ? (
@@ -405,6 +408,7 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
               onStand={setStand}
               placing={planOpen && placing !== null}
               onAim={setAim}
+              snap={snap}
               entering={walk === "entering" && planOpen}
               onEntered={entered}
               standLabel={standLabel}

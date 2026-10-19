@@ -3,7 +3,7 @@
 // The stands are the places of the current assignments and the stands added from a template (catalog stores): a
 // promoter whose place has a template stand's name stands on it.
 // A stand the PM placed on the plan (S4-7) stands at its `floorSpot`. The others are placed from their name:
-// * "Entrance", "Front stand", a stand without a name: just inside the entrance;
+// * "Entrance", "Front stand", a stand without a name: just inside the entrance, beside the way in (kept free);
 // * "Aisle 7": at the head of the 7th aisle (counted from the left as you walk in); in a store with fewer aisles the
 //   count goes round again, at the far end of the aisles;
 // * "... corner": a back corner; "Checkout", "Till": the front, to the right of the entrance;
@@ -16,6 +16,7 @@ import { inside } from "@/lib/teams/outline";
 import { type MapStore, standKey } from "@/lib/teams/map";
 import type { StandConfig } from "@/lib/stores/schemas";
 import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
+import { freeSpot, insideWithRoom, type Problem, type Room } from "./placement";
 import { type Floor, frame, storeShape, type Vec } from "./store-kit";
 
 export type StandPart = "floor" | "wall" | "shelf" | "stand" | "empty";
@@ -103,9 +104,64 @@ export function spotAt(store: Pick<MapStore, "key" | "lat" | "lng" | "footprint"
   return { x: round((a - f.minA) / f.W), y: round((b - f.minB) / f.D) };
 }
 
+/** Room a stand needs from walls, from another stand, and in front of the door, on the plan of `floor`. */
+function standRoom(f: ReturnType<typeof planFrame>, size: number, ring: Vec[]) {
+  return {
+    wall: Math.max(2, size * 0.6),
+    gap: Math.max(3.6, size * 1.2),
+    entrance: { half: Math.max(1.8, size * 0.5), depth: clamp(f.D * 0.12, 3.5, 10) },
+    outline: ring.map(f.toAB),
+  };
+}
+
+/**
+ * The placement rules of this store's plan (placement.ts): inside the building with room round the stand, away from
+ * the other stands (all but `key`, where the plan shows them now) and out of the way of the entrance.
+ */
+export function planRoom(store: MapStore, key: string | null): Room {
+  const { floor } = storeShape(store);
+  const f = planFrame(floor);
+  const groups = standsOf(store);
+  const { spots, size } = layout(floor, groups);
+  const r = standRoom(f, size, floor.ring);
+  return {
+    fits: insideWithRoom(r.outline, r.wall),
+    others: groups.filter((g) => g.key !== key).map((g) => ({ ...f.toAB(spots.get(g.key)!), name: g.place })),
+    gap: r.gap,
+    entrance: r.entrance,
+    reach: Math.max(f.W, f.D),
+    step: Math.max(0.5, r.gap / 4),
+  };
+}
+
+/** Where a `floorSpot` is on the map, [lng, lat]. */
+export function lngLatOfSpot(store: Pick<MapStore, "key" | "lat" | "lng" | "footprint">, spot: FloorSpot): [number, number] {
+  const f = planFrame(storeShape(store).floor);
+  return frame(store).toLngLat(f.at(f.minA + spot.x * f.W, f.minB + spot.y * f.D));
+}
+
+/** A plan point (metres) as a `floorSpot` (0 to 1). */
+export function spotOfAB(store: Pick<MapStore, "key" | "lat" | "lng" | "footprint">, p: AB): FloorSpot {
+  const f = planFrame(storeShape(store).floor);
+  const round = (v: number) => Math.round(Math.min(1, Math.max(0, v)) * 1000) / 1000;
+  return { x: round((p.a - f.minA) / f.W), y: round((p.b - f.minB) / f.D) };
+}
+
+/**
+ * Where stand `key` goes when the PM aims at a point of the map ([lng, lat]): there if a stand can stand there,
+ * otherwise the nearest free spot, with what was wrong. Null when the store has no free spot near.
+ */
+export function placementAt(store: MapStore, key: string | null, lngLat: [number, number]): { spot: FloorSpot; problem: Problem | null } | null {
+  const f = planFrame(storeShape(store).floor);
+  const p = f.toAB(frame(store).toLocal(lngLat));
+  const found = freeSpot(planRoom(store, key), p);
+  return found && { spot: spotOfAB(store, found.at), problem: found.problem };
+}
+
 /** Shelves and stand spots for a floor, in local metres. Exported for the tests. */
 export function layout(floor: Floor, keys: { key: string; place: string | null; spot?: FloorSpot | null }[]) {
-  const { minA, maxA, minB, maxB, W, D, at, isIn } = planFrame(floor);
+  const f = planFrame(floor);
+  const { minA, maxA, minB, maxB, W, D, at, isIn, toAB } = f;
   const centre = at((minA + maxA) / 2, (minB + maxB) / 2);
 
   const margin = clamp(Math.min(W, D) * 0.06, 1, 4);
@@ -120,20 +176,6 @@ export function layout(floor: Floor, keys: { key: string; place: string | null; 
   const b0 = minB + margin + front;
   const b1 = maxB - margin - back;
 
-  // Shelves: each row cut every ~18 m by a cross aisle, kept where the whole block is inside the building.
-  const shelves: Box[] = [];
-  if (count >= 2 && b1 - b0 >= 3) {
-    const pieces = Math.ceil((b1 - b0) / clamp(D / 3, 18, 60));
-    const gap = pieces > 1 ? clamp(pitch * 0.6, 2.4, 10) : 0;
-    const len = (b1 - b0 - gap * (pieces - 1)) / pieces;
-    for (const a of rows) {
-      for (let k = 0; k < pieces; k++) {
-        const b = b0 + k * (len + gap) + len / 2;
-        const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => at(a + (i * shelfWidth) / 2, b + (j * len) / 2));
-        if (corners.every(isIn)) shelves.push({ part: "shelf", c: at(a, b), w: shelfWidth, d: len, height: shelfHeight });
-      }
-    }
-  }
   const aisles = rows.slice(1).map((a, i) => (rows[i] + a) / 2);
 
   // Stand spots.
@@ -143,6 +185,7 @@ export function layout(floor: Floor, keys: { key: string; place: string | null; 
   const headB = b1 - b0 >= 3 ? b0 + Math.min(4, (b1 - b0) * 0.25) : frontB;
   const others = keys.filter((k) => !k.spot && kind(k.place) === "other");
   let corners = 0;
+  let entrances = 0;
   const spots = new Map<string, Vec>();
   // Stands the PM placed stay exactly there; the others are placed around them.
   const taken = keys.filter((k) => k.spot).map((k) => ({ a: minA + k.spot!.x * W, b: minB + k.spot!.y * D }));
@@ -166,7 +209,8 @@ export function layout(floor: Floor, keys: { key: string; place: string | null; 
       a = minA + (W * (others.indexOf(k) + 1)) / (others.length + 1);
       b = backB;
     } else {
-      a = 0; // entrance, front, aisle in a store too small for aisles, no place
+      // Entrance, front, aisle in a store too small for aisles, no place: beside the way in, never in it.
+      a = (entrances++ % 2 === 0 ? 1 : -1) * (Math.max(1.8, size * 0.5) + size * 0.6);
       b = frontB;
     }
     // Two stands never on top of each other: try further along the aisle, then to the sides.
@@ -176,11 +220,50 @@ export function layout(floor: Floor, keys: { key: string; place: string | null; 
     const step = steps.find(([i, j]) => free(a + i * gap, b + j * gap)) ?? [0, 0];
     a += step[0] * gap;
     b += step[1] * gap;
+    // Then the placement rules (placement.ts), as for a stand the PM places: never against a wall, on another stand or
+    // in the way in; moved to the nearest free spot if needed.
+    const rule = standRoom(f, size, floor.ring);
+    const ok = freeSpot({ fits: insideWithRoom(rule.outline, rule.wall), others: taken.map((t) => ({ ...t, name: null })), gap: rule.gap, entrance: rule.entrance, reach: Math.max(W, D), step: Math.max(0.5, rule.gap / 4) }, { a, b });
+    if (ok) ({ a, b } = ok.at);
     taken.push({ a, b });
     let p = at(a, b);
     // An irregular outline may leave the spot outside: walk it towards the middle of the store.
     for (let i = 1; i <= 10 && !isIn(p); i++) p = { x: p.x + (centre.x - p.x) * 0.15 * i, y: p.y + (centre.y - p.y) * 0.15 * i };
     spots.set(k.key, isIn(p) ? p : centre);
+  }
+  // Shelves: each row cut every ~18 m by a cross aisle, kept where the whole block is inside the building, and in
+  // ~4 m blocks so they make room around every stand (as in the 3D store: a stand never stands inside a shelf).
+  const shelves: Box[] = [];
+  const standAB = [...spots.values()].map(toAB);
+  const clear = (a: number, b: number, len: number) => standAB.every((t) => Math.abs(t.a - a) > shelfWidth / 2 + size * 0.75 || Math.abs(t.b - b) > len / 2 + size * 0.6);
+  if (count >= 2 && b1 - b0 >= 3) {
+    const pieces = Math.ceil((b1 - b0) / clamp(D / 3, 18, 60));
+    const gap = pieces > 1 ? clamp(pitch * 0.6, 2.4, 10) : 0;
+    const len = (b1 - b0 - gap * (pieces - 1)) / pieces;
+    for (const a of rows) {
+      for (let k = 0; k < pieces; k++) {
+        const start = b0 + k * (len + gap);
+        const blocks = Math.max(1, Math.round(len / clamp(pitch, 4, 12)));
+        const bl = len / blocks;
+        let run: number[] = [];
+        const flush = () => {
+          if (run.length) {
+            const from = start + run[0] * bl;
+            const to = start + (run.at(-1)! + 1) * bl;
+            const b = (from + to) / 2;
+            const d = to - from;
+            const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => at(a + (i * shelfWidth) / 2, b + (j * d) / 2));
+            if (corners.every(isIn)) shelves.push({ part: "shelf", c: at(a, b), w: shelfWidth, d, height: shelfHeight });
+          }
+          run = [];
+        };
+        for (let j = 0; j < blocks; j++) {
+          if (clear(a, start + (j + 0.5) * bl, bl)) run.push(j);
+          else flush();
+        }
+        flush();
+      }
+    }
   }
   return { shelves, spots, size, height: shelfHeight };
 }
