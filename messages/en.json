@@ -191,13 +191,13 @@
       },
       "dialog": {
         "title": "Add a promoter",
-        "lead": "Pick the days first: only promoters free on those days are shown.",
+        "lead": "Pick the days first: only promoters free on those days are shown. Then the store and its stand, so they appear on that stand of the Team map.",
         "from": "First day",
         "to": "Last day",
         "place": "Where in the store",
         "placeHint": "Optional, for example aisle 7",
         "filter": "Filter by name or skill",
-        "promoters": "Available promoters",
+        "promoters": "Available promoters (one or more)",
         "pickDates": "Choose both days to see who is free.",
         "loading": "Looking for free promoters…",
         "none": "Nobody is free on these days.",
@@ -213,18 +213,27 @@
         "pinSet": "Stand pinned (no building here)",
         "pinClear": "Remove pin",
         "pinMap": "Map to pin the stand",
-        "buildingSet": "Store building selected"
+        "buildingSet": "Store building selected",
+        "noStore": "No store yet",
+        "otherStore": "Another store (type it and pin it)",
+        "storePickHint": "The stores of your Team map and the shared stores.",
+        "stand": "Stand",
+        "noStand": "No stand given",
+        "otherStand": "Another place (type it)",
+        "submitMany": "{count, plural, =0 {Add to team} one {Add # promoter} other {Add # promoters}}",
+        "storeName": "Store name"
       },
       "errors": {
         "summary": "Please check the form",
-        "pickPromoter": "Choose a promoter.",
+        "pickPromoter": "Choose one or more promoters.",
         "dates": "The last day must be on or after the first day.",
         "conflict": "This promoter was just booked on some of these days. Pick someone else or other days.",
         "unavailable": "This promoter can no longer be added.",
         "network": "No connection. Check your network and try again.",
         "generic": "Something went wrong. Try again.",
         "end": "The assignment could not be changed. Refresh the page and try again.",
-        "storeForPin": "Add the store name for this pin."
+        "storeForPin": "Add the store name for this pin.",
+        "someFailed": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}: busy on some of these days, or no longer available. The others were added."
       },
       "map": {
         "title": "Team map",
@@ -427,7 +436,7 @@
             "placeFailed": "The stand could not be placed. Try again.",
             "loadingPct": "Downloading the 3D scan of the store… {pct}%"
           },
-          "addStand": "Add a stand here",
+          "addStand": "Add a stand and promoters here",
           "noRoom": "No free spot for a stand near you: walk to a clearer place and try again."
         },
         "noPromoter": "No promoter yet",
@@ -497,7 +506,6 @@
         },
         "stands": {
           "add": "Add a stand",
-          "notInCatalog": "Add this store to the shared stores (below) to add stands from ready-made models.",
           "noStands": "No stand yet. Add one from a ready-made model, or give a place when you assign a promoter.",
           "customize": "Customize",
           "brand": "Brand it",
@@ -512,7 +520,7 @@
             "addTitle": "Add a stand",
             "editTitle": "Customize {name}",
             "brandTitle": "Brand {name}",
-            "lead": "Pick a model, then give it the brand name, slogan, colours and logo. It shows on the plan and when you walk in the store.",
+            "lead": "Pick a model, give it the brand name, slogan, colours and logo, and add its promoters below. It shows on the plan and when you walk in the store.",
             "close": "Close",
             "template": "Model",
             "name": "Stand name",
@@ -574,8 +582,7 @@
             "network": "No connection. Check your network and try again.",
             "generic": "Something went wrong. Try again."
           },
-          "savedTeam": "{name} is saved. {count, plural, one {# promoter added} other {# promoters added}}.",
-          "teamFailed": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}: busy on some of these days."
+          "catalogFailed": "This store could not be prepared for stands. Check your connection and try again."
         },
         "standTeam": {
           "open": "Promoters",
@@ -590,7 +597,7 @@
           "near": "Works {km} away",
           "here": "Already works at this store",
           "addButton": "{count, plural, =0 {Add promoters} one {Add # promoter} other {Add # promoters}}",
-          "added": "{count, plural, one {# promoter added} other {# promoters added}} on {place}.",
+          "added": "{count, plural, one {# promoter added} other {# promoters added}} on {place}, from {day}.",
           "someFailed": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}: busy on some of these days. Pick someone else or other days.",
           "change": "Change",
           "remove": "Take off the stand",
@@ -612,7 +619,9 @@
           "section": "Promoters (optional)",
           "sectionLead": "They are added for these days once the stand is saved.",
           "sectionNow": "Promoters on this stand",
-          "sectionAdd": "Add promoters"
+          "sectionAdd": "Add promoters",
+          "notAdded": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}. Refresh the page and try again.",
+          "addAndClose": "Add and close"
         }
       },
       "showOnMap": "Map",

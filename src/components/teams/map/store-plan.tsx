@@ -13,8 +13,8 @@ import { formatDay } from "../format";
 import type { Problem } from "./placement";
 import { type Stand, standsOf } from "./store-floor";
 import { ScanPanel } from "./scan-panel";
-import { type StandDraft, StandEditor } from "./stand-editor";
-import { StandTeamDialog, standMembers, type TeamStand } from "./stand-team";
+import { inCatalog, type StandDraft, StandEditor } from "./stand-editor";
+import { addedMessages, StandTeamDialog, standMembers, type TeamStand } from "./stand-team";
 import { DirectionsLink, MemberRow, StoreCount } from "./store-list";
 
 /**
@@ -56,6 +56,25 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
   const [draft, setDraft] = React.useState<StandDraft | null>(null);
   const [removing, setRemoving] = React.useState<string | null>(null);
   const [staffing, setStaffing] = React.useState<TeamStand | null>(null);
+  // The store as the stand editor needs it: in the shared catalog (added on the fly the first time).
+  const [editing, setEditing] = React.useState<MapStore | null>(null);
+
+  /** Opens the stand editor; a store not in the shared catalog yet is added to it first. */
+  async function openEditor(next: StandDraft) {
+    setNotice(null);
+    setError(null);
+    if (store.catalog) {
+      setEditing(store);
+      return setDraft(next);
+    }
+    setSaving(true);
+    const s = await inCatalog(store);
+    setSaving(false);
+    if (!s) return setError(t("map.stands.catalogFailed"));
+    setEditing(s);
+    setDraft(next);
+    startTransition(() => router.refresh());
+  }
   const [, startTransition] = React.useTransition();
   const catalogId = store.catalog?.id ?? null;
   const target = stands.find((s) => s.key === placing) ?? null;
@@ -126,14 +145,11 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
           <Button onClick={onEnter}>
             <Footprints />{t("map.walk.enter")}<span className="sr-only">: {store.name}</span>
           </Button>
-          {catalogId && (
-            <Button variant="outline" onClick={() => { setNotice(null); setError(null); setDraft({ stand: null }); }}>
-              <Plus />{t("map.stands.add")}
-            </Button>
-          )}
+          <Button variant="outline" disabled={saving} onClick={() => openEditor({ stand: null })}>
+            <Plus />{t("map.stands.add")}
+          </Button>
         </div>
       )}
-      {!target && !catalogId && <p className="text-sm text-muted-foreground">{t("map.stands.notInCatalog")}</p>}
 
       <p aria-live="polite" className={cn("text-sm font-medium text-success", !notice && "sr-only")}>{notice}</p>
       {error && <p role="alert" className="rounded-sm border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{error}</p>}
@@ -164,7 +180,7 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
           </div>
         </div>
       ) : stands.length === 0 ? (
-        <p className="rounded-md border border-dashed border-input p-4 text-sm text-muted-foreground">{t(catalogId ? "map.stands.noStands" : "map.plan.noStands")}</p>
+        <p className="rounded-md border border-dashed border-input p-4 text-sm text-muted-foreground">{t("map.stands.noStands")}</p>
       ) : (
         <ul className="grid gap-2">
           {stands.map((s) => {
@@ -220,8 +236,8 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
                       <RotateCcw />{t("map.plan.reset")}<span className="sr-only">: {name(s)}</span>
                     </Button>
                   )}
-                  {catalogId && (s.config || s.key) && (
-                    <Button size="sm" variant="outline" onClick={() => { setNotice(null); setError(null); setDraft(s.config ? { stand: s.config } : { stand: null, name: s.place ?? "", spot: s.spot }); }}>
+                  {(s.config || s.key) && (
+                    <Button size="sm" variant="outline" disabled={saving} onClick={() => openEditor(s.config ? { stand: s.config } : { stand: null, name: s.place ?? "", spot: s.spot })}>
                       <Paintbrush />{t(s.config ? "map.stands.customize" : "map.stands.brand")}<span className="sr-only">: {name(s)}</span>
                     </Button>
                   )}
@@ -252,9 +268,9 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
       )}
       {!target && <p className="text-xs text-muted-foreground">{t("map.plan.estimated")}</p>}
       {!target && <ScanPanel store={store} onRemoved={onClose} />}
-      {draft && catalogId && (
+      {draft && editing?.catalog && (
         <StandEditor
-          store={store}
+          store={editing}
           team={team}
           today={today}
           day={day}
@@ -264,9 +280,10 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
             const standName = saved.stands.find((x) => x.key === key)?.name ?? "";
             // A brand new stand is placed from its name: the pin opens on it at once, to put it where it really is.
             const isNew = !draft.stand && !draft.spot && !draft.name;
-            if (added?.failed) setError(t("map.stands.teamFailed", { count: added.failed }));
+            const team = added && addedMessages(t, added, standName, added.added[0]?.startsAt ?? day);
+            if (team?.error) setError(team.error);
             startTransition(() => {
-              setNotice(added?.added ? t("map.stands.savedTeam", { name: standName, count: added.added }) : t("map.stands.saved", { name: standName }));
+              setNotice(team?.notice ? `${t("map.stands.saved", { name: standName })} ${team.notice}` : t("map.stands.saved", { name: standName }));
               router.refresh();
               if (isNew) onPlacing(key);
               else onStand(key);

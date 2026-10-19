@@ -126,3 +126,34 @@ export function nextDays(today: string, count = MAP_DAYS): string[] {
   const start = new Date(`${today}T00:00:00Z`).getTime();
   return Array.from({ length: count }, (_, i) => new Date(start + i * 86_400_000).toISOString().slice(0, 10));
 }
+
+/** A store the PM can put a promoter in, with its stands (for "Add promoter"). */
+export type KnownStore = { key: string; name: string; location: { lat: number; lng: number }; footprint: [number, number][] | null; stands: string[] };
+
+/**
+ * Every store the PM knows: the shared catalog and the stores of their own team (pinned assignments), once each, by
+ * name. Its stands: the catalog's stands made from models, then the places of current assignments there, once each
+ * whatever their spelling. Picking one gives an assignment the exact store, pin and stand name, so the promoter lands
+ * on that stand of the Team map.
+ */
+export function knownStores(members: TeamMember[], catalog: CatalogStore[] = []): KnownStore[] {
+  const byKey = new Map<string, KnownStore>();
+  const addStand = (s: KnownStore, place: string | null | undefined) => {
+    const p = place?.trim();
+    if (p && !s.stands.some((x) => standKey(x) === standKey(p))) s.stands.push(p);
+  };
+  for (const c of catalog) {
+    const s: KnownStore = { key: c.key, name: c.name, location: c.location, footprint: c.footprint, stands: [] };
+    for (const st of c.stands) addStand(s, st.name);
+    byKey.set(c.key, s);
+  }
+  for (const m of members) {
+    const key = storeKey(m);
+    if (!key || !m.location || m.status === 'cancelled') continue;
+    const s = byKey.get(key) ?? { key, name: m.storeName ?? m.place ?? '', location: m.location, footprint: m.footprint, stands: [] };
+    s.footprint ??= m.footprint;
+    byKey.set(key, s);
+    if (m.status === 'planned' || m.status === 'active') addStand(s, m.place);
+  }
+  return [...byKey.values()].sort((a, b) => a.name.localeCompare(b.name));
+}

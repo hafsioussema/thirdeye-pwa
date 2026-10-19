@@ -13,7 +13,7 @@ import { shiftDay } from "@/lib/teams/cover";
 import type { FloorSpot, TeamMember } from "@/lib/teams/schemas";
 import { type MapStore, standKey } from "@/lib/teams/map";
 import { cn } from "@/lib/utils";
-import { addToStand, firstDay, PromoterPicker, StandMembers, standMembers } from "./stand-team";
+import { type Added, addToStand, firstDay, PromoterPicker, StandMembers, standMembers } from "./stand-team";
 import { type FileMode, uploadStoreFile, useLogo, useLogoSrc } from "./store-files";
 
 // The 3D preview (three.js) is only downloaded when the editor opens.
@@ -27,6 +27,22 @@ const ICONS: Record<StandTemplate, React.ComponentType<{ className?: string; "ar
   popup: Tent,
   telecom: Smartphone,
 };
+
+/**
+ * The store in the shared catalog, so stands can be made in it: as it is when it is there, otherwise added now (or
+ * found, if another PM just added it). Null when that failed.
+ */
+export async function inCatalog(store: MapStore): Promise<MapStore | null> {
+  if (store.catalog) return store;
+  const body = { name: store.name, location: { lat: store.lat, lng: store.lng }, ...(store.footprint && { footprint: store.footprint }) };
+  const r = await api<CatalogStore>("/api/stores", { method: "POST", body });
+  let c: CatalogStore | null = r.ok ? r.data : null;
+  if (!c && r.status === 409) {
+    const all = await api<CatalogStore[]>("/api/stores");
+    c = all.ok ? (all.data.find((x) => x.key === store.key) ?? null) : null;
+  }
+  return c && { ...store, catalog: { id: c.id, mine: c.mine, stands: c.stands, scan: c.scan } };
+}
 
 /** What the editor opens on: a stand to customize, or a new one (maybe named after a place, maybe at a spot). */
 export type StandDraft = { stand: StandConfig | null; name?: string; spot?: FloorSpot | null };
@@ -51,7 +67,7 @@ export function StandEditor({ store, team, today, day, draft, onClose, onSaved }
   draft: StandDraft;
   onClose: () => void;
   /** After saving: the store as the server now has it, the stand's key, and how adding its new promoters went. */
-  onSaved: (store: CatalogStore, key: string, team?: { added: number; failed: number }) => void;
+  onSaved: (store: CatalogStore, key: string, team?: Added) => void;
 }) {
   const t = useTranslations("App.teams.map.stands");
   const tTeam = useTranslations("App.teams.map.standTeam");
@@ -135,6 +151,7 @@ export function StandEditor({ store, team, today, day, draft, onClose, onSaved }
     const key = standKey(body.name);
     const stand = saved.stands.find((s) => s.key === key);
     if (stand) setCurrent(stand);
+    let logoError: string | null = null;
     try {
       if (stand && logo) {
         const how = await api<{ mode: FileMode }>(`/api/stores/${storeId}/scan`);
@@ -150,18 +167,20 @@ export function StandEditor({ store, team, today, day, draft, onClose, onSaved }
         if (done.ok) saved = done.data;
       }
     } catch (err) {
-      // The stand is saved; only its logo is missing. Say so and keep the dialog open to try again.
-      setSaving(false);
-      setProgress(null);
       const m = (err as Error).message;
-      setError(m === "storage" ? t("errors.storage") : m === "network" ? t("errors.network") : t("errors.logoUpload"));
-      onSaved(saved, key);
-      return;
+      logoError = m === "storage" ? t("errors.storage") : m === "network" ? t("errors.network") : t("errors.logoUpload");
     }
-    // Then its new promoters, on the stand under its saved name.
+    // Then its new promoters, on the stand under its saved name, whatever happened to the logo.
     const added = picked.length ? await addToStand(store, body.name, picked, from, to) : undefined;
+    if (added) setPicked([]);
     setSaving(false);
     setProgress(null);
+    if (logoError) {
+      // The stand (and its promoters) are saved; only its logo is missing: say so and stay open to try again.
+      setError(logoError);
+      onSaved(saved, key, added);
+      return;
+    }
     dialog.current?.close();
     onSaved(saved, key, added);
   }

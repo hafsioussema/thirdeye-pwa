@@ -15,8 +15,8 @@ import { cn } from "@/lib/utils";
 import { freeSpot } from "../placement";
 import { type AB, floorFrame, planRoom, spotOfAB } from "../store-floor";
 import { formatDay, initials } from "../../format";
-import { type StandDraft, StandEditor } from "../stand-editor";
-import { StandTeamDialog, standMembers, type TeamStand } from "../stand-team";
+import { inCatalog, type StandDraft, StandEditor } from "../stand-editor";
+import { type Added, addedMessages, StandTeamDialog, standMembers, type TeamStand } from "../stand-team";
 import { MemberRow } from "../store-list";
 import { NO_CHECKS, StandChecklist, type StandState, tally } from "./checklist";
 import { Joystick, startAmbience, startPhoneLook } from "./controls";
@@ -65,6 +65,7 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
   onCover: () => void;
 }) {
   const t = useTranslations("App.teams.map");
+  const tTeams = useTranslations("App.teams");
   const dialog = React.useRef<HTMLDialogElement>(null);
   const you = React.useRef<SVGGElement>(null);
   const tags = React.useRef(new Map<string, HTMLElement>());
@@ -311,16 +312,25 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
   // Adding a stand from a model where you stand, or customizing the one in front of you (catalog stores).
   const [draft, setDraft] = React.useState<StandDraft | null>(null);
   const [staffing, setStaffing] = React.useState<TeamStand | null>(null);
+  // The store as the stand editor needs it: in the shared catalog (added on the fly the first time).
+  const [editing, setEditing] = React.useState<MapStore | null>(null);
+  async function openEditor(next: StandDraft) {
+    const s = await inCatalog(store);
+    if (!s) return setAnnounce(t("stands.catalogFailed"));
+    if (!store.catalog) startTransition(() => router.refresh());
+    setEditing(s);
+    setDraft(next);
+  }
   /** Where a stand added in the drawn store goes: you turn to it once it is saved. */
   const newSpot = React.useRef<AB | null>(null);
   function addStandHere() {
     const at = aheadOfYou(null);
     if (!at) return setAnnounce(t("walk.noRoom"));
-    if (showScan) return setDraft({ stand: null });
+    if (showScan) return void openEditor({ stand: null });
     newSpot.current = at;
-    setDraft({ stand: null, spot: spotOfAB(store, at) });
+    void openEditor({ stand: null, spot: spotOfAB(store, at) });
   }
-  function standSaved(saved: CatalogStore, key: string, added: boolean, team?: { added: number; failed: number }) {
+  function standSaved(saved: CatalogStore, key: string, added: boolean, team?: Added) {
     // In the scan, a new stand also gets its spot there; in the drawn store, it was added at its spot.
     if (added && showScan) void placeStandHere(key);
     else startTransition(() => router.refresh());
@@ -329,7 +339,8 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
       nudge();
     }
     const standName = saved.stands.find((x) => x.key === key)?.name ?? "";
-    setAnnounce(team?.added ? t("stands.savedTeam", { name: standName, count: team.added }) : t("stands.saved", { name: standName }));
+    const people = team && addedMessages(tTeams, team, standName, team.added[0]?.startsAt ?? day);
+    setAnnounce([t("stands.saved", { name: standName }), people?.notice, people?.error].filter(Boolean).join(" "));
   }
   const [, startTransition] = React.useTransition();
   const name = React.useCallback((s: Pick<WalkStand, "place">) => s.place ?? t("plan.noPlace"), [t]);
@@ -786,11 +797,10 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                     <Smartphone />{t("walk.tilt")}
                   </Button>
                 )}
-                {store.catalog && (
-                  <Button variant="outline" size="sm" onClick={addStandHere}>
-                    <Plus />{t("walk.addStand")}
-                  </Button>
-                )}
+                {/* Found a good spot while walking: a stand there, with its promoters (the editor picks them too). */}
+                <Button variant="outline" size="sm" onClick={addStandHere}>
+                  <Plus />{t("walk.addStand")}
+                </Button>
               </div>
               {mode === "round" && !done && step >= 0 && order[step] && (
                 <p className="text-sm text-muted-foreground">{t("walk.stop", { number: step + 1, count: order.length })}</p>
@@ -803,8 +813,8 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                       <Button size="sm" variant="ghost" onClick={() => setStaffing({ key: current.key, name: current.place, template: current.config?.template ?? null, tagline: current.config?.tagline ?? null })}>
                         <Users />{t("standTeam.open")}<span className="sr-only">: {name(current)}</span>
                       </Button>
-                      {store.catalog && current.key && (
-                        <Button size="sm" variant="ghost" onClick={() => setDraft(current.config ? { stand: current.config } : { stand: null, name: current.place ?? "", spot: current.spot })}>
+                      {current.key && (
+                        <Button size="sm" variant="ghost" onClick={() => void openEditor(current.config ? { stand: current.config } : { stand: null, name: current.place ?? "", spot: current.spot })}>
                           <Paintbrush />{t(current.config ? "stands.customize" : "stands.brand")}<span className="sr-only">: {name(current)}</span>
                         </Button>
                       )}
@@ -894,8 +904,8 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
           </>
         </section>
       </div>
-      {draft && store.catalog && (
-        <StandEditor store={store} team={team} today={today} day={day} draft={draft} onClose={() => setDraft(null)} onSaved={(saved, key, added) => standSaved(saved, key, !draft.stand && !draft.name, added)} />
+      {draft && editing?.catalog && (
+        <StandEditor store={editing} team={team} today={today} day={day} draft={draft} onClose={() => setDraft(null)} onSaved={(saved, key, added) => standSaved(saved, key, !draft.stand && !draft.name, added)} />
       )}
       {staffing && <StandTeamDialog store={store} stand={staffing} team={team} today={today} day={day} onClose={() => setStaffing(null)} />}
     </dialog>

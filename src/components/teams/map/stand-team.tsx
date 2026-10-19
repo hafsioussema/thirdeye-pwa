@@ -27,23 +27,35 @@ export function standMembers(team: TeamMember[], store: Pick<MapStore, "key">, k
   return team.filter((m) => current(m) && storeKey(m) === store.key && standKey(m.place) === key).sort((a, b) => a.startsAt.localeCompare(b.startsAt) || a.promoter.name.localeCompare(b.promoter.name));
 }
 
-/** One assignment per picked promoter on this stand, for these days. Counts what worked and what did not (busy meanwhile). */
-export async function addToStand(store: MapStore, place: string | null, ids: string[], from: string, to: string): Promise<{ added: number; failed: number; network: boolean }> {
-  let added = 0;
-  let failed = 0;
-  let network = false;
+export type Added = { added: TeamMember[]; busy: number; failed: number; network: boolean };
+
+/**
+ * One assignment per picked promoter on this stand, for these days: the store's exact name and pin and the stand's
+ * name, so each one lands on it. Returns those added, and how many were busy meanwhile or could not be added.
+ */
+export async function addToStand(store: MapStore, place: string | null, ids: string[], from: string, to: string): Promise<Added> {
+  const out: Added = { added: [], busy: 0, failed: 0, network: false };
   for (const promoterId of ids) {
-    const r = await api("/api/teams/assignments", {
+    const r = await api<TeamMember>("/api/teams/assignments", {
       method: "POST",
       body: { promoterId, startsAt: from, endsAt: to, storeName: store.name, location: { lat: store.lat, lng: store.lng }, ...(store.footprint && { footprint: store.footprint }), ...(place && { place }) },
     });
-    if (r.ok) added++;
+    if (r.ok) out.added.push(r.data);
+    else if (r.status === 409) out.busy++;
     else {
-      failed++;
-      network ||= Boolean(r.network);
+      out.failed++;
+      out.network ||= Boolean(r.network);
     }
   }
-  return { added, failed, network };
+  return out;
+}
+
+/** What to tell after adding promoters: how many were added (from which day), and why the others were not. */
+export function addedMessages(t: (key: string, values?: Record<string, string | number>) => string, r: Added, place: string, from: string) {
+  return {
+    notice: r.added.length ? t("map.standTeam.added", { count: r.added.length, place, day: formatDay(from) }) : null,
+    error: r.network ? t("errors.network") : r.busy ? t("map.standTeam.someFailed", { count: r.busy }) : r.failed ? t("map.standTeam.notAdded", { count: r.failed }) : null,
+  };
 }
 
 /** The first day to offer: the map's day, never before today. */
@@ -311,7 +323,9 @@ export function StandTeamDialog({ store, stand, team, today, day, onClose }: { s
   const [notice, setNotice] = React.useState<string | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [, startTransition] = React.useTransition();
-  const members = standMembers(team, store, stand.key);
+  // Those just added show at once, before the page has refreshed (then the team's own rows take over).
+  const [fresh, setFresh] = React.useState<TeamMember[]>([]);
+  const members = standMembers([...team, ...fresh.filter((f) => !team.some((m) => m.id === f.id))], store, stand.key);
   const name = stand.name ?? t("map.plan.noPlace");
 
   React.useEffect(() => {
@@ -327,15 +341,28 @@ export function StandTeamDialog({ store, stand, team, today, day, onClose }: { s
     });
   }
 
+  /** Adds the ticked promoters; true when all of them were added. */
   async function add() {
-    if (!picked.length) return setError(t("errors.pickPromoter"));
+    if (!picked.length) {
+      setError(t("errors.pickPromoter"));
+      return false;
+    }
     setBusy(true);
     setError(null);
     const r = await addToStand(store, stand.name, picked, from, to);
     setBusy(false);
     setPicked([]);
-    if (r.failed) setError(r.network ? t("errors.network") : t("map.standTeam.someFailed", { count: r.failed }));
-    if (r.added) changed(t("map.standTeam.added", { count: r.added, place: name }));
+    setFresh((f) => [...f, ...r.added]);
+    const m = addedMessages(t, r, name, from);
+    setError(m.error);
+    if (m.notice) changed(m.notice);
+    return !m.error;
+  }
+
+  /** Done: promoters still ticked are added first (ticking is choosing), then the dialog closes. */
+  async function done() {
+    if (picked.length && !(await add())) return;
+    dialog.current?.close();
   }
 
   return (
@@ -368,7 +395,7 @@ export function StandTeamDialog({ store, stand, team, today, day, onClose }: { s
       </div>
 
       <footer className="flex flex-wrap gap-2 border-t border-border px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:justify-end sm:px-6 sm:pb-5">
-        <Button variant="outline" className="flex-1 sm:flex-none" onClick={() => dialog.current?.close()}>{t("map.standTeam.done")}</Button>
+        <Button variant="outline" className="flex-1 sm:flex-none" disabled={busy} onClick={done}>{t(picked.length ? "map.standTeam.addAndClose" : "map.standTeam.done")}</Button>
         <Button className="flex-1 sm:flex-none" disabled={busy || !picked.length} aria-busy={busy} onClick={add}>
           <UserPlus />{busy ? t("dialog.submitting") : t("map.standTeam.addButton", { count: picked.length })}
         </Button>
