@@ -5,6 +5,7 @@ import { HttpError } from '../http/errors';
 import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpense';
+import { forecastBudget } from './forecast';
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign } from './service';
 import { alertFor, EXPENSE_CATEGORIES, percentOf, sumTnd } from './types';
@@ -38,6 +39,7 @@ export function summarize(campaign: CampaignDoc, rows: CampaignExpenseDoc[]): Bu
       return { category, allocated, spent: catSpent, remaining: allocated === null ? null : sumTnd([allocated, -catSpent]) };
     }),
     expenses: rows.map(toExpense),
+    forecast: forecastBudget(campaign, rows, today()),
   };
 }
 

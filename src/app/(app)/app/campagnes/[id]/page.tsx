@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { BudgetMeter } from "@/components/campaigns/budget-meter";
 import { ExpenseFormDialog } from "@/components/campaigns/expense-form-dialog";
 import { ExpenseItem } from "@/components/campaigns/expense-item";
+import { ForecastCard } from "@/components/campaigns/forecast-card";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
 import { SplitDialog } from "@/components/campaigns/split-dialog";
 import { Card } from "@/components/ui/card";
@@ -83,6 +84,8 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]">)
         </dl>
         <BudgetMeter spent={budget.spent} budget={budget.planned} percent={budget.percent} alert={budget.alert} />
       </section>
+
+      <ForecastCard forecast={budget.forecast} />
 
       <Card className="grid gap-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

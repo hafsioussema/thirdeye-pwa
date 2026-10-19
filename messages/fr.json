@@ -103,6 +103,20 @@
       "overText": "Les dépenses dépassent le budget prévu. Augmentez le budget ou revoyez les dépenses.",
       "archivedNote": "Cette campagne est archivée : son budget et ses dépenses sont en lecture seule."
     },
+    "forecast": {
+      "title": "Prévision",
+      "basis": "Calculée à partir de {count} dépenses, sans IA.",
+      "notEnough": "Ajoutez au moins 2 dépenses sur 2 jours différents pour obtenir une prévision.",
+      "status": {
+        "on_track": "Dans le budget",
+        "at_risk": "Risque de dépassement",
+        "over": "Budget déjà dépassé"
+      },
+      "pace": "Rythme actuel : {rate} par jour.",
+      "projected": "À ce rythme : {total} dépensés à la fin de la campagne, soit {percent} % du budget.",
+      "exhaustion": "Le budget serait épuisé vers le {date}, avant la fin de la campagne.",
+      "ended": "La campagne est terminée : la prévision est égale aux dépenses."
+    },
     "split": {
       "title": "Par catégorie",
       "category": "Catégorie",

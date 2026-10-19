@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isRealDay } from '../teams/days';
+import { FORECAST_STATUSES } from './forecast';
 import { BUDGET_ALERTS, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, EXPENSE_CATEGORIES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
@@ -141,6 +142,17 @@ export const budgetResponse = z.object({
     }),
   ),
   expenses: z.array(expenseResponse).describe('Newest first'),
+  forecast: z
+    .object({
+      status: z.enum(FORECAST_STATUSES).describe('not_enough_data below 2 expenses on 2 different days'),
+      dailyRate: z.number().describe('Spending pace in TND per day (trend of the cumulative spend)'),
+      projectedTotal: z.number().describe('Projected spend on the last day at this pace'),
+      projectedPercent: z.number(),
+      exhaustionDate: z.string().nullable().describe('Day the budget runs out at this pace, if before the end'),
+      daysLeft: z.number(),
+      basedOn: z.number().describe('Number of expenses used'),
+    })
+    .describe('Computed from the expenses, no AI'),
 });
 
 // Shared with client components (this file has no server-only imports).
