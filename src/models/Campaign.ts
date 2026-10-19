@@ -1,5 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { CAMPAIGN_TYPES, type CampaignType } from '@/lib/campaigns/types';
+import { CAMPAIGN_TYPES, type CampaignType, EXPENSE_CATEGORIES, type ExpenseCategory } from '@/lib/campaigns/types';
 
 /**
  * A brand's (COMPANY) marketing campaign in hypermarkets.
@@ -15,6 +15,8 @@ export interface CampaignDoc {
   type: CampaignType;
   /** Planned budget in TND. */
   budget: number;
+  /** Optional split of the budget per category (TND); the total never exceeds `budget`. */
+  allocations?: { category: ExpenseCategory; amount: number }[];
   startsAt: Date;
   endsAt: Date;
   /** Set when the brand launches the campaign; null while it is a draft. */
@@ -34,6 +36,10 @@ const schema = new Schema<CampaignDoc>(
     objective: { type: String, trim: true, maxlength: 500 },
     type: { type: String, enum: CAMPAIGN_TYPES, required: true },
     budget: { type: Number, required: true, min: 0 },
+    allocations: {
+      type: [{ _id: false, category: { type: String, enum: EXPENSE_CATEGORIES, required: true }, amount: { type: Number, required: true, min: 0 } }],
+      default: undefined,
+    },
     startsAt: { type: Date, required: true },
     endsAt: { type: Date, required: true },
     launchedAt: { type: Date },

@@ -22,6 +22,9 @@ import * as campaigns from '@/app/api/campaigns/route';
 import * as campaign from '@/app/api/campaigns/[id]/route';
 import * as campaignLaunch from '@/app/api/campaigns/[id]/launch/route';
 import * as campaignArchive from '@/app/api/campaigns/[id]/archive/route';
+import * as campaignBudget from '@/app/api/campaigns/[id]/budget/route';
+import * as campaignExpenses from '@/app/api/campaigns/[id]/expenses/route';
+import * as campaignExpense from '@/app/api/campaigns/[id]/expenses/[expenseId]/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -46,4 +49,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]', module: campaign },
   { path: '/api/campaigns/[id]/launch', module: campaignLaunch },
   { path: '/api/campaigns/[id]/archive', module: campaignArchive },
+  { path: '/api/campaigns/[id]/budget', module: campaignBudget },
+  { path: '/api/campaigns/[id]/expenses', module: campaignExpenses },
+  { path: '/api/campaigns/[id]/expenses/[expenseId]', module: campaignExpense },
 ];

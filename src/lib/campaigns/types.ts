@@ -6,3 +6,15 @@ export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
 
 export const CAMPAIGN_STATUSES = ['draft', 'planned', 'active', 'finished', 'archived'] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
+
+/** Budget lines: what an expense pays for, and how the planned budget can be split. */
+export const EXPENSE_CATEGORIES = ['espaces', 'promoteurs', 'materiel', 'logistique', 'autre'] as const;
+export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
+
+/** ok below 80 % of the budget, warning from 80 % up to the budget, over past it. */
+export const BUDGET_ALERTS = ['ok', 'warning', 'over'] as const;
+export type BudgetAlert = (typeof BUDGET_ALERTS)[number];
+export const WARNING_RATIO = 0.8;
+
+/** Money is summed in millimes (integers) and rounded back, so 0.1 + 0.2 never shows as 0.30000000000000004. */
+export const sumTnd = (amounts: number[]) => amounts.reduce((s, a) => s + Math.round(a * 1000), 0) / 1000;
