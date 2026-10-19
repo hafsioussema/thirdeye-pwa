@@ -1,0 +1,302 @@
+import { type BookingStatus } from '@/lib/spaces/constants';
+
+export type BookingActorRole = 'HYPERMARKET' | 'COMPANY';
+export type BookingAction = 'ACCEPT' | 'REFUSE' | 'COUNTER' | 'CANCEL';
+
+export class BookingTransitionError extends Error {
+  readonly statusCode: number;
+  readonly code: string;
+
+  constructor(statusCode: number, message: string, code = 'INVALID_TRANSITION') {
+    super(message);
+    this.name = 'BookingTransitionError';
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+export interface NegotiationTurn {
+  role: BookingActorRole;
+  proposedDailyRate?: number | null;
+  proposedDates?: {
+    startsAt: Date;
+    endsAt: Date;
+  } | null;
+  message?: string;
+  createdAt?: Date;
+}
+
+export interface BookingStateSnapshot {
+  status: BookingStatus;
+  startsAt: Date;
+  endsAt: Date;
+  proposedDailyRate: number;
+  totalPrice?: number;
+  negotiation?: NegotiationTurn[];
+}
+
+export interface TransitionPayload {
+  message?: string;
+  counterDailyRate?: number;
+  counterDates?: {
+    startsAt: Date;
+    endsAt: Date;
+  };
+  cancellationReason?: string;
+}
+
+export interface TransitionResult {
+  nextStatus: BookingStatus;
+  startsAt: Date;
+  endsAt: Date;
+  proposedDailyRate: number;
+  totalPrice: number;
+  cancellationReason?: string;
+}
+
+export function daysInclusive(from: Date, to: Date): number {
+  const ms = to.getTime() - from.getTime();
+  return Math.max(1, Math.round(ms / 86400000) + 1);
+}
+
+export function getNegotiationTurn(booking: BookingStateSnapshot): BookingActorRole {
+  const history = booking.negotiation || [];
+  if (history.length === 0) {
+    return 'HYPERMARKET';
+  }
+  const last = history[history.length - 1];
+  return last.role === 'HYPERMARKET' ? 'COMPANY' : 'HYPERMARKET';
+}
+
+export function countCounterOffers(history?: NegotiationTurn[]): number {
+  if (!history || history.length === 0) return 0;
+  // A counter offer is any negotiation round after the initial creation that proposes terms
+  // or any message whose role is responding to the other party's proposal
+  return history.filter(
+    (h, idx) => idx > 0 && (h.proposedDailyRate != null || h.proposedDates != null),
+  ).length;
+}
+
+export const MAX_COUNTER_OFFERS = 6;
+
+/**
+ * Pure state machine transition function.
+ * Validates role permissions, turn-taking, and calculates final prices.
+ */
+export function transitionBooking(
+  booking: BookingStateSnapshot,
+  action: BookingAction,
+  actorRole: BookingActorRole,
+  payload?: TransitionPayload,
+): TransitionResult {
+  // 1. Terminal states
+  if (booking.status === 'REFUSED' || booking.status === 'CANCELLED') {
+    throw new BookingTransitionError(
+      400,
+      `Cette réservation est terminée (${booking.status}) et ne peut plus être modifiée.`,
+      'TERMINAL_STATE',
+    );
+  }
+
+  // 2. ACCEPTED state -> Only cancellation is allowed
+  if (booking.status === 'ACCEPTED') {
+    if (action !== 'CANCEL') {
+      throw new BookingTransitionError(
+        400,
+        'Impossible de modifier une réservation déjà confirmée (seule l\'annulation est autorisée).',
+        'ALREADY_ACCEPTED',
+      );
+    }
+    const reason = payload?.cancellationReason?.trim() || payload?.message?.trim();
+    if (!reason) {
+      throw new BookingTransitionError(
+        400,
+        'Un motif d\'annulation est obligatoire pour annuler une réservation confirmée.',
+        'CANCELLATION_REASON_REQUIRED',
+      );
+    }
+    return {
+      nextStatus: 'CANCELLED',
+      startsAt: booking.startsAt,
+      endsAt: booking.endsAt,
+      proposedDailyRate: booking.proposedDailyRate,
+      totalPrice: booking.totalPrice ?? daysInclusive(booking.startsAt, booking.endsAt) * booking.proposedDailyRate,
+      cancellationReason: reason,
+    };
+  }
+
+  // 3. PENDING state
+  if (booking.status === 'PENDING') {
+    if (actorRole === 'COMPANY') {
+      if (action !== 'CANCEL') {
+        throw new BookingTransitionError(
+          403,
+          'En attente de réponse du magasin : vous pouvez uniquement annuler votre demande.',
+          'FORBIDDEN_ACTION',
+        );
+      }
+      return {
+        nextStatus: 'CANCELLED',
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
+        proposedDailyRate: booking.proposedDailyRate,
+        totalPrice: booking.totalPrice ?? daysInclusive(booking.startsAt, booking.endsAt) * booking.proposedDailyRate,
+        cancellationReason: payload?.cancellationReason || payload?.message || 'Annulé par la marque',
+      };
+    }
+
+    // actorRole === 'HYPERMARKET'
+    if (action === 'CANCEL') {
+      throw new BookingTransitionError(
+        400,
+        'Le magasin doit refuser la demande plutôt que l\'annuler.',
+        'FORBIDDEN_ACTION',
+      );
+    }
+
+    if (action === 'ACCEPT') {
+      const days = daysInclusive(booking.startsAt, booking.endsAt);
+      return {
+        nextStatus: 'ACCEPTED',
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
+        proposedDailyRate: booking.proposedDailyRate,
+        totalPrice: days * booking.proposedDailyRate,
+      };
+    }
+
+    if (action === 'REFUSE') {
+      return {
+        nextStatus: 'REFUSED',
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
+        proposedDailyRate: booking.proposedDailyRate,
+        totalPrice: booking.totalPrice ?? daysInclusive(booking.startsAt, booking.endsAt) * booking.proposedDailyRate,
+      };
+    }
+
+    if (action === 'COUNTER') {
+      const counterCount = countCounterOffers(booking.negotiation);
+      if (counterCount >= MAX_COUNTER_OFFERS) {
+        throw new BookingTransitionError(
+          400,
+          `Nombre maximal de contre-propositions atteint (${MAX_COUNTER_OFFERS} max).`,
+          'MAX_COUNTERS_REACHED',
+        );
+      }
+
+      const nextStartsAt = payload?.counterDates?.startsAt ?? booking.startsAt;
+      const nextEndsAt = payload?.counterDates?.endsAt ?? booking.endsAt;
+      if (nextStartsAt > nextEndsAt) {
+        throw new BookingTransitionError(
+          400,
+          'La date de début doit être antérieure à la date de fin.',
+          'INVALID_DATES',
+        );
+      }
+      const nextRate = payload?.counterDailyRate ?? booking.proposedDailyRate;
+      const days = daysInclusive(nextStartsAt, nextEndsAt);
+      return {
+        nextStatus: 'COUNTER_OFFER',
+        startsAt: nextStartsAt,
+        endsAt: nextEndsAt,
+        proposedDailyRate: nextRate,
+        totalPrice: days * nextRate,
+      };
+    }
+  }
+
+  // 4. COUNTER_OFFER state
+  if (booking.status === 'COUNTER_OFFER') {
+    const activeRole = getNegotiationTurn(booking);
+    if (actorRole !== activeRole) {
+      throw new BookingTransitionError(
+        409,
+        'Ce n\'est pas votre tour de répondre à cette contre-proposition.',
+        'NOT_YOUR_TURN',
+      );
+    }
+
+    if (action === 'ACCEPT') {
+      const days = daysInclusive(booking.startsAt, booking.endsAt);
+      return {
+        nextStatus: 'ACCEPTED',
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
+        proposedDailyRate: booking.proposedDailyRate,
+        totalPrice: days * booking.proposedDailyRate,
+      };
+    }
+
+    if (action === 'REFUSE') {
+      if (actorRole === 'COMPANY') {
+        throw new BookingTransitionError(
+          400,
+          'La marque doit utiliser l\'action Annuler plutôt que Refuser.',
+          'FORBIDDEN_ACTION',
+        );
+      }
+      return {
+        nextStatus: 'REFUSED',
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
+        proposedDailyRate: booking.proposedDailyRate,
+        totalPrice: booking.totalPrice ?? daysInclusive(booking.startsAt, booking.endsAt) * booking.proposedDailyRate,
+      };
+    }
+
+    if (action === 'CANCEL') {
+      if (actorRole === 'HYPERMARKET') {
+        throw new BookingTransitionError(
+          400,
+          'Le magasin doit utiliser l\'action Refuser plutôt qu\'Annuler.',
+          'FORBIDDEN_ACTION',
+        );
+      }
+      return {
+        nextStatus: 'CANCELLED',
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
+        proposedDailyRate: booking.proposedDailyRate,
+        totalPrice: booking.totalPrice ?? daysInclusive(booking.startsAt, booking.endsAt) * booking.proposedDailyRate,
+        cancellationReason: payload?.cancellationReason || payload?.message || 'Annulé par la marque',
+      };
+    }
+
+    if (action === 'COUNTER') {
+      const counterCount = countCounterOffers(booking.negotiation);
+      if (counterCount >= MAX_COUNTER_OFFERS) {
+        throw new BookingTransitionError(
+          400,
+          `Nombre maximal de contre-propositions atteint (${MAX_COUNTER_OFFERS} max).`,
+          'MAX_COUNTERS_REACHED',
+        );
+      }
+
+      const nextStartsAt = payload?.counterDates?.startsAt ?? booking.startsAt;
+      const nextEndsAt = payload?.counterDates?.endsAt ?? booking.endsAt;
+      if (nextStartsAt > nextEndsAt) {
+        throw new BookingTransitionError(
+          400,
+          'La date de début doit être antérieure à la date de fin.',
+          'INVALID_DATES',
+        );
+      }
+      const nextRate = payload?.counterDailyRate ?? booking.proposedDailyRate;
+      const days = daysInclusive(nextStartsAt, nextEndsAt);
+      return {
+        nextStatus: 'COUNTER_OFFER',
+        startsAt: nextStartsAt,
+        endsAt: nextEndsAt,
+        proposedDailyRate: nextRate,
+        totalPrice: days * nextRate,
+      };
+    }
+  }
+
+  throw new BookingTransitionError(
+    400,
+    `Action ${action} non reconnue pour le statut ${booking.status}.`,
+    'UNKNOWN_ACTION',
+  );
+}
