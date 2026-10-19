@@ -11,6 +11,7 @@ export interface Store3DCanvasProps {
   drawMode: boolean;
   onPlaceStand: (coords: { x: number; y: number; surfaceArea: number }) => void;
   customization?: StandCustomizationConfig;
+  cameraPreset?: 'iso' | 'top' | 'front';
 }
 
 export default function Store3DCanvas(props: Store3DCanvasProps) {

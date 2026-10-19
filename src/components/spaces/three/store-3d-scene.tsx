@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useState, useMemo, useEffect } from 'react';
-import { type ThreeEvent } from '@react-three/fiber';
+import { type ThreeEvent, useThree, useFrame } from '@react-three/fiber';
 import { OrbitControls, Environment, Lightformer, ContactShadows } from '@react-three/drei';
 import * as THREE from 'three';
 import {
@@ -570,6 +570,80 @@ function Storefront({
   );
 }
 
+function CameraController({
+  preset,
+  selectedStandWorldPos,
+  roomDepth,
+}: {
+  preset?: 'iso' | 'top' | 'front';
+  selectedStandWorldPos?: [number, number, number] | null;
+  roomDepth: number;
+}) {
+  const { camera } = useThree();
+  const targetPos = useRef<THREE.Vector3 | null>(null);
+  const targetLook = useRef<THREE.Vector3 | null>(null);
+
+  useEffect(() => {
+    if (!preset) return;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (preset === 'top') {
+      targetPos.current = new THREE.Vector3(0, 34, 0.1);
+      targetLook.current = new THREE.Vector3(0, 0, 0);
+    } else if (preset === 'front') {
+      targetPos.current = new THREE.Vector3(0, 3.5, roomDepth / 2 + 5);
+      targetLook.current = new THREE.Vector3(0, 1.5, 0);
+    } else {
+      targetPos.current = new THREE.Vector3(0, 16, 22);
+      targetLook.current = new THREE.Vector3(0, 0.5, 0);
+    }
+
+    if (reducedMotion) {
+      camera.position.copy(targetPos.current);
+      camera.lookAt(targetLook.current);
+      targetPos.current = null;
+      targetLook.current = null;
+    }
+  }, [preset, roomDepth, camera]);
+
+  useEffect(() => {
+    if (!selectedStandWorldPos) return;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    targetLook.current = new THREE.Vector3(
+      selectedStandWorldPos[0],
+      1,
+      selectedStandWorldPos[2],
+    );
+    targetPos.current = new THREE.Vector3(
+      selectedStandWorldPos[0] + 4,
+      5.5,
+      selectedStandWorldPos[2] + 6,
+    );
+
+    if (reducedMotion) {
+      camera.position.copy(targetPos.current);
+      camera.lookAt(targetLook.current);
+      targetPos.current = null;
+      targetLook.current = null;
+    }
+  }, [selectedStandWorldPos, camera]);
+
+  useFrame(() => {
+    if (!targetPos.current) return;
+    camera.position.lerp(targetPos.current, 0.08);
+    if (camera.position.distanceTo(targetPos.current) < 0.1) {
+      targetPos.current = null;
+    }
+  });
+
+  return null;
+}
+
 export function Store3DScene({
   plan = CARREFOUR_FLOOR_PLAN,
   stands,
@@ -577,10 +651,18 @@ export function Store3DScene({
   onSelectStand,
   drawMode,
   onPlaceStand,
+  cameraPreset,
   customization,
 }: Store3DSceneProps) {
   const [hoveredFloor, setHoveredFloor] = useState<[number, number] | null>(null);
   const controlsRef = useRef<React.ComponentRef<typeof OrbitControls>>(null);
+
+  const selectedStand = stands.find((s) => s.id === selectedStandId);
+  const selectedStandWorldPos = useMemo(() => {
+    if (!selectedStand?.floorSpot) return null;
+    const pt = floorSpotToWorld(plan, selectedStand.floorSpot);
+    return [pt.x, pt.y, pt.z] as [number, number, number];
+  }, [selectedStand, plan]);
 
   const textureCache = useMemo(() => new CanvasTextureCache(), []);
 
@@ -682,6 +764,12 @@ export function Store3DScene({
 
   return (
     <>
+      <CameraController
+        preset={cameraPreset}
+        selectedStandWorldPos={selectedStandWorldPos}
+        roomDepth={plan.depthM}
+      />
+
       {/* Smooth Orbit Navigation */}
       <OrbitControls
         ref={controlsRef}

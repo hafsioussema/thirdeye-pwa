@@ -136,6 +136,7 @@ export function Store3DStudio({
   const [sketchCalibration, setSketchCalibration] = useState<SketchCalibration>(DEFAULT_SKETCH_CALIBRATION);
   const [showCalibrationModal, setShowCalibrationModal] = useState(false);
   const [isSavingOfficialPlan, setIsSavingOfficialPlan] = useState(false);
+  const [cameraPreset, setCameraPreset] = useState<'iso' | 'top' | 'front'>('iso');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -608,7 +609,24 @@ export function Store3DStudio({
       {/* Main 3D Studio Area + AI Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 items-start">
         {/* 3D Canvas Viewport */}
-        <div className="lg:col-span-3 rounded-2xl overflow-hidden border border-input relative bg-slate-950 shadow-2xl h-[520px] sm:h-[620px] flex flex-col">
+        <div
+          role="region"
+          aria-label="Studio 3D interactif du magasin. Utilisez les touches 1, 2, 3 pour changer d'angle de caméra, la touche R pour réinitialiser la vue."
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === '1') setCameraPreset('iso');
+            else if (e.key === '2') setCameraPreset('top');
+            else if (e.key === '3') setCameraPreset('front');
+            else if (e.key.toLowerCase() === 'r') {
+              setCameraPreset('iso');
+              setSelectedStandId(null);
+            } else if (e.key === 'Escape') {
+              setSelectedStandId(null);
+              setDrawMode(false);
+            }
+          }}
+          className="lg:col-span-3 rounded-2xl overflow-hidden border border-input relative bg-slate-950 shadow-2xl h-[520px] sm:h-[620px] flex flex-col focus:outline-none focus:ring-2 focus:ring-primary/50"
+        >
           {/* Floating Canvas Badges */}
           <div className="absolute top-3 start-3 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
             <Badge tone="neutral" className="bg-slate-900/80 border-slate-700 text-white backdrop-blur">
@@ -623,6 +641,49 @@ export function Store3DStudio({
                 Mode Dessin : Cliquez sur le sol
               </Badge>
             )}
+          </div>
+
+          {/* Floating Camera Preset Controls */}
+          <div className="absolute top-3 end-3 z-10 flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-700 backdrop-blur shadow-lg">
+            <button
+              type="button"
+              onClick={() => setCameraPreset('iso')}
+              className={`min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 ${
+                cameraPreset === 'iso'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+              title="Vue Perspective (Touche 1)"
+              aria-label="Vue Perspective"
+            >
+              Perspective
+            </button>
+            <button
+              type="button"
+              onClick={() => setCameraPreset('top')}
+              className={`min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 ${
+                cameraPreset === 'top'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+              title="Vue du dessus (Touche 2)"
+              aria-label="Vue du dessus"
+            >
+              Plan 2D
+            </button>
+            <button
+              type="button"
+              onClick={() => setCameraPreset('front')}
+              className={`min-h-[36px] px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1 ${
+                cameraPreset === 'front'
+                  ? 'bg-primary text-primary-foreground shadow-sm'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800'
+              }`}
+              title="Vue Entrée (Touche 3)"
+              aria-label="Vue Entrée"
+            >
+              Entrée
+            </button>
           </div>
 
           {/* Three.js Canvas */}
@@ -641,17 +702,25 @@ export function Store3DStudio({
                 drawMode={drawMode}
                 onPlaceStand={handlePlaceStand}
                 customization={customization}
+                cameraPreset={cameraPreset}
               />
             )}
           </div>
 
-          {/* Bottom Guidance Pill (Identical to reference image) */}
+          {/* Bottom Guidance Pill */}
           <div className="absolute bottom-3 inset-x-3 flex justify-center pointer-events-none">
             <div className="bg-slate-900/90 border border-slate-800 text-slate-200 text-xs px-4 py-2 rounded-xl shadow-xl backdrop-blur-md flex items-center gap-2 select-none">
               <Compass className="size-3.5 text-primary shrink-0" />
-              <span>Glisser pour tourner, molette ou pincer pour zoomer, cliquer un emplacement</span>
+              <span>Glisser pour tourner, molette ou pincer pour zoomer, touches 1/2/3 pour la caméra</span>
             </div>
           </div>
+        </div>
+
+        {/* Screen Reader Live Announcement */}
+        <div className="sr-only" aria-live="polite" role="status">
+          {selectedStand
+            ? `Stand sélectionné : ${selectedStand.name}, surface ${selectedStand.surfaceArea} mètres carrés.`
+            : 'Aucun stand sélectionné.'}
         </div>
 
         {/* Right Sidebar: AI Recommendations & Stand Inspector */}
