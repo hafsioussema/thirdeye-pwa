@@ -6,7 +6,10 @@ import { SpaceZone, toPublicSpaceZone } from '@/models/SpaceZone';
 import { PromotionSpace, toPublicPromotionSpace } from '@/models/PromotionSpace';
 import { SpaceOffer, toPublicSpaceOffer } from '@/models/SpaceOffer';
 import { Booking, toPublicBooking } from '@/models/Booking';
+import { SpaceDayLock, getDaysListUtc } from '@/models/SpaceDayLock';
+import { transitionBooking, BookingTransitionError } from './booking-machine';
 import type {
+  counterBookingBody,
   createBookingBody,
   createOfferBody,
   createSpaceBody,
@@ -297,13 +300,64 @@ export async function listMarketplaceOffers(filters?: {
 // ==========================================
 // BOOKINGS & CONFLICTS
 // ==========================================
-export async function isSpaceAvailable(spaceId: Types.ObjectId, startsAt: Date, endsAt: Date, excludeBookingId?: Types.ObjectId) {
+async function acquireSpaceDayLocks(
+  spaceId: Types.ObjectId,
+  bookingId: Types.ObjectId,
+  startsAt: Date,
+  endsAt: Date,
+): Promise<void> {
+  const days = getDaysListUtc(startsAt, endsAt);
+  const docs = days.map((day) => ({
+    spaceId,
+    day,
+    bookingId,
+  }));
+
+  try {
+    await SpaceDayLock.insertMany(docs, { ordered: false });
+  } catch (err: unknown) {
+    const isDuplicateKey =
+      (typeof err === 'object' && err !== null && 'code' in err && (err as { code: unknown }).code === 11000) ||
+      (typeof err === 'object' &&
+        err !== null &&
+        'writeErrors' in err &&
+        Array.isArray((err as { writeErrors: Array<{ code: number }> }).writeErrors) &&
+        (err as { writeErrors: Array<{ code: number }> }).writeErrors.some((e) => e.code === 11000));
+
+    if (isDuplicateKey) {
+      // Rollback any day locks inserted by this booking attempt
+      await SpaceDayLock.deleteMany({ bookingId });
+      throw new HttpError(409, 'Cet espace est déjà réservé sur ce créneau', 'SPACE_CONFLICT');
+    }
+    throw err;
+  }
+}
+
+async function releaseSpaceDayLocks(bookingId: Types.ObjectId): Promise<void> {
+  await SpaceDayLock.deleteMany({ bookingId });
+}
+
+export async function isSpaceAvailable(
+  spaceId: Types.ObjectId,
+  startsAt: Date,
+  endsAt: Date,
+  excludeBookingId?: Types.ObjectId,
+) {
+  const days = getDaysListUtc(startsAt, endsAt);
+  const lockQuery: Record<string, unknown> = {
+    spaceId,
+    day: { $in: days },
+  };
+  if (excludeBookingId) {
+    lockQuery.bookingId = { $ne: excludeBookingId };
+  }
+  const existingLock = await SpaceDayLock.findOne(lockQuery);
+  if (existingLock) return false;
+
   const query: Record<string, unknown> = {
     spaceId,
     status: 'ACCEPTED',
-    $or: [
-      { startsAt: { $lte: endsAt }, endsAt: { $gte: startsAt } },
-    ],
+    $or: [{ startsAt: { $lte: endsAt }, endsAt: { $gte: startsAt } }],
   };
   if (excludeBookingId) {
     query._id = { $ne: excludeBookingId };
@@ -360,7 +414,11 @@ export async function createBookingRequest(user: Principal, input: z.infer<typeo
   return toPublicBooking(booking);
 }
 
-export async function respondToBooking(user: Principal, bookingId: string, input: z.infer<typeof respondBookingBody>) {
+export async function respondToBooking(
+  user: Principal,
+  bookingId: string,
+  input: z.infer<typeof respondBookingBody>,
+) {
   const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
   if (!store) throw new HttpError(404, 'Store not found');
 
@@ -370,31 +428,45 @@ export async function respondToBooking(user: Principal, bookingId: string, input
   });
   if (!booking) throw new HttpError(404, 'Demande de réservation introuvable');
 
-  if (booking.status === 'ACCEPTED' || booking.status === 'CANCELLED') {
-    throw new HttpError(400, `Impossible de modifier une réservation au statut ${booking.status}`);
+  const counterDates = input.counterDates
+    ? {
+        startsAt: parseUtcMidnight(input.counterDates.startsAt),
+        endsAt: parseUtcMidnight(input.counterDates.endsAt),
+      }
+    : undefined;
+
+  let transition;
+  try {
+    transition = transitionBooking(booking, input.action, 'HYPERMARKET', {
+      message: input.message,
+      counterDailyRate: input.counterDailyRate,
+      counterDates,
+      cancellationReason: input.cancellationReason,
+    });
+  } catch (err) {
+    if (err instanceof BookingTransitionError) {
+      throw new HttpError(err.statusCode, err.message, err.code);
+    }
+    throw err;
   }
 
-  if (input.action === 'ACCEPT') {
-    const available = await isSpaceAvailable(booking.spaceId, booking.startsAt, booking.endsAt, booking._id);
+  if (transition.nextStatus === 'ACCEPTED') {
+    const available = await isSpaceAvailable(booking.spaceId, transition.startsAt, transition.endsAt, booking._id);
     if (!available) {
-      throw new HttpError(409, 'Conflit de calendrier : un autre créneau a déjà été confirmé sur ces dates');
+      throw new HttpError(409, 'Cet espace est déjà réservé sur ce créneau', 'SPACE_CONFLICT');
     }
-    booking.status = 'ACCEPTED';
-  } else if (input.action === 'REFUSE') {
-    booking.status = 'REFUSED';
-  } else if (input.action === 'COUNTER') {
-    booking.status = 'COUNTER_OFFER';
-    if (input.counterDailyRate) {
-      booking.proposedDailyRate = input.counterDailyRate;
-      const days = daysInclusive(booking.startsAt, booking.endsAt);
-      booking.totalPrice = days * input.counterDailyRate;
-    }
-    if (input.counterDates) {
-      booking.startsAt = parseUtcMidnight(input.counterDates.startsAt);
-      booking.endsAt = parseUtcMidnight(input.counterDates.endsAt);
-      const days = daysInclusive(booking.startsAt, booking.endsAt);
-      booking.totalPrice = days * booking.proposedDailyRate;
-    }
+    await acquireSpaceDayLocks(booking.spaceId, booking._id, transition.startsAt, transition.endsAt);
+  } else if (booking.status === 'ACCEPTED' && transition.nextStatus === 'CANCELLED') {
+    await releaseSpaceDayLocks(booking._id);
+  }
+
+  booking.status = transition.nextStatus;
+  booking.startsAt = transition.startsAt;
+  booking.endsAt = transition.endsAt;
+  booking.proposedDailyRate = transition.proposedDailyRate;
+  booking.totalPrice = transition.totalPrice;
+  if (transition.cancellationReason) {
+    booking.cancellationReason = transition.cancellationReason;
   }
 
   booking.negotiation.push({
@@ -402,12 +474,72 @@ export async function respondToBooking(user: Principal, bookingId: string, input
     role: 'HYPERMARKET',
     message: input.message,
     proposedDailyRate: input.counterDailyRate,
-    proposedDates: input.counterDates
-      ? {
-          startsAt: parseUtcMidnight(input.counterDates.startsAt),
-          endsAt: parseUtcMidnight(input.counterDates.endsAt),
-        }
-      : undefined,
+    proposedDates: counterDates,
+    createdAt: new Date(),
+  });
+
+  await booking.save();
+  return toPublicBooking(booking);
+}
+
+export async function counterBooking(
+  user: Principal,
+  bookingId: string,
+  input: z.infer<typeof counterBookingBody>,
+) {
+  const booking = await Booking.findOne({
+    _id: new Types.ObjectId(bookingId),
+    companyId: new Types.ObjectId(user.id),
+  });
+  if (!booking) throw new HttpError(404, 'Demande de réservation introuvable');
+
+  const counterDates = input.counterDates
+    ? {
+        startsAt: parseUtcMidnight(input.counterDates.startsAt),
+        endsAt: parseUtcMidnight(input.counterDates.endsAt),
+      }
+    : undefined;
+
+  let transition;
+  try {
+    transition = transitionBooking(booking, input.action, 'COMPANY', {
+      message: input.message,
+      counterDailyRate: input.counterDailyRate,
+      counterDates,
+      cancellationReason: input.cancellationReason,
+    });
+  } catch (err) {
+    if (err instanceof BookingTransitionError) {
+      throw new HttpError(err.statusCode, err.message, err.code);
+    }
+    throw err;
+  }
+
+  if (transition.nextStatus === 'ACCEPTED') {
+    const available = await isSpaceAvailable(booking.spaceId, transition.startsAt, transition.endsAt, booking._id);
+    if (!available) {
+      throw new HttpError(409, 'Cet espace est déjà réservé sur ce créneau', 'SPACE_CONFLICT');
+    }
+    await acquireSpaceDayLocks(booking.spaceId, booking._id, transition.startsAt, transition.endsAt);
+  } else if (booking.status === 'ACCEPTED' && transition.nextStatus === 'CANCELLED') {
+    await releaseSpaceDayLocks(booking._id);
+  }
+
+  booking.status = transition.nextStatus;
+  booking.startsAt = transition.startsAt;
+  booking.endsAt = transition.endsAt;
+  booking.proposedDailyRate = transition.proposedDailyRate;
+  booking.totalPrice = transition.totalPrice;
+  if (transition.cancellationReason) {
+    booking.cancellationReason = transition.cancellationReason;
+  }
+
+  booking.negotiation.push({
+    senderId: new Types.ObjectId(user.id),
+    role: 'COMPANY',
+    message: input.message,
+    proposedDailyRate: input.counterDailyRate,
+    proposedDates: counterDates,
     createdAt: new Date(),
   });
 

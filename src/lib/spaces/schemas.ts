@@ -199,7 +199,7 @@ export const createBookingBody = z.strictObject({
 });
 
 export const respondBookingBody = z.strictObject({
-  action: z.enum(['ACCEPT', 'REFUSE', 'COUNTER']),
+  action: z.enum(['ACCEPT', 'REFUSE', 'COUNTER', 'CANCEL']),
   message: z.string().min(1).max(1000),
   counterDailyRate: z.number().min(1).optional(),
   counterDates: z
@@ -208,6 +208,20 @@ export const respondBookingBody = z.strictObject({
       endsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
     })
     .optional(),
+  cancellationReason: z.string().min(1).max(300).optional(),
+});
+
+export const counterBookingBody = z.strictObject({
+  action: z.enum(['ACCEPT', 'COUNTER', 'CANCEL']),
+  message: z.string().min(1).max(1000),
+  counterDailyRate: z.number().min(1).optional(),
+  counterDates: z
+    .strictObject({
+      startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
+      endsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
+    })
+    .optional(),
+  cancellationReason: z.string().min(1).max(300).optional(),
 });
 
 export const bookingResponse = z.object({
