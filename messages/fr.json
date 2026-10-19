@@ -1,4 +1,94 @@
 {
+  "Campaigns": {
+    "title": "Campagnes",
+    "lead": "Créez vos campagnes, suivez leurs dates et leur budget.",
+    "new": "Nouvelle campagne",
+    "summary": {
+      "label": "Résumé des campagnes",
+      "active": "Actives",
+      "planned": "Planifiées",
+      "draft": "Brouillons",
+      "engaged": "Budget engagé"
+    },
+    "filters": {
+      "label": "Filtrer par statut",
+      "all": "Toutes",
+      "search": "Rechercher une campagne ou un client",
+      "searchButton": "Rechercher",
+      "clear": "Effacer la recherche"
+    },
+    "status": {
+      "draft": "Brouillon",
+      "planned": "Planifiée",
+      "active": "Active",
+      "finished": "Terminée",
+      "archived": "Archivée"
+    },
+    "types": {
+      "degustation": "Dégustation",
+      "vente_directe": "Vente directe",
+      "animation": "Animation",
+      "lancement_produit": "Lancement produit",
+      "street_marketing": "Street marketing"
+    },
+    "period": "Du {from} au {to}",
+    "client": "Client : {client}",
+    "budget": "Budget prévu",
+    "typeLabel": "Type de mission",
+    "periodLabel": "Période",
+    "empty": {
+      "title": "Aucune campagne pour l'instant",
+      "text": "Créez votre première campagne avec le bouton Nouvelle campagne. Elle reste en brouillon tant que vous ne la lancez pas."
+    },
+    "noMatch": {
+      "title": "Aucune campagne ne correspond",
+      "text": "Essayez un autre statut ou une autre recherche."
+    },
+    "actions": {
+      "edit": "Modifier",
+      "launch": "Lancer",
+      "launching": "Lancement…",
+      "archive": "Archiver",
+      "delete": "Supprimer",
+      "keep": "Annuler",
+      "archiveQuestion": "Archiver cette campagne ?",
+      "archiveConfirm": "Oui, archiver",
+      "deleteQuestion": "Supprimer ce brouillon ?",
+      "deleteConfirm": "Oui, supprimer"
+    },
+    "form": {
+      "createTitle": "Nouvelle campagne",
+      "editTitle": "Modifier la campagne",
+      "lead": "Les champs marqués d'un astérisque sont obligatoires.",
+      "close": "Fermer",
+      "name": "Nom de la campagne *",
+      "client": "Client *",
+      "clientHint": "La marque ou le client pour qui la campagne est menée.",
+      "objective": "Objectif",
+      "objectiveHint": "Par exemple : faire goûter la nouvelle gamme à 2 000 clients.",
+      "type": "Type de mission *",
+      "budget": "Budget prévu en TND *",
+      "budgetHint": "Jusqu'à 3 décimales, par exemple 1250,500.",
+      "startsAt": "Début *",
+      "endsAt": "Fin *",
+      "create": "Créer le brouillon",
+      "save": "Enregistrer",
+      "saving": "Enregistrement…"
+    },
+    "errors": {
+      "summary": "Corrigez ces points :",
+      "name": "Indiquez un nom d'au moins 2 caractères.",
+      "client": "Indiquez le client.",
+      "budget": "Indiquez un budget supérieur à 0, avec au plus 3 décimales.",
+      "dates": "Indiquez une date de début et une date de fin, la fin le même jour ou après le début.",
+      "pastStart": "La date de début ne peut pas être dans le passé.",
+      "invalid": "Certaines informations sont refusées. Vérifiez le formulaire.",
+      "locked": "Cette campagne est archivée ou terminée : elle ne peut plus être modifiée.",
+      "conflict": "Cette action n'est plus possible : la campagne a changé. La page est actualisée.",
+      "network": "Connexion impossible. Vérifiez votre réseau et réessayez.",
+      "generic": "Une erreur est survenue. Réessayez."
+    }
+  },
   "Common": {
     "skipToContent": "Aller au contenu",
     "theme": {
