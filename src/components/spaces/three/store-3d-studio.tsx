@@ -173,7 +173,10 @@ export function Store3DStudio({
 
   const selectedStand =
     spaces.find((s) => s.id === selectedStandId) ||
-    recommendations.find((r) => r.id === selectedStandId);
+    (() => {
+      const rec = recommendations.find((r) => r.id === selectedStandId);
+      return rec ? { ...rec, isRecommended: true as const } : undefined;
+    })();
 
   // Handle plan file upload & sketch estimation
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -433,6 +436,13 @@ export function Store3DStudio({
     e.preventDefault();
     if (!selectedStand || isSubmittingBooking) return;
 
+    if (!/^[0-9a-f]{24}$/i.test(selectedStand.id)) {
+      setNotificationType('error');
+      setNotification('Ce stand est une suggestion. Veuillez d\'abord cliquer sur "Confirmer et créer ce stand" avant de le réserver.');
+      setTimeout(() => setNotification(null), 5000);
+      return;
+    }
+
     setIsSubmittingBooking(true);
     try {
       const res = await fetch('/api/bookings', {
@@ -451,7 +461,8 @@ export function Store3DStudio({
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Erreur lors de la réservation');
+        const msg = Array.isArray(err.message) ? err.message.join(', ') : (err.message || 'Erreur lors de la réservation');
+        throw new Error(msg);
       }
 
       setNotificationType('info');
@@ -798,7 +809,10 @@ export function Store3DStudio({
 
           {/* Stand Inspector / Details / 3D Customizer / Booking */}
           {selectedStand && (() => {
-            const isRec = 'isRecommended' in selectedStand && Boolean(selectedStand.isRecommended);
+            const isRec = Boolean(
+              ('isRecommended' in selectedStand && selectedStand.isRecommended) ||
+              !/^[0-9a-f]{24}$/i.test(selectedStand.id)
+            );
             return (
               <Card className="p-4 bg-card border-input space-y-3 shadow-md">
                 <div className="flex items-start justify-between gap-2 border-b border-input pb-2.5">
