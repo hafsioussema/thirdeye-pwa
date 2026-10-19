@@ -18,6 +18,10 @@ import * as teamsAssignments from '@/app/api/teams/assignments/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
+import * as campaigns from '@/app/api/campaigns/route';
+import * as campaign from '@/app/api/campaigns/[id]/route';
+import * as campaignLaunch from '@/app/api/campaigns/[id]/launch/route';
+import * as campaignArchive from '@/app/api/campaigns/[id]/archive/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -38,4 +42,8 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
+  { path: '/api/campaigns', module: campaigns },
+  { path: '/api/campaigns/[id]', module: campaign },
+  { path: '/api/campaigns/[id]/launch', module: campaignLaunch },
+  { path: '/api/campaigns/[id]/archive', module: campaignArchive },
 ];
