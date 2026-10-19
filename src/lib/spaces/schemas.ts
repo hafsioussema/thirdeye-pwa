@@ -1,6 +1,5 @@
 import { z } from 'zod';
-import { ALLOWED_ACTIVITIES } from '@/models/PromotionSpace';
-import { BOOKING_STATUSES } from '@/models/Booking';
+import { ALLOWED_ACTIVITIES, BOOKING_STATUSES } from './constants';
 
 export const idParams = z.strictObject({
   id: z.string().regex(/^[0-9a-f]{24}$/i, 'Invalid id'),

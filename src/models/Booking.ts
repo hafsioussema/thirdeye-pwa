@@ -1,15 +1,8 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
 import { ALLOWED_ACTIVITIES, AllowedActivity } from './PromotionSpace';
+import { BOOKING_STATUSES, type BookingStatus } from '@/lib/spaces/constants';
 
-export const BOOKING_STATUSES = [
-  'PENDING',
-  'ACCEPTED',
-  'REFUSED',
-  'COUNTER_OFFER',
-  'CANCELLED',
-] as const;
-
-export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+export { BOOKING_STATUSES, type BookingStatus };
 
 export interface NegotiationMessage {
   senderId: Types.ObjectId;

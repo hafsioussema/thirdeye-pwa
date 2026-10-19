@@ -29,7 +29,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { ALLOWED_ACTIVITIES } from '@/models/PromotionSpace';
+import { ALLOWED_ACTIVITIES } from '@/lib/spaces/constants';
 import {
   CARREFOUR_FLOOR_PLAN,
   GEANT_FLOOR_PLAN,

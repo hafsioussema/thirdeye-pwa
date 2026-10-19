@@ -1,14 +1,7 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
+import { ALLOWED_ACTIVITIES, type AllowedActivity } from '@/lib/spaces/constants';
 
-export const ALLOWED_ACTIVITIES = [
-  'DEGUSTATION',
-  'VENTE_DIRECTE',
-  'ANIMATION',
-  'LANCEMENT_PRODUIT',
-  'STREET_MARKETING',
-] as const;
-
-export type AllowedActivity = (typeof ALLOWED_ACTIVITIES)[number];
+export { ALLOWED_ACTIVITIES, type AllowedActivity };
 
 export interface PromotionSpaceDoc {
   _id: Types.ObjectId;
