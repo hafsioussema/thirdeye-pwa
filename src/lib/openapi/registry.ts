@@ -29,6 +29,12 @@ import * as storeScanSettings from '@/app/api/stores/[id]/scan/settings/route';
 import * as storeScanFile from '@/app/api/stores/[id]/scan/file/[name]/route';
 import * as storeStands from '@/app/api/stores/[id]/stands/route';
 import * as storeStandById from '@/app/api/stores/[id]/stands/[standId]/route';
+import * as logisticsPlaces from '@/app/api/logistics/places/route';
+import * as logisticsPlace from '@/app/api/logistics/places/[id]/route';
+import * as logisticsAssets from '@/app/api/logistics/assets/route';
+import * as logisticsAssetMoves from '@/app/api/logistics/assets/moves/route';
+import * as logisticsAsset from '@/app/api/logistics/assets/[code]/route';
+import * as logisticsAssetCondition from '@/app/api/logistics/assets/[code]/condition/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -60,4 +66,10 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/stores/[id]/scan/file/[name]', module: storeScanFile },
   { path: '/api/stores/[id]/stands', module: storeStands },
   { path: '/api/stores/[id]/stands/[standId]', module: storeStandById },
+  { path: '/api/logistics/places', module: logisticsPlaces },
+  { path: '/api/logistics/places/[id]', module: logisticsPlace },
+  { path: '/api/logistics/assets', module: logisticsAssets },
+  { path: '/api/logistics/assets/moves', module: logisticsAssetMoves },
+  { path: '/api/logistics/assets/[code]', module: logisticsAsset },
+  { path: '/api/logistics/assets/[code]/condition', module: logisticsAssetCondition },
 ];

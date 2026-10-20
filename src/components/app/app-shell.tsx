@@ -53,8 +53,8 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
   };
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr]">
-      <aside className="sticky top-0 hidden h-dvh flex-col gap-6 border-e border-border bg-card p-4 lg:flex">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
+      <aside className="sticky top-0 hidden h-dvh print:!hidden flex-col gap-6 border-e border-border bg-card p-4 lg:flex">
         <Link href="/app" className="px-3 pt-2" aria-label="ThirdEye"><Logo /></Link>
         <nav aria-label={t("navLabel")} className="grid gap-1">{items.map((i) => link(i, "side"))}</nav>
         <div className="mt-auto grid gap-3">
@@ -71,7 +71,7 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
       </aside>
 
       <div className="flex min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-background px-4 pb-3 pt-[env(safe-area-inset-top)] lg:px-8">
+        <header className="sticky top-0 z-20 flex print:hidden items-center justify-between gap-3 border-b border-border bg-background px-4 pb-3 pt-[env(safe-area-inset-top)] lg:px-8">
           <Link href="/app" className="lg:hidden" aria-label="ThirdEye"><Logo markOnly /></Link>
           <div className="ms-auto flex items-center gap-1 py-2">
             <Button variant="ghost" size="icon" aria-label={t("search")}><Search /></Button>
@@ -79,10 +79,10 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
             <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} className="lg:hidden"><LogOut /></Button>
           </div>
         </header>
-        <main id="main" className="flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-10 lg:pt-8">{children}</main>
+        <main id="main" className="flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-10 lg:pt-8 print:p-0">{children}</main>
       </div>
 
-      <nav aria-label={t("bottomLabel")} className="fixed inset-x-0 bottom-0 z-20 flex gap-1 border-t border-border bg-card px-2 pb-[env(safe-area-inset-bottom)] pt-1 lg:hidden">
+      <nav aria-label={t("bottomLabel")} className="fixed inset-x-0 bottom-0 z-20 flex print:hidden gap-1 border-t border-border bg-card px-2 pb-[env(safe-area-inset-bottom)] pt-1 lg:hidden">
         {items.slice(0, 5).map((i) => link(i, "bottom"))}
         {items.length > 5 && <span className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><MoreHorizontal className="size-5" aria-hidden="true" />{t("menuMore")}</span>}
       </nav>
