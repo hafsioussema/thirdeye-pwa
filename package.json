@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:phone": "next dev -p 3001",
     "build": "next build",
     "start": "node .next/standalone/server.js",
     "lint": "eslint",
