@@ -22,7 +22,14 @@ const outlineData = (ring?: Ring): GeoJSON.FeatureCollection =>
  * OpenStreetMap and pins its centre, so the Team map draws that very building in 3D; tapping elsewhere just drops a pin.
  * Loaded only when the PM asks for it.
  */
-export function PinMap({ value, onChange, label, onUnavailable }: { value: Pin | null; onChange: (pin: Pin) => void; label: string; onUnavailable: () => void }) {
+export function PinMap({ value, onChange, label, onUnavailable, focus }: {
+  value: Pin | null;
+  onChange: (pin: Pin) => void;
+  label: string;
+  onUnavailable: () => void;
+  /** Fly there (a place found by name), close enough to tap its building. */
+  focus?: { lat: number; lng: number } | null;
+}) {
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
   const marker = React.useRef<Marker | null>(null);
@@ -72,6 +79,13 @@ export function PinMap({ value, onChange, label, onUnavailable }: { value: Pin |
       map.current = null;
     };
   }, []);
+
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !focus) return;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    m.flyTo({ center: [focus.lng, focus.lat], zoom: 17.5, duration: still ? 0 : 1200 });
+  }, [focus]);
 
   React.useEffect(() => {
     const m = map.current;

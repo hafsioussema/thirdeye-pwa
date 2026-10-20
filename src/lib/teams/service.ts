@@ -15,7 +15,7 @@ const RECENT_DAYS = 14;
  * THE scope rule of this module: a Project Manager only ever sees their own team.
  * Every query on assignments ANDs this in; the owner always comes from the principal, never from the request.
  */
-const scopeFor = (pm: Principal) => ({ projectManagerId: new Types.ObjectId(pm.id) });
+export const scopeFor = (pm: Principal) => ({ projectManagerId: new Types.ObjectId(pm.id) });
 
 /** Only hired, active Sales Promoters can join a team. Hiring stays with HR. */
 const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true, hiredAt: { $ne: null } };
@@ -178,6 +178,63 @@ export async function endAssignment(pm: Principal, id: string) {
     throw new HttpError(409, 'Assignment is already over');
   }
   return (await toMembers([(await TeamAssignment.findById(id).lean())!]))[0];
+}
+
+/**
+ * Changes an assignment: its days (the first one only before it starts; never in the past; no overlap with the
+ * promoter's other assignments) and its stand in the same store (it takes the new stand's spot on the plan). Planned
+ * or active assignments only.
+ */
+export async function updateAssignment(pm: Principal, id: string, b: { startsAt?: string; endsAt?: string; place?: string | null }) {
+  const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scopeFor(pm)] }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  const now = today();
+  const status = statusOf(row, now);
+  if (status !== 'planned' && status !== 'active') throw new HttpError(409, 'Assignment is already over');
+  const startsAt = b.startsAt ? toDay(b.startsAt) : row.startsAt;
+  const endsAt = b.endsAt ? toDay(b.endsAt) : row.endsAt;
+  if (+startsAt !== +row.startsAt) {
+    if (status === 'active') throw new HttpError(400, 'startsAt: the assignment has already started');
+    if (startsAt < now) throw new HttpError(400, 'startsAt: must be today or later');
+  }
+  if (+endsAt !== +row.endsAt && endsAt < now) throw new HttpError(400, 'endsAt: must be today or later');
+  if (endsAt < startsAt) throw new HttpError(400, 'endsAt: must be on or after startsAt');
+  const others = (from: Date, to: Date) => ({ $and: [{ _id: { $ne: row._id }, promoterId: row.promoterId }, busyDuring(from, to)] });
+  const clash = await TeamAssignment.findOne(others(startsAt, endsAt), { startsAt: 1, endsAt: 1 }).lean();
+  if (clash) throw new HttpError(409, `Promoter is already assigned from ${dayString(clash.startsAt)} to ${dayString(clash.endsAt)}`, 'ASSIGNMENT_CONFLICT');
+
+  const set: Record<string, unknown> = { startsAt, endsAt };
+  const unset: Record<string, 1> = {};
+  if (b.place !== undefined && (b.place ?? '') !== (row.place ?? '')) {
+    if (b.place) set.place = b.place;
+    else unset.place = 1;
+    // On the new stand, it stands where that stand is on the plan (or is placed from its name).
+    const spot = await spotOfStand(pm, { storeName: row.storeName, location: row.location, place: b.place ?? undefined });
+    if (spot) set.floorSpot = spot;
+    else unset.floorSpot = 1;
+  }
+  const done = await TeamAssignment.updateOne({ $and: [{ _id: id }, scopeFor(pm), { cancelledAt: null, endedAt: null }] }, { $set: set, ...(Object.keys(unset).length && { $unset: unset }) });
+  if (!done.matchedCount) throw new HttpError(409, 'Assignment was just changed');
+  // Another request may have given the promoter overlapping days meanwhile: put the old days back.
+  if (await TeamAssignment.exists(others(startsAt, endsAt))) {
+    await TeamAssignment.updateOne({ _id: id }, { $set: { startsAt: row.startsAt, endsAt: row.endsAt } });
+    throw new HttpError(409, 'Promoter was just assigned for these days', 'ASSIGNMENT_CONFLICT');
+  }
+  audit('team.assignment_changed', { actorId: pm.id, assignmentId: id, fields: Object.keys(b) });
+  return (await toMembers([(await TeamAssignment.findById(id).lean())!]))[0];
+}
+
+/**
+ * A stand of the shared catalog was renamed: the caller's current assignments on it follow the new name (any
+ * spelling of the old one). Other PMs' teams are never touched. Returns how many moved.
+ */
+export async function renameStandPlace(pm: Principal, store: { name: string; location: { lat: number; lng: number } }, from: string, to: string) {
+  const res = await TeamAssignment.updateMany(
+    { $and: [scopeFor(pm), { cancelledAt: null, endsAt: { $gte: today() } }, { storeName: store.name, 'location.lat': store.location.lat, 'location.lng': store.location.lng, place: from }] },
+    { $set: { place: to } },
+  ).collation(STAND_COLLATION);
+  if (res.modifiedCount) audit('team.stand_renamed', { actorId: pm.id, assignments: res.modifiedCount });
+  return res.modifiedCount;
 }
 
 /**

@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
-import { api, homeFor, safeNext, type SessionBody } from "@/lib/client/api";
+import { api, homeFor, refreshSession, safeNext, type SessionBody } from "@/lib/client/api";
 import { PasswordField } from "./password-field";
 
 export function LoginForm() {
@@ -23,9 +23,10 @@ export function LoginForm() {
   React.useEffect(() => {
     if (!next) return;
     let cancelled = false;
-    api<SessionBody>("/api/auth/refresh", { method: "POST" }).then((r) => {
+    // The one shared refresh (refreshSession): a second, parallel refresh with the same cookie would end the session.
+    refreshSession().then((ok) => {
       if (cancelled) return;
-      if (r.ok) router.replace(next);
+      if (ok) router.replace(next);
       else setRestoring(false);
     });
     return () => { cancelled = true; };

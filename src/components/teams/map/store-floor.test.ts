@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MapStore } from '@/lib/teams/map';
 import { inside } from '@/lib/teams/outline';
 import type { TeamMember } from '@/lib/teams/schemas';
-import { layout, spotAt, standsOf, storePlan } from './store-floor';
+import { layout, placementAt, spotAt, standsOf, storePlan } from './store-floor';
 import { storeShape } from './store-kit';
 
 const pin = { lat: 36.8018, lng: 10.1834 };
@@ -33,6 +33,18 @@ describe('standsOf', () => {
     expect(standsOf(store(null, [], [null])).length).toBe(0);
     expect(standsOf(store(null, [member('1', null)])).map((s) => s.key)).toEqual(['']);
   });
+  it('adds the template stands and puts the promoters whose place has their name on them', () => {
+    const config = (name: string, spot: { x: number; y: number } | null) => ({
+      id: name, key: name.toLowerCase(), name, template: 'telecom' as const, tagline: null, primary: '#E30613', accent: '#FFFFFF', logoUrl: null, spot,
+    });
+    const placed = { ...member('1', ' ooredoo'), floorSpot: { x: 0.9, y: 0.9 } };
+    const s = { ...store(null, [placed], ['ooredoo']), catalog: { id: 'c', mine: true, scan: null, stands: [config('Ooredoo', { x: 0.2, y: 0.3 }), config('Danone', null)] } };
+    const stands = standsOf(s);
+    expect(stands.map((x) => [x.place, x.members.length, x.config?.id ?? null])).toEqual([['Danone', 0, 'Danone'], ['Ooredoo', 1, 'Ooredoo']]);
+    // The template stand keeps its own spot (not the assignment's), and still knows an assignment.
+    expect(stands[1]).toMatchObject({ spot: { x: 0.2, y: 0.3 }, id: 'a0' });
+    expect(stands[0]).toMatchObject({ spot: null, id: '' });
+  });
 });
 
 describe('layout', () => {
@@ -48,7 +60,8 @@ describe('layout', () => {
 
   it('puts the entrance stand by the door and aisles left to right as you walk in', () => {
     const entrance = spots.get('entrance')!;
-    expect(Math.abs(entrance.x)).toBeLessThan(1); // facing the door (middle of the south wall)
+    expect(Math.abs(entrance.x)).toBeGreaterThan(1.8); // beside the way in, which stays free
+    expect(Math.abs(entrance.x)).toBeLessThan(8);
     expect(entrance.y).toBeLessThan(-10); // near the front
     expect(spots.get('aisle 3')!.x).toBeGreaterThan(spots.get('aisle 2')!.x);
     expect(spots.get('telecom corner')!.y).toBeGreaterThan(10); // at the back
@@ -131,4 +144,30 @@ describe('stands placed by the PM (S4-7)', () => {
     expect(at.x).toBeCloseTo(-20 + 0.2 * 40, 1);
     expect(at.y).toBeCloseTo(-15 + 0.8 * 30, 1);
   });
+});
+
+describe('placementAt', () => {
+  const footprint = box(40, 30);
+  const s = store(footprint, [member('1', 'Aisle 2'), member('2', 'Telecom corner')]);
+  const plan = storePlan(s, null);
+  const toLngLat = (x: number, y: number): [number, number] => [pin.lng + x / k, pin.lat + y / 111_320];
+
+  it('keeps a free spot and moves a stand off another one, out of the doorway and inside the walls', () => {
+    const free = placementAt(s, 'aisle 2', toLngLat(-8, 0))!;
+    expect(free.problem).toBeNull();
+    const onOther = placementAt(s, 'aisle 2', plan.stands.find((x) => x.key === 'telecom corner')!.at)!;
+    expect(onOther.problem).toMatchObject({ reason: 'stand', near: 'Telecom corner' });
+    const door = placementAt(s, 'aisle 2', toLngLat(0, -14))!; // just inside the front wall, at the door
+    expect(door.problem?.reason).toMatch(/entrance|outside/);
+    const outside = placementAt(s, 'aisle 2', toLngLat(0, 40))!;
+    expect(outside.problem?.reason).toBe('outside');
+    for (const p of [onOther, door, outside]) expect(planRoomOk(p.spot)).toBe(true);
+  });
+
+  /** The moved spot is itself fine (placing it again keeps it). */
+  const planRoomOk = (spot: { x: number; y: number }) => {
+    const sp = store(footprint, [{ ...member('1', 'Aisle 2'), floorSpot: spot }, member('2', 'Telecom corner')]);
+    const at = storePlan(sp, null).stands.find((x) => x.key === 'aisle 2')!.at;
+    return placementAt(sp, 'aisle 2', at)?.problem === null;
+  };
 });
