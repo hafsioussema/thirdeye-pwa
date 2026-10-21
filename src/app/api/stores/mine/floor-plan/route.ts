@@ -17,7 +17,7 @@ export const PUT = route(
   {
     summary: 'Update store 3D floor plan',
     description: 'Saves a customized or scanned versioned floor plan for the store.',
-    access: [Role.HYPERMARKET, Role.ADMIN],
+    access: [Role.HYPERMARKET],
     body: floorPlanSchema,
     response: floorPlanSchema,
   },

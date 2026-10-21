@@ -19,6 +19,7 @@ import type {
   updateStoreBody,
 } from './schemas';
 import { CARREFOUR_FLOOR_PLAN, type FloorPlan } from './floor-plan';
+import { getStandDimensions } from './stand-geometry';
 import { z } from 'zod';
 
 function parseUtcMidnight(ymd: string): Date {
@@ -37,27 +38,33 @@ function daysInclusive(from: Date, to: Date): number {
 export async function getOrCreateStoreForUser(user: Principal) {
   let store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
   if (!store) {
-    store = await Store.create({
-      name: `${user.email.split('@')[0]} Hypermarket`,
-      chain: 'Indépendant',
-      type: 'HYPERMARKET',
-      ownerId: new Types.ObjectId(user.id),
-      address: {
-        street: 'Avenue Principale',
-        city: 'Tunis',
-        postalCode: '1000',
-        country: 'Tunisie',
-      },
-      location: {
-        type: 'Point',
-        coordinates: [10.1815, 36.8065], // Tunis center
-      },
-      openingHours: '08:00 - 22:00, 7j/7',
-      photos: [],
-      contactEmail: user.email,
-      contactPhone: '+216 71 000 000',
-      isActive: true,
-    });
+    if (user.role === 'HYPERMARKET') {
+      store = await Store.create({
+        name: `${user.email.split('@')[0]} Hypermarket`,
+        chain: 'Indépendant',
+        type: 'HYPERMARKET',
+        ownerId: new Types.ObjectId(user.id),
+        address: {
+          street: 'Avenue Principale',
+          city: 'Tunis',
+          postalCode: '1000',
+          country: 'Tunisie',
+        },
+        location: {
+          type: 'Point',
+          coordinates: [10.1815, 36.8065], // Tunis center
+        },
+        openingHours: '08:00 - 22:00, 7j/7',
+        photos: [],
+        contactEmail: user.email,
+        contactPhone: '+216 71 000 000',
+        isActive: true,
+      });
+    } else if (user.role === 'ADMIN') {
+      throw new HttpError(404, 'Magasin introuvable pour cet administrateur');
+    } else {
+      throw new HttpError(403, 'Seul un hypermarché peut posséder un magasin');
+    }
   }
   return toPublicStore(store);
 }
@@ -555,6 +562,9 @@ export async function listBookingsForUser(user: Principal) {
     query = { storeId: store._id };
   } else if (user.role === 'COMPANY') {
     query = { companyId: new Types.ObjectId(user.id) };
+  } else if (user.role === 'ADMIN') {
+    // Supervision: ADMIN can view all bookings across all stores
+    query = {};
   } else {
     throw new HttpError(403, 'Rôle non autorisé à consulter les réservations');
   }
@@ -571,8 +581,11 @@ export async function getBookingCalendar(user: Principal, spaceId?: string) {
     storeId = store._id;
   }
 
+  // Privacy rule: COMPANY sees only ACCEPTED dates (day locks), never PENDING requests of other companies
+  const statusFilter = user.role === 'COMPANY' ? 'ACCEPTED' : { $in: ['ACCEPTED', 'PENDING'] };
+
   const query: Record<string, unknown> = {
-    status: { $in: ['ACCEPTED', 'PENDING'] },
+    status: statusFilter,
   };
   if (storeId) query.storeId = storeId;
   if (spaceId) query.spaceId = new Types.ObjectId(spaceId);
@@ -585,4 +598,38 @@ export async function getBookingCalendar(user: Principal, spaceId?: string) {
     endsAt: b.endsAt,
     status: b.status,
   }));
+}
+
+export async function getStorePublicPlan(storeId: string) {
+  if (!Types.ObjectId.isValid(storeId)) {
+    throw new HttpError(400, 'Identifiant de magasin invalide');
+  }
+
+  const store = await Store.findOne({ _id: new Types.ObjectId(storeId), isActive: true });
+  if (!store) {
+    throw new HttpError(404, 'Magasin introuvable');
+  }
+
+  const spaces = await PromotionSpace.find({
+    storeId: store._id,
+    status: 'ACTIVE',
+  }).sort({ name: 1 });
+
+  return {
+    storeId: String(store._id),
+    name: store.name,
+    chain: store.chain,
+    type: store.type,
+    floorPlan: (store.floorPlan as unknown as FloorPlan) || null,
+    spaces: spaces.map((s) => ({
+      id: String(s._id),
+      name: s.name,
+      surfaceArea: s.surfaceArea,
+      dimensions: getStandDimensions(s.surfaceArea),
+      floorSpot: s.floorSpot || null,
+      agentCapacity: s.agentCapacity,
+      allowedActivities: s.allowedActivities,
+      equipmentProvided: s.equipmentProvided,
+    })),
+  };
 }

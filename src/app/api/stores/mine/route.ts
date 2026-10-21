@@ -7,7 +7,7 @@ export const GET = route(
   {
     summary: 'Get store profile of caller',
     description: 'Returns the store profile belonging to the logged-in Hypermarket owner.',
-    access: [Role.HYPERMARKET, Role.COMPANY, Role.ADMIN],
+    access: [Role.HYPERMARKET, Role.ADMIN],
     response: storeResponse,
   },
   async ({ user }) => getOrCreateStoreForUser(user),
@@ -17,7 +17,7 @@ export const PUT = route(
   {
     summary: 'Update store profile of caller',
     description: 'Updates address, location, opening hours and contact details of the hypermarket.',
-    access: [Role.HYPERMARKET, Role.COMPANY, Role.ADMIN],
+    access: [Role.HYPERMARKET],
     body: updateStoreBody,
     response: storeResponse,
   },
