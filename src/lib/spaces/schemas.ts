@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ALLOWED_ACTIVITIES, BOOKING_STATUSES } from './constants';
+import { floorPlanSchema } from './floor-plan';
 
 export const idParams = z.strictObject({
   id: z.string().regex(/^[0-9a-f]{24}$/i, 'Invalid id'),
@@ -251,4 +252,32 @@ export const bookingResponse = z.object({
   cancellationReason: z.string().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
+});
+
+export const storePublicPlanResponse = z.object({
+  storeId: z.string(),
+  name: z.string(),
+  chain: z.string(),
+  type: z.string(),
+  floorPlan: floorPlanSchema.nullable(),
+  spaces: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      surfaceArea: z.number(),
+      dimensions: z.object({
+        width: z.number(),
+        depth: z.number(),
+      }),
+      floorSpot: z
+        .object({
+          x: z.number(),
+          y: z.number(),
+        })
+        .nullable(),
+      agentCapacity: z.number(),
+      allowedActivities: z.array(z.string()),
+      equipmentProvided: z.array(z.string()),
+    }),
+  ),
 });

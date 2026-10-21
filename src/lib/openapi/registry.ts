@@ -29,6 +29,7 @@ import * as bookings from '@/app/api/bookings/route';
 import * as bookingsRespond from '@/app/api/bookings/[id]/respond/route';
 import * as bookingsCounter from '@/app/api/bookings/[id]/counter/route';
 import * as bookingsCalendar from '@/app/api/bookings/calendar/route';
+import * as marketplaceStoresPlan from '@/app/api/marketplace/stores/[id]/plan/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -56,6 +57,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/spaces', module: spaces },
   { path: '/api/spaces/[id]', module: spacesId },
   { path: '/api/marketplace/offers', module: marketplaceOffers },
+  { path: '/api/marketplace/stores/[id]/plan', module: marketplaceStoresPlan },
   { path: '/api/bookings', module: bookings },
   { path: '/api/bookings/[id]/respond', module: bookingsRespond },
   { path: '/api/bookings/[id]/counter', module: bookingsCounter },
