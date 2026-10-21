@@ -638,7 +638,7 @@ export function Store3DStudio({
       )}
 
       {/* Main 3D Studio Area + AI Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_clamp(320px,28vw,390px)] gap-4 items-start w-full min-w-0">
         {/* 3D Canvas Viewport */}
         <div
           role="region"
@@ -656,26 +656,28 @@ export function Store3DStudio({
               setDrawMode(false);
             }
           }}
-          className="lg:col-span-3 rounded-2xl overflow-hidden border border-input relative bg-slate-950 shadow-2xl h-[520px] sm:h-[620px] flex flex-col focus:outline-none focus:ring-2 focus:ring-primary/50"
+          className="relative w-full h-[clamp(500px,65vh,720px)] min-h-[500px] min-w-0 rounded-2xl overflow-hidden border border-input bg-slate-950 shadow-2xl flex flex-col focus:outline-none focus:ring-2 focus:ring-primary/50"
         >
           {/* Floating Canvas Badges */}
-          <div className="absolute top-3 start-3 z-10 flex flex-wrap items-center gap-2 pointer-events-none">
-            <Badge tone="neutral" className="bg-slate-900/80 border-slate-700 text-white backdrop-blur">
-              <Building2 className="size-3 me-1 text-primary" />
-              {storeName ? `${storeName} · ${template.name}` : template.name}
+          <div className="absolute top-3 start-3 z-10 flex flex-wrap items-center gap-1.5 sm:gap-2 pointer-events-none max-w-[calc(100%-190px)] sm:max-w-[calc(100%-230px)]">
+            <Badge tone="neutral" className="bg-slate-900/80 border-slate-700 text-white backdrop-blur truncate max-w-full">
+              <Building2 className="size-3 me-1 text-primary shrink-0" />
+              <span className="truncate max-w-[120px] sm:max-w-[200px] md:max-w-[260px]">
+                {storeName ? `${storeName} · ${template.name}` : template.name}
+              </span>
             </Badge>
-            <Badge tone="info" className="bg-slate-900/80 border-slate-700 text-blue-300 backdrop-blur">
+            <Badge tone="info" className="hidden sm:inline-flex bg-slate-900/80 border-slate-700 text-blue-300 backdrop-blur shrink-0">
               {sceneStands.length} emplacements modélisés
             </Badge>
             {drawMode && (
-              <Badge tone="warning" className="bg-amber-500/90 text-white font-bold animate-pulse">
-                Mode Dessin : Cliquez sur le sol
+              <Badge tone="warning" className="bg-amber-500/90 text-white font-bold animate-pulse shrink-0">
+                Mode Dessin
               </Badge>
             )}
           </div>
 
           {/* Floating Camera Preset Controls */}
-          <div className="absolute top-3 end-3 z-10 flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-700 backdrop-blur shadow-lg">
+          <div className="absolute top-3 end-3 z-10 flex items-center gap-1 bg-slate-900/80 p-1 rounded-xl border border-slate-700 backdrop-blur shadow-lg pointer-events-auto">
             <button
               type="button"
               onClick={() => setCameraPreset('iso')}
@@ -718,9 +720,12 @@ export function Store3DStudio({
           </div>
 
           {/* Three.js Canvas */}
-          <div className="flex-1 w-full h-full">
+          <div className="relative w-full h-full flex-1 min-w-0 min-h-0">
             {!mounted ? (
-              <div className="w-full h-full min-h-[460px] bg-slate-950 flex flex-col items-center justify-center text-slate-400 gap-3">
+              <div
+                className="w-full h-full min-h-[500px] bg-slate-950 flex flex-col items-center justify-center text-slate-400 gap-3"
+                aria-busy="true"
+              >
                 <div className="size-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
                 <span className="text-sm">Chargement de l&apos;environnement 3D...</span>
               </div>
@@ -740,22 +745,27 @@ export function Store3DStudio({
 
           {/* Bottom Guidance Pill */}
           <div className="absolute bottom-3 inset-x-3 flex justify-center pointer-events-none">
-            <div className="bg-slate-900/90 border border-slate-800 text-slate-200 text-xs px-4 py-2 rounded-xl shadow-xl backdrop-blur-md flex items-center gap-2 select-none">
+            <div className="bg-slate-900/90 border border-slate-800 text-slate-200 text-xs px-3 sm:px-4 py-2 rounded-xl shadow-xl backdrop-blur-md flex items-center gap-2 select-none max-w-full">
               <Compass className="size-3.5 text-primary shrink-0" />
-              <span>Glisser pour tourner, molette ou pincer pour zoomer, touches 1/2/3 pour la caméra</span>
+              <span className="hidden sm:inline truncate">
+                Glisser pour tourner, molette ou pincer pour zoomer, touches 1/2/3 pour la caméra
+              </span>
+              <span className="sm:hidden text-[11px] truncate">
+                Glisser pour tourner · Pincer pour zoomer
+              </span>
             </div>
+          </div>
+
+          {/* Screen Reader Live Announcement */}
+          <div className="sr-only" aria-live="polite" role="status">
+            {selectedStand
+              ? `Stand sélectionné : ${selectedStand.name}, surface ${selectedStand.surfaceArea} mètres carrés.`
+              : 'Aucun stand sélectionné.'}
           </div>
         </div>
 
-        {/* Screen Reader Live Announcement */}
-        <div className="sr-only" aria-live="polite" role="status">
-          {selectedStand
-            ? `Stand sélectionné : ${selectedStand.name}, surface ${selectedStand.surfaceArea} mètres carrés.`
-            : 'Aucun stand sélectionné.'}
-        </div>
-
         {/* Right Sidebar: AI Recommendations & Stand Inspector */}
-        <div className="space-y-4">
+        <div className="w-full min-w-0 space-y-4">
           {/* AI Recommendations Panel */}
           {showAiPanel && pendingRecommendations.length > 0 && (
             <Card className="p-4 bg-card border-primary/30 shadow-md space-y-3">

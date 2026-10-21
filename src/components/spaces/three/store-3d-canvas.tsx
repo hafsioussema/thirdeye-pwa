@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Canvas } from '@react-three/fiber';
+import { Canvas, useThree } from '@react-three/fiber';
+import { useEffect, useRef } from 'react';
 import { Store3DScene, type Stand3D, type StandCustomizationConfig } from './store-3d-scene';
 import type { FloorPlan } from '@/lib/spaces/floor-plan';
 
@@ -14,13 +15,60 @@ export interface Store3DCanvasProps {
   cameraPreset?: 'iso' | 'top' | 'front';
 }
 
+function CanvasResizeSync() {
+  const setSize = useThree((s) => s.setSize);
+  const invalidate = useThree((s) => s.invalidate);
+  const gl = useThree((s) => s.gl);
+  const loggedRef = useRef(false);
+
+  useEffect(() => {
+    // The canvas is mounted inside R3F's container div, which is inside our explicit relative wrapper
+    const wrapper = gl.domElement.parentElement?.parentElement || gl.domElement.parentElement;
+    if (!wrapper || typeof ResizeObserver === 'undefined') return;
+
+    const syncSize = (width: number, height: number) => {
+      if (width > 0 && height > 0) {
+        setSize(width, height);
+        invalidate();
+        if (process.env.NODE_ENV !== 'production' && !loggedRef.current) {
+          loggedRef.current = true;
+          console.log(`[Store3DCanvas] Canvas size matched wrapper: ${width}x${height}px`);
+        }
+      }
+    };
+
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const { width, height } = entry.contentRect;
+        syncSize(Math.round(width), Math.round(height));
+      }
+    });
+
+    ro.observe(wrapper);
+    const rect = wrapper.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      syncSize(Math.round(rect.width), Math.round(rect.height));
+    }
+
+    return () => ro.disconnect();
+  }, [gl, setSize, invalidate]);
+
+  return null;
+}
+
 export default function Store3DCanvas(props: Store3DCanvasProps) {
   return (
     <Canvas
       shadows
       camera={{ position: [0, 16, 22], fov: 42 }}
-      className="w-full h-full"
-      style={{ background: '#070b14' }}
+      className="w-full h-full block"
+      style={{
+        background: '#070b14',
+        width: '100%',
+        height: '100%',
+        position: 'absolute',
+        inset: 0,
+      }}
       gl={{
         toneMapping: THREE.ACESFilmicToneMapping,
         toneMappingExposure: 1.15,
@@ -31,6 +79,7 @@ export default function Store3DCanvas(props: Store3DCanvasProps) {
         gl.shadowMap.type = THREE.PCFShadowMap;
       }}
     >
+      <CanvasResizeSync />
       <Store3DScene {...props} />
     </Canvas>
   );
