@@ -8,7 +8,7 @@ export const GET = route(
   {
     summary: 'List bookings for user',
     description: 'Lists all booking requests for the caller (Hypermarket owner or Company brand).',
-    access: [Role.HYPERMARKET, Role.COMPANY],
+    access: [Role.HYPERMARKET, Role.COMPANY, Role.ADMIN],
     response: z.array(bookingResponse),
   },
   async ({ user }) => listBookingsForUser(user),

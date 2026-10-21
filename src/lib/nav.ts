@@ -7,7 +7,10 @@ const dashboard: NavItem = { key: "dashboard", href: "/app", Icon: Gauge };
 
 /** Navigation per role. Keys map to `App.nav.*` in messages. Sections without a page yet render a "coming soon" screen. */
 export const navFor: Record<Role, NavItem[]> = {
-  ADMIN: [{ key: "users", href: "/app/utilisateurs", Icon: Users }],
+  ADMIN: [
+    { key: "users", href: "/app/utilisateurs", Icon: Users },
+    { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
+  ],
   HR_MANAGER: [
     { key: "applicants", href: "/app/candidatures", Icon: UserCheck },
     { key: "staff", href: "/app/personnel", Icon: Users },
@@ -20,7 +23,6 @@ export const navFor: Record<Role, NavItem[]> = {
   ],
   COMPANY: [
     dashboard,
-    { key: "spaces", href: "/app/espaces", Icon: LayoutGrid },
     { key: "campaigns", href: "/app/campagnes", Icon: Megaphone },
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
     { key: "contracts", href: "/app/contrats", Icon: FileSignature },

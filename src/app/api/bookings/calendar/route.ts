@@ -11,7 +11,7 @@ export const GET = route(
   {
     summary: 'Get calendar slot bookings',
     description: 'Returns confirmed and pending booking periods for availability visualization.',
-    access: [Role.HYPERMARKET, Role.COMPANY],
+    access: [Role.HYPERMARKET, Role.COMPANY, Role.ADMIN],
     query: calendarQuery,
     response: z.array(
       z.object({
