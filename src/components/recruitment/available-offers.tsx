@@ -63,13 +63,19 @@ function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, alr
 
   return (
     <div className="rounded-lg border border-border bg-card">
-      <button type="button" onClick={onToggle} className="w-full p-5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <button type="button" onClick={onToggle} aria-expanded={expanded} className="w-full rounded-lg p-5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
           <div className="flex-1">
             <h3 className="mb-1 text-lg font-semibold">{offer.title}</h3>
             <p className="text-sm text-muted-foreground">{offer.city}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {alreadyApplied && (
+              <Badge className="bg-info-soft text-info">
+                <CheckCircle2 className="size-3.5" aria-hidden="true" />
+                {t("actions.alreadyApplied")}
+              </Badge>
+            )}
             <Badge className="bg-success-soft text-success">{t(`status.${offer.status}`)}</Badge>
             {expanded ? <ChevronUp className="size-5 text-muted-foreground" /> : <ChevronDown className="size-5 text-muted-foreground" />}
           </div>
@@ -153,6 +159,8 @@ export function AvailableOffers() {
   const [applying, setApplying] = React.useState(false);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
   const [myAppliedOfferIds, setMyAppliedOfferIds] = React.useState<Set<string>>(new Set());
+  // Applied / not applied: filters the loaded offers on the spot, no new search needed.
+  const [appliedFilter, setAppliedFilter] = React.useState<"all" | "applied" | "notApplied">("all");
 
   async function loadSkills() {
     const result = await api<SkillOption[]>("/api/skills");
@@ -310,6 +318,11 @@ export function AvailableOffers() {
     setExpandedId((prev) => (prev === id ? null : id));
   }
 
+  const appliedCount = offers.filter((o) => myAppliedOfferIds.has(o.id)).length;
+  const counts = { all: offers.length, applied: appliedCount, notApplied: offers.length - appliedCount };
+  const shownOffers =
+    appliedFilter === "all" ? offers : offers.filter((o) => myAppliedOfferIds.has(o.id) === (appliedFilter === "applied"));
+
   if (loading && offers.length === 0) {
     return (
       <div className="flex items-center justify-center py-12">
@@ -436,13 +449,37 @@ export function AvailableOffers() {
         </div>
       )}
 
+      {offers.length > 0 && (
+        <div role="group" aria-label={t("appliedFilter.label")} className="mb-4 flex flex-wrap gap-2">
+          {(["all", "applied", "notApplied"] as const).map((key) => (
+            <Button
+              key={key}
+              type="button"
+              size="sm"
+              variant={appliedFilter === key ? "default" : "outline"}
+              aria-pressed={appliedFilter === key}
+              onClick={() => setAppliedFilter(key)}
+            >
+              {key === "applied" && <CheckCircle2 aria-hidden="true" />}
+              {t(`appliedFilter.${key}`, { count: counts[key] })}
+            </Button>
+          ))}
+        </div>
+      )}
+
       {offers.length === 0 && !error ? (
         <div className="rounded-lg border border-border bg-card p-8 text-center">
           <p className="text-lg font-medium text-muted-foreground">{t("emptyAvailable")}</p>
         </div>
+      ) : shownOffers.length === 0 && !error ? (
+        <div className="rounded-lg border border-border bg-card p-8 text-center">
+          <p className="text-lg font-medium text-muted-foreground">
+            {t(appliedFilter === "applied" ? "appliedFilter.emptyApplied" : "appliedFilter.emptyNotApplied")}
+          </p>
+        </div>
       ) : (
         <div className="grid gap-4">
-          {offers.map((offer) => (
+          {shownOffers.map((offer) => (
             <OfferDetail key={offer.id} offer={offer} skills={skills} expanded={expandedId === offer.id} onToggle={() => toggleExpand(offer.id)} onApply={handleApply} applying={applying} alreadyApplied={myAppliedOfferIds.has(offer.id)} t={t} locale={locale} />
           ))}
         </div>

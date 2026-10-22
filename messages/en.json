@@ -964,7 +964,15 @@
         "sunday": "Sunday"
       },
       "loading": "Loading…",
-      "opportunitiesHeading": "Opportunities for me"
+      "opportunitiesHeading": "Opportunities for me",
+      "appliedFilter": {
+        "label": "Filter by application",
+        "all": "All ({count})",
+        "applied": "Applied ({count})",
+        "notApplied": "Not applied yet ({count})",
+        "emptyApplied": "You haven't applied to any of these offers yet.",
+        "emptyNotApplied": "You have already applied to all of these offers."
+      }
     },
     "applications": {
       "myApplications": {
