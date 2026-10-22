@@ -35,6 +35,10 @@ import * as logisticsAssets from '@/app/api/logistics/assets/route';
 import * as logisticsAssetMoves from '@/app/api/logistics/assets/moves/route';
 import * as logisticsAsset from '@/app/api/logistics/assets/[code]/route';
 import * as logisticsAssetCondition from '@/app/api/logistics/assets/[code]/condition/route';
+import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
+import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/route';
+import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
+import * as logisticsGeocodeReverse from '@/app/api/logistics/geocode/reverse/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -72,4 +76,8 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/assets/moves', module: logisticsAssetMoves },
   { path: '/api/logistics/assets/[code]', module: logisticsAsset },
   { path: '/api/logistics/assets/[code]/condition', module: logisticsAssetCondition },
+  { path: '/api/logistics/assets/[code]/retire', module: logisticsAssetRetire },
+  { path: '/api/logistics/assets/moves/[batchId]/undo', module: logisticsMovesUndo },
+  { path: '/api/logistics/geocode', module: logisticsGeocode },
+  { path: '/api/logistics/geocode/reverse', module: logisticsGeocodeReverse },
 ];

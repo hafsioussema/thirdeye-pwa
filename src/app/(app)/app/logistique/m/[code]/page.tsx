@@ -3,7 +3,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ConditionBadge, StatusBadge } from "@/components/logistics/badges";
+import { AddAssetsDialog } from "@/components/logistics/add-assets-dialog";
+import { AssetEditDialog, RetireAssetButton } from "@/components/logistics/asset-edit";
 import { PassportActions } from "@/components/logistics/passport-actions";
+import { StillMap } from "@/components/logistics/still-map";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { localeFor } from "@/i18n/locale";
@@ -46,7 +49,12 @@ export default async function Page({ params }: PageProps<"/app/logistique/m/[cod
   const line = (e: AssetEventView) =>
     e.type === "created" ? t("passport.created", { place: e.to ? where(e.to) : "" })
     : e.type === "moved" ? t("passport.moved", { from: e.from ? where(e.from) : "", to: e.to ? where(e.to) : "" })
+    : e.type === "undone" ? t("passport.undone", { to: e.to ? where(e.to) : "" })
+    : e.type === "retired" ? t("passport.retired")
     : t("passport.conditionSet", { condition: t(`condition.${e.condition ?? "good"}`) });
+  // Scan positions, numbered like the history (1 = most recent): the same number on the map and next to the link.
+  const scanNumber = new Map(events.filter((e) => e.gps).map((e, i) => [e.id, i + 1]));
+  const scanPoints = events.flatMap((e) => (e.gps ? [{ label: String(scanNumber.get(e.id)), lat: e.gps.lat, lng: e.gps.lng, strong: scanNumber.get(e.id) === 1 }] : []));
 
   return (
     <div className="grid max-w-5xl gap-6">
@@ -75,6 +83,7 @@ export default async function Page({ params }: PageProps<"/app/logistique/m/[cod
 
           <section aria-labelledby="history-title" className="grid gap-3">
             <h2 id="history-title" className="text-lg font-semibold">{t("passport.history")}</h2>
+            <StillMap points={scanPoints} label={t("passport.scansMap", { count: scanPoints.length })} />
             <ol className="grid gap-0 border-s-2 border-border ps-5">
               {events.map((e) => (
                 <li key={e.id} className="relative grid gap-1 pb-5 last:pb-0">
@@ -91,7 +100,7 @@ export default async function Page({ params }: PageProps<"/app/logistique/m/[cod
                       rel="noopener noreferrer"
                       className="inline-flex min-h-11 items-center gap-1.5 justify-self-start text-sm font-medium text-primary underline underline-offset-4"
                     >
-                      <MapPin className="size-4" aria-hidden="true" />{t("passport.map")}
+                      <MapPin className="size-4" aria-hidden="true" />{t("passport.map", { n: scanNumber.get(e.id) ?? 0 })}
                     </a>
                   )}
                 </li>
@@ -101,8 +110,22 @@ export default async function Page({ params }: PageProps<"/app/logistique/m/[cod
         </div>
 
         <aside className="grid content-start gap-4">
-          <PassportActions key={`${asset.status}:${asset.condition}`} code={asset.code} status={asset.status} condition={asset.condition} places={places.map((p) => ({ id: p.id, name: p.name, kind: p.kind }))} />
-          <Button variant="outline" asChild><Link href={`/app/logistique/etiquettes?codes=${asset.code}`}><Printer aria-hidden="true" />{t("passport.print")}</Link></Button>
+          {asset.retiredAt ? (
+            <p className="rounded-lg border border-border bg-muted p-4 text-sm">{t("passport.retiredBanner", { date: when.format(new Date(asset.retiredAt)) })}</p>
+          ) : (
+            <>
+              <PassportActions key={`${asset.status}:${asset.condition}`} code={asset.code} status={asset.status} condition={asset.condition} places={places.map((p) => ({ id: p.id, name: p.name, kind: p.kind }))} />
+              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
+                <AssetEditDialog asset={asset} />
+                <AddAssetsDialog
+                  depots={places.filter((p) => p.kind === "depot").map((p) => ({ id: p.id, name: p.name }))}
+                  preset={{ name: asset.name, category: asset.category, valueCents: asset.valueCents, placeId: asset.place?.id }}
+                />
+                <Button variant="outline" asChild><Link href={`/app/logistique/etiquettes?codes=${asset.code}`}><Printer aria-hidden="true" />{t("passport.print")}</Link></Button>
+              </div>
+              <RetireAssetButton code={asset.code} />
+            </>
+          )}
         </aside>
       </div>
     </div>

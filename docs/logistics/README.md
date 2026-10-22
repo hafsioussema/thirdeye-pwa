@@ -18,7 +18,7 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
 
 | Lot | Contenu | Immersif / IA | État |
 |---|---|---|---|
-| **1. Passeport matériel + QR** | Dépôts et sites, un code unique par pièce, étiquettes QR imprimables, scan caméra → passeport (où, état, historique), déplacements en rafale | 🎯 scan caméra, chronologie, position GPS du scan | **Fait** |
+| **1. Passeport matériel + QR** | Dépôts et sites, un code unique par pièce, étiquettes QR imprimables, scan caméra → passeport (où, état, historique), déplacements en rafale. Puis : lieux choisis sur une carte, carte des lieux, modification et retrait des pièces, sélection multiple, annulation, scanner pro (son, lampe, hors ligne) | 🎯 scan caméra, cartes, chronologie, position GPS du scan | **Fait** |
 | 2. Commandes & transport | Commande de matériel pour un lieu et une date, préparation au dépôt par scan, tournée optimisée, position du livreur en direct, heure d'arrivée | 🎯 carte en direct · 🤖 ordre de tournée | À faire |
 | 3. Plan de chargement 3D | Rangement de la commande dans un véhicule (Kangoo, Master, 20 m³), vue 3D couche par couche, taux de remplissage | 🎯 3D | À faire |
 | 4. Réception sur place | Scan du QR de la livraison, pièces cochées, photo et GPS, écarts signalés | 🎯 scan + photo · 🤖 lecture du bon de livraison | À faire |
@@ -77,11 +77,22 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
   * sur iPhone, le même lecteur passe par zxing en WebAssembly, chargé seulement à l'ouverture du scanner ;
   * la caméra du navigateur exige HTTPS (sauf `localhost`) ; sans HTTPS, scannez avec l'appareil photo du téléphone ou tapez le code.
 
+### Améliorations de confort (après le lot 1)
+| Domaine | Ce qui existe |
+|---|---|
+| **Cartes** | Lieu choisi sur une carte : recherche d'adresse (OpenStreetMap via notre serveur, `GET /api/logistics/geocode`, sur validation uniquement), épingle à poser ou faire glisser, « Ma position », adresse remplie depuis l'épingle (`GET /api/logistics/geocode/reverse`). Carte des lieux (interrupteur Liste / Carte, mémorisé). Mini-carte des positions de scan sur le passeport, numérotées comme l'historique. |
+| **CRUD** | Modifier une pièce (`PATCH /api/logistics/assets/{code}`), la retirer du parc (`POST …/retire`, définitif, avec confirmation, filtre « Pièces retirées »). Page d'un lieu (`/app/logistique/lieux/{id}`) avec son matériel, « Scanner vers ce lieu », ses étiquettes. Sélection multiple dans les listes → déplacer ou imprimer d'un coup. « Ajouter des pièces identiques ». Un code exact dans la recherche ouvre la fiche (compatible douchette USB). |
+| **Retours** | Messages éphémères avec **Annuler** après un déplacement (`POST /api/logistics/assets/moves/{batchId}/undo`, 15 minutes, les pièces redéplacées depuis sont laissées). Liste de démarrage en 4 étapes cochées automatiquement. Confirmation en deux temps pour archiver et retirer. Erreurs affichées sous le bon champ. |
+| **Scanner** | Bip et vibration différents selon que la pièce est connue ou non (son désactivable), lampe torche si le téléphone la gère, **mode hors ligne** : les scans attendent sur le téléphone et partent au retour du réseau, une seule fois grâce au `batchId` de la session. |
+
+Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tuiles OpenFreeMap sans clé, fichiers dans `public/vendor`) avec des composants propres au module (`src/components/logistics/map/`).
+
 ### Tests
-* `npm test` : `src/lib/logistics/codes.test.ts`, `src/components/logistics/vendor.test.ts`.
+* `npm test` : `src/lib/logistics/{codes,geocode}.test.ts`, `src/lib/client/field-errors.test.ts`, `src/components/logistics/{vendor,scan-queue}.test.ts`.
 * `npm run test:e2e` : `test/logistics.e2e.test.ts`. Il couvre :
   * l'accès réservé aux marques, et le mot de passe temporaire bloqué ;
   * l'isolation entre marques ;
   * la création en lot ;
   * la rafale avec GPS et l'ordre de l'historique ;
-  * les destinations, l'archivage refusé et les entrées invalides.
+  * les destinations, l'archivage refusé et les entrées invalides ;
+  * le géocodage (validé sans appel réseau), la position des lieux, la modification et le retrait d'une pièce, le `batchId` rejoué sans effet, l'annulation (pièce redéplacée ignorée, autre marque 404, délai dépassé 409).

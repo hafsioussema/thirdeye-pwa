@@ -688,13 +688,17 @@
         "all": "All",
         "apply": "Filter",
         "clear": "Show all",
-        "showing": "Filter: {status}"
+        "showing": "Filter: {status}",
+        "retired": "Retired pieces",
+        "searchHint": "An exact code (or a label's address) opens that piece's passport directly."
       },
       "list": {
         "title": "Equipment",
         "count": "{count, plural, one {# piece} other {# pieces}}",
         "nowhere": "No place",
-        "open": "Open the passport of {name} ({code})"
+        "open": "Open the passport of {name} ({code})",
+        "retired": "Retired from the fleet",
+        "retiredTitle": "Retired pieces"
       },
       "empty": {
         "title": "No equipment yet",
@@ -717,7 +721,8 @@
         "noDepot": "Add a depot in Places first.",
         "done": "{count, plural, one {# piece added} other {# pieces added}}",
         "printThem": "Print their labels",
-        "error": "Could not add the equipment. Check the fields and try again."
+        "error": "Could not add the equipment. Check the fields and try again.",
+        "same": "Add identical pieces"
       },
       "places": {
         "title": "Places",
@@ -726,16 +731,20 @@
         "sites": "Sites",
         "none": "No place of this kind.",
         "count": "{count, plural, one {# piece} other {# pieces}}",
-        "add": "Add a place",
-        "kind": "Type",
-        "name": "Name",
-        "address": "Address",
-        "city": "City",
-        "submit": "Add place",
         "archive": "Archive {name}",
         "notEmpty": "Move the equipment out of here first.",
         "error": "Could not save the place. Try again.",
-        "back": "Equipment"
+        "back": "Equipment",
+        "view": "View",
+        "list": "List",
+        "map": "Map",
+        "mapLabel": "Map of depots and sites",
+        "unpinned": "{count, plural, one {# place without a pin is not shown: edit it to place it.} other {# places without a pin are not shown: edit them to place them.}}",
+        "noMap": "The map is not available on this device.",
+        "noPin": "no pin",
+        "confirmArchive": "Confirm archiving",
+        "archiveShort": "Archive",
+        "archived": "archived"
       },
       "passport": {
         "title": "Passport",
@@ -749,7 +758,7 @@
         "moved": "From {from} to {to}",
         "conditionSet": "Condition: {condition}",
         "by": "by {name}",
-        "map": "See where it was scanned",
+        "map": "See position {n} on the map",
         "move": "Move",
         "destination": "Destination",
         "place": "Place",
@@ -762,7 +771,13 @@
         "saved": "Saved",
         "error": "Could not save. Try again.",
         "noPlaceOfKind": "No place of this kind: add one in Places.",
-        "print": "Print the label"
+        "print": "Print the label",
+        "undone": "Move undone: back to {to}",
+        "retired": "Retired from the fleet",
+        "retiredBanner": "Retired from the fleet on {date}. Its history stays available.",
+        "scansMap": "Scan positions on the map ({count})",
+        "offline": "No connection. Try again once online.",
+        "conditionSaved": "Condition saved: {condition}"
       },
       "labels": {
         "title": "QR labels",
@@ -796,7 +811,140 @@
         "done": "{count, plural, one {# piece moved} other {# pieces moved}}",
         "notFound": "{count, plural, one {# unknown code skipped} other {# unknown codes skipped}}",
         "error": "Could not save the move. Try again.",
-        "back": "Equipment"
+        "back": "Equipment",
+        "torch": "Torch",
+        "sound": "Sound",
+        "pending": "{count, plural, one {# shipment waiting for the network} other {# shipments waiting for the network}}",
+        "offline": "Offline: scans will be sent when the network is back.",
+        "retry": "Try again",
+        "queued": "{count, plural, one {# piece kept} other {# pieces kept}} on the phone: sent when the network is back",
+        "toCheck": "To check"
+      },
+      "placeForm": {
+        "add": "Add a place",
+        "edit": "Edit place",
+        "editNamed": "Edit {name}",
+        "close": "Close",
+        "kind": "Kind of place",
+        "kindHint": {
+          "depot": "Where equipment is stored",
+          "site": "A stand in a store"
+        },
+        "name": "Name",
+        "nameError": "Give a name of 80 characters at most.",
+        "namePlaceholder": {
+          "depot": "Ben Arous depot",
+          "site": "Carrefour La Marsa, aisle 7"
+        },
+        "search": "Search an address or a store",
+        "searchPlaceholder": "Carrefour La Marsa",
+        "searchButton": "Search",
+        "mapLabel": "Map: tap to drop the place's pin",
+        "mapHint": "Tap the map to place it, or use your position.",
+        "pinSet": "Pin placed. Drag it to adjust.",
+        "removePin": "Remove pin",
+        "myPosition": "My position",
+        "suggestion": "Address under the pin: {address}",
+        "useSuggestion": "Use it",
+        "address": "Address",
+        "addressError": "160 characters at most.",
+        "city": "City",
+        "cityError": "60 characters at most.",
+        "cancel": "Cancel",
+        "save": "Save",
+        "create": "Add place",
+        "offline": "No connection. Try again once online.",
+        "tooMany": "Too many searches at once. Wait a minute.",
+        "searchDown": "Address search is not responding. Type the address by hand.",
+        "lookingUp": "Looking up the address…",
+        "noAddress": "No address here. Type it by hand.",
+        "filled": "Address filled in from the map. You can correct it.",
+        "tooShort": "Type at least 3 characters.",
+        "noResults": "No results. Try the city or street name.",
+        "locating": "Finding your position…",
+        "noPosition": "Position unavailable. Allow location or tap the map.",
+        "fixFields": "Fix the highlighted fields.",
+        "saveError": "Could not save the place. Try again."
+      },
+      "place": {
+        "scanTo": "Scan into this place",
+        "labels": "Print labels for here",
+        "mapLabel": "Map: {name}",
+        "noPin": "This place has no pin yet. Edit it to put it on the map.",
+        "empty": "No equipment here yet.",
+        "here": "Equipment here"
+      },
+      "errors": {
+        "name": "Give a name of 80 characters at most.",
+        "quantity": "Between 1 and 50 pieces.",
+        "value": "An amount in TND, for example 250 or 249.90.",
+        "fix": "Fix the highlighted fields."
+      },
+      "edit": {
+        "open": "Edit",
+        "title": "Edit {code}",
+        "save": "Save",
+        "saved": "Changes saved",
+        "error": "Could not save. Try again."
+      },
+      "retire": {
+        "open": "Retire from the fleet",
+        "warning": "The piece leaves the fleet for good: it can no longer be moved, its history stays.",
+        "reason": "Reason (optional)",
+        "reasonPlaceholder": "Sold, broken, lost…",
+        "confirm": "Retire for good",
+        "cancel": "Keep the piece",
+        "done": "{code} retired from the fleet",
+        "error": "Could not retire the piece. Try again."
+      },
+      "select": {
+        "all": "Select all",
+        "none": "Clear selection",
+        "one": "Select {name} ({code})",
+        "bar": "Actions on the selection",
+        "count": "{count, plural, one {# selected} other {# selected}}",
+        "move": "Move",
+        "labels": "Labels",
+        "moveTitle": "Move: {count, plural, one {# piece} other {# pieces}}"
+      },
+      "toast": {
+        "close": "Close the message",
+        "undo": "Undo",
+        "moved": "{count, plural, one {# piece moved} other {# pieces moved}} to {place}",
+        "movedSome": "{count, plural, one {# piece moved} other {# pieces moved}} to {place}, {skipped, plural, one {# skipped} other {# skipped}}",
+        "undone": "Undone: {count, plural, one {# piece is} other {# pieces are}} back where they were",
+        "undonePartly": "Undone for {count, plural, one {# piece} other {# pieces}}, {skipped, plural, one {# already moved again} other {# already moved again}}",
+        "undoExpired": "Too late to undo: move the pieces by hand.",
+        "undoError": "Could not undo. Try again.",
+        "moveError": "Could not move the pieces. Try again."
+      },
+      "start": {
+        "title": "Getting started",
+        "left": "{count, plural, one {# step left} other {# steps left}}",
+        "hide": "Hide the getting started list",
+        "done": "Done:",
+        "todo": "To do:",
+        "steps": {
+          "depot": {
+            "title": "Create a depot",
+            "text": "Where your equipment is stored.",
+            "link": "Open places"
+          },
+          "assets": {
+            "title": "Add equipment",
+            "text": "With the Add equipment button at the top of the page."
+          },
+          "labels": {
+            "title": "Print the labels",
+            "text": "Stick a QR label on each piece.",
+            "link": "Open labels"
+          },
+          "scan": {
+            "title": "Scan a first shipment",
+            "text": "Scan the pieces leaving for a site.",
+            "link": "Open the scanner"
+          }
+        }
       }
     }
   }

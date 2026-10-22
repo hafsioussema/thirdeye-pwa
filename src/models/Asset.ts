@@ -17,6 +17,8 @@ export interface AssetDoc {
   placeId?: Types.ObjectId | null;
   valueCents?: number | null;
   note: string;
+  /** Retired from the fleet (sold, scrapped, given away): kept for its history, never moved again. */
+  retiredAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -32,6 +34,7 @@ const schema = new Schema<AssetDoc>(
     placeId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', default: null },
     valueCents: { type: Number, min: 0, default: null },
     note: { type: String, trim: true, maxlength: 280, default: '' },
+    retiredAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

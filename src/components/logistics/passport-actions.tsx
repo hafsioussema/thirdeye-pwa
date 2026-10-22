@@ -6,8 +6,10 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
 import { ASSET_CONDITIONS, ASSET_STATUSES, PLACE_FOR_STATUS, type AssetCondition, type AssetStatus, type PlaceKind } from "@/lib/logistics/schemas";
+import { useMove } from "./use-move";
 
 export type PlaceOption = { id: string; name: string; kind: PlaceKind };
 const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
@@ -30,7 +32,13 @@ export const placesFor = (status: AssetStatus, places: PlaceOption[]) => {
   return status === "transit" ? places : kind ? places.filter((p) => p.kind === kind) : [];
 };
 
-/** Destination picker shared by the passport and the batch scanner. */
+/** "Hypermarché Nord" for a place, "En maintenance" otherwise: how a destination reads in a toast. */
+export function useDestinationLabel(places: PlaceOption[]) {
+  const t = useTranslations("App.logistics");
+  return (to: { status: AssetStatus; placeId?: string }) => places.find((p) => p.id === to.placeId)?.name ?? t(`status.${to.status}`);
+}
+
+/** Destination picker shared by the passport, the multi-select list and the batch scanner. */
 export function DestinationFields({ status, placeId, places, onChange, idPrefix }: {
   status: AssetStatus;
   placeId: string;
@@ -72,34 +80,37 @@ export function PassportActions({ code, status, condition, places }: { code: str
   const t = useTranslations("App.logistics.passport");
   const tl = useTranslations("App.logistics");
   const router = useRouter();
+  const toast = useToast();
+  const doMove = useMove();
+  const label = useDestinationLabel(places);
   const nextStatus: AssetStatus = status === "depot" ? "site" : "depot";
   const [to, setTo] = React.useState<{ status: AssetStatus; placeId: string }>({ status: nextStatus, placeId: placesFor(nextStatus, places)[0]?.id ?? "" });
   const [newCondition, setNewCondition] = React.useState<AssetCondition>(condition === "good" ? "worn" : "good");
   const [moveNote, setMoveNote] = React.useState("");
   const [conditionNote, setConditionNote] = React.useState("");
   const [withGps, setWithGps] = React.useState(true);
-  const [state, setState] = React.useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [saving, setSaving] = React.useState(false);
 
   const canMove = PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId);
 
   async function move(e: React.FormEvent) {
     e.preventDefault();
-    setState("saving");
+    setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
-    const r = await api(`/api/logistics/assets/moves`, {
-      method: "POST",
-      body: { codes: [code], to: { status: to.status, ...(to.placeId && { placeId: to.placeId }) }, ...(moveNote.trim() && { note: moveNote }), ...(gps && { gps }) },
-    });
-    setState(r.ok ? "saved" : "error");
-    if (r.ok) { setMoveNote(""); router.refresh(); }
+    const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
+    const r = await doMove({ codes: [code], to: dest, ...(moveNote.trim() && { note: moveNote }), ...(gps && { gps }) }, label(dest));
+    setSaving(false);
+    if (r && !r.network) setMoveNote("");
+    else if (r?.network) toast({ tone: "error", text: t("offline") });
   }
 
   async function report(e: React.FormEvent) {
     e.preventDefault();
-    setState("saving");
+    setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
     const r = await api(`/api/logistics/assets/${code}/condition`, { method: "POST", body: { condition: newCondition, ...(conditionNote.trim() && { note: conditionNote }), ...(gps && { gps }) } });
-    setState(r.ok ? "saved" : "error");
+    setSaving(false);
+    toast(r.ok ? { text: t("conditionSaved", { condition: tl(`condition.${newCondition}`) }) } : { tone: "error", text: r.network ? t("offline") : t("error") });
     if (r.ok) { setConditionNote(""); router.refresh(); }
   }
 
@@ -110,7 +121,7 @@ export function PassportActions({ code, status, condition, places }: { code: str
           <h2 id="move-title" className="flex items-center gap-2 text-base font-semibold"><ArrowRightLeft className="size-5" aria-hidden="true" />{t("move")}</h2>
           <DestinationFields idPrefix="move" status={to.status} placeId={to.placeId} places={places} onChange={(s, p) => setTo({ status: s, placeId: p })} />
           <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={moveNote} onChange={(e) => setMoveNote(e.target.value)} maxLength={280} className="h-11 rounded-md border border-input bg-card px-3 text-base" /></label>
-          <Button type="submit" disabled={!canMove || state === "saving"}>{t("submitMove")}</Button>
+          <Button type="submit" disabled={!canMove || saving}>{t("submitMove")}</Button>
         </form>
       </Card>
 
@@ -127,7 +138,7 @@ export function PassportActions({ code, status, condition, places }: { code: str
             ))}
           </fieldset>
           <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={conditionNote} onChange={(e) => setConditionNote(e.target.value)} maxLength={280} className="h-11 rounded-md border border-input bg-card px-3 text-base" /></label>
-          <Button type="submit" variant="outline" disabled={state === "saving"}>{t("submitCondition")}</Button>
+          <Button type="submit" variant="outline" disabled={saving}>{t("submitCondition")}</Button>
         </form>
       </Card>
 
@@ -135,9 +146,6 @@ export function PassportActions({ code, status, condition, places }: { code: str
         <input type="checkbox" checked={withGps} onChange={(e) => setWithGps(e.target.checked)} className="size-5 accent-[var(--color-primary)]" />
         {t("gps")}
       </label>
-      <p role="status" className={state === "error" ? "text-sm font-medium text-danger" : "text-sm text-muted-foreground"}>
-        {state === "saved" ? t("saved") : state === "error" ? t("error") : ""}
-      </p>
     </div>
   );
 }

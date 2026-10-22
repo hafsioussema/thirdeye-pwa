@@ -19,15 +19,17 @@ export const metadata = { title: "Étiquettes QR" };
 /**
  * A printable A4 sheet of QR labels: each QR is the URL of the piece's passport, so the phone's own camera opens it.
  * The URL uses the address this page was opened from (print from http://<mac>.local:3001 to test with a phone).
- * `?codes=A,B` prints only those pieces; otherwise every piece (first 200).
+ * `?codes=A,B` prints only those pieces, `?placeId=` the pieces in one place; otherwise every piece (first 200).
  */
 export default async function Page({ searchParams }: PageProps<"/app/logistique/etiquettes">) {
   const user = await requireRole([Role.COMPANY], { next: "/app/logistique/etiquettes" });
   const t = await getTranslations({ locale: localeFor(user.role), namespace: "App.logistics" });
-  const raw = (await searchParams).codes;
+  const sp = await searchParams;
+  const raw = sp.codes;
   const wanted = new Set(String(Array.isArray(raw) ? raw.join(",") : (raw ?? "")).split(",").flatMap((c) => codeFrom(c) ?? []));
+  const placeId = typeof sp.placeId === "string" && /^[a-f\d]{24}$/i.test(sp.placeId) ? sp.placeId : undefined;
   await connectDb();
-  const assets = (await listAssets(user, {})).filter((a) => wanted.size === 0 || wanted.has(a.code));
+  const assets = (await listAssets(user, { placeId })).filter((a) => wanted.size === 0 || wanted.has(a.code));
 
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost";
