@@ -365,7 +365,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
   // ==========================================
   if (step === "choice") {
     return (
-      <div className="grid w-full max-w-2xl gap-8 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-10">
+      <div className="grid w-full grid-cols-1 max-w-2xl gap-8 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-10">
         <div className="text-center space-y-2">
           <div className="mx-auto inline-flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
             <Sparkles className="size-6" />
@@ -441,7 +441,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
   // ==========================================
   if (step === "upload") {
     return (
-      <div className="grid w-full max-w-xl gap-6 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-9">
+      <div className="grid w-full grid-cols-1 max-w-xl gap-6 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-9">
         <div className="flex items-center justify-between">
           <Button
             type="button"
@@ -559,14 +559,14 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
     const selectedSkills = initial.skillOptions.filter((s) => selectedSkillIds.has(s.id));
 
     return (
-      <div className="grid w-full max-w-2xl gap-8 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-10 animate-in fade-in zoom-in-95 duration-200">
+      <div className="grid w-full grid-cols-1 max-w-2xl gap-8 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-10 animate-in fade-in zoom-in-95 duration-200">
         <div className="text-center space-y-4">
           <div className="mx-auto inline-flex size-20 items-center justify-center rounded-3xl bg-emerald-500/10 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
             <CheckCircle2 className="size-10" />
           </div>
 
           <div className="flex justify-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
+            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-center text-xs font-semibold text-amber-700 dark:text-amber-400">
               <Clock className="size-3.5 animate-pulse" /> Statut : En cours de validation RH
             </span>
           </div>
@@ -582,7 +582,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
         </div>
 
         {/* Récapitulatif rapide */}
-        <div className="rounded-2xl border border-border bg-muted/30 p-5 space-y-4">
+        <div className="min-w-0 rounded-2xl border border-border bg-muted/30 p-4 space-y-4 sm:p-5">
           <h2 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
             Récapitulatif de votre dossier
           </h2>
@@ -635,26 +635,25 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
         </div>
 
         {/* Boutons d'actions */}
-        <div className="flex flex-col sm:flex-row items-center gap-3 pt-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setStep("form")}
-            className="w-full sm:w-auto min-h-11 text-xs"
-          >
-            <Edit3 className="size-4 mr-1.5" />
-            Modifier mes informations
-          </Button>
-
+        <div className="grid gap-3 pt-2 sm:grid-cols-2">
           <Button
             type="button"
             onClick={() => router.push("/app")}
-            className="w-full sm:flex-1 min-h-11 font-semibold shadow-sm"
+            className="min-h-11 w-full font-semibold shadow-sm sm:col-span-2"
           >
             <Briefcase className="size-4 mr-2" />
             Voir mon tableau de bord
           </Button>
-          <Button type="button" variant="ghost" onClick={handleLogout} className="w-full sm:w-auto min-h-11 text-muted-foreground">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setStep("form")}
+            className="min-h-11 w-full text-xs"
+          >
+            <Edit3 className="size-4 mr-1.5" />
+            Modifier mes informations
+          </Button>
+          <Button type="button" variant="ghost" onClick={handleLogout} className="min-h-11 w-full text-xs text-muted-foreground">
             <LogOut className="size-4 mr-1.5" />
             Déconnexion
           </Button>
@@ -667,7 +666,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
   // VUE 3 : FORMULAIRE DE PROFIL COMPLET
   // ==========================================
   return (
-    <div className="grid w-full max-w-3xl gap-6 rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-9">
+    <div className="grid w-full grid-cols-1 max-w-3xl gap-6 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-9">
       {/* Header Formulaire */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-4">
         <div>
@@ -868,13 +867,13 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
                 }
               }}
               placeholder="Décrivez en 2 ou 3 phrases vos expériences clés sur le terrain, vos compétences ou diplômes..."
-              className={`w-full rounded-xl border bg-background p-3.5 text-sm outline-none transition focus:ring-2 ${
+              className={`w-full resize-y rounded-xl border bg-background p-3.5 text-sm outline-none transition focus:ring-2 ${
                 hasAttemptedSubmit && fieldErrors.bio
                   ? "border-destructive focus:ring-destructive"
                   : "border-border focus:ring-primary"
               }`}
             />
-            <div className="flex items-center justify-between text-[11px] mt-1">
+            <div className="mt-1 flex items-start justify-between gap-3 text-[11px]">
               {hasAttemptedSubmit && fieldErrors.bio ? (
                 <p className="font-medium text-destructive flex items-center gap-1">
                   <AlertCircle className="size-3 shrink-0" /> {fieldErrors.bio}
@@ -883,7 +882,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
                 <span className="text-muted-foreground">Au moins 20 caractères décrivant votre parcours</span>
               )}
               <span
-                className={`font-mono text-xs ${
+                className={`shrink-0 whitespace-nowrap font-mono text-xs ${
                   bio.trim().length < 20 && hasAttemptedSubmit ? "text-destructive font-bold" : "text-muted-foreground"
                 }`}
               >
@@ -895,14 +894,14 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
 
         {/* GRILLE DE COMPÉTENCES PAR CATÉGORIES */}
         <div
-          className={`space-y-4 rounded-2xl border p-4 sm:p-5 transition ${
+          className={`space-y-4 rounded-2xl border p-3 sm:p-5 transition ${
             hasAttemptedSubmit && fieldErrors.skills
               ? "border-destructive/60 bg-destructive/5"
               : "border-border bg-card"
           }`}
         >
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold uppercase tracking-wider text-foreground">
                 Grille de Compétences <span className="text-destructive">*</span>
               </h2>
@@ -910,7 +909,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
                 Cochez vos savoir-faire pour maximiser vos opportunités de missions (au moins 1 compétence requise).
               </p>
             </div>
-            <Badge tone={selectedSkillIds.size >= 1 ? "info" : "neutral"} className="font-mono text-xs">
+            <Badge tone={selectedSkillIds.size >= 1 ? "info" : "neutral"} className="shrink-0 whitespace-nowrap font-mono text-xs">
               {selectedSkillIds.size} / 30
             </Badge>
           </div>
@@ -940,7 +939,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
                       return (
                         <label
                           key={skill.id}
-                          className={`flex cursor-pointer select-none items-center gap-2.5 rounded-xl border p-2.5 text-xs font-medium transition ${
+                          className={`flex min-h-11 cursor-pointer select-none items-center gap-2 rounded-xl border px-2.5 py-2 text-xs font-medium leading-snug transition ${
                             isSelected
                               ? "border-primary bg-primary/10 text-primary dark:bg-primary/20"
                               : "border-border bg-background hover:bg-muted"
@@ -950,9 +949,9 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
                             type="checkbox"
                             checked={isSelected}
                             onChange={() => toggleSkill(skill.id)}
-                            className="size-4 rounded border-border text-primary accent-primary"
+                            className="size-4 shrink-0 rounded border-border text-primary accent-primary"
                           />
-                          <span className="truncate flex-1">{skill.name}</span>
+                          <span className="min-w-0 flex-1 hyphens-auto">{skill.name}</span>
                           {isAutoDetected && (
                             <span title="Détecté sur votre CV" className="text-[10px] text-primary shrink-0">
                               ✨
@@ -969,13 +968,13 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
         </div>
 
         {/* Actions Soumission */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+        <div className="flex flex-col-reverse gap-3 border-t border-border pt-5 sm:flex-row sm:items-center sm:justify-between">
           <Button
             type="button"
             variant="ghost"
             onClick={() => setStep("choice")}
             disabled={isSaving}
-            className="text-xs"
+            className="w-full text-xs sm:w-auto"
           >
             <ArrowLeft className="size-3.5 mr-1" /> Revenir au choix
           </Button>
@@ -983,7 +982,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
           <Button
             type="submit"
             disabled={isSaving}
-            className="min-h-11 px-6 text-sm font-semibold shadow-sm"
+            className="min-h-11 w-full px-6 text-sm font-semibold shadow-sm sm:w-auto"
           >
             {isSaving ? <Loader2 className="size-4 animate-spin mr-2" /> : <Check className="size-4 mr-2" />}
             {isSaving ? "Enregistrement…" : "Enregistrer mon profil"}

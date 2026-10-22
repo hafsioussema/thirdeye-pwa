@@ -22,7 +22,9 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
   const t = useTranslations("App");
   const pathname = usePathname();
   const router = useRouter();
-  const isActive = (href: string) => (href === "/app" ? pathname === "/app" : pathname.startsWith(href));
+  const matches = (href: string) => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
+  const activeHref = items.map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === activeHref;
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null }>>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);

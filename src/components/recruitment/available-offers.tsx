@@ -122,6 +122,10 @@ function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, alr
   );
 }
 
+/** Same height and border as `Input`; custom chevron so the long option text never runs under it. */
+const selectClass =
+  "min-h-12 w-full min-w-0 appearance-none truncate rounded-sm border border-input bg-card ps-4 pe-10 text-base text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
+
 export function AvailableOffers() {
   const t = useTranslations("recruitment.offers");
   const locale = useLocale();
@@ -325,66 +329,75 @@ export function AvailableOffers() {
         </div>
       )}
 
-      <form onSubmit={handleSearch} className="mb-6 rounded-lg border border-input bg-card p-4">
-        <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <form onSubmit={handleSearch} className="mb-6 rounded-lg border border-border bg-card p-4 sm:p-5">
+        <div className="mb-4 grid gap-4 sm:grid-cols-2 2xl:grid-cols-4 [&>*]:min-w-0">
           <div className="grid gap-1.5">
-            <Label htmlFor="filter-governorate">Gouvernorat (Tunisie)</Label>
-            <select
-              id="filter-governorate"
-              name="governorate"
-              value={filters.governorate}
-              onChange={(e) => {
-                const gov = e.target.value;
-                setFilters((f) => ({ ...f, governorate: gov, delegation: "" }));
-              }}
-              className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="">Tous les gouvernorats (24)</option>
-              {Object.keys(TUNISIA_REGIONS_MAP).map((gov) => (
-                <option key={gov} value={gov}>
-                  {gov}
-                </option>
-              ))}
-            </select>
+            <Label htmlFor="filter-governorate">Gouvernorat</Label>
+            <div className="relative">
+              <select
+                id="filter-governorate"
+                name="governorate"
+                value={filters.governorate}
+                onChange={(e) => {
+                  const gov = e.target.value;
+                  setFilters((f) => ({ ...f, governorate: gov, delegation: "" }));
+                }}
+                className={selectClass}
+              >
+                <option value="">Tous les gouvernorats</option>
+                {Object.keys(TUNISIA_REGIONS_MAP).map((gov) => (
+                  <option key={gov} value={gov}>
+                    {gov}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            </div>
           </div>
 
           <div className="grid gap-1.5">
-            <Label htmlFor="filter-delegation">Délégation / Localité</Label>
-            <select
-              id="filter-delegation"
-              name="delegation"
-              value={filters.delegation}
-              disabled={!filters.governorate}
-              onChange={(e) => setFilters((f) => ({ ...f, delegation: e.target.value }))}
-              className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-            >
-              <option value="">
-                {filters.governorate ? "Toutes les délégations" : "Sélectionner un gouvernorat"}
-              </option>
-              {(TUNISIA_REGIONS_MAP[filters.governorate] || []).map((del) => (
-                <option key={del} value={del}>
-                  {del}
+            <Label htmlFor="filter-delegation">Délégation</Label>
+            <div className="relative">
+              <select
+                id="filter-delegation"
+                name="delegation"
+                value={filters.delegation}
+                disabled={!filters.governorate}
+                onChange={(e) => setFilters((f) => ({ ...f, delegation: e.target.value }))}
+                className={selectClass}
+              >
+                <option value="">
+                  Toutes les délégations
                 </option>
-              ))}
-            </select>
+                {(TUNISIA_REGIONS_MAP[filters.governorate] || []).map((del) => (
+                  <option key={del} value={del}>
+                    {del}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            </div>
           </div>
 
           <div className="grid gap-1.5">
             <Label htmlFor="filter-skill">{t("filters.skill")}</Label>
-            <select
-              id="filter-skill"
-              name="skill"
-              value={filters.skill}
-              onChange={(e) => setFilters((f) => ({ ...f, skill: e.target.value }))}
-              className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <option value="">{t("filters.all")}</option>
-              {skills.map((skill) => (
-                <option key={skill.id} value={skill.id}>
-                  {skill.name}
-                </option>
-              ))}
-            </select>
+            <div className="relative">
+              <select
+                id="filter-skill"
+                name="skill"
+                value={filters.skill}
+                onChange={(e) => setFilters((f) => ({ ...f, skill: e.target.value }))}
+                className={selectClass}
+              >
+                <option value="">{t("filters.all")}</option>
+                {skills.map((skill) => (
+                  <option key={skill.id} value={skill.id}>
+                    {skill.name}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            </div>
           </div>
 
           <Field
@@ -399,7 +412,7 @@ export function AvailableOffers() {
             placeholder="0.000 TND"
           />
         </div>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row">
           <Button type="submit">
             <Search />
             {t("filters.search")}
