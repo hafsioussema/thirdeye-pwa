@@ -5,16 +5,20 @@ import { getMessages, getTranslations } from "next-intl/server";
 import { PageSkeleton } from "@/components/app/page-skeleton";
 import { AppShell } from "@/components/app/app-shell";
 import { localeFor } from "@/i18n/locale";
+import { Role } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/server";
 import { navFor } from "@/lib/nav";
 import { createElement } from "react";
 import { me } from "@/lib/users/service";
 import { connectDb } from "@/lib/db";
+import { isProfileComplete } from "@/lib/profiles/service";
 
 async function Shell({ children }: { children: React.ReactNode }) {
   const principal = await requireUser({ allowRestricted: true, next: "/app" });
   if (principal.mustChangePassword) redirect("/changer-mot-de-passe");
   await connectDb();
+  // Field agents get in without HR, but only once their profile is filled in (CV import or by hand).
+  if (principal.role === Role.SALES_PROMOTER && !(await isProfileComplete(principal.id))) redirect("/profil");
   const profile = await me(principal);
   const items = navFor[principal.role].map(({ key, href, Icon }) => ({ key, href, icon: createElement(Icon) }));
   const locale = localeFor(principal.role);

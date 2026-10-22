@@ -61,7 +61,11 @@ const CATEGORIES = [
   "LANGUES",
 ] as const;
 
-export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
+/**
+ * `directAccess`: field agents, whose space opens as soon as the profile is saved (no HR review).
+ * `canLeave`: the profile is already complete, so the agent may go back to their space without saving.
+ */
+export function ProfileWizard({ initial, directAccess = false, canLeave = false }: { initial: ProfileInitialData; directAccess?: boolean; canLeave?: boolean }) {
   const router = useRouter();
 
   // Navigation dans le wizard
@@ -427,7 +431,12 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
           </button>
         </div>
 
-        <div className="flex justify-center border-t border-border pt-4">
+        <div className="flex flex-wrap justify-center gap-2 border-t border-border pt-4">
+          {canLeave && (
+            <Button type="button" variant="outline" onClick={() => router.push("/app")} className="text-xs">
+              <ArrowLeft className="size-3.5 mr-1" /> Retour à mon espace
+            </Button>
+          )}
           <Button type="button" variant="ghost" onClick={handleLogout} className="text-xs text-muted-foreground">
             <LogOut className="size-3.5 mr-1" /> Se déconnecter
           </Button>
@@ -566,17 +575,25 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
           </div>
 
           <div className="flex justify-center">
-            <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-center text-xs font-semibold text-amber-700 dark:text-amber-400">
-              <Clock className="size-3.5 animate-pulse" /> Statut : En cours de validation RH
-            </span>
+            {directAccess ? (
+              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1 text-center text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="size-3.5" /> Statut : Profil complété
+              </span>
+            ) : (
+              <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3.5 py-1 text-center text-xs font-semibold text-amber-700 dark:text-amber-400">
+                <Clock className="size-3.5 animate-pulse" /> Statut : En cours de validation RH
+              </span>
+            )}
           </div>
 
           <div className="space-y-2">
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl text-foreground">
-              Profil soumis avec succès !
+              {directAccess ? "Profil enregistré !" : "Profil soumis avec succès !"}
             </h1>
             <p className="text-xs text-muted-foreground sm:text-sm max-w-lg mx-auto leading-relaxed">
-              Merci d&apos;avoir complété vos informations. Votre candidature et votre grille de compétences sont actuellement en cours de vérification par notre équipe RH.
+              {directAccess
+                ? "Merci d'avoir complété vos informations. Votre espace est ouvert : consultez les offres disponibles et postulez dès maintenant."
+                : "Merci d'avoir complété vos informations. Votre candidature et votre grille de compétences sont actuellement en cours de vérification par notre équipe RH."}
             </p>
           </div>
         </div>
@@ -642,7 +659,7 @@ export function ProfileWizard({ initial }: { initial: ProfileInitialData }) {
             className="min-h-11 w-full font-semibold shadow-sm sm:col-span-2"
           >
             <Briefcase className="size-4 mr-2" />
-            Voir mon tableau de bord
+            {directAccess ? "Accéder à mon espace" : "Voir mon tableau de bord"}
           </Button>
           <Button
             type="button"

@@ -3,9 +3,10 @@ import { Suspense } from "react";
 import { Logo } from "@/components/brand/logo";
 import { ProfileWizard } from "@/components/profile/profile-wizard";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { Role } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
-import { getOwnProfile } from "@/lib/profiles/service";
+import { getOwnProfile, isProfileComplete } from "@/lib/profiles/service";
 import { listActiveSkills } from "@/lib/skills/service";
 
 export const metadata = { title: "Mon profil" };
@@ -14,11 +15,14 @@ export const instant = false; // per-user page, see (app)/app/layout.tsx
 async function Content() {
   const principal = await requireUser({ allowRestricted: true, next: "/profil" });
   if (principal.mustChangePassword) redirect("/changer-mot-de-passe");
-  if (principal.isHired) redirect("/app");
+  // Hired project managers manage nothing here; field agents keep this page to fill in and update their profile.
+  if (principal.isHired && principal.role !== Role.SALES_PROMOTER) redirect("/app");
   await connectDb();
-  const [profile, skillOptions] = await Promise.all([getOwnProfile(principal), listActiveSkills()]);
+  const [profile, skillOptions, complete] = await Promise.all([getOwnProfile(principal), listActiveSkills(), isProfileComplete(principal.id)]);
   return (
     <ProfileWizard
+      directAccess={principal.role === Role.SALES_PROMOTER}
+      canLeave={principal.role === Role.SALES_PROMOTER && complete}
       initial={{
         name: profile.name ?? "",
         phone: profile.phone ?? "",

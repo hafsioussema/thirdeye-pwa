@@ -296,7 +296,7 @@
       "missions": "Missions",
       "checkin": "Pointage",
       "reports": "Rapports",
-      "profile": "Profil",
+      "profile": "Mon profil",
       "applicants": "Candidatures",
       "staff": "Personnel",
       "users": "Utilisateurs",
@@ -407,7 +407,8 @@
       "bookings": "Réserv.",
       "payments": "Paiements",
       "applicants": "Candidats",
-      "myApplications": "Mes candidatures"
+      "myApplications": "Mes candidatures",
+      "profile": "Profil"
     },
     "logistics": {
       "title": "Logistique",

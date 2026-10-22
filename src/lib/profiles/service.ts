@@ -160,6 +160,15 @@ function patchFields(body: ProfilePatch, skills: Types.ObjectId[] | undefined) {
   return update;
 }
 
+/**
+ * The onboarding a sales promoter must finish before their space opens (by CV import or by hand, on /profil):
+ * phone, city, a bio of 20+ characters and at least one skill. Same rules as the profile wizard.
+ */
+export async function isProfileComplete(userId: string) {
+  const p = await ProfessionalProfile.findOne({ userId }).select({ phone: 1, city: 1, bio: 1, skills: 1 }).lean();
+  return !!p && (p.phone ?? '').replace(/\D/g, '').length >= 8 && !!p.city?.trim() && (p.bio ?? '').trim().length >= 20 && p.skills.length > 0;
+}
+
 export async function getOwnProfile(actor: Principal) {
   const user = await ownUser(actor);
   const profile = await createOrLoadProfile(user);

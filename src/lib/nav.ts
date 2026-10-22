@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, Briefcase, CalendarCheck, ClipboardList, FileCheck, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, Briefcase, CalendarCheck, ClipboardList, FileCheck, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export type NavItem = { key: string; href: string; Icon: LucideIcon };
@@ -40,6 +40,7 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "myApplications", href: "/app/mes-candidatures", Icon: FileCheck },
     { key: "missions", href: "/app/missions", Icon: MapPinCheck },
     { key: "reports", href: "/app/rapports", Icon: Files },
+    { key: "profile", href: "/profil", Icon: UserRound },
   ],
 };
 
@@ -49,7 +50,7 @@ export const homeRoute: Record<Role, string> = {
   HYPERMARKET: "/app",
   COMPANY: "/app",
   PROJECT_MANAGER: "/app/teams",
-  SALES_PROMOTER: "/app/missions",
+  SALES_PROMOTER: "/app/missions/disponibles", // agents land on the open offers
 };
 
 export const sectionKeys = Object.fromEntries(Object.values(navFor).flat().map((i) => [i.href.replace("/app/", ""), i.key]));

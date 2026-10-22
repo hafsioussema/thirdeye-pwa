@@ -43,7 +43,7 @@
       "missions": "Missions",
       "checkin": "Check-in",
       "reports": "Reports",
-      "profile": "Profile",
+      "profile": "My profile",
       "applicants": "Applicants",
       "staff": "Staff",
       "users": "Users",
@@ -156,7 +156,8 @@
       "payments": "Payments",
       "applicants": "Applicants",
       "map": "Map",
-      "myApplications": "Applications"
+      "myApplications": "Applications",
+      "profile": "Profile"
     },
     "teams": {
       "title": "My team",

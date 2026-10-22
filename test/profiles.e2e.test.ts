@@ -16,6 +16,7 @@ import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
 import { Skill, SkillCategory } from '@/models/Skill';
 import { User } from '@/models/User';
+import { isProfileComplete } from '@/lib/profiles/service';
 import { Client, makeUser, PASSWORD } from './helpers';
 
 const email = (role: Role, suffix = '') => `${role.toLowerCase()}${suffix}@profiles.test`;
@@ -48,6 +49,21 @@ beforeEach(async () => {
 });
 
 describe('professional profiles', () => {
+  it('a new sales promoter must fill phone, city, bio and a skill before their space opens', async () => {
+    const { client, response } = await registerAs(Role.SALES_PROMOTER, '-onboarding');
+    const id = response.body.user.id as string;
+    expect(await isProfileComplete(id)).toBe(false);
+
+    const skill = await Skill.findOne().lean();
+    const partial = { phone: '+216 98 123 456', city: 'Tunis, Carthage', skillIds: [String(skill!._id)] };
+    expect((await client.call(patchOwnProfile, 'PATCH', '/api/profiles/me', { body: partial })).status).toBe(200);
+    expect(await isProfileComplete(id)).toBe(false); // no bio yet
+
+    const bio = { bio: 'Agent terrain avec trois ans en grande distribution.' };
+    expect((await client.call(patchOwnProfile, 'PATCH', '/api/profiles/me', { body: bio })).status).toBe(200);
+    expect(await isProfileComplete(id)).toBe(true);
+  });
+
   it('allows an applicant to edit the new profile and keeps the legacy route compatible', async () => {
     const { client } = await registerAs(Role.PROJECT_MANAGER, '-self');
     const skill = await Skill.findOne({ name: 'Négociation' }).lean();
