@@ -278,7 +278,8 @@
       "profile": "Profil",
       "applicants": "Candidatures",
       "staff": "Personnel",
-      "users": "Utilisateurs"
+      "users": "Utilisateurs",
+      "logistics": "Logistique"
     },
     "dash": {
       "title": "Tableau de bord",
@@ -382,6 +383,162 @@
       "bookings": "Réserv.",
       "payments": "Paiements",
       "applicants": "Candidats"
+    },
+    "logistics": {
+      "title": "Logistique",
+      "lead": "Chaque équipement suivi du dépôt jusqu'au stand, puis au retour, grâce à son étiquette QR.",
+      "status": {
+        "depot": "Au dépôt",
+        "transit": "En transit",
+        "site": "Sur site",
+        "maintenance": "En maintenance",
+        "lost": "Perdu"
+      },
+      "category": {
+        "kiosk": "Kiosque",
+        "counter": "Comptoir",
+        "rollup": "Roll-up",
+        "totem": "Totem",
+        "tablet": "Tablette",
+        "screen": "Écran",
+        "fridge": "Vitrine réfrigérée",
+        "lighting": "Éclairage",
+        "furniture": "Mobilier",
+        "other": "Autre"
+      },
+      "condition": {
+        "good": "Bon état",
+        "worn": "Usé",
+        "damaged": "Endommagé"
+      },
+      "kind": {
+        "depot": "Dépôt",
+        "site": "Site"
+      },
+      "nav": {
+        "add": "Ajouter du matériel",
+        "places": "Lieux",
+        "labels": "Étiquettes QR",
+        "scan": "Scanner"
+      },
+      "summary": "Où est le matériel",
+      "filters": {
+        "label": "Filtrer le matériel",
+        "search": "Nom ou code",
+        "category": "Catégorie",
+        "all": "Toutes",
+        "apply": "Filtrer",
+        "clear": "Tout afficher",
+        "showing": "Filtre : {status}"
+      },
+      "list": {
+        "title": "Matériel",
+        "count": "{count, plural, one {# pièce} other {# pièces}}",
+        "nowhere": "Aucun lieu",
+        "open": "Ouvrir la fiche de {name} ({code})"
+      },
+      "empty": {
+        "title": "Aucun matériel pour l'instant",
+        "text": "Créez un dépôt dans Lieux, puis ajoutez vos roll-ups, kiosques ou tablettes. Chaque pièce reçoit un code et une étiquette QR.",
+        "filtered": "Aucune pièce ne correspond à ce filtre."
+      },
+      "add": {
+        "title": "Ajouter du matériel",
+        "name": "Nom",
+        "namePlaceholder": "Roll-up Été 2026",
+        "category": "Catégorie",
+        "quantity": "Nombre de pièces",
+        "quantityHint": "Chaque pièce aura son propre code et sa propre étiquette.",
+        "depot": "Dépôt",
+        "value": "Valeur d'une pièce (TND)",
+        "valueHint": "Facultatif, pour estimer les pertes.",
+        "note": "Note",
+        "submit": "Ajouter",
+        "cancel": "Annuler",
+        "noDepot": "Ajoutez d'abord un dépôt dans Lieux.",
+        "done": "{count, plural, one {# pièce ajoutée} other {# pièces ajoutées}}",
+        "printThem": "Imprimer leurs étiquettes",
+        "error": "Impossible d'ajouter le matériel. Vérifiez les champs et réessayez."
+      },
+      "places": {
+        "title": "Lieux",
+        "lead": "Les dépôts où le matériel est rangé et les sites où il est envoyé (un stand dans un magasin).",
+        "depots": "Dépôts",
+        "sites": "Sites",
+        "none": "Aucun lieu de ce type.",
+        "count": "{count, plural, one {# pièce} other {# pièces}}",
+        "add": "Ajouter un lieu",
+        "kind": "Type",
+        "name": "Nom",
+        "address": "Adresse",
+        "city": "Ville",
+        "submit": "Ajouter le lieu",
+        "archive": "Archiver {name}",
+        "notEmpty": "Déplacez d'abord le matériel qui se trouve ici.",
+        "error": "Impossible d'enregistrer le lieu. Réessayez.",
+        "back": "Matériel"
+      },
+      "passport": {
+        "title": "Passeport",
+        "code": "Code",
+        "where": "Où",
+        "condition": "État",
+        "value": "Valeur",
+        "history": "Historique",
+        "back": "Matériel",
+        "created": "Ajouté à {place}",
+        "moved": "De {from} vers {to}",
+        "conditionSet": "État : {condition}",
+        "by": "par {name}",
+        "map": "Voir la position du scan",
+        "move": "Déplacer",
+        "destination": "Destination",
+        "place": "Lieu",
+        "chooseplace": "Choisir un lieu",
+        "note": "Note",
+        "gps": "Joindre ma position",
+        "submitMove": "Déplacer",
+        "report": "Signaler un état",
+        "submitCondition": "Enregistrer l'état",
+        "saved": "Enregistré",
+        "error": "Impossible d'enregistrer. Réessayez.",
+        "noPlaceOfKind": "Aucun lieu de ce type : ajoutez-en un dans Lieux.",
+        "print": "Imprimer l'étiquette"
+      },
+      "labels": {
+        "title": "Étiquettes QR",
+        "lead": "Imprimez la planche puis collez chaque étiquette sur sa pièce. Scanner une étiquette avec le téléphone ouvre sa fiche.",
+        "print": "Imprimer",
+        "target": "Les QR codes mènent à {origin}. Pour scanner avec un téléphone, ouvrez cette page depuis l'adresse que le téléphone peut joindre.",
+        "none": "Aucune pièce à imprimer.",
+        "back": "Matériel"
+      },
+      "scan": {
+        "title": "Scanner",
+        "lead": "Visez l'étiquette QR d'une pièce.",
+        "modeView": "Voir une fiche",
+        "modeBurst": "Déplacer en rafale",
+        "burstHint": "Choisissez la destination, puis scannez les pièces les unes après les autres.",
+        "start": "Activer la caméra",
+        "stop": "Arrêter la caméra",
+        "insecure": "Le navigateur ne donne la caméra qu'aux pages sécurisées (HTTPS). Scannez l'étiquette avec l'appareil photo du téléphone, ou saisissez le code ci-dessous.",
+        "denied": "La caméra est refusée ou indisponible. Autorisez-la dans le navigateur, ou saisissez le code ci-dessous.",
+        "loading": "Préparation du lecteur…",
+        "manual": "Code de la pièce",
+        "manualHint": "6 caractères, sur l'étiquette sous le QR code.",
+        "addCode": "Ajouter",
+        "openCode": "Ouvrir",
+        "badCode": "Ce code n'est pas valide.",
+        "unknown": "Code inconnu",
+        "scanned": "Pièces scannées",
+        "empty": "Aucune pièce scannée pour l'instant.",
+        "remove": "Retirer {code}",
+        "validate": "Déplacer : {count, plural, one {# pièce} other {# pièces}}",
+        "done": "{count, plural, one {# pièce déplacée} other {# pièces déplacées}}",
+        "notFound": "{count, plural, one {# code inconnu ignoré} other {# codes inconnus ignorés}}",
+        "error": "Impossible d'enregistrer le déplacement. Réessayez.",
+        "back": "Matériel"
+      }
     }
   }
 }

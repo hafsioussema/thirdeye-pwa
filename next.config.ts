@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   output: "standalone", // small self-contained server for the Docker image
   cacheComponents: true,
   partialPrefetching: true,
+  // Dev only: lets a phone on the same Wi-Fi open the dev server, by the Mac's stable local name (http://<mac-name>.local:3001)
+  // or by its IP. See "Test on a phone" in docs/COMMANDS.md.
+  allowedDevOrigins: ["*.local", "192.168.*.*"],
   async headers() {
     return [
       {

@@ -47,7 +47,8 @@
       "applicants": "Applicants",
       "staff": "Staff",
       "users": "Users",
-      "map": "Team map"
+      "map": "Team map",
+      "logistics": "Logistics"
     },
     "dash": {
       "title": "Dashboard",
@@ -640,6 +641,162 @@
         "noPlace": "Stand not given",
         "notChecked": "Not checked",
         "note": "Note"
+      }
+    },
+    "logistics": {
+      "title": "Logistics",
+      "lead": "Every piece of equipment followed from the depot to the stand and back, with its QR label.",
+      "status": {
+        "depot": "In depot",
+        "transit": "In transit",
+        "site": "On site",
+        "maintenance": "In maintenance",
+        "lost": "Lost"
+      },
+      "category": {
+        "kiosk": "Kiosk",
+        "counter": "Counter",
+        "rollup": "Roll-up",
+        "totem": "Totem",
+        "tablet": "Tablet",
+        "screen": "Screen",
+        "fridge": "Display fridge",
+        "lighting": "Lighting",
+        "furniture": "Furniture",
+        "other": "Other"
+      },
+      "condition": {
+        "good": "Good",
+        "worn": "Worn",
+        "damaged": "Damaged"
+      },
+      "kind": {
+        "depot": "Depot",
+        "site": "Site"
+      },
+      "nav": {
+        "add": "Add equipment",
+        "places": "Places",
+        "labels": "QR labels",
+        "scan": "Scan"
+      },
+      "summary": "Where the equipment is",
+      "filters": {
+        "label": "Filter equipment",
+        "search": "Name or code",
+        "category": "Category",
+        "all": "All",
+        "apply": "Filter",
+        "clear": "Show all",
+        "showing": "Filter: {status}"
+      },
+      "list": {
+        "title": "Equipment",
+        "count": "{count, plural, one {# piece} other {# pieces}}",
+        "nowhere": "No place",
+        "open": "Open the passport of {name} ({code})"
+      },
+      "empty": {
+        "title": "No equipment yet",
+        "text": "Create a depot in Places, then add your roll-ups, kiosks or tablets. Each piece gets a code and a QR label.",
+        "filtered": "No piece matches this filter."
+      },
+      "add": {
+        "title": "Add equipment",
+        "name": "Name",
+        "namePlaceholder": "Summer 2026 roll-up",
+        "category": "Category",
+        "quantity": "Number of pieces",
+        "quantityHint": "Each piece gets its own code and label.",
+        "depot": "Depot",
+        "value": "Value of one piece (TND)",
+        "valueHint": "Optional, to estimate losses.",
+        "note": "Note",
+        "submit": "Add",
+        "cancel": "Cancel",
+        "noDepot": "Add a depot in Places first.",
+        "done": "{count, plural, one {# piece added} other {# pieces added}}",
+        "printThem": "Print their labels",
+        "error": "Could not add the equipment. Check the fields and try again."
+      },
+      "places": {
+        "title": "Places",
+        "lead": "The depots where equipment is stored and the sites it is sent to (a stand in a store).",
+        "depots": "Depots",
+        "sites": "Sites",
+        "none": "No place of this kind.",
+        "count": "{count, plural, one {# piece} other {# pieces}}",
+        "add": "Add a place",
+        "kind": "Type",
+        "name": "Name",
+        "address": "Address",
+        "city": "City",
+        "submit": "Add place",
+        "archive": "Archive {name}",
+        "notEmpty": "Move the equipment out of here first.",
+        "error": "Could not save the place. Try again.",
+        "back": "Equipment"
+      },
+      "passport": {
+        "title": "Passport",
+        "code": "Code",
+        "where": "Where",
+        "condition": "Condition",
+        "value": "Value",
+        "history": "History",
+        "back": "Equipment",
+        "created": "Added to {place}",
+        "moved": "From {from} to {to}",
+        "conditionSet": "Condition: {condition}",
+        "by": "by {name}",
+        "map": "See where it was scanned",
+        "move": "Move",
+        "destination": "Destination",
+        "place": "Place",
+        "chooseplace": "Choose a place",
+        "note": "Note",
+        "gps": "Attach my position",
+        "submitMove": "Move",
+        "report": "Report condition",
+        "submitCondition": "Save condition",
+        "saved": "Saved",
+        "error": "Could not save. Try again.",
+        "noPlaceOfKind": "No place of this kind: add one in Places.",
+        "print": "Print the label"
+      },
+      "labels": {
+        "title": "QR labels",
+        "lead": "Print the sheet, then stick each label on its piece. Scanning a label with a phone opens its passport.",
+        "print": "Print",
+        "target": "The QR codes lead to {origin}. To scan with a phone, open this page from the address the phone can reach.",
+        "none": "Nothing to print.",
+        "back": "Equipment"
+      },
+      "scan": {
+        "title": "Scan",
+        "lead": "Aim at a piece's QR label.",
+        "modeView": "Open a passport",
+        "modeBurst": "Move in a batch",
+        "burstHint": "Choose the destination, then scan the pieces one after the other.",
+        "start": "Turn on the camera",
+        "stop": "Turn off the camera",
+        "insecure": "The browser only gives the camera to secure (HTTPS) pages. Scan the label with the phone's camera app, or type the code below.",
+        "denied": "The camera is blocked or unavailable. Allow it in the browser, or type the code below.",
+        "loading": "Getting the reader ready…",
+        "manual": "Piece code",
+        "manualHint": "6 characters, on the label under the QR code.",
+        "addCode": "Add",
+        "openCode": "Open",
+        "badCode": "This code is not valid.",
+        "unknown": "Unknown code",
+        "scanned": "Scanned pieces",
+        "empty": "No piece scanned yet.",
+        "remove": "Remove {code}",
+        "validate": "Move: {count, plural, one {# piece} other {# pieces}}",
+        "done": "{count, plural, one {# piece moved} other {# pieces moved}}",
+        "notFound": "{count, plural, one {# unknown code skipped} other {# unknown codes skipped}}",
+        "error": "Could not save the move. Try again.",
+        "back": "Equipment"
       }
     }
   }
