@@ -1,13 +1,22 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
+/**
+ * Dev only: hosts other than localhost that may use the dev server (a phone on the same Wi-Fi). Set DEV_ALLOWED_ORIGINS in
+ * .env as a comma-separated list of hostnames or wildcard patterns (no scheme, no port; `*` = one label, `**` = several),
+ * e.g. "192.168.1.128,*.local". Unset: the Mac's .local name and any 192.168.x.x address. See "Test on a phone" in
+ * docs/COMMANDS.md. (Read here directly: next.config runs before the app's env() helper exists; Next loads .env first.)
+ */
+const devOrigins = (process.env.DEV_ALLOWED_ORIGINS ?? "*.local,192.168.*.*")
+  .split(",")
+  .map((o) => o.trim().replace(/^https?:\/\//, "").replace(/[:/].*$/, ""))
+  .filter(Boolean);
+
 const nextConfig: NextConfig = {
   output: "standalone", // small self-contained server for the Docker image
   cacheComponents: true,
   partialPrefetching: true,
-  // Dev only: lets a phone on the same Wi-Fi open the dev server, by the Mac's stable local name (http://<mac-name>.local:3001)
-  // or by its IP. See "Test on a phone" in docs/COMMANDS.md.
-  allowedDevOrigins: ["*.local", "192.168.*.*"],
+  allowedDevOrigins: devOrigins,
   async headers() {
     return [
       {
