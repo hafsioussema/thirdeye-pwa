@@ -40,7 +40,7 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "myApplications", href: "/app/mes-candidatures", Icon: FileCheck },
     { key: "missions", href: "/app/missions", Icon: MapPinCheck },
     { key: "reports", href: "/app/rapports", Icon: Files },
-    { key: "profile", href: "/profil", Icon: UserRound },
+    { key: "profile", href: "/app/profil", Icon: UserRound },
   ],
 };
 

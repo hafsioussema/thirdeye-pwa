@@ -567,7 +567,43 @@
       }
     },
     "notificationsEmpty": "Aucune notification.",
-    "markAsRead": "Marquer comme lu"
+    "markAsRead": "Marquer comme lu",
+    "profile": {
+      "title": "Mon profil",
+      "lead": "Les informations que voient les chefs de projet quand ils vous proposent une mission.",
+      "edit": "Modifier mon profil",
+      "saved": "Votre profil est enregistré.",
+      "contact": "Coordonnées",
+      "email": "E-mail",
+      "phone": "Téléphone",
+      "city": "Ville",
+      "notSet": "Non renseigné",
+      "about": "Présentation",
+      "noBio": "Ajoutez quelques phrases sur votre parcours pour vous démarquer.",
+      "skills": "Compétences ({count})",
+      "noSkills": "Aucune compétence pour l'instant.",
+      "activity": "Mon activité",
+      "missions": "Missions",
+      "hours": "Heures",
+      "rating": "Note moyenne",
+      "reliability": "Fiabilité",
+      "noRating": "Pas encore noté",
+      "level": "Niveau",
+      "levels": {
+        "BEGINNER": "Débutant",
+        "CONFIRMED": "Confirmé",
+        "SENIOR": "Senior",
+        "PROJECT_MANAGER": "Chef de projet"
+      },
+      "categories": {
+        "TERRAIN": "Terrain",
+        "VENTE": "Vente",
+        "ANIMATION": "Animation",
+        "GESTION": "Gestion",
+        "LOGISTIQUE": "Logistique",
+        "LANGUES": "Langues"
+      }
+    }
   },
   "recruitment": {
     "offers": {

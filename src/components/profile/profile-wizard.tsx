@@ -64,12 +64,26 @@ const CATEGORIES = [
 /**
  * `directAccess`: field agents, whose space opens as soon as the profile is saved (no HR review).
  * `canLeave`: the profile is already complete, so the agent may go back to their space without saving.
+ * `onSaved` / `onCancel`: editing from the profile page; the wizard opens on the filled-in form and hands back
+ * control instead of showing the confirmation screen.
  */
-export function ProfileWizard({ initial, directAccess = false, canLeave = false }: { initial: ProfileInitialData; directAccess?: boolean; canLeave?: boolean }) {
+export function ProfileWizard({
+  initial,
+  directAccess = false,
+  canLeave = false,
+  onSaved,
+  onCancel,
+}: {
+  initial: ProfileInitialData;
+  directAccess?: boolean;
+  canLeave?: boolean;
+  onSaved?: () => void;
+  onCancel?: () => void;
+}) {
   const router = useRouter();
 
   // Navigation dans le wizard
-  const [step, setStep] = React.useState<WizardStep>("choice");
+  const [step, setStep] = React.useState<WizardStep>(onSaved ? "form" : "choice");
 
   // États du formulaire
   const [name, setName] = React.useState(initial.name || "");
@@ -348,6 +362,10 @@ export function ProfileWizard({ initial, directAccess = false, canLeave = false 
         throw new Error("Impossible d'enregistrer vos informations professionnelles.");
       }
 
+      if (onSaved) {
+        onSaved();
+        return;
+      }
       setSaveSuccess(true);
       setStep("submitted");
     } catch (err: unknown) {
@@ -432,14 +450,22 @@ export function ProfileWizard({ initial, directAccess = false, canLeave = false 
         </div>
 
         <div className="flex flex-wrap justify-center gap-2 border-t border-border pt-4">
-          {canLeave && (
-            <Button type="button" variant="outline" onClick={() => router.push("/app")} className="text-xs">
-              <ArrowLeft className="size-3.5 mr-1" /> Retour à mon espace
+          {onCancel ? (
+            <Button type="button" variant="outline" onClick={onCancel} className="text-xs">
+              <ArrowLeft className="size-3.5 mr-1" /> Annuler
             </Button>
+          ) : (
+            <>
+              {canLeave && (
+                <Button type="button" variant="outline" onClick={() => router.push("/app")} className="text-xs">
+                  <ArrowLeft className="size-3.5 mr-1" /> Retour à mon espace
+                </Button>
+              )}
+              <Button type="button" variant="ghost" onClick={handleLogout} className="text-xs text-muted-foreground">
+                <LogOut className="size-3.5 mr-1" /> Se déconnecter
+              </Button>
+            </>
           )}
-          <Button type="button" variant="ghost" onClick={handleLogout} className="text-xs text-muted-foreground">
-            <LogOut className="size-3.5 mr-1" /> Se déconnecter
-          </Button>
         </div>
       </div>
     );
@@ -989,11 +1015,11 @@ export function ProfileWizard({ initial, directAccess = false, canLeave = false 
           <Button
             type="button"
             variant="ghost"
-            onClick={() => setStep("choice")}
+            onClick={onCancel ?? (() => setStep("choice"))}
             disabled={isSaving}
             className="w-full text-xs sm:w-auto"
           >
-            <ArrowLeft className="size-3.5 mr-1" /> Revenir au choix
+            <ArrowLeft className="size-3.5 mr-1" /> {onCancel ? "Annuler" : "Revenir au choix"}
           </Button>
 
           <Button

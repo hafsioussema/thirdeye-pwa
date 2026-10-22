@@ -15,14 +15,15 @@ export const instant = false; // per-user page, see (app)/app/layout.tsx
 async function Content() {
   const principal = await requireUser({ allowRestricted: true, next: "/profil" });
   if (principal.mustChangePassword) redirect("/changer-mot-de-passe");
-  // Hired project managers manage nothing here; field agents keep this page to fill in and update their profile.
+  // Hired project managers manage nothing here. Field agents fill in their profile here once (onboarding),
+  // then view and edit it inside their space.
   if (principal.isHired && principal.role !== Role.SALES_PROMOTER) redirect("/app");
   await connectDb();
-  const [profile, skillOptions, complete] = await Promise.all([getOwnProfile(principal), listActiveSkills(), isProfileComplete(principal.id)]);
+  if (principal.role === Role.SALES_PROMOTER && (await isProfileComplete(principal.id))) redirect("/app/profil");
+  const [profile, skillOptions] = await Promise.all([getOwnProfile(principal), listActiveSkills()]);
   return (
     <ProfileWizard
       directAccess={principal.role === Role.SALES_PROMOTER}
-      canLeave={principal.role === Role.SALES_PROMOTER && complete}
       initial={{
         name: profile.name ?? "",
         phone: profile.phone ?? "",

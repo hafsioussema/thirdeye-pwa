@@ -805,7 +805,43 @@
       }
     },
     "notificationsEmpty": "No notifications.",
-    "markAsRead": "Mark as read"
+    "markAsRead": "Mark as read",
+    "profile": {
+      "title": "My profile",
+      "lead": "What project managers see when they offer you a mission.",
+      "edit": "Edit my profile",
+      "saved": "Your profile is saved.",
+      "contact": "Contact details",
+      "email": "Email",
+      "phone": "Phone",
+      "city": "City",
+      "notSet": "Not set",
+      "about": "About",
+      "noBio": "Add a few sentences about your background to stand out.",
+      "skills": "Skills ({count})",
+      "noSkills": "No skills yet.",
+      "activity": "My activity",
+      "missions": "Missions",
+      "hours": "Hours",
+      "rating": "Average rating",
+      "reliability": "Reliability",
+      "noRating": "Not rated yet",
+      "level": "Level",
+      "levels": {
+        "BEGINNER": "Beginner",
+        "CONFIRMED": "Confirmed",
+        "SENIOR": "Senior",
+        "PROJECT_MANAGER": "Project manager"
+      },
+      "categories": {
+        "TERRAIN": "Field",
+        "VENTE": "Sales",
+        "ANIMATION": "Promotion",
+        "GESTION": "Management",
+        "LOGISTIQUE": "Logistics",
+        "LANGUES": "Languages"
+      }
+    }
   },
   "recruitment": {
     "offers": {
