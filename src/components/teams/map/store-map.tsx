@@ -14,6 +14,7 @@ import { initials } from "../format";
 import { currentStyle, foldAttribution, hasWebGL, prepareMapLibre } from "./maplibre";
 import type { Google3D, PhotoAccess, PhotoStore } from "./google-3d";
 import { type SignLayer, signLayer } from "./sign-layer";
+import { type Stand, type StorePlan, storePlan } from "./store-floor";
 import { storeShape } from "./store-kit";
 
 export type MapLayer = "map" | "satellite" | "photo";
@@ -61,9 +62,27 @@ export type StoreMapProps = {
   guide: MapGuide | null;
   markerLabel: (s: MapStore) => string;
   markerText: (s: MapStore) => string;
+  /** Store plan: the chosen store opened up, its shelves and stands drawn inside the real building. */
+  inside: boolean;
+  /** The stand picked on the plan or in the list (`Stand.key`). */
+  stand: string | null;
+  onStand: (key: string) => void;
+  standLabel: (s: Stand) => string;
+  standText: (s: Stand) => string;
+  /** Placing a stand: a pin stays in the middle of the map, the PM moves the map under it. */
+  placing: boolean;
+  /** Where that pin is after each move, [lng, lat]. */
+  onAim: (at: [number, number]) => void;
+  /** Where the stand will go instead, when the pin is on a spot a stand can't take (placement.ts): a dashed ring. */
+  snap?: [number, number] | null;
+  /** Walking in: the camera dives to the shop entrance, then `onEntered` opens the walk-through. */
+  entering: boolean;
+  onEntered: () => void;
 };
 
 const FRAME = { pitch: 55, bearing: -17 };
+/** Store plan: high enough to see down every aisle, low enough to read the shelves as 3D. */
+const PLAN_PITCH = 50;
 /** Close to street level: past about 72° the horizon enters the view, so the sky and the haze show behind the buildings. */
 const STORE_PITCH = 75;
 /** On the 3D photo: less tilt and a little closer, so the store and its street are sharp (far tiles are coarse). */
@@ -95,34 +114,48 @@ function tokens() {
     hall: v(dark ? "--border-strong" : "--surface"), canopy: v("--primary"), glass: v("--info-fg"),
     roof: v(dark ? "--border" : "--muted"), cap: v(dark ? "--border" : "--border-strong"), parking: v(dark ? "--muted" : "--border-strong"), bay: v(dark ? "--ink-muted" : "--surface"),
     pole: v("--ink-muted"),
+    // Store plan: light floor, darker walls, grey shelves, flat outlines for empty stands (stands use the accent).
+    floor: v(dark ? "--border" : "--surface"), shelf: v(dark ? "--ink-muted" : "--border-strong"), empty: v(dark ? "--border-strong" : "--border"),
   };
 }
 
-function storeKits(stores: MapStore[], selected: string | null): GeoJSON.FeatureCollection {
-  return { type: "FeatureCollection", features: stores.flatMap((s) => storeShape(s).features(s.key === selected)) };
+/** The team's stores in 3D; the chosen one shows its inside when the store plan is open. */
+function storeKits(stores: MapStore[], selected: string | null, plan: StorePlan | null, stand: string | null): GeoJSON.FeatureCollection {
+  return {
+    type: "FeatureCollection",
+    features: stores.flatMap((s) =>
+      plan && s.key === selected
+        ? plan.features.map((f) => (f.properties?.stand ? { ...f, properties: { ...f.properties, selected: f.properties.stand === stand ? 1 : 0 } } : f))
+        : storeShape(s).features(s.key === selected),
+    ),
+  };
 }
 
-/** The city's own 3D buildings (from the style, or ours for the dark style): faded in the store view. */
-const cityBuildings = (map: MapLibreMap) =>
-  map.getStyle()?.layers?.filter((l) => l.type === "fill-extrusion" && l.id !== "te-stores").map((l) => l.id) ?? [];
+/** Store names on the sign bands, except on the store whose plan is open (its walls are cut down). */
+const signedStores = (stores: MapStore[], selected: string | null, plan: StorePlan | null) => (plan ? stores.filter((s) => s.key !== selected) : stores);
+
+/**
+ * The city's own 3D buildings (from the style, or ours for the dark style): faded in the store view.
+ * None while a style is loading (theme switch): `style.load` fades them again once it is there.
+ */
+const cityBuildings = (map: MapLibreMap) => (map.getStyle()?.layers ?? []).filter((l) => l.type === "fill-extrusion" && l.id !== "te-stores").map((l) => l.id);
 
 /**
  * Store view: the neighbouring buildings turn translucent so the hypermarket stands out (and real buildings that happen
  * to stand where a demo pin was dropped don't cut through it). City view: back to normal.
+ * Store plan: they go away, since even a faint building around the store hides its inside (depth buffer).
  */
-function focusBuildings(map: MapLibreMap, focused: boolean, satellite: boolean) {
+function focusBuildings(map: MapLibreMap, focused: boolean | "plan", satellite: boolean) {
   for (const id of cityBuildings(map)) {
-    if (map.getLayer(id)) {
-      map.setPaintProperty(id, "fill-extrusion-opacity-transition", { duration: 600, delay: 0 });
-      // On satellite imagery the real roofs are in the photo, so the drawn city buildings step aside.
-      map.setPaintProperty(id, "fill-extrusion-opacity", satellite ? 0 : focused ? 0.06 : 0.8);
-    }
+    map.setPaintProperty(id, "fill-extrusion-opacity-transition", { duration: 600, delay: 0 });
+    // On satellite imagery the real roofs are in the photo, so the drawn city buildings step aside.
+    map.setPaintProperty(id, "fill-extrusion-opacity", satellite || focused === "plan" ? 0 : focused ? 0.06 : 0.8);
   }
 }
 
 /** Satellite imagery just under the labels (roads and areas of the drawn map are covered, names stay readable). */
 function addSatellite(map: MapLibreMap, visible: boolean) {
-  const firstLabel = map.getStyle()?.layers?.find((l) => l.type === "symbol")?.id;
+  const firstLabel = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
   map.addSource("te-satellite", { type: "raster", ...SATELLITE, tiles: [...SATELLITE.tiles] });
   map.addLayer({ id: "te-satellite", type: "raster", source: "te-satellite", layout: { visibility: visible ? "visible" : "none" } }, firstLabel);
 }
@@ -150,14 +183,13 @@ const signLook = () => ({
 });
 
 /** Sky and light for a cinematic tilt, 3D buildings if the style has none (the dark one), the team's hypermarkets in 3D. */
-function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null, signs: SignLayer | null, satellite: boolean) {
+function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null, plan: StorePlan | null, stand: string | null, signs: SignLayer | null, satellite: boolean) {
   const c = tokens();
   // Brand sky (petrol) fading into a light haze at the horizon. Only visible past about 72° of tilt (the store view).
   map.setSky({ "sky-color": c.sky, "horizon-color": c.bg, "fog-color": c.bg, "sky-horizon-blend": 0.85, "horizon-fog-blend": 0.8, "fog-ground-blend": 0.25, "atmosphere-blend": 0.9 });
   map.setLight({ anchor: "viewport", intensity: 0.35, position: [1.2, 200, 40] });
   addSatellite(map, satellite);
-  const hasBuildings = map.getStyle()?.layers?.some((l) => l.type === "fill-extrusion") ?? false;
-
+  const hasBuildings = map.getStyle().layers.some((l) => l.type === "fill-extrusion");
   if (!hasBuildings && map.getSource("openmaptiles")) {
     map.addLayer({
       id: "te-buildings",
@@ -173,7 +205,7 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
       },
     });
   }
-  map.addSource("te-stores", { type: "geojson", data: storeKits(stores, selected) });
+  map.addSource("te-stores", { type: "geojson", data: storeKits(stores, selected, plan, stand) });
   const brand: ExpressionSpecification = ["case", ["==", ["get", "selected"], 1], c.accentStrong, c.accent];
   map.addLayer({
     id: "te-stores",
@@ -181,16 +213,22 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
     source: "te-stores",
     paint: {
       "fill-extrusion-color": [
-        "match", ["get", "part"],
-        ["sign", "panel"], brand,
+        "case",
+        // A stand made from a model: its brand's colour.
+        ["all", ["match", ["get", "part"], ["stand", "empty"], true, false], ["!=", ["coalesce", ["get", "colour"], ""], ""]], ["to-color", ["get", "colour"]],
+        ["match", ["get", "part"],
+        ["sign", "panel", "stand"], brand,
+        "floor", c.floor,
+        ["wall", "cap"], c.cap,
+        "shelf", c.shelf,
+        "empty", c.empty,
         "canopy", c.canopy,
         "glass", c.glass,
         "roof", c.roof,
-        "cap", c.cap,
         "parking", c.parking,
         "bay", c.bay,
         "pole", c.pole,
-        c.hall,
+        c.hall],
       ],
       "fill-extrusion-base": ["get", "base"],
       "fill-extrusion-height": ["get", "height"],
@@ -203,6 +241,10 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
 /** Lucide's "triangle-alert" (ISC licence), for markers built outside React. */
 const WARNING_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+
+/** Lucide's "store" (ISC licence): a catalog store nobody works at that day. */
+const STORE_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/></svg>';
 
 /** A small pin for the guide: where a cover candidate works, or "You". Not focusable: the panel lists the same. */
 function guidePin(pin: MapGuide["pins"][number]) {
@@ -222,6 +264,10 @@ function guidePin(pin: MapGuide["pins"][number]) {
 }
 
 const SVG = "http://www.w3.org/2000/svg";
+
+/** The pin in the middle of the map while a stand is placed: a ring and a dot, in the petrol primary colour. */
+const CROSSHAIR =
+  '<svg width="44" height="44" viewBox="0 0 44 44" fill="none" class="text-primary drop-shadow"><circle cx="22" cy="22" r="13" stroke="currentColor" stroke-width="3"/><circle cx="22" cy="22" r="3.5" fill="currentColor"/><path d="M22 2v8M22 34v8M2 22h8M34 22h8" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>';
 
 /** Lines and labels of the guide, in screen space (redrawn as the camera moves), between the photo and the markers. */
 function drawGuide(svg: SVGSVGElement, m: MapLibreMap, guide: MapGuide | null) {
@@ -317,11 +363,11 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
     faces.append(more);
   }
   if (!s.members.length) {
-    // Nobody there that day: a warning sign instead of faces (the caption and the label say it in words).
+    // Nobody there that day: a warning sign for a gap, a store sign for a catalog store (the caption says it in words).
     const sign = document.createElement("span");
     sign.setAttribute("aria-hidden", "true");
-    sign.className = "grid size-8 place-items-center rounded-pill bg-card text-warning";
-    sign.innerHTML = WARNING_ICON;
+    sign.className = cn("grid size-8 place-items-center rounded-pill bg-card", s.uncovered ? "text-warning" : "text-muted-foreground");
+    sign.innerHTML = s.uncovered ? WARNING_ICON : STORE_ICON;
     faces.append(sign);
   }
   button.append(faces);
@@ -332,7 +378,7 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
     badge.textContent = String(stop);
     button.append(badge);
   }
-  if (live && !s.uncovered) {
+  if (live && !s.uncovered && s.members.length) {
     // "Live" dot: the ping is transform/opacity only and stops with reduced motion.
     const dot = document.createElement("span");
     dot.setAttribute("aria-hidden", "true");
@@ -359,8 +405,52 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
   return outer;
 }
 
+/**
+ * A stand on the store plan: the avatars of who works there that day and the stand's name, or a dashed "nobody" tag.
+ * Focusable, labelled; the panel beside or under the map lists the same stands.
+ */
+function standElement(s: Stand, index: number, label: string, text: string, live: boolean, onClick: () => void) {
+  const outer = document.createElement("div");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.setAttribute("aria-label", label);
+  button.dataset.empty = String(!s.members.length);
+  button.style.animationDelay = `${index * 70}ms`;
+  button.className =
+    "flex min-h-11 min-w-11 items-center gap-1.5 rounded-pill border border-border bg-card py-1 pe-3 ps-1 text-xs font-semibold text-card-foreground shadow-[var(--shadow-float)] transition-transform duration-[var(--dur-fast)] hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring data-[selected=true]:scale-110 data-[selected=true]:border-2 data-[selected=true]:border-primary data-[empty=true]:border-dashed data-[empty=true]:border-input data-[empty=true]:ps-3 data-[empty=true]:text-muted-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-75 motion-safe:fill-mode-backwards motion-safe:duration-300";
+  if (s.members.length) {
+    const faces = document.createElement("span");
+    faces.className = "flex -space-x-2";
+    faces.setAttribute("aria-hidden", "true");
+    for (const m of s.members.slice(0, 2)) {
+      const face = document.createElement("span");
+      face.className = cn("grid size-8 place-items-center rounded-pill text-xs font-bold ring-2 ring-card", live ? "bg-success-soft text-success" : "bg-info-soft text-info");
+      face.textContent = initials(m.promoter.name);
+      faces.append(face);
+    }
+    if (s.members.length > 2) {
+      const more = document.createElement("span");
+      more.className = "grid size-8 place-items-center rounded-pill bg-muted text-xs font-bold ring-2 ring-card";
+      more.textContent = `+${s.members.length - 2}`;
+      faces.append(more);
+    }
+    button.append(faces);
+  }
+  const caption = document.createElement("span");
+  caption.setAttribute("aria-hidden", "true");
+  caption.className = "max-w-32 truncate";
+  caption.textContent = text;
+  button.append(caption);
+  button.addEventListener("click", (e) => {
+    e.stopPropagation();
+    onClick();
+  });
+  outer.append(button);
+  return outer;
+}
+
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText, placing, onAim, snap = null, entering, onEntered }: StoreMapProps) {
   const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
@@ -369,13 +459,15 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
   const photoOverlay = React.useRef<Google3D | null>(null);
   const [touring, setTouring] = React.useState(false);
   const stopTour = React.useRef<(() => void) | null>(null);
-  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide });
+  const current = stores.find((s) => s.key === selected) ?? null;
+  const plan = React.useMemo(() => (inside && current ? storePlan(current, null) : null), [inside, current]);
+  const latest = React.useRef({ stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand, onAim, onEntered });
   const { resolvedTheme } = useTheme();
   const theme = resolvedTheme === "dark" ? "dark" : "light";
   const [ready, setReady] = React.useState(false);
 
   React.useEffect(() => {
-    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide };
+    latest.current = { stores, selected, onSelect, onUnavailable, satellite, layer, onCredits, onPhotoFailed, guide, plan, stand, onStand, onAim, onEntered };
   });
 
   const orderKey = guide ? JSON.stringify(guide.order) : "";
@@ -414,8 +506,8 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     m.on("style.load", () => {
       // Again after each theme switch.
       const now = latest.current;
-      addLayers(m, now.stores, now.selected, signs.current, now.satellite);
-      focusBuildings(m, now.stores.some((x) => x.key === now.selected), now.satellite);
+      addLayers(m, now.stores, now.selected, now.plan, now.stand, signs.current, now.satellite);
+      focusBuildings(m, now.plan ? "plan" : now.stores.some((x) => x.key === now.selected), now.satellite);
     });
     m.once("load", () => {
       loaded = true;
@@ -430,6 +522,9 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
       placed.clear();
       m.remove();
       map.current = null;
+      // Leaving the page and coming back (Next keeps it, hidden, and runs this effect again) builds a new map: nothing
+      // may touch it before its style has loaded.
+      setReady(false);
     };
   }, []);
 
@@ -451,9 +546,10 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     stores.forEach((s, i) => {
       const el = markerElement(s, i, markerLabel(s), markerText(s), live, layer === "photo", latest.current.guide?.order[s.key], () => latest.current.onSelect(s.key));
       placed.set(s.key, new Marker({ element: el, anchor: "bottom", offset: s.key === latest.current.selected ? LIFTED : OFFSET }).setLngLat([s.lng, s.lat]).addTo(m));
+      el.hidden = Boolean(latest.current.plan) && s.key === latest.current.selected;
     });
-    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(stores, latest.current.selected));
-    signs.current?.setStores(stores);
+    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(stores, latest.current.selected, latest.current.plan, latest.current.stand));
+    signs.current?.setStores(signedStores(stores, latest.current.selected, latest.current.plan));
     photoOverlay.current?.setStores(photoStores(stores, latest.current.selected));
   }, [stores, ready, live, layer, markerLabel, markerText, orderKey]);
 
@@ -493,7 +589,7 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     const m = map.current;
     if (!m || !ready || !m.getLayer("te-satellite")) return;
     m.setLayoutProperty("te-satellite", "visibility", satellite ? "visible" : "none");
-    focusBuildings(m, latest.current.stores.some((x) => x.key === latest.current.selected), satellite);
+    focusBuildings(m, latest.current.plan ? "plan" : latest.current.stores.some((x) => x.key === latest.current.selected), satellite);
   }, [satellite, ready]);
 
   // "3D photo": Google's photorealistic tiles in a layer right above the map canvas and below the markers, moved with
@@ -547,14 +643,17 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     const m = map.current;
     if (!m || !ready) return;
     const list = latest.current.stores;
+    const open = latest.current.plan;
     for (const [key, mk] of markers.current) {
       const button = mk.getElement().firstElementChild as HTMLElement | null;
       if (!button) continue;
       button.dataset.selected = String(key === selected);
       mk.setOffset(key === selected ? LIFTED : OFFSET);
+      mk.getElement().hidden = Boolean(open) && key === selected; // its stands take its place
     }
-    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(list, selected));
-    focusBuildings(m, Boolean(list.find((x) => x.key === selected)), latest.current.satellite);
+    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(list, selected, open, latest.current.stand));
+    signs.current?.setStores(signedStores(list, selected, open));
+    focusBuildings(m, open ? "plan" : Boolean(list.find((x) => x.key === selected)), latest.current.satellite);
     photoOverlay.current?.setStores(photoStores(list, selected));
 
     const still = reducedMotion();
@@ -575,6 +674,21 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     }
 
     const s = list.find((x) => x.key === selected);
+    if (s && open) {
+      // Store plan: the whole floor from above the entrance (the shop front at the bottom), above the phone sheet.
+      const bounds = new LngLatBounds();
+      for (const p of open.outline) bounds.extend(p);
+      const height = m.getContainer().clientHeight;
+      const sheet = hasSheet() ? Math.round(height * 0.45) : 0;
+      m.setPadding(NO_PADDING);
+      const view = { pitch: PLAN_PITCH, bearing: storeShape(s).bearing };
+      // Fit with even padding (uneven padding makes cameraForBounds step far back), then make room for the sheet.
+      const camera = m.cameraForBounds(bounds, { padding: sheet ? 24 : 48, maxZoom: 21, ...view });
+      if (!camera) return;
+      const zoom = (camera.zoom ?? 18) - Math.log2(height / Math.max(1, height - sheet));
+      m.easeTo({ center: camera.center, zoom, ...view, padding: { ...NO_PADDING, bottom: sheet }, duration: still ? 0 : 1200 });
+      return;
+    }
     if (s) {
       // Keep the store in the part of the map the sheet does not cover.
       const padding = hasSheet() ? { ...NO_PADDING, bottom: Math.round(m.getContainer().clientHeight * 0.36) } : NO_PADDING;
@@ -626,7 +740,128 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     if (still) m.jumpTo(target);
     else if (first) m.flyTo({ ...target, duration: 2800, curve: 1.6 });
     else m.easeTo({ ...target, duration: 1000 });
-  }, [selected, ready, storeKeys, fitNonce, layer, guideId]);
+  }, [selected, ready, storeKeys, fitNonce, layer, guideId, plan]);
+
+  // Stands of the open store plan: avatars on each stand, rebuilt with the plan (another day, other promoters).
+  const stands = React.useRef<Map<string, Marker>>(new Map());
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !plan) return;
+    const placed = stands.current;
+    plan.stands.forEach((s, i) => {
+      const el = standElement(s, i, standLabel(s), standText(s), live, () => latest.current.onStand(s.key));
+      placed.set(s.key, new Marker({ element: el, anchor: "bottom", offset: [0, -4] }).setLngLat(s.at).addTo(m));
+    });
+    // Stands a few metres apart are closer than their tags on screen: the tag further back moves up until it is clear.
+    const declutter = () => {
+      const taken: { l: number; r: number; t: number; b: number }[] = [];
+      const items = plan.stands
+        .map((s) => ({ p: m.project(s.at), mk: placed.get(s.key)! }))
+        .sort((a, b) => b.p.y - a.p.y); // nearest the camera first
+      for (const { p, mk } of items) {
+        const { width, height } = mk.getElement().getBoundingClientRect();
+        const box = (lift: number) => ({ l: p.x - width / 2, r: p.x + width / 2, b: p.y - 4 - lift, t: p.y - 4 - lift - height });
+        let lift = 0;
+        while (lift < 240 && taken.some((o) => { const n = box(lift); return n.l < o.r && n.r > o.l && n.t < o.b && n.b > o.t; })) lift += 6;
+        taken.push(box(lift));
+        mk.setOffset([0, -4 - lift]);
+      }
+    };
+    const frame = requestAnimationFrame(declutter); // once the tags have their size
+    m.on("move", declutter);
+    return () => {
+      cancelAnimationFrame(frame);
+      m.off("move", declutter);
+      for (const mk of placed.values()) mk.remove();
+      placed.clear();
+    };
+  }, [plan, ready, live, standLabel, standText]);
+
+  // The picked stand: darker block, raised avatar tag.
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !plan) return;
+    for (const [key, mk] of stands.current) {
+      const button = mk.getElement().firstElementChild as HTMLElement | null;
+      if (button) button.dataset.selected = String(key === stand);
+      mk.getElement().style.zIndex = key === stand ? "1" : ""; // the picked stand's tag above its neighbours
+    }
+    (m.getSource("te-stores") as GeoJSONSource | undefined)?.setData(storeKits(latest.current.stores, latest.current.selected, plan, stand));
+    // Close enough to read the stand and its neighbours, even in a big store.
+    const at = plan.stands.find((s) => s.key === stand)?.at;
+    if (!at) return;
+    const padding = hasSheet() ? { ...NO_PADDING, bottom: Math.round(m.getContainer().clientHeight * 0.45) } : NO_PADDING; // above the phone sheet
+    m.easeTo({ center: at, zoom: Math.max(m.getZoom(), 19), padding, duration: reducedMotion() ? 0 : 800 });
+  }, [stand, plan, ready]);
+
+  // Walking in: a short dive to the shop entrance at street level, then the walk-through takes over.
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !entering || !current) return;
+    const go = () => latest.current.onEntered();
+    if (reducedMotion()) {
+      go();
+      return;
+    }
+    const shape = storeShape(current);
+    m.flyTo({ center: shape.focus, zoom: Math.min(21.5, shape.zoom + 2.4), pitch: 76, bearing: shape.bearing, padding: NO_PADDING, duration: 1400 });
+    m.once("moveend", go);
+    return () => {
+      m.off("moveend", go);
+    };
+  }, [entering, ready, current]);
+
+  // Placing a stand (S4-7): a pin in the middle of the map; a tap on the map brings that spot under it, and after each
+  // move the parent learns where the pin is on the plan (or that it is outside the store).
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !placing || !current) return;
+    const el = document.createElement("div");
+    el.setAttribute("aria-hidden", "true");
+    el.className = "pointer-events-none grid size-11 place-items-center";
+    el.innerHTML = CROSSHAIR;
+    const pin = new Marker({ element: el, anchor: "center" }).setLngLat(m.getCenter()).addTo(m);
+    const tag = stands.current.get(latest.current.stand ?? "")?.getElement(); // the stand being placed: the pin shows it
+    if (tag) tag.hidden = true;
+    const follow = () => pin.setLngLat(m.getCenter());
+    const aim = () => latest.current.onAim(m.getCenter().toArray() as [number, number]);
+    const tap = (e: { lngLat: { lng: number; lat: number } }) => m.easeTo({ center: [e.lngLat.lng, e.lngLat.lat], duration: reducedMotion() ? 0 : 300 });
+    m.getCanvasContainer().classList.add("te-placing");
+    // Start on the stand, close up; the pin is the middle of the part of the map the phone sheet leaves visible.
+    const sheet = hasSheet() ? Math.round(m.getContainer().clientHeight * 0.45) : 0;
+    const from = latest.current.plan?.stands.find((x) => x.key === latest.current.stand)?.at ?? m.getCenter();
+    m.easeTo({ center: from, zoom: Math.max(m.getZoom(), 19), padding: { ...NO_PADDING, bottom: sheet }, duration: reducedMotion() ? 0 : 800 });
+    // A phone turned or a window resized while placing: keep the pin above the sheet, where the PM can see it.
+    const resize = () => m.easeTo({ padding: { ...NO_PADDING, bottom: hasSheet() ? Math.round(m.getContainer().clientHeight * 0.45) : 0 }, duration: 0 });
+    follow();
+    aim();
+    m.on("move", follow);
+    m.on("moveend", aim);
+    m.on("click", tap);
+    m.on("resize", resize);
+    return () => {
+      m.off("move", follow);
+      m.off("moveend", aim);
+      m.off("click", tap);
+      m.off("resize", resize);
+      m.getCanvasContainer().classList.remove("te-placing");
+      if (tag) tag.hidden = false;
+      pin.remove();
+    };
+  }, [placing, ready, current]);
+
+  // The free spot the stand goes to when the pin is somewhere it can't stand: a dashed ring, so the PM sees it first.
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !placing || !snap) return;
+    const el = document.createElement("div");
+    el.setAttribute("aria-hidden", "true");
+    el.className = "pointer-events-none size-10 rounded-full border-[3px] border-dashed border-primary bg-primary/15";
+    const ring = new Marker({ element: el, anchor: "center" }).setLngLat(snap).addTo(m);
+    return () => {
+      ring.remove();
+    };
+  }, [placing, ready, snap]);
 
   return (
     // MapLibre's CSS makes its container `position: relative`, so the container fills a positioned wrapper instead.

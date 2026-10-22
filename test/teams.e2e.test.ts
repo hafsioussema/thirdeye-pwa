@@ -2,7 +2,10 @@ import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
 import { PATCH as endRoute } from '@/app/api/teams/assignments/[id]/end/route';
+import { PATCH as updateRoute } from '@/app/api/teams/assignments/[id]/route';
 import { POST as replaceRoute } from '@/app/api/teams/assignments/[id]/replace/route';
+import { PATCH as spotRoute } from '@/app/api/teams/assignments/[id]/spot/route';
+import { GET as listInspectionsRoute, POST as saveInspectionRoute } from '@/app/api/teams/inspections/route';
 import { POST as assignRoute } from '@/app/api/teams/assignments/route';
 import { GET as availableRoute } from '@/app/api/teams/available-promoters/route';
 import { GET as myTeamRoute } from '@/app/api/teams/me/route';
@@ -11,6 +14,7 @@ import { connectDb } from '@/lib/db';
 import { addDays, dayString, today } from '@/lib/teams/days';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
+import { StoreInspection } from '@/models/StoreInspection';
 import { TeamAssignment } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
@@ -27,9 +31,15 @@ async function loginAs(email: string) {
 const myTeam = (c: Client) => c.call(myTeamRoute, 'GET', '/api/teams/me');
 const available = (c: Client, qs = '') => c.call(availableRoute, 'GET', `/api/teams/available-promoters${qs}`);
 const assign = (c: Client, body: Record<string, unknown>) => c.call(assignRoute, 'POST', '/api/teams/assignments', { body });
+const update = (c: Client, id: string, body: Record<string, unknown>) => c.call(updateRoute, 'PATCH', `/api/teams/assignments/${id}`, { params: { id }, body });
 const end = (c: Client, id: string) => c.call(endRoute, 'PATCH', `/api/teams/assignments/${id}/end`, { params: { id } });
 const replace = (c: Client, id: string, body: Record<string, unknown>) =>
   c.call(replaceRoute, 'POST', `/api/teams/assignments/${id}/replace`, { params: { id }, body });
+const setSpot = (c: Client, id: string, body: Record<string, unknown>) =>
+  c.call(spotRoute, 'PATCH', `/api/teams/assignments/${id}/spot`, { params: { id }, body });
+const inspections = (c: Client) => c.call(listInspectionsRoute, 'GET', '/api/teams/inspections');
+const inspect = (c: Client, body: Record<string, unknown>) => c.call(saveInspectionRoute, 'POST', '/api/teams/inspections', { body });
+const allOk = { stand: 'ok', stock: 'ok', signage: 'ok', promoter: 'ok' };
 
 /** A hired PM (logged in) and a hired promoter. */
 async function team() {
@@ -40,11 +50,11 @@ async function team() {
 
 beforeAll(async () => {
   await connectDb();
-  await Promise.all([User.init(), Session.init(), TeamAssignment.init()]);
+  await Promise.all([User.init(), Session.init(), TeamAssignment.init(), StoreInspection.init()]);
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({}), StoreInspection.deleteMany({})]);
 });
 
 describe('teams: access', () => {
@@ -56,6 +66,10 @@ describe('teams: access', () => {
       expect((await available(c)).status).toBe(403);
       expect((await assign(c, { promoterId: String(u._id), startsAt: day(1), endsAt: day(2) })).status).toBe(403);
       expect((await replace(c, String(u._id), { promoterId: String(u._id) })).status).toBe(403);
+      expect((await setSpot(c, String(u._id), { spot: { x: 0.5, y: 0.5 } })).status).toBe(403);
+      expect((await update(c, String(u._id), { endsAt: day(2) })).status).toBe(403);
+      expect((await inspections(c)).status).toBe(403);
+      expect((await inspect(c, { storeName: 'MG Maxi', location: { lat: 36.87, lng: 10.3 }, stands: [{ place: null, checks: allOk }] })).status).toBe(403);
     }
   });
 
@@ -64,7 +78,7 @@ describe('teams: access', () => {
     const sp = await makeUser(Role.SALES_PROMOTER, { hired: true });
     const c = await loginAs(pm.email);
     const someId = String(sp._id);
-    for (const res of [await myTeam(c), await available(c), await assign(c, { promoterId: someId, startsAt: day(1), endsAt: day(2) }), await replace(c, someId, { promoterId: someId })]) {
+    for (const res of [await myTeam(c), await available(c), await assign(c, { promoterId: someId, startsAt: day(1), endsAt: day(2) }), await replace(c, someId, { promoterId: someId }), await setSpot(c, someId, { spot: null }), await update(c, someId, { endsAt: day(2) }), await inspections(c), await inspect(c, { storeName: 'MG Maxi', location: { lat: 36.87, lng: 10.3 }, stands: [{ place: null, checks: allOk }] })]) {
       expect(res.status).toBe(403);
       expect(res.body.code).toBe('NOT_HIRED');
     }
@@ -78,7 +92,10 @@ describe('teams: access', () => {
     expect((await end(other, row.id)).status).toBe(404);
     const stranger = await makeUser(Role.SALES_PROMOTER, { email: 'stranger@test.dev', hired: true });
     expect((await replace(other, row.id, { promoterId: String(stranger._id) })).status).toBe(404);
+    expect((await setSpot(other, row.id, { spot: { x: 0.5, y: 0.5 } })).status).toBe(404);
+    expect((await update(other, row.id, { endsAt: day(5) })).status).toBe(404);
     expect((await TeamAssignment.findById(row.id).lean())!.cancelledAt).toBeFalsy();
+    expect(dayString((await TeamAssignment.findById(row.id).lean())!.endsAt)).toBe(day(3));
     expect(await TeamAssignment.countDocuments()).toBe(1);
   });
 });
@@ -195,6 +212,54 @@ describe('teams: assignments', () => {
   });
 });
 
+describe('teams: changing an assignment', () => {
+  const store = { storeName: 'Monoprix Express La Marsa', location: { lat: 36.889746, lng: 10.321257 } };
+
+  it('changes the days of a planned assignment and moves it to another stand of the store, with its spot', async () => {
+    const { pm, spId } = await team();
+    const otherId = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp2@test.dev', hired: true }))._id);
+    const placed = (await assign(pm, { promoterId: otherId, startsAt: day(0), endsAt: day(9), ...store, place: 'Ooredoo' })).body;
+    await setSpot(pm, placed.id, { spot: { x: 0.2, y: 0.4 } });
+    const row = (await assign(pm, { promoterId: spId, startsAt: day(2), endsAt: day(4), ...store, place: 'Aisle 7' })).body;
+
+    const res = await update(pm, row.id, { startsAt: day(3), endsAt: day(8), place: 'ooredoo' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ id: row.id, startsAt: day(3), endsAt: day(8), place: 'ooredoo', floorSpot: { x: 0.2, y: 0.4 }, storeName: store.storeName });
+    // No place: placed from its name again.
+    const none = await update(pm, row.id, { place: null });
+    expect(none.body).toMatchObject({ place: null, floorSpot: null });
+  });
+
+  it('keeps the first day of a started assignment and never goes into the past', async () => {
+    const { pm, spId } = await team();
+    const row = (await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(4) })).body;
+    expect((await update(pm, row.id, { startsAt: day(1) })).status).toBe(400); // started today
+    expect((await update(pm, row.id, { endsAt: day(-1) })).status).toBe(400);
+    expect((await update(pm, row.id, { endsAt: day(10) })).body).toMatchObject({ status: 'active', endsAt: day(10) }); // extended
+    expect((await update(pm, row.id, { startsAt: day(0), endsAt: day(0) })).body).toMatchObject({ startsAt: day(0), endsAt: day(0) }); // same first day is fine
+
+    const planned = (await assign(pm, { promoterId: String((await makeUser(Role.SALES_PROMOTER, { email: 'sp2@test.dev', hired: true }))._id), startsAt: day(3), endsAt: day(4) })).body;
+    expect((await update(pm, planned.id, { startsAt: day(-1) })).status).toBe(400);
+    expect((await update(pm, planned.id, { startsAt: day(5) })).status).toBe(400); // after its last day
+  });
+
+  it("refuses days that overlap the promoter's other assignment, ended assignments and smuggled fields", async () => {
+    const { pm, spId } = await team();
+    const first = (await assign(pm, { promoterId: spId, startsAt: day(1), endsAt: day(2) })).body;
+    const second = (await assign(pm, { promoterId: spId, startsAt: day(5), endsAt: day(6) })).body;
+    const clash = await update(pm, first.id, { endsAt: day(5) });
+    expect(clash.status).toBe(409);
+    expect(clash.body.code).toBe('ASSIGNMENT_CONFLICT');
+    expect((await update(pm, first.id, { endsAt: day(4) })).status).toBe(200);
+    expect((await update(pm, second.id, { promoterId: spId })).status).toBe(400);
+    expect((await update(pm, second.id, { storeName: 'Elsewhere' })).status).toBe(400);
+    expect((await update(pm, second.id, {})).status).toBe(400);
+    expect((await update(pm, 'nope', { endsAt: day(9) })).status).toBe(400);
+    await end(pm, second.id); // planned: cancelled
+    expect((await update(pm, second.id, { endsAt: day(9) })).status).toBe(409);
+  });
+});
+
 describe('teams: replacement', () => {
   const store = { storeName: 'Monoprix Express La Marsa', location: { lat: 36.889746, lng: 10.321257 }, place: 'Aisle 7' };
 
@@ -259,6 +324,123 @@ describe('teams: replacement', () => {
     const applicant = await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
     expect((await replace(pm, id, { promoterId: String(applicant._id) })).status).toBe(404);
     expect(await TeamAssignment.countDocuments()).toBe(1);
+  });
+});
+
+describe('teams: stands on the store plan', () => {
+  const store = { storeName: 'Monoprix Express La Marsa', location: { lat: 36.889746, lng: 10.321257 } };
+
+  it('places a stand for every current promoter on it, and only on it', async () => {
+    const { pm, spId } = await team();
+    const otherId = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp2@test.dev', hired: true }))._id);
+    const thirdId = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp3@test.dev', hired: true }))._id);
+    const a = (await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(3), ...store, place: 'Aisle 7' })).body;
+    const b = (await assign(pm, { promoterId: otherId, startsAt: day(4), endsAt: day(6), ...store, place: 'aisle 7' })).body; // same stand, other spelling
+    const c = (await assign(pm, { promoterId: thirdId, startsAt: day(0), endsAt: day(3), ...store, place: 'Entrance' })).body;
+
+    const res = await setSpot(pm, a.id, { spot: { x: 0.25, y: 0.8 } });
+    expect(res.status).toBe(200);
+    expect(res.body.map((m: { id: string }) => m.id).sort()).toEqual([a.id, b.id].sort());
+    const list: { id: string; floorSpot: unknown }[] = (await myTeam(pm)).body;
+    const spotOf = (id: string) => list.find((m) => m.id === id)!.floorSpot;
+    expect(spotOf(a.id)).toEqual({ x: 0.25, y: 0.8 });
+    expect(spotOf(b.id)).toEqual({ x: 0.25, y: 0.8 });
+    expect(spotOf(c.id)).toBeNull();
+
+    // A newcomer on that stand stands there too; a replacement keeps the spot.
+    const fourthId = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp4@test.dev', hired: true }))._id);
+    const d = (await assign(pm, { promoterId: fourthId, startsAt: day(7), endsAt: day(8), ...store, place: 'Aisle 7' })).body;
+    expect(d.floorSpot).toEqual({ x: 0.25, y: 0.8 });
+    const fifthId = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp5@test.dev', hired: true }))._id);
+    expect((await replace(pm, a.id, { promoterId: fifthId, from: day(1) })).body.replacement.floorSpot).toEqual({ x: 0.25, y: 0.8 });
+
+    // null: back to placing it from its name.
+    const reset = await setSpot(pm, b.id, { spot: null });
+    expect(reset.status).toBe(200);
+    expect(reset.body.every((m: { floorSpot: unknown }) => m.floorSpot === null)).toBe(true);
+  });
+
+  it('refuses bad spots, smuggled fields, finished assignments and assignments without a store', async () => {
+    const { pm, spId } = await team();
+    const row = (await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(2), ...store, place: 'Aisle 2' })).body;
+    expect((await setSpot(pm, row.id, { spot: { x: 1.2, y: 0.5 } })).status).toBe(400);
+    expect((await setSpot(pm, row.id, { spot: { x: 0.5 } })).status).toBe(400);
+    expect((await setSpot(pm, row.id, {})).status).toBe(400);
+    expect((await setSpot(pm, row.id, { spot: { x: 0.5, y: 0.5 }, projectManagerId: spId })).status).toBe(400);
+    expect((await setSpot(pm, 'nope', { spot: null })).status).toBe(400);
+
+    await TeamAssignment.updateOne({ _id: row.id }, { $set: { startsAt: addDays(today(), -5), endsAt: addDays(today(), -1) } });
+    expect((await setSpot(pm, row.id, { spot: { x: 0.5, y: 0.5 } })).status).toBe(409); // finished
+
+    const otherId = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp2@test.dev', hired: true }))._id);
+    const noStore = (await assign(pm, { promoterId: otherId, startsAt: day(1), endsAt: day(2), place: 'Aisle 2' })).body;
+    expect((await setSpot(pm, noStore.id, { spot: { x: 0.5, y: 0.5 } })).status).toBe(409);
+  });
+
+  it("never moves another PM's stand at the same store", async () => {
+    const { pm, spId } = await team();
+    const other = await loginAs((await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true })).email);
+    const theirSp = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp2@test.dev', hired: true }))._id);
+    const mine = (await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(2), ...store, place: 'Aisle 7' })).body;
+    const theirs = (await assign(other, { promoterId: theirSp, startsAt: day(0), endsAt: day(2), ...store, place: 'Aisle 7' })).body;
+    expect((await setSpot(pm, mine.id, { spot: { x: 0.1, y: 0.1 } })).body).toHaveLength(1);
+    expect((await myTeam(other)).body.find((m: { id: string }) => m.id === theirs.id).floorSpot).toBeNull();
+  });
+});
+
+describe('teams: store inspections', () => {
+  const store = { storeName: 'Monoprix Express La Marsa', location: { lat: 36.889746, lng: 10.321257 } };
+
+  it("saves today's checks of a store with who worked on each stand, and updates them the same day", async () => {
+    const { pm, spId } = await team();
+    await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(3), ...store, place: 'Aisle 7' });
+    const res = await inspect(pm, {
+      ...store,
+      stands: [
+        { place: 'aisle 7', checks: { ...allOk, stock: 'issue' }, note: 'Shelf half empty' },
+        { place: 'Entrance', checks: { stand: 'ok', stock: null, signage: null, promoter: 'issue' } },
+      ],
+    });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ day: day(0), storeName: store.storeName, issues: 2 });
+    expect(res.body.stands[0]).toMatchObject({ place: 'aisle 7', note: 'Shelf half empty', promoters: [{ id: spId, name: Role.SALES_PROMOTER }] });
+    expect(res.body.stands[1].promoters).toEqual([]); // nobody on the entrance stand today
+    expect(JSON.stringify(res.body)).not.toMatch(/phone|email|passwordHash/);
+
+    // Again the same day: one inspection, updated.
+    const again = await inspect(pm, { ...store, stands: [{ place: 'Aisle 7', checks: allOk }] });
+    expect(again.body.id).toBe(res.body.id);
+    expect(again.body.issues).toBe(0);
+    const list = await inspections(pm);
+    expect(list.status).toBe(200);
+    expect(list.body).toHaveLength(1);
+  });
+
+  it("refuses a store that is not the caller's, bad checks and smuggled fields", async () => {
+    const { pm, spId } = await team();
+    await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(3), ...store, place: 'Aisle 7' });
+    const ok = { ...store, stands: [{ place: 'Aisle 7', checks: allOk }] };
+    expect((await inspect(pm, { ...ok, storeName: 'Somewhere else' })).status).toBe(404);
+    expect((await inspect(pm, { ...ok, stands: [{ place: 'Aisle 7', checks: { ...allOk, stock: 'maybe' } }] })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, stands: [{ place: 'Aisle 7', checks: { stand: 'ok' } }] })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, stands: [{ place: 'Aisle 7', checks: allOk, note: 'x'.repeat(281) }] })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, stands: [] })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, projectManagerId: spId })).status).toBe(400);
+    expect((await inspect(pm, { ...ok, stands: [{ place: 'Aisle 7', checks: allOk, promoterIds: [spId] }] })).status).toBe(400);
+  });
+
+  it("never shows or touches another PM's inspections, even at the same store", async () => {
+    const { pm, spId } = await team();
+    const other = await loginAs((await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true })).email);
+    const theirSp = String((await makeUser(Role.SALES_PROMOTER, { email: 'sp2@test.dev', hired: true }))._id);
+    await assign(pm, { promoterId: spId, startsAt: day(0), endsAt: day(2), ...store, place: 'Aisle 7' });
+    await assign(other, { promoterId: theirSp, startsAt: day(0), endsAt: day(2), ...store, place: 'Aisle 7' });
+    const mine = (await inspect(pm, { ...store, stands: [{ place: 'Aisle 7', checks: allOk }] })).body;
+    const theirs = (await inspect(other, { ...store, stands: [{ place: 'Aisle 7', checks: { ...allOk, promoter: 'issue' } }] })).body;
+    expect(theirs.id).not.toBe(mine.id);
+    expect(theirs.stands[0].promoters.map((p: { id: string }) => p.id)).toEqual([theirSp]);
+    expect((await inspections(pm)).body.map((i: { id: string }) => i.id)).toEqual([mine.id]);
+    expect((await inspections(other)).body.map((i: { id: string }) => i.id)).toEqual([theirs.id]);
   });
 });
 

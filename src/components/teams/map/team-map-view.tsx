@@ -1,20 +1,24 @@
 "use client";
 
-import { Building2, Globe, List, MapIcon, MapPinned, Maximize, Route, TriangleAlert, X } from "lucide-react";
+import { Building2, Globe, List, MapIcon, MapPinned, Maximize, Route, ScanEye, TriangleAlert, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
+import type { CatalogStore } from "@/lib/stores/schemas";
 import type { Candidate } from "@/lib/teams/cover";
 import { type MapStore, nextDays, storeKey, storesOnDay, worksOn } from "@/lib/teams/map";
 import type { TeamMember } from "@/lib/teams/schemas";
 import { planVisits } from "@/lib/teams/visits";
 import { cn } from "@/lib/utils";
 import { formatKm, initials } from "../format";
+import { AddStoreDialog } from "./add-store-dialog";
 import { CoverPanel, SAME_STORE_KM } from "./cover-panel";
 import type { PhotoAccess } from "./google-3d";
+import { lngLatOfSpot, placementAt, type Stand } from "./store-floor";
 import type { MapGuide, MapLayer } from "./store-map";
 import { CoverHint, DirectionsLink, MemberRow, StoreCount, StoreList } from "./store-list";
+import { StorePlanPanel } from "./store-plan";
 import { VisitPlan } from "./visit-plan";
 
 function MapLoading() {
@@ -28,6 +32,18 @@ function MapLoading() {
 
 // MapLibre (WebGL, ~200 kB gzip) is only downloaded on this screen, never with the rest of the app.
 const StoreMap = dynamic(() => import("./store-map").then((m) => m.StoreMap), { ssr: false, loading: MapLoading });
+
+function WalkLoading() {
+  const t = useTranslations("App.teams.map");
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-background" role="status">
+      <span className="text-muted-foreground">{t("walk.loading")}</span>
+    </div>
+  );
+}
+
+// three.js and the walk-through are downloaded only when the PM walks into a store.
+const StoreWalk = dynamic(() => import("./walk/store-walk"), { ssr: false, loading: WalkLoading });
 
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
 const dayNumber = new Intl.DateTimeFormat("en-GB", { day: "numeric", timeZone: "UTC" });
@@ -94,7 +110,7 @@ function initialFocus(members: TeamMember[], days: string[], focus: string | nul
  * Team map: pick a day of the coming week, see who works where on a real 3D map, with the list beside it (desktop)
  * or a Map / List switch (phone).
  */
-export function TeamMapView({ members, today, focus, photo: photoAccess }: { members: TeamMember[]; today: string; focus: string | null; photo: PhotoAccess | null }) {
+export function TeamMapView({ members, catalog, today, focus, photo: photoAccess }: { members: TeamMember[]; catalog: CatalogStore[]; today: string; focus: string | null; photo: PhotoAccess | null }) {
   const t = useTranslations("App.teams.map");
   const days = React.useMemo(() => nextDays(today), [today]);
   const start = React.useMemo(() => initialFocus(members, days, focus), [members, days, focus]);
@@ -103,11 +119,18 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   const [view, setView] = React.useState<"map" | "list">("map");
   const [unavailable, setUnavailable] = React.useState(false);
   const [fitNonce, setFitNonce] = React.useState(0);
+  // Store plan (S4-6): the chosen store opened up, with its stands and who works on each.
+  const [inside, setInside] = React.useState(false);
+  const [stand, setStand] = React.useState<string | null>(null);
+  // Placing a stand on the plan (S4-7): which one, and where the pin in the middle of the map is.
+  const [placing, setPlacing] = React.useState<string | null>(null);
+  const [aim, setAim] = React.useState<[number, number] | null>(null);
+  // Walking in the store: the camera dives to the entrance on the map, then the walk-through opens.
+  const [walk, setWalk] = React.useState<"entering" | "open" | null>(null);
+  const [walkLost, setWalkLost] = React.useState(false);
   const saved = React.useSyncExternalStore(layerStore.subscribe, layerStore.get, () => "map" as MapLayer);
-  const layer: MapLayer = saved === "photo" && !photoAccess ? "map" : saved; // "3D photo" only when access is configured
   const [credits, setCredits] = React.useState("");
   const [photoFailed, setPhotoFailed] = React.useState<false | "load" | "lost">(false);
-  const photo = layer === "photo";
   const mapBox = React.useRef<HTMLDivElement>(null);
   const wide = React.useSyncExternalStore(wideStore.subscribe, wideStore.get, () => false);
   const [task, setTask] = React.useState<Task | null>(null);
@@ -116,10 +139,13 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   // The PM's position for the visit plan: asked only when they tap "Plan my visits", kept in this page only.
   const [here, setHere] = React.useState<{ lat: number; lng: number } | "locating" | null>(null);
 
-  const { stores, unpinned } = React.useMemo(() => storesOnDay(members, day), [members, day]);
+  const { stores, unpinned } = React.useMemo(() => storesOnDay(members, day, catalog), [members, day, catalog]);
   const perDay = React.useMemo(() => days.map((d) => members.filter((m) => worksOn(m, d)).length), [days, members]);
   const gapsPerDay = React.useMemo(() => days.map((d) => storesOnDay(members, d).stores.filter((s) => s.uncovered).length), [days, members]);
   const current = stores.find((s) => s.key === picked) ?? null;
+  // Where the stand being placed goes: the pin's spot, or the nearest free one (placement.ts).
+  const placement = React.useMemo(() => (placing && aim && current ? placementAt(current, placing, aim) : null), [placing, aim, current]);
+  const snap = React.useMemo(() => (current && placement?.problem ? lngLatOfSpot(current, placement.spot) : null), [current, placement]);
   const selected = current?.key ?? null; // a store nobody works at that day is not selected
   const live = day === today;
   const people = stores.reduce((n, s) => n + s.members.length, 0) + unpinned.length;
@@ -127,23 +153,53 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
   const gaps = stores.filter((s) => s.uncovered).length;
   const dayName = live ? t("today") : longDay.format(asDate(day));
   const position = here && here !== "locating" ? here : null;
-  const visitable = React.useMemo(() => stores.filter((s) => !s.uncovered), [stores]);
+  const visitable = React.useMemo(() => stores.filter((s) => !s.uncovered && s.members.length > 0), [stores]);
   const plan = React.useMemo(() => planVisits(visitable, position), [visitable, position]);
   const cover = task?.kind === "cover" && current?.key === task.store ? task : null;
   const visits = task?.kind === "visits" && plan.stops.length > 0;
+  const planOpen = inside && current !== null && !task;
+  // "3D photo" only when access is configured, and not on the store plan: the inside of a store is not in the photo.
+  const layer: MapLayer = saved === "photo" && (!photoAccess || planOpen) ? "map" : saved;
+  const photo = layer === "photo";
 
   const markerLabel = React.useCallback(
-    (s: MapStore) => (s.uncovered ? t("markerUncovered", { store: s.name }) : t("marker", { store: s.name, count: s.members.length, state: live ? "duty" : "working" })),
+    (s: MapStore) => (s.uncovered ? t("markerUncovered", { store: s.name }) : !s.members.length ? t("markerEmpty", { store: s.name }) : t("marker", { store: s.name, count: s.members.length, state: live ? "duty" : "working" })),
     [t, live],
   );
-  const markerText = React.useCallback((s: MapStore) => (s.uncovered ? t("needsCover") : t(live ? "onDuty" : "working", { count: s.members.length })), [t, live]);
+  const markerText = React.useCallback((s: MapStore) => (s.uncovered ? t("needsCover") : !s.members.length ? t("noPromoter") : t(live ? "onDuty" : "working", { count: s.members.length })), [t, live]);
+  const standLabel = React.useCallback(
+    (s: Stand) => (s.members.length ? t("plan.standLabel", { place: s.place ?? t("plan.noPlace"), names: s.members.map((m) => m.promoter.name).join(", ") }) : t("plan.standEmpty", { place: s.place ?? t("plan.noPlace") })),
+    [t],
+  );
+  const standText = React.useCallback((s: Stand) => s.place ?? t("plan.noPlace"), [t]);
   const onUnavailable = React.useCallback(() => setUnavailable(true), []);
   const select = React.useCallback((key: string) => {
     setPicked(key);
     setView("map");
     setTask(null);
+    setInside(false);
+    setStand(null);
+    setPlacing(null);
+  }, []);
+  const seeInside = React.useCallback((key: string) => {
+    setPicked(key);
+    setView("map");
+    setTask(null);
+    setInside(true);
+    setStand(null);
+  }, []);
+  const leaveInside = React.useCallback(() => {
+    setInside(false);
+    setStand(null);
+    setPlacing(null);
+  }, []);
+  const place = React.useCallback((key: string | null) => {
+    setPlacing(key);
+    if (key) setStand(key); // the camera goes to the stand first
   }, []);
   const startCover = React.useCallback((key: string, member: TeamMember | null) => {
+    setInside(false);
+    setPlacing(null);
     setPicked(key);
     setView("map");
     setNotice(null);
@@ -162,6 +218,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
 
   function planVisitsNow() {
     setPicked(null);
+    setInside(false);
     setView("map");
     setNotice(null);
     setTask({ kind: "visits" });
@@ -207,7 +264,20 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
     return null;
   }, [cover, current, candidates, visits, position, plan, day, t]);
 
-  const panel = cover && current ? (
+  const enter = React.useCallback(() => {
+    setWalkLost(false);
+    setWalk("entering");
+  }, []);
+  const entered = React.useCallback(() => setWalk("open"), []);
+  const leaveWalk = React.useCallback((reason?: "lost") => {
+    setWalk(null);
+    setWalkLost(reason === "lost");
+    setFitNonce((n) => n + 1); // back to the whole plan
+  }, []);
+
+  const panel = planOpen && current ? (
+    <StorePlanPanel store={current} team={members} today={today} day={day} live={live} dayName={dayName} stand={stand} onStand={setStand} placing={placing} onPlacing={place} placement={placement} onReplace={(m) => startCover(current.key, m)} onEnter={enter} onClose={leaveInside} />
+  ) : cover && current ? (
     <CoverPanel key={`${current.key}:${cover.member?.id ?? ""}`} store={current} member={cover.member} day={day} today={today} members={members} onCandidates={setCandidates} onClose={closeTask} onDone={coverDone} />
   ) : visits ? (
     <VisitPlan plan={plan} dayName={dayName} from={here === "locating" ? "locating" : position ? "you" : "first"} onClose={closeTask} />
@@ -220,12 +290,13 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
     mapBox.current?.scrollIntoView({ block: "start", behavior: still ? "auto" : "smooth" });
   }, [selected]);
 
-  if (!members.some((m) => m.status === "active" || m.status === "planned")) {
+  if (!members.some((m) => m.status === "active" || m.status === "planned") && !catalog.length) {
     return (
       <div className="grid justify-items-start gap-3 rounded-lg border border-dashed border-input bg-card p-6 sm:p-8">
         <span className="grid size-12 place-items-center rounded-pill bg-muted"><MapPinned className="size-6" aria-hidden="true" /></span>
         <h2 className="text-xl font-semibold">{t("empty.title")}</h2>
         <p className="max-w-[48ch] text-muted-foreground">{t("empty.text")}</p>
+        <AddStoreDialog near={null} onAdded={(key) => setPicked(key)} />
       </div>
     );
   }
@@ -247,7 +318,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
                   active ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
                 )}
               >
-                <input type="radio" name="map-day" value={d} checked={active} onChange={() => { setDay(d); setTask(null); setNotice(null); }} className="sr-only" />
+                <input type="radio" name="map-day" value={d} checked={active} onChange={() => { setDay(d); setTask(null); setNotice(null); setStand(null); setPlacing(null); }} className="sr-only" />
                 {gapsPerDay[i] > 0 && (
                   <span className="absolute -end-1.5 -top-1.5 grid size-5 place-items-center rounded-pill bg-warning-soft text-warning ring-2 ring-card" title={t("gapsOnDay", { count: gapsPerDay[i] })}>
                     <TriangleAlert className="size-3" aria-hidden="true" />
@@ -268,6 +339,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
           {t("summary", { day: dayName, stores: staffed, people })}
           {gaps > 0 && <span className="text-warning">{` · ${t("gapsOnDay", { count: gaps })}`}</span>}
         </p>
+        <AddStoreDialog near={current ? { lat: current.lat, lng: current.lng } : stores[0] ? { lat: stores[0].lat, lng: stores[0].lng } : null} onAdded={(key) => { setPicked(key); setView("map"); }} />
         {showMap && visitable.length > 0 && (
           <Button variant="outline" size="sm" onClick={planVisitsNow} aria-pressed={task?.kind === "visits"}>
             <Route />{t("visits.button")}
@@ -292,6 +364,20 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
         )}
       </div>
       {notice && <p role="status" className="rounded-sm border border-success bg-success-soft px-4 py-3 text-sm font-medium text-success">{notice}</p>}
+      {walkLost && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t("walk.lost")}</p>}
+      {walk === "open" && planOpen && current && (
+        <StoreWalk
+          store={current}
+          team={members}
+          day={day}
+          live={live}
+          today={today}
+          dayName={dayName}
+          onClose={leaveWalk}
+          onReplace={(m) => { setWalk(null); startCover(current.key, m); }}
+          onCover={() => { setWalk(null); startCover(current.key, null); }}
+        />
+      )}
       {photoFailed && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t(photoFailed === "lost" ? "photoLost" : "photoFailed")}</p>}
       {unavailable && <p role="status" className="rounded-sm border border-warning bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{t("unavailable")}</p>}
 
@@ -312,19 +398,29 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
                 setPhotoFailed(reason);
                 layerStore.choose("map");
               }}
-              label={t("region")}
+              label={planOpen && current ? t("plan.region", { store: current.name }) : t("region")}
               stopTourLabel={t("stopTour")}
               guide={guide}
               markerLabel={markerLabel}
               markerText={markerText}
+              inside={planOpen}
+              stand={stand}
+              onStand={setStand}
+              placing={planOpen && placing !== null}
+              onAim={setAim}
+              snap={snap}
+              entering={walk === "entering" && planOpen}
+              onEntered={entered}
+              standLabel={standLabel}
+              standText={standText}
             />
             {stores.length > 0 && (
-              <Button variant="outline" size="sm" className={cn("absolute start-2 top-2 z-10 shadow-[var(--shadow-float)]", (current || panel) && "max-lg:hidden")} onClick={() => { setPicked(null); setFitNonce((n) => n + 1); }}>
+              <Button variant="outline" size="sm" className={cn("absolute start-2 top-2 z-10 shadow-[var(--shadow-float)]", (current || panel) && "max-lg:hidden")} onClick={() => { setPicked(null); leaveInside(); setFitNonce((n) => n + 1); }}>
                 <Maximize />{t("showAll")}
               </Button>
             )}
             <div role="radiogroup" aria-label={t("layer")} className={cn("absolute start-2 z-10 inline-flex rounded-pill border border-input bg-card p-1 shadow-[var(--shadow-float)]", photo ? "bottom-9" : "bottom-2", (current || panel) && "max-lg:hidden")}>
-              {LAYERS.filter((l) => l !== "photo" || photoAccess).map((l) => (
+              {LAYERS.filter((l) => l !== "photo" || (photoAccess && !planOpen)).map((l) => (
                 <button
                   key={l}
                   type="button"
@@ -354,7 +450,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
             )}
             {panel && !wide ? (
               // Phone and tablet: finding cover or the visit plan in a taller sheet; the camera frames above it.
-              <div className={cn("absolute inset-x-2 z-10 max-h-[50%] overflow-y-auto rounded-lg border border-border bg-card px-3 pb-3 pt-2 shadow-[var(--shadow-float)]", photo ? "bottom-9" : "bottom-2")}>
+              <div data-plan-scroll className={cn("absolute inset-x-2 z-10 max-h-[50%] overflow-y-auto rounded-lg border border-border bg-card px-3 pb-3 pt-2 shadow-[var(--shadow-float)]", photo ? "bottom-9" : "bottom-2")}>
                 {panel}
               </div>
             ) : current && (
@@ -372,13 +468,16 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
                 {current.members.length > 0 && (
                   <ul className="divide-y divide-border">{current.members.map((m) => <MemberRow key={m.id} member={m} live={live} onReplace={() => startCover(current.key, m)} />)}</ul>
                 )}
-                <DirectionsLink store={current} />
+                <div className="flex flex-wrap gap-2">
+                  <Button size="sm" onClick={() => seeInside(current.key)}><ScanEye />{t("plan.seeInside")}<span className="sr-only">: {current.name}</span></Button>
+                  <DirectionsLink store={current} />
+                </div>
               </div>
             )}
           </div>
         )}
         {panel && wide ? (
-          <div className="lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pe-1">{panel}</div>
+          <div data-plan-scroll className="lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto lg:pe-1">{panel}</div>
         ) : (
           <StoreList
             stores={stores}
@@ -386,6 +485,7 @@ export function TeamMapView({ members, today, focus, photo: photoAccess }: { mem
             selected={selected}
             onSelect={select}
             onCover={startCover}
+            onInside={seeInside}
             live={live}
             empty={t("nobody", { day: dayName })}
             className={cn(showMap && view === "map" && "max-lg:hidden")}

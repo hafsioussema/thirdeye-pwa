@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceKm, nextDays, storesOnDay } from './map';
+import { distanceKm, knownStores, nextDays, storesOnDay } from './map';
 import type { TeamMember } from './schemas';
 
 const member = (id: string, over: Partial<TeamMember> = {}): TeamMember => ({
@@ -11,6 +11,7 @@ const member = (id: string, over: Partial<TeamMember> = {}): TeamMember => ({
   location: { lat: 36.8781, lng: 10.3247 },
   footprint: null,
   place: null,
+  floorSpot: null,
   promoter: { id: `p${id}`, name: `P ${id}`, skills: [], isActive: true, phone: null },
   ...over,
 });
@@ -90,5 +91,35 @@ describe('distanceKm', () => {
 describe('nextDays', () => {
   it('lists consecutive days across a month end', () => {
     expect(nextDays('2026-10-30', 4)).toEqual(['2026-10-30', '2026-10-31', '2026-11-01', '2026-11-02']);
+  });
+});
+
+describe('storesOnDay with the shared catalog', () => {
+  const entry = (name: string, location: { lat: number; lng: number }, id: string) => ({
+    id, key: `${name.toLowerCase()}|${location.lat.toFixed(5)}|${location.lng.toFixed(5)}`, name, location, footprint: null, address: null, mine: false, stands: [], scan: null,
+  });
+
+  it('adds catalog stores nobody works at after the team stores, and links the ones the team works at', () => {
+    const team = [member('1')];
+    const catalog = [entry('Carrefour La Marsa', { lat: 36.8781, lng: 10.3247 }, 'c1'), entry('Aziza Ariana', { lat: 36.86, lng: 10.19 }, 'c2'), entry('Azur City', { lat: 36.75, lng: 10.22 }, 'c3')];
+    const { stores } = storesOnDay(team, '2026-10-16', catalog);
+    expect(stores.map((s) => [s.name, s.members.length, s.catalog?.id])).toEqual([
+      ['Carrefour La Marsa', 1, 'c1'],
+      ['Azur City', 0, 'c3'],
+      ['Aziza Ariana', 0, 'c2'],
+    ].sort((a, b) => (a[1] !== b[1] ? Number(b[1]) - Number(a[1]) : String(a[0]).localeCompare(String(b[0])))));
+    expect(stores.filter((s) => s.uncovered)).toEqual([]); // a store nobody works at is not a gap
+  });
+});
+
+describe('knownStores', () => {
+  it('lists catalog and team stores once, with their stands once each', () => {
+    const loc = { lat: 36.889746, lng: 10.321257 };
+    const cat = { id: 'c1', key: `monoprix|${loc.lat.toFixed(5)}|${loc.lng.toFixed(5)}`, name: 'Monoprix', location: loc, footprint: null, address: null, mine: true, scan: null,
+      stands: [{ id: 's1', key: 'ooredoo', name: 'Ooredoo', template: 'telecom' as const, tagline: null, primary: '#E30613', accent: '#FFFFFF', logoUrl: null, spot: null }] };
+    const m = (id: string, store: string, place: string | null, status: 'active' | 'planned' | 'cancelled' = 'active', at = loc) =>
+      ({ id, status, startsAt: '2026-10-19', endsAt: '2026-10-20', storeName: store, location: at, footprint: null, place, floorSpot: null, promoter: { id: `p${id}`, name: 'P', skills: [], isActive: true, phone: null } });
+    const list = knownStores([m('1', 'Monoprix', 'ooredoo'), m('2', 'Monoprix', 'Aisle 7'), m('3', 'Monoprix', 'Old', 'cancelled'), m('4', 'Carrefour', null, 'planned', { lat: 36.8, lng: 10.2 })], [cat]);
+    expect(list.map((s) => [s.name, s.stands])).toEqual([['Carrefour', []], ['Monoprix', ['Ooredoo', 'Aisle 7']]]);
   });
 });

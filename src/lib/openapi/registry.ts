@@ -15,8 +15,26 @@ import * as usersDeactivate from '@/app/api/users/[id]/deactivate/route';
 import * as teamsMe from '@/app/api/teams/me/route';
 import * as teamsAvailable from '@/app/api/teams/available-promoters/route';
 import * as teamsAssignments from '@/app/api/teams/assignments/route';
+import * as teamsAssignmentById from '@/app/api/teams/assignments/[id]/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
+import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
+import * as teamsInspections from '@/app/api/teams/inspections/route';
+import * as stores from '@/app/api/stores/route';
+import * as storesSearch from '@/app/api/stores/search/route';
+import * as storeById from '@/app/api/stores/[id]/route';
+import * as storeScan from '@/app/api/stores/[id]/scan/route';
+import * as storeScanToken from '@/app/api/stores/[id]/scan/token/route';
+import * as storeScanSettings from '@/app/api/stores/[id]/scan/settings/route';
+import * as storeScanFile from '@/app/api/stores/[id]/scan/file/[name]/route';
+import * as storeStands from '@/app/api/stores/[id]/stands/route';
+import * as storeStandById from '@/app/api/stores/[id]/stands/[standId]/route';
+import * as logisticsPlaces from '@/app/api/logistics/places/route';
+import * as logisticsPlace from '@/app/api/logistics/places/[id]/route';
+import * as logisticsAssets from '@/app/api/logistics/assets/route';
+import * as logisticsAssetMoves from '@/app/api/logistics/assets/moves/route';
+import * as logisticsAsset from '@/app/api/logistics/assets/[code]/route';
+import * as logisticsAssetCondition from '@/app/api/logistics/assets/[code]/condition/route';
 import * as profiles from '@/app/api/profiles/route';
 import * as profilesMe from '@/app/api/profiles/me/route';
 import * as profilesById from '@/app/api/profiles/[id]/route';
@@ -57,8 +75,26 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/me', module: teamsMe },
   { path: '/api/teams/available-promoters', module: teamsAvailable },
   { path: '/api/teams/assignments', module: teamsAssignments },
+  { path: '/api/teams/assignments/[id]', module: teamsAssignmentById },
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
+  { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
+  { path: '/api/teams/inspections', module: teamsInspections },
+  { path: '/api/stores', module: stores },
+  { path: '/api/stores/search', module: storesSearch },
+  { path: '/api/stores/[id]', module: storeById },
+  { path: '/api/stores/[id]/scan', module: storeScan },
+  { path: '/api/stores/[id]/scan/token', module: storeScanToken },
+  { path: '/api/stores/[id]/scan/settings', module: storeScanSettings },
+  { path: '/api/stores/[id]/scan/file/[name]', module: storeScanFile },
+  { path: '/api/stores/[id]/stands', module: storeStands },
+  { path: '/api/stores/[id]/stands/[standId]', module: storeStandById },
+  { path: '/api/logistics/places', module: logisticsPlaces },
+  { path: '/api/logistics/places/[id]', module: logisticsPlace },
+  { path: '/api/logistics/assets', module: logisticsAssets },
+  { path: '/api/logistics/assets/moves', module: logisticsAssetMoves },
+  { path: '/api/logistics/assets/[code]', module: logisticsAsset },
+  { path: '/api/logistics/assets/[code]/condition', module: logisticsAssetCondition },
   { path: '/api/profiles', module: profiles },
   { path: '/api/profiles/me', module: profilesMe },
   { path: '/api/profiles/[id]', module: profilesById },

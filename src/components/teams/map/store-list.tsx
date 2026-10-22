@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CalendarClock, CircleCheck, MapPin, MapPinOff, Navigation, Phone, TriangleAlert, UserRoundSearch } from "lucide-react";
+import { Ban, Box, CalendarClock, CircleCheck, MapPin, MapPinOff, Navigation, Phone, ScanEye, Store, TriangleAlert, UserRoundSearch } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +15,7 @@ export function StoreCount({ store, live }: { store: MapStore; live: boolean }) 
   const t = useTranslations("App.teams.map");
   const count = store.members.length;
   if (store.uncovered) return <Badge tone="warning" icon={<TriangleAlert />}>{t("needsCover")}</Badge>;
+  if (!count) return <Badge tone="neutral" icon={<Store />}>{t("noPromoter")}</Badge>;
   return live
     ? <Badge tone="success" icon={<CircleCheck />}>{t("onDuty", { count })}</Badge>
     : <Badge tone="info" icon={<CalendarClock />}>{t("working", { count })}</Badge>;
@@ -78,13 +79,15 @@ export function MemberRow({ member: m, live, onReplace }: { member: TeamMember; 
 }
 
 /** The accessible equivalent of the map: every store and promoter on it for the chosen day, plus those without a pin. */
-export function StoreList({ stores, unpinned, selected, onSelect, onCover, live, empty, className }: {
+export function StoreList({ stores, unpinned, selected, onSelect, onCover, onInside, live, empty, className }: {
   stores: MapStore[];
   unpinned: TeamMember[];
   selected: string | null;
   onSelect: (key: string) => void;
   /** Find cover for a store (a gap) or replace one of its promoters. */
   onCover: (key: string, member: TeamMember | null) => void;
+  /** Open the store plan: its stands and who works on each. */
+  onInside: (key: string) => void;
   live: boolean;
   /** Shown when nobody works on the chosen day. */
   empty: string;
@@ -121,7 +124,10 @@ export function StoreList({ stores, unpinned, selected, onSelect, onCover, live,
               >
                 <div className="flex items-start justify-between gap-2">
                   <h3 className="font-semibold">{s.name}</h3>
-                  <StoreCount store={s} live={live} />
+                  <div className="flex flex-wrap justify-end gap-1">
+                    {s.catalog?.scan && <Badge tone="info" icon={<Box />}>{t("scanned")}</Badge>}
+                    <StoreCount store={s} live={live} />
+                  </div>
                 </div>
                 {s.uncovered && <CoverHint store={s} onCover={() => onCover(s.key, null)} />}
                 {s.members.length > 0 && (
@@ -131,6 +137,11 @@ export function StoreList({ stores, unpinned, selected, onSelect, onCover, live,
                   <Button variant="outline" size="sm" onClick={() => onSelect(s.key)} aria-pressed={s.key === selected}>
                     <MapPin />{t("showOnMap")}<span className="sr-only">: {s.name}</span>
                   </Button>
+                  {(s.members.length > 0 || s.catalog) && (
+                    <Button variant="outline" size="sm" onClick={() => onInside(s.key)}>
+                      <ScanEye />{t("plan.seeInside")}<span className="sr-only">: {s.name}</span>
+                    </Button>
+                  )}
                   <DirectionsLink store={s} />
                 </div>
               </li>
