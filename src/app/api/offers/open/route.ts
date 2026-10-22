@@ -8,6 +8,7 @@ export const GET = route(
     summary: 'List open job offers',
     description: 'Sales promoters see open offers targeting sales promoters; project managers see those targeting project managers.',
     access: [Role.SALES_PROMOTER, Role.PROJECT_MANAGER],
+    allowRestricted: true,
     query: openOfferQuery,
     response: offerListResponse,
   },

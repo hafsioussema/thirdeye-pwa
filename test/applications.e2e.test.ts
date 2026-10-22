@@ -71,11 +71,9 @@ describe('Applications E2E', () => {
         userId: sp._id,
         careerLevel: 'BEGINNER',
         city: 'Tunis',
-        position: { type: 'Point', coordinates: [10.18, 36.8] },
+        location: { type: 'Point', coordinates: [10.18, 36.8] },
         availability: { days: ['monday', 'tuesday', 'wednesday'], from: '09:00', to: '18:00' },
         skills: [],
-        ratingAvg: 0,
-        ratingCount: 0,
       });
 
       // Login as PM and create offer
@@ -127,8 +125,6 @@ describe('Applications E2E', () => {
         city: 'Tunis',
         availability: { days: ['monday'], from: '09:00', to: '18:00' },
         skills: [],
-        ratingAvg: 0,
-        ratingCount: 0,
       });
 
       // PM1 creates offer targeting SP
@@ -172,8 +168,6 @@ describe('Applications E2E', () => {
         city: 'Tunis',
         availability: { days: ['monday'], from: '09:00', to: '18:00' },
         skills: [],
-        ratingAvg: 0,
-        ratingCount: 0,
       });
 
       // Create offer requiring SENIOR
@@ -217,8 +211,6 @@ describe('Applications E2E', () => {
         city: 'Tunis',
         availability: { days: ['monday'], from: '09:00', to: '18:00' },
         skills: [],
-        ratingAvg: 0,
-        ratingCount: 0,
       });
 
       const pmClient = await loginAs(pm.email);
@@ -271,8 +263,6 @@ describe('Applications E2E', () => {
           city: 'Tunis',
           availability: { days: ['monday'], from: '09:00', to: '18:00' },
           skills: [],
-          ratingAvg: 0,
-          ratingCount: 0,
         });
       }
 
@@ -330,8 +320,6 @@ describe('Applications E2E', () => {
           city: 'Tunis',
           availability: { days: ['monday'], from: '09:00', to: '18:00' },
           skills: [],
-          ratingAvg: 0,
-          ratingCount: 0,
         });
         applicants.push(sp);
       }

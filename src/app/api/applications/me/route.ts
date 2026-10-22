@@ -8,6 +8,7 @@ export const GET = route(
     summary: 'List own applications',
     description: 'List applications created by the authenticated user, sorted by creation date descending.',
     access: [Role.PROJECT_MANAGER, Role.SALES_PROMOTER],
+    allowRestricted: true,
     query: applicationListQuery,
     response: applicationListResponse,
   },

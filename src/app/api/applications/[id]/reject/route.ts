@@ -8,7 +8,7 @@ export const PATCH = route(
   {
     summary: 'Reject an application',
     description: 'Change application status to REJECTED. Owner only. 409 if not in APPLIED or SHORTLISTED status.',
-    access: [Role.PROJECT_MANAGER, Role.HR_MANAGER],
+    access: [Role.PROJECT_MANAGER],
     params: idParams,
     response: applicationResponse,
   },

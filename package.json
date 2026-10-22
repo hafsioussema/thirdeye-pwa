@@ -19,10 +19,12 @@
     "check:contrast": "node scripts/design/check-contrast.mjs"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^4.0.99",
     "@deck.gl/core": "9.4.0",
     "@deck.gl/geo-layers": "9.4.0",
     "@deck.gl/layers": "9.4.0",
     "@tailwindcss/postcss": "^4.3.3",
+    "ai": "^7.0.148",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^14.2.0",

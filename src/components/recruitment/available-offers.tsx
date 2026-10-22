@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, ChevronDown, ChevronUp } from "lucide-react";
+import { Search, ChevronDown, ChevronUp, CheckCircle2, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,8 @@ import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/client/api";
+import { TUNISIA_REGIONS_MAP } from "@/lib/constants/tunisia-regions";
+import { offlineCache } from "@/lib/offline/cache";
 
 type Offer = {
   id: string;
@@ -44,16 +46,18 @@ type OfferDetailProps = {
   expanded: boolean;
   onToggle: () => void;
   onApply: (offerId: string) => Promise<void>;
+  alreadyApplied: boolean;
   applying: boolean;
   t: ReturnType<typeof useTranslations<"recruitment.offers">>;
   locale: string;
 };
 
-function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, t, locale }: OfferDetailProps) {
+function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, alreadyApplied, t, locale }: OfferDetailProps) {
   const offerSkills = skills.filter((s) => offer.requiredSkills.includes(s.id));
   const daysText = offer.schedule.days.map((d) => t(`daysOfWeek.${d}`)).join(", ");
 
   async function handleApply() {
+    if (alreadyApplied) return;
     await onApply(offer.id);
   }
 
@@ -108,8 +112,9 @@ function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, t, 
           ) : (
             <p className="mb-4 text-sm text-muted-foreground">{t("detail.noSkills")}</p>
           )}
-          <Button onClick={handleApply} disabled={applying}>
-            {applying ? t("actions.applying") : t("actions.apply")}
+          <Button onClick={handleApply} disabled={applying || alreadyApplied} variant={alreadyApplied ? "outline" : "default"}>
+            {alreadyApplied ? <CheckCircle2 className="text-success" /> : null}
+            {alreadyApplied ? t("actions.alreadyApplied") : applying ? t("actions.applying") : t("actions.apply")}
           </Button>
         </div>
       )}
@@ -127,10 +132,23 @@ export function AvailableOffers() {
   const [error, setError] = React.useState<string | null>(null);
   const [nextCursor, setNextCursor] = React.useState<string | null>(null);
   const [expandedId, setExpandedId] = React.useState<string | null>(null);
-  const [filters, setFilters] = React.useState({ city: "", skill: "", minPay: "" });
-  const [activeFilters, setActiveFilters] = React.useState({ city: "", skill: "", minPay: "" });
+  const [isOfflineLoaded, setIsOfflineLoaded] = React.useState(false);
+
+  const [filters, setFilters] = React.useState({
+    governorate: "",
+    delegation: "",
+    skill: "",
+    minPay: "",
+  });
+  const [activeFilters, setActiveFilters] = React.useState({
+    governorate: "",
+    delegation: "",
+    skill: "",
+    minPay: "",
+  });
   const [applying, setApplying] = React.useState(false);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
+  const [myAppliedOfferIds, setMyAppliedOfferIds] = React.useState<Set<string>>(new Set());
 
   async function loadSkills() {
     const result = await api<SkillOption[]>("/api/skills");
@@ -139,77 +157,143 @@ export function AvailableOffers() {
     }
   }
 
-  async function loadOffers(cursor?: string, append = false) {
+  async function loadMyApplications() {
+    const result = await api<{ items: Array<{ offerId: string }> }>("/api/applications/me?limit=100");
+    if (result.ok && result.data) {
+      setMyAppliedOfferIds(new Set(result.data.items.map((application) => application.offerId)));
+    }
+  }
+
+  async function loadOffers(cursor?: string, append = false, currentFilters = activeFilters) {
     if (append) setLoadingMore(true);
     else setLoading(true);
     setError(null);
 
     const params = new URLSearchParams({ limit: "20" });
     if (cursor) params.set("cursor", cursor);
-    if (activeFilters.city) params.set("city", activeFilters.city);
-    if (activeFilters.skill) params.set("skill", activeFilters.skill);
-    if (activeFilters.minPay) params.set("minPayCents", String(Math.round(parseFloat(activeFilters.minPay) * 1000)));
 
-    const result = await api<{ items: Offer[]; nextCursor: string | null }>(`/api/offers/open?${params}`);
+    const effectiveCity = (currentFilters.delegation || currentFilters.governorate).trim();
+    if (effectiveCity) params.set("city", effectiveCity);
+    if (currentFilters.skill) params.set("skill", currentFilters.skill);
+    if (currentFilters.minPay) {
+      params.set("minPayCents", String(Math.round(parseFloat(currentFilters.minPay) * 1000)));
+    }
+
+    try {
+      const result = await api<{ items: Offer[]; nextCursor: string | null }>(`/api/offers/open?${params}`);
+      setLoading(false);
+      setLoadingMore(false);
+
+      if (result.ok && result.data) {
+        setOffers((prev) => (append ? [...prev, ...result.data.items] : result.data.items));
+        setNextCursor(result.data.nextCursor);
+        setIsOfflineLoaded(false);
+
+        // Cache localement pour consultation hors-ligne
+        if (!append && !effectiveCity && !currentFilters.skill) {
+          void offlineCache.set("cached_open_offers", result.data.items);
+        }
+      } else {
+        await fallbackToOffline(currentFilters);
+      }
+    } catch {
+      await fallbackToOffline(currentFilters);
+    }
+  }
+
+  async function fallbackToOffline(currentFilters = activeFilters) {
     setLoading(false);
     setLoadingMore(false);
-
-    if (result.ok && result.data) {
-      setOffers((prev) => (append ? [...prev, ...result.data.items] : result.data.items));
-      setNextCursor(result.data.nextCursor);
+    const cached = await offlineCache.get<Offer[]>("cached_open_offers");
+    if (cached && cached.length > 0) {
+      let filtered = cached;
+      if (currentFilters.governorate) {
+        filtered = filtered.filter((o) => o.city.toLowerCase().includes(currentFilters.governorate.toLowerCase()));
+      }
+      if (currentFilters.delegation) {
+        filtered = filtered.filter((o) => o.city.toLowerCase().includes(currentFilters.delegation.toLowerCase()));
+      }
+      if (currentFilters.skill) {
+        filtered = filtered.filter((o) => o.requiredSkills.includes(currentFilters.skill));
+      }
+      if (currentFilters.minPay) {
+        const minCents = Math.round(parseFloat(currentFilters.minPay) * 1000);
+        filtered = filtered.filter((o) => o.payCents >= minCents);
+      }
+      setOffers(filtered);
+      setIsOfflineLoaded(true);
+      setError(null);
     } else {
       setError(t("errors.load"));
     }
   }
 
   async function handleApply(offerId: string) {
+    if (myAppliedOfferIds.has(offerId)) return;
     setApplying(true);
     setError(null);
     setSuccessMessage(null);
 
     const result = await api(`/api/offers/${offerId}/applications`, {
       method: "POST",
+      body: { message: "" },
     });
 
     setApplying(false);
 
     if (result.ok) {
       setSuccessMessage(t("success.applied"));
-      // Retirer l'offre de la liste car on a déjà postulé
-      setOffers((prev) => prev.filter((o) => o.id !== offerId));
+      setMyAppliedOfferIds((previous) => new Set(previous).add(offerId));
       setExpandedId(null);
       // Message disparaît après 3 secondes
       setTimeout(() => setSuccessMessage(null), 3000);
     } else {
+      const payload = (typeof result.data === "object" && result.data !== null ? result.data : {}) as {
+        code?: string;
+        message?: string;
+      };
+
       if (result.status === 409) {
         setError(t("errors.alreadyApplied"));
       } else if (result.status === 403) {
-        setError(t("errors.notEligible"));
+        if (payload.code === "NOT_HIRED") {
+          setError(t("errors.notHired"));
+        } else {
+          setError(t("errors.notEligible"));
+        }
       } else if (result.status === 404) {
         setError(t("errors.offerNotFound"));
+      } else if (payload.message && typeof payload.message === "string") {
+        setError(payload.message);
       } else {
         setError(t("errors.apply"));
       }
     }
   }
 
+
   React.useEffect(() => {
-    loadSkills();
-    loadOffers();
+    const timer = window.setTimeout(() => {
+      void loadSkills();
+      void loadOffers();
+      void loadMyApplications();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     setActiveFilters(filters);
     setExpandedId(null);
-    loadOffers();
+    loadOffers(undefined, false, filters);
   }
 
   function handleReset() {
-    setFilters({ city: "", skill: "", minPay: "" });
-    setActiveFilters({ city: "", skill: "", minPay: "" });
+    const emptyFilters = { governorate: "", delegation: "", skill: "", minPay: "" };
+    setFilters(emptyFilters);
+    setActiveFilters(emptyFilters);
     setExpandedId(null);
-    loadOffers();
+    loadOffers(undefined, false, emptyFilters);
   }
 
   function handleLoadMore() {
@@ -232,12 +316,68 @@ export function AvailableOffers() {
 
   return (
     <div>
+      {isOfflineLoaded && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs sm:text-sm text-amber-800 dark:text-amber-200">
+          <WifiOff className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>
+            <strong>Mode hors-ligne :</strong> Offres consultées depuis la mémoire locale (IndexedDB). Le filtrage géographique reste opérationnel.
+          </span>
+        </div>
+      )}
+
       <form onSubmit={handleSearch} className="mb-6 rounded-lg border border-input bg-card p-4">
-        <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <Field id="filter-city" name="city" value={filters.city} onChange={(e) => setFilters((f) => ({ ...f, city: e.target.value }))} label={t("filters.city")} placeholder="Tunis, Sfax…" />
+        <div className="mb-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-1.5">
+            <Label htmlFor="filter-governorate">Gouvernorat (Tunisie)</Label>
+            <select
+              id="filter-governorate"
+              name="governorate"
+              value={filters.governorate}
+              onChange={(e) => {
+                const gov = e.target.value;
+                setFilters((f) => ({ ...f, governorate: gov, delegation: "" }));
+              }}
+              className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <option value="">Tous les gouvernorats (24)</option>
+              {Object.keys(TUNISIA_REGIONS_MAP).map((gov) => (
+                <option key={gov} value={gov}>
+                  {gov}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="filter-delegation">Délégation / Localité</Label>
+            <select
+              id="filter-delegation"
+              name="delegation"
+              value={filters.delegation}
+              disabled={!filters.governorate}
+              onChange={(e) => setFilters((f) => ({ ...f, delegation: e.target.value }))}
+              className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+            >
+              <option value="">
+                {filters.governorate ? "Toutes les délégations" : "Sélectionner un gouvernorat"}
+              </option>
+              {(TUNISIA_REGIONS_MAP[filters.governorate] || []).map((del) => (
+                <option key={del} value={del}>
+                  {del}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="grid gap-1.5">
             <Label htmlFor="filter-skill">{t("filters.skill")}</Label>
-            <select id="filter-skill" name="skill" value={filters.skill} onChange={(e) => setFilters((f) => ({ ...f, skill: e.target.value }))} className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <select
+              id="filter-skill"
+              name="skill"
+              value={filters.skill}
+              onChange={(e) => setFilters((f) => ({ ...f, skill: e.target.value }))}
+              className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
               <option value="">{t("filters.all")}</option>
               {skills.map((skill) => (
                 <option key={skill.id} value={skill.id}>
@@ -246,7 +386,18 @@ export function AvailableOffers() {
               ))}
             </select>
           </div>
-          <Field id="filter-minPay" name="minPay" type="number" step="0.001" min={0} value={filters.minPay} onChange={(e) => setFilters((f) => ({ ...f, minPay: e.target.value }))} label={t("filters.minPay")} placeholder="0.000" />
+
+          <Field
+            id="filter-minPay"
+            name="minPay"
+            type="number"
+            step="0.001"
+            min={0}
+            value={filters.minPay}
+            onChange={(e) => setFilters((f) => ({ ...f, minPay: e.target.value }))}
+            label={t("filters.minPay")}
+            placeholder="0.000 TND"
+          />
         </div>
         <div className="flex flex-wrap gap-3">
           <Button type="submit">
@@ -258,6 +409,7 @@ export function AvailableOffers() {
           </Button>
         </div>
       </form>
+
 
       {successMessage && (
         <div className="mb-4 rounded-lg border border-success bg-success-soft p-4 text-success">
@@ -278,7 +430,7 @@ export function AvailableOffers() {
       ) : (
         <div className="grid gap-4">
           {offers.map((offer) => (
-            <OfferDetail key={offer.id} offer={offer} skills={skills} expanded={expandedId === offer.id} onToggle={() => toggleExpand(offer.id)} onApply={handleApply} applying={applying} t={t} locale={locale} />
+            <OfferDetail key={offer.id} offer={offer} skills={skills} expanded={expandedId === offer.id} onToggle={() => toggleExpand(offer.id)} onApply={handleApply} applying={applying} alreadyApplied={myAppliedOfferIds.has(offer.id)} t={t} locale={locale} />
           ))}
         </div>
       )}

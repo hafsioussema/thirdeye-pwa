@@ -1,6 +1,4 @@
-import { getTranslations } from "next-intl/server";
-import { PageHeader } from "@/components/app/page-header";
-import { UserList } from "@/components/app/user-list";
+import { HrCandidateDashboard } from "@/components/app/hr-candidate-dashboard";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
@@ -8,17 +6,22 @@ import { listUsers } from "@/lib/users/service";
 
 export const instant = false; // per-user page, see layout.tsx
 
-export const metadata = { title: "Candidatures" };
+export const metadata = {
+  title: "Espace RH — Validation & Candidatures",
+  description: "Dashboard de recrutement, validation des profils et embauche des agents et chefs de projet",
+};
 
 export default async function Page() {
   const user = await requireRole([Role.HR_MANAGER], { next: "/app/candidatures" });
-  const t = await getTranslations("App.hr");
   await connectDb();
-  const applicants = JSON.parse(JSON.stringify(await listUsers(user, { hired: false })));
+  
+  // Charge l'ensemble des candidats et collaborateurs pour les statistiques et la validation
+  const candidates = JSON.parse(JSON.stringify(await listUsers(user, {})));
+
   return (
-    <div className="max-w-4xl">
-      <PageHeader title={t("title")} lead={t("lead")} />
-      <UserList users={applicants} mode="hire" />
+    <div className="w-full">
+      <HrCandidateDashboard initialCandidates={candidates} currentUserId={user.id} />
     </div>
   );
 }
+

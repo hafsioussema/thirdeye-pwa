@@ -43,7 +43,7 @@ export default async function Page() {
         </div>
       )}
 
-      <OfferList />
+      <OfferList canEditPublished={user.role === Role.HR_MANAGER} canManageApplications={user.role === Role.PROJECT_MANAGER} />
     </div>
   );
 }

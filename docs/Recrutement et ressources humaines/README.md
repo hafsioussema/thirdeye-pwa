@@ -74,6 +74,7 @@ Les intitulés des tâches futures servent de feuille de route du module. Une t�
 
 ## Références
 
+- [Modification des offres RH pour chefs de projet](README-offres-rh-chefs-projet.md)
 - [Fondations T1](T1-fondations.md)
 - [Authentification et autorisation](../AUTH.md)
 - [Commandes du dépôt](../COMMANDS.md)

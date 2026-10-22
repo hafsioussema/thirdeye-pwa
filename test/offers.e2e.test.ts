@@ -144,6 +144,22 @@ describe('job offers', () => {
     const pmOffers = await pmClient.call(listOpenOffers, 'GET', '/api/offers/open');
     expect(pmOffers.status).toBe(200);
     expect(pmOffers.body.items.every((offer: { targetRole: string }) => offer.targetRole === Role.PROJECT_MANAGER)).toBe(true);
+    expect(pmOffers.body.items.some((offer: { id: string }) => offer.id === pmDraft.body.id)).toBe(true);
     expect((await pmClient.call(listOffers, 'GET', '/api/offers?limit=101')).status).toBe(400);
+  });
+
+  it('lets the HR owner edit an open project manager offer', async () => {
+    const skill = await Skill.findOne().lean();
+    const hr = await makeUser(Role.HR_MANAGER, { email: email(Role.HR_MANAGER, 'edit-open'), hired: true });
+    const client = (await loginAs(hr.email)).client;
+    const created = await client.call(createOffer, 'POST', '/api/offers', { body: baseOffer(String(skill!._id)) });
+    const id = created.body.id as string;
+
+    await client.call(publishOffer, 'POST', `/api/offers/${id}/publish`, { params: { id } });
+    const updated = await client.call(patchOffer, 'PATCH', `/api/offers/${id}`, { params: { id }, body: { title: 'Chef de projet - Tunis' } });
+
+    expect(updated.status).toBe(200);
+    expect(updated.body.title).toBe('Chef de projet - Tunis');
+    expect(updated.body.status).toBe(OfferStatus.OPEN);
   });
 });

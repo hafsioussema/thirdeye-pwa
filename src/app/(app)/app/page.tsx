@@ -10,9 +10,10 @@ export const instant = false; // per-user page, see layout.tsx
 export const metadata = { title: "Tableau de bord" };
 
 export default async function Page() {
-  const user = await requireUser({ next: "/app" });
+  const user = await requireUser({ allowRestricted: true, next: "/app" });
+  if (user.mustChangePassword) redirect("/changer-mot-de-passe");
   // Roles without a business dashboard land on their own home.
-  if (homeRoute[user.role] !== "/app") redirect(homeRoute[user.role]);
+  if (user.isHired && homeRoute[user.role] !== "/app") redirect(homeRoute[user.role]);
   await connectDb();
   return <Dashboard name={(await me(user)).name} />;
 }

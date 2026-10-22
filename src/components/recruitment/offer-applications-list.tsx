@@ -28,6 +28,7 @@ type Application = {
     headline: string | null;
     city: string | null;
     careerLevel: string;
+    skills: string[];
   };
 };
 
@@ -139,6 +140,13 @@ function ApplicationCard({ application, onShortlist, onAccept, onReject, process
             <div>
               <span className="font-semibold">{t("offerApplications.appliedAt")}:</span> {formatDate(application.appliedAt, locale)}
             </div>
+            <div>
+              <span className="font-semibold">{t("offerApplications.city")}:</span> {application.applicant.city || "—"}
+            </div>
+            <div>
+              <span className="font-semibold">{t("offerApplications.skills")}:</span>{" "}
+              {application.applicant.skills.length > 0 ? application.applicant.skills.join(", ") : "—"}
+            </div>
             {application.decidedAt && (
               <div>
                 <span className="font-semibold">{t("offerApplications.decidedAt")}:</span> {formatDate(application.decidedAt, locale)}
@@ -199,7 +207,7 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
   const [processing, setProcessing] = React.useState(false);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
 
-  async function loadApplications() {
+  const loadApplications = React.useCallback(async () => {
     setLoading(true);
     setError(null);
 
@@ -218,7 +226,7 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
         setError(t("offerApplications.errors.load"));
       }
     }
-  }
+  }, [offerId, t]);
 
   async function handleShortlist(id: string) {
     setProcessing(true);
@@ -245,8 +253,9 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
     setError(null);
     setSuccessMessage(null);
 
-    const result = await api(`/api/applications/${id}/accept`, {
+    const result = await api(`/api/applications/${id}/status`, {
       method: "PATCH",
+      body: { status: "ACCEPTED" },
     });
 
     setProcessing(false);
@@ -265,8 +274,9 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
     setError(null);
     setSuccessMessage(null);
 
-    const result = await api(`/api/applications/${id}/reject`, {
+    const result = await api(`/api/applications/${id}/status`, {
       method: "PATCH",
+      body: { status: "REJECTED" },
     });
 
     setProcessing(false);
@@ -293,8 +303,9 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
   }
 
   React.useEffect(() => {
-    loadApplications();
-  }, [offerId]);
+    const timer = window.setTimeout(() => void loadApplications(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadApplications]);
 
   if (loading) {
     return (

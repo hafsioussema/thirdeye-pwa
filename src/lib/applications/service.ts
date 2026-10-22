@@ -8,7 +8,12 @@ import { score, MATCHING_RULES_VERSION } from '@/lib/matching';
 import { Application, ApplicationStatus, type ApplicationDoc } from '@/models/Application';
 import { JobOffer, OfferStatus } from '@/models/JobOffer';
 import { ProfessionalProfile } from '@/models/ProfessionalProfile';
+import { Skill } from '@/models/Skill';
 import { User } from '@/models/User';
+import { Role } from '@/lib/auth/roles';
+import { assign } from '@/lib/teams/service';
+import { TeamAssignment } from '@/models/TeamAssignment';
+import { createApplicationNotification } from '@/lib/notifications/service';
 
 function asIso(value?: Date | null) {
   return value ? new Date(value).toISOString() : null;
@@ -116,6 +121,15 @@ export async function createApplication(actor: Principal, offerId: string, body:
       rulesVersion: MATCHING_RULES_VERSION,
     });
 
+    await createApplicationNotification({
+      userId: String(offer.ownerId),
+      applicationId: String(application._id),
+      offerId: String(offer._id),
+      title: 'Nouvelle candidature reçue 📩',
+      message: `${user.name} a postulé à votre offre ${offer.title}.`,
+      type: 'NEW_APPLICATION',
+    });
+
     // Émettre l'événement
     emit('application.received', {
       applicationId: String(application._id),
@@ -173,11 +187,38 @@ export async function listOwnApplications(actor: Principal, query: { cursor?: st
     .limit(query.limit + 1)
     .lean();
 
+  const sliced = applications.slice(0, query.limit);
+  const offerIds = sliced.map((a) => a.offerId);
+  const offers = await JobOffer.find({ _id: { $in: offerIds } }).lean();
+  const offerMap = new Map(offers.map((o) => [String(o._id), o]));
+
+  const items = sliced.map((app) => {
+    const base = toPublicApplication(app);
+    const offer = offerMap.get(String(app.offerId));
+    return {
+      ...base,
+      appliedAt: base.createdAt,
+      offer: offer
+        ? {
+            id: String(offer._id),
+            title: offer.title,
+            city: offer.city,
+            startDate: new Date(offer.startDate).toISOString(),
+            endDate: new Date(offer.endDate).toISOString(),
+            payCents: offer.payCents,
+            payUnit: offer.payUnit,
+            status: offer.status,
+          }
+        : null,
+    };
+  });
+
   return {
-    items: applications.slice(0, query.limit).map(toPublicApplication),
+    items,
     nextCursor: applications.length > query.limit ? String(applications[query.limit - 1]._id) : null,
   };
 }
+
 
 /**
  * Lister les candidatures d'une offre (propriétaire seulement), triées par score décroissant.
@@ -195,8 +236,43 @@ export async function listOfferApplications(actor: Principal, offerId: string, q
     .limit(query.limit + 1)
     .lean();
 
+  const sliced = applications.slice(0, query.limit);
+  const applicantIds = sliced.map((application) => application.applicantId);
+  const [users, profiles] = await Promise.all([
+    User.find({ _id: { $in: applicantIds } }, { name: 1, email: 1, phone: 1 }).lean(),
+    ProfessionalProfile.find({ userId: { $in: applicantIds } }).lean(),
+  ]);
+  const skills = await Skill.find({ _id: { $in: profiles.flatMap((profile) => profile.skills) } }, { name: 1 }).lean();
+  const usersById = new Map(users.map((user) => [String(user._id), user]));
+  const profilesByUserId = new Map(profiles.map((profile) => [String(profile.userId), profile]));
+  const skillsById = new Map(skills.map((skill) => [String(skill._id), skill.name]));
+
   return {
-    items: applications.slice(0, query.limit).map(toPublicApplication),
+    offer: {
+      id: String(offer._id),
+      title: offer.title,
+      headcount: offer.headcount,
+      filledCount: offer.filledCount,
+      status: offer.status,
+    },
+    items: sliced.map((application) => {
+      const user = usersById.get(String(application.applicantId));
+      const profile = profilesByUserId.get(String(application.applicantId));
+      return {
+        ...toPublicApplication(application),
+        appliedAt: new Date(application.createdAt).toISOString(),
+        applicant: {
+          id: String(application.applicantId),
+          name: user?.name ?? null,
+          email: user?.email ?? null,
+          phone: profile?.phone ?? user?.phone ?? null,
+          headline: profile?.headline ?? null,
+          city: profile?.city ?? null,
+          careerLevel: profile?.careerLevel ?? 'BEGINNER',
+          skills: profile?.skills.map((id) => skillsById.get(String(id))).filter((name): name is string => Boolean(name)) ?? [],
+        },
+      };
+    }),
     nextCursor: applications.length > query.limit ? String(applications[query.limit - 1]._id) : null,
   };
 }
@@ -248,6 +324,28 @@ export async function acceptApplication(actor: Principal, applicationId: string)
   const offer = await JobOffer.findOne({ _id: application.offerId, ownerId: actor.id }).lean();
   if (!offer) throw new HttpError(404, 'Not Found');
 
+  const applicant = await User.findById(application.applicantId).lean();
+  if (!applicant) throw new HttpError(404, 'Applicant not found');
+
+  let assignmentId: Types.ObjectId | null = null;
+  if (applicant.role === Role.SALES_PROMOTER) {
+    const startsAt = new Date(offer.startDate);
+    const endsAt = new Date(offer.endDate);
+    const clash = await TeamAssignment.findOne({
+      promoterId: applicant._id,
+      cancelledAt: null,
+      startsAt: { $lte: endsAt },
+      endsAt: { $gte: startsAt },
+    }).lean();
+    if (clash) throw new HttpError(409, 'Promoter is already assigned during this offer', 'ASSIGNMENT_CONFLICT');
+    const assignment = await assign(actor, {
+      promoterId: String(applicant._id),
+      startsAt: startsAt.toISOString().slice(0, 10),
+      endsAt: endsAt.toISOString().slice(0, 10),
+    });
+    assignmentId = new Types.ObjectId(assignment.id);
+  }
+
   // (a) Incrémenter filledCount atomiquement (seulement si status = OPEN ET filledCount < headcount)
   const offerUpdated = await JobOffer.findOneAndUpdate(
     { _id: offer._id, status: OfferStatus.OPEN, filledCount: { $lt: offer.headcount } },
@@ -256,6 +354,7 @@ export async function acceptApplication(actor: Principal, applicationId: string)
   ).lean();
 
   if (!offerUpdated) {
+    if (assignmentId) await TeamAssignment.deleteOne({ _id: assignmentId });
     // L'offre n'est pas OPEN ou déjà pleine
     const currentOffer = await JobOffer.findById(offer._id).lean();
     if (!currentOffer) throw new HttpError(404, 'Offer not found');
@@ -276,6 +375,7 @@ export async function acceptApplication(actor: Principal, applicationId: string)
   ).lean();
 
   if (!updated) {
+    if (assignmentId) await TeamAssignment.deleteOne({ _id: assignmentId });
     // (c) Compensation : décrémenter filledCount car la transition a échoué
     await JobOffer.updateOne({ _id: offer._id }, { $inc: { filledCount: -1 } });
 
@@ -303,6 +403,13 @@ export async function acceptApplication(actor: Principal, applicationId: string)
     applicationId: String(updated._id),
     applicantId: String(application.applicantId),
     offerId: String(offer._id),
+  });
+  await createApplicationNotification({
+    userId: String(application.applicantId),
+    applicationId: String(updated._id),
+    title: 'Candidature Acceptée 🎉',
+    message: `Votre candidature pour la mission ${offer.title} a été retenue par le Chef de Projet !`,
+    type: 'OFFER_ACCEPTED',
   });
 
   return toPublicApplication(updated);
@@ -341,6 +448,13 @@ export async function rejectApplication(actor: Principal, applicationId: string)
     applicationId: String(updated._id),
     applicantId: String(application.applicantId),
     offerId: String(offer._id),
+  });
+  await createApplicationNotification({
+    userId: String(application.applicantId),
+    applicationId: String(updated._id),
+    title: 'Mise à jour de votre candidature',
+    message: `Votre candidature pour la mission ${offer.title} a été refusée par le Chef de Projet.`,
+    type: 'OFFER_REJECTED',
   });
 
   return toPublicApplication(updated);

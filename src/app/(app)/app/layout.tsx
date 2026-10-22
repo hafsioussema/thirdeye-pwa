@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { PageSkeleton } from "@/components/app/page-skeleton";
@@ -11,7 +12,8 @@ import { me } from "@/lib/users/service";
 import { connectDb } from "@/lib/db";
 
 async function Shell({ children }: { children: React.ReactNode }) {
-  const principal = await requireUser({ next: "/app" });
+  const principal = await requireUser({ allowRestricted: true, next: "/app" });
+  if (principal.mustChangePassword) redirect("/changer-mot-de-passe");
   await connectDb();
   const profile = await me(principal);
   const items = navFor[principal.role].map(({ key, href, Icon }) => ({ key, href, icon: createElement(Icon) }));

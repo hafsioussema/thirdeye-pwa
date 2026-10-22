@@ -259,6 +259,8 @@ export async function toLegacyUser(user: UserDoc | ProfileUser, profile: Profess
     ...toPublicUser(user as UserDoc),
     phone: view.phone ?? null,
     bio: view.bio ?? null,
+    city: view.city ?? null,
+    careerLevel: view.careerLevel ?? null,
     skills: view.skills.map((skill) => skill.name),
   };
 }

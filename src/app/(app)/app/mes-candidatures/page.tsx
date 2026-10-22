@@ -12,7 +12,7 @@ export const instant = false;
 export const metadata = { title: "Mes candidatures" };
 
 export default async function Page() {
-  const user = await requireRole([Role.SALES_PROMOTER, Role.PROJECT_MANAGER], { next: "/app/mes-candidatures" });
+  const user = await requireRole([Role.SALES_PROMOTER, Role.PROJECT_MANAGER], { allowRestricted: true, next: "/app/mes-candidatures" });
   const locale = localeFor(user.role);
   const t = await getTranslations({ locale, namespace: "recruitment.applications" });
   const tNav = user.role === Role.PROJECT_MANAGER

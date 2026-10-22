@@ -5,6 +5,10 @@ export const applicationCreateBody = z.strictObject({
   message: z.string().max(1000).default(''),
 });
 
+export const applicationStatusBody = z.strictObject({
+  status: z.enum([ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED]),
+});
+
 export const applicationListQuery = z.strictObject({
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
@@ -36,11 +40,51 @@ export const applicationResponse = z.object({
   decidedBy: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  appliedAt: z.string().optional(),
+  offer: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      city: z.string(),
+      startDate: z.string(),
+      endDate: z.string(),
+      payCents: z.number(),
+      payUnit: z.string(),
+      status: z.string(),
+    })
+    .nullable()
+    .optional(),
 });
 
+
 export const applicationListResponse = z.object({
-  items: z.array(applicationResponse),
+  items: z.array(
+    applicationResponse.extend({
+      appliedAt: z.string().optional(),
+      applicant: z
+        .object({
+          id: z.string(),
+          name: z.string().nullable(),
+          email: z.string().nullable(),
+          phone: z.string().nullable(),
+          headline: z.string().nullable(),
+          city: z.string().nullable(),
+          careerLevel: z.string(),
+          skills: z.array(z.string()),
+        })
+        .optional(),
+    }),
+  ),
   nextCursor: z.string().nullable(),
+  offer: z
+    .object({
+      id: z.string(),
+      title: z.string(),
+      headcount: z.number(),
+      filledCount: z.number(),
+      status: z.string(),
+    })
+    .optional(),
 });
 
 export const suggestionResponse = z.object({

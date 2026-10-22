@@ -13,7 +13,7 @@ type Application = {
   score: number;
   appliedAt: string;
   decidedAt: string | null;
-  offer: {
+  offer?: {
     id: string;
     title: string;
     city: string;
@@ -22,7 +22,7 @@ type Application = {
     payCents: number;
     payUnit: string;
     status: string;
-  };
+  } | null;
 };
 
 function formatDate(iso: string, locale: string): string {
@@ -69,24 +69,40 @@ function ApplicationCard({ application, onWithdraw, withdrawing, t, locale }: Ap
     }
   }
 
+  const offer = application.offer;
+
+  if (!offer) {
+    return (
+      <div className="rounded-lg border border-border bg-card p-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="mb-1 text-lg font-semibold text-muted-foreground">Mission (Réf: {application.offerId})</h3>
+            <p className="text-sm text-muted-foreground">Détails de l'offre archivés ou indisponibles</p>
+          </div>
+          <Badge className={getStatusColor(application.status)}>{t(`status.${application.status}`)}</Badge>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="rounded-lg border border-border bg-card p-5">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
         <div className="flex-1">
-          <h3 className="mb-1 text-lg font-semibold">{application.offer.title}</h3>
-          <p className="text-sm text-muted-foreground">{application.offer.city}</p>
+          <h3 className="mb-1 text-lg font-semibold">{offer.title}</h3>
+          <p className="text-sm text-muted-foreground">{offer.city}</p>
         </div>
         <Badge className={getStatusColor(application.status)}>{t(`status.${application.status}`)}</Badge>
       </div>
 
       <div className="mb-4 grid gap-2 text-sm">
         <div>
-          <span className="font-semibold">{t("myApplications.period")}:</span> {formatDate(application.offer.startDate, locale)} - {formatDate(application.offer.endDate, locale)}
+          <span className="font-semibold">{t("myApplications.period")}:</span> {formatDate(offer.startDate, locale)} - {formatDate(offer.endDate, locale)}
         </div>
         <div>
           <span className="font-semibold">{t("myApplications.pay")}:</span>{" "}
           <span className="font-mono">
-            {formatPay(application.offer.payCents, locale)} TND {t(`payUnits.${application.offer.payUnit}`).toLowerCase()}
+            {formatPay(offer.payCents, locale)} TND {t(`payUnits.${offer.payUnit}`).toLowerCase()}
           </span>
         </div>
         <div>
@@ -95,6 +111,7 @@ function ApplicationCard({ application, onWithdraw, withdrawing, t, locale }: Ap
         <div>
           <span className="font-semibold">{t("myApplications.appliedAt")}:</span> {formatDate(application.appliedAt, locale)}
         </div>
+
         {application.decidedAt && (
           <div>
             <span className="font-semibold">{t("myApplications.decidedAt")}:</span> {formatDate(application.decidedAt, locale)}

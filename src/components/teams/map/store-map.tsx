@@ -103,7 +103,8 @@ function storeKits(stores: MapStore[], selected: string | null): GeoJSON.Feature
 }
 
 /** The city's own 3D buildings (from the style, or ours for the dark style): faded in the store view. */
-const cityBuildings = (map: MapLibreMap) => map.getStyle().layers.filter((l) => l.type === "fill-extrusion" && l.id !== "te-stores").map((l) => l.id);
+const cityBuildings = (map: MapLibreMap) =>
+  map.getStyle()?.layers?.filter((l) => l.type === "fill-extrusion" && l.id !== "te-stores").map((l) => l.id) ?? [];
 
 /**
  * Store view: the neighbouring buildings turn translucent so the hypermarket stands out (and real buildings that happen
@@ -111,15 +112,17 @@ const cityBuildings = (map: MapLibreMap) => map.getStyle().layers.filter((l) => 
  */
 function focusBuildings(map: MapLibreMap, focused: boolean, satellite: boolean) {
   for (const id of cityBuildings(map)) {
-    map.setPaintProperty(id, "fill-extrusion-opacity-transition", { duration: 600, delay: 0 });
-    // On satellite imagery the real roofs are in the photo, so the drawn city buildings step aside.
-    map.setPaintProperty(id, "fill-extrusion-opacity", satellite ? 0 : focused ? 0.06 : 0.8);
+    if (map.getLayer(id)) {
+      map.setPaintProperty(id, "fill-extrusion-opacity-transition", { duration: 600, delay: 0 });
+      // On satellite imagery the real roofs are in the photo, so the drawn city buildings step aside.
+      map.setPaintProperty(id, "fill-extrusion-opacity", satellite ? 0 : focused ? 0.06 : 0.8);
+    }
   }
 }
 
 /** Satellite imagery just under the labels (roads and areas of the drawn map are covered, names stay readable). */
 function addSatellite(map: MapLibreMap, visible: boolean) {
-  const firstLabel = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+  const firstLabel = map.getStyle()?.layers?.find((l) => l.type === "symbol")?.id;
   map.addSource("te-satellite", { type: "raster", ...SATELLITE, tiles: [...SATELLITE.tiles] });
   map.addLayer({ id: "te-satellite", type: "raster", source: "te-satellite", layout: { visibility: visible ? "visible" : "none" } }, firstLabel);
 }
@@ -153,7 +156,8 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
   map.setSky({ "sky-color": c.sky, "horizon-color": c.bg, "fog-color": c.bg, "sky-horizon-blend": 0.85, "horizon-fog-blend": 0.8, "fog-ground-blend": 0.25, "atmosphere-blend": 0.9 });
   map.setLight({ anchor: "viewport", intensity: 0.35, position: [1.2, 200, 40] });
   addSatellite(map, satellite);
-  const hasBuildings = map.getStyle().layers.some((l) => l.type === "fill-extrusion");
+  const hasBuildings = map.getStyle()?.layers?.some((l) => l.type === "fill-extrusion") ?? false;
+
   if (!hasBuildings && map.getSource("openmaptiles")) {
     map.addLayer({
       id: "te-buildings",

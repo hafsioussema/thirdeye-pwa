@@ -121,7 +121,8 @@ export async function getOffer(actor: Principal, id: string) {
 
 export async function updateOffer(actor: Principal, id: string, body: OfferPatch) {
   const current = await ownedOffer(actor, id);
-  if (current.status !== OfferStatus.DRAFT) throw new HttpError(409, 'Only draft offers can be edited');
+  const canEdit = current.status === OfferStatus.DRAFT || (actor.role === Role.HR_MANAGER && current.status === OfferStatus.OPEN && current.targetRole === Role.PROJECT_MANAGER);
+  if (!canEdit) throw new HttpError(409, 'Only draft offers can be edited, except open HR offers for project managers');
   const requiredSkills = body.requiredSkills === undefined ? undefined : await activeSkillIds(body.requiredSkills);
   const startDate = body.startDate ?? current.startDate;
   const endDate = body.endDate ?? current.endDate;
@@ -129,7 +130,18 @@ export async function updateOffer(actor: Principal, id: string, body: OfferPatch
   validateDateAndSchedule(startDate, endDate, schedule);
   const update: Record<string, unknown> = { ...body, ...(requiredSkills ? { requiredSkills } : {}) };
   const updated = await JobOffer.findOneAndUpdate(
-    { $and: [{ _id: id }, { ownerId: actor.id }, { status: OfferStatus.DRAFT }] },
+    {
+      $and: [
+        { _id: id },
+        { ownerId: actor.id },
+        {
+          $or: [
+            { status: OfferStatus.DRAFT },
+            { status: OfferStatus.OPEN, targetRole: Role.PROJECT_MANAGER, ownerId: actor.id },
+          ],
+        },
+      ],
+    },
     { $set: update },
     { returnDocument: 'after', runValidators: true },
   ).lean();

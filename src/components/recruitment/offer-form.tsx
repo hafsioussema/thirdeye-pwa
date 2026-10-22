@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/client/api";
+import { TUNISIA_REGIONS_MAP } from "@/lib/constants/tunisia-regions";
 
 type SkillOption = { id: string; name: string; category: string };
 
@@ -68,6 +69,25 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
   const [summaryError, setSummaryError] = React.useState<string | null>(null);
   const summaryRef = React.useRef<HTMLDivElement>(null);
 
+  const governorates = React.useMemo(() => Object.keys(TUNISIA_REGIONS_MAP), []);
+
+  const [governorate, setGovernorate] = React.useState<string>(() => {
+    if (!initial?.city) return "Tunis";
+    const parts = initial.city.split(",").map((s) => s.trim());
+    if (TUNISIA_REGIONS_MAP[parts[0]]) return parts[0];
+    const found = Object.keys(TUNISIA_REGIONS_MAP).find((g) => initial.city.toLowerCase().includes(g.toLowerCase()));
+    return found || "Tunis";
+  });
+
+  const [delegation, setDelegation] = React.useState<string>(() => {
+    if (!initial?.city) return TUNISIA_REGIONS_MAP["Tunis"]?.[0] || "";
+    const parts = initial.city.split(",").map((s) => s.trim());
+    const gov = TUNISIA_REGIONS_MAP[parts[0]] ? parts[0] : (Object.keys(TUNISIA_REGIONS_MAP).find((g) => initial.city.toLowerCase().includes(g.toLowerCase())) || "Tunis");
+    const dels = TUNISIA_REGIONS_MAP[gov] || [];
+    if (parts[1] && dels.includes(parts[1])) return parts[1];
+    return dels[0] || "";
+  });
+
   function showError(summary: string, fields: Record<string, string> = {}) {
     setSummaryError(summary);
     setFieldErrors(fields);
@@ -109,12 +129,13 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
 
     const payTND = parseFloat(String(f.get("payTND") || "0"));
     const payCents = Math.round(payTND * 1000);
+    const cityValue = (delegation ? `${governorate}, ${delegation}` : governorate).trim();
 
     const body = {
       title: String(f.get("title")).trim(),
       description: String(f.get("description")).trim(),
       headcount: parseInt(String(f.get("headcount")), 10),
-      city: String(f.get("city")).trim(),
+      city: cityValue,
       startDate: new Date(String(f.get("startDate"))).toISOString(),
       endDate: new Date(String(f.get("endDate"))).toISOString(),
       schedule: {
@@ -168,10 +189,50 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
           </p>
         )}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <Field id="offer-headcount" name="headcount" type="number" min={1} max={200} required defaultValue={initial?.headcount ?? 1} label={t("form.headcount")} error={fieldErrors.headcount} />
-        <Field id="offer-city" name="city" required defaultValue={initial?.city} label={t("form.city")} maxLength={100} error={fieldErrors.city} />
+        <div className="grid gap-1.5">
+          <Label htmlFor="offer-governorate">Gouvernorat (Tunisie) *</Label>
+          <select
+            id="offer-governorate"
+            name="governorate"
+            value={governorate}
+            onChange={(e) => {
+              const newGov = e.target.value;
+              setGovernorate(newGov);
+              const dels = TUNISIA_REGIONS_MAP[newGov] || [];
+              setDelegation(dels[0] || "");
+            }}
+            className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            required
+          >
+            {governorates.map((gov) => (
+              <option key={gov} value={gov}>
+                {gov}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="offer-delegation">Délégation / Ville *</Label>
+          <select
+            id="offer-delegation"
+            name="delegation"
+            value={delegation}
+            onChange={(e) => setDelegation(e.target.value)}
+            className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            required
+          >
+            {(TUNISIA_REGIONS_MAP[governorate] || []).map((del) => (
+              <option key={del} value={del}>
+                {del}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+      <input type="hidden" name="city" value={delegation ? `${governorate}, ${delegation}` : governorate} />
+
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="offer-startDate" name="startDate" type="date" required defaultValue={initial?.startDate?.split("T")[0]} label={t("form.startDate")} error={fieldErrors.startDate} />
         <Field id="offer-endDate" name="endDate" type="date" required defaultValue={initial?.endDate?.split("T")[0]} label={t("form.endDate")} error={fieldErrors.endDate} />

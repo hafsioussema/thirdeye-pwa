@@ -1,12 +1,14 @@
 "use client";
 
-import { Plus, Edit, CheckCircle, XCircle } from "lucide-react";
+import { Plus, Edit, CheckCircle, XCircle, FileCheck, WifiOff } from "lucide-react";
+import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { OfferForm } from "./offer-form";
 import { api } from "@/lib/client/api";
+import { offlineCache } from "@/lib/offline/cache";
 
 type Offer = {
   id: string;
@@ -48,9 +50,11 @@ type OfferCardProps = {
   closing: string | null;
   t: ReturnType<typeof useTranslations<"recruitment.offers">>;
   locale: string;
+  canEditPublished: boolean;
+  canManageApplications: boolean;
 };
 
-function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t, locale }: OfferCardProps) {
+function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t, locale, canEditPublished, canManageApplications }: OfferCardProps) {
   const statusColors = {
     DRAFT: "bg-info-soft text-info",
     OPEN: "bg-success-soft text-success",
@@ -58,7 +62,7 @@ function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t, 
     FILLED: "bg-primary/10 text-primary",
   };
 
-  const canEdit = offer.status === "DRAFT";
+  const canEdit = offer.status === "DRAFT" || (canEditPublished && offer.status === "OPEN" && offer.targetRole === "PROJECT_MANAGER");
   const canPublish = offer.status === "DRAFT";
   const canClose = offer.status === "OPEN";
   const isPending = publishing === offer.id || closing === offer.id;
@@ -118,12 +122,20 @@ function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t, 
             {isPending ? t("actions.closing") : t("actions.close")}
           </Button>
         )}
+        {canManageApplications && offer.targetRole === "SALES_PROMOTER" && (
+          <Button size="sm" variant="outline" asChild>
+            <Link href={`/app/offres/${offer.id}`}>
+              <FileCheck />
+              {t("actions.viewApplications")}
+            </Link>
+          </Button>
+        )}
       </div>
     </div>
   );
 }
 
-export function OfferList() {
+export function OfferList({ canEditPublished = false, canManageApplications = false }: { canEditPublished?: boolean; canManageApplications?: boolean }) {
   const t = useTranslations("recruitment.offers");
   const locale = useLocale();
   const [offers, setOffers] = React.useState<Offer[]>([]);
@@ -131,6 +143,7 @@ export function OfferList() {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [showForm, setShowForm] = React.useState(false);
+  const [isOfflineLoaded, setIsOfflineLoaded] = React.useState(false);
   const [editingOffer, setEditingOffer] = React.useState<Offer | null>(null);
   const [publishing, setPublishing] = React.useState<string | null>(null);
   const [closing, setClosing] = React.useState<string | null>(null);
@@ -138,10 +151,28 @@ export function OfferList() {
   async function loadOffers() {
     setLoading(true);
     setError(null);
-    const result = await api<{ items: Offer[] }>("/api/offers?limit=100");
+    try {
+      const result = await api<{ items: Offer[] }>("/api/offers?limit=100");
+      setLoading(false);
+      if (result.ok && result.data) {
+        setOffers(result.data.items);
+        setIsOfflineLoaded(false);
+        void offlineCache.set("cached_my_offers", result.data.items);
+      } else {
+        await fallbackToOffline();
+      }
+    } catch {
+      await fallbackToOffline();
+    }
+  }
+
+  async function fallbackToOffline() {
     setLoading(false);
-    if (result.ok && result.data) {
-      setOffers(result.data.items);
+    const cached = await offlineCache.get<Offer[]>("cached_my_offers");
+    if (cached && cached.length > 0) {
+      setOffers(cached);
+      setIsOfflineLoaded(true);
+      setError(null);
     } else {
       setError(t("errors.load"));
     }
@@ -255,12 +286,22 @@ export function OfferList() {
 
   return (
     <div>
+      {isOfflineLoaded && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-xs sm:text-sm text-amber-800 dark:text-amber-200">
+          <WifiOff className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+          <span>
+            <strong>Mode hors-ligne :</strong> Vos offres sont affichées depuis le cache local (IndexedDB). La création et la publication reprendront dès le retour du réseau.
+          </span>
+        </div>
+      )}
+
       <div className="mb-6 flex items-center justify-end">
-        <Button onClick={handleCreateNew}>
+        <Button onClick={handleCreateNew} disabled={isOfflineLoaded}>
           <Plus />
           {t("create")}
         </Button>
       </div>
+
       {offers.length === 0 ? (
         <div className="rounded-lg border border-border bg-card p-8 text-center">
           <p className="mb-2 text-lg font-medium text-muted-foreground">{t("empty")}</p>
@@ -269,7 +310,7 @@ export function OfferList() {
       ) : (
         <div className="grid gap-4">
           {offers.map((offer) => (
-            <OfferCard key={offer.id} offer={offer} onEdit={handleEdit} onPublish={handlePublish} onClose={handleClose} publishing={publishing} closing={closing} t={t} locale={locale} />
+            <OfferCard key={offer.id} offer={offer} onEdit={handleEdit} onPublish={handlePublish} onClose={handleClose} publishing={publishing} closing={closing} t={t} locale={locale} canEditPublished={canEditPublished} canManageApplications={canManageApplications} />
           ))}
         </div>
       )}

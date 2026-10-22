@@ -101,11 +101,16 @@ export function route<A extends Access, B = undefined, Q = undefined, P = undefi
       const query = opts.query ? opts.query.parse(Object.fromEntries(req.nextUrl.searchParams)) : (undefined as Q);
       let body = undefined as B;
       if (opts.body) {
-        const raw = await req.json().catch(() => {
+        let raw: unknown = undefined;
+        try {
+          const text = await req.text();
+          raw = text.trim().length > 0 ? JSON.parse(text) : {};
+        } catch {
           throw new HttpError(400, 'Body must be valid JSON');
-        });
+        }
         body = opts.body.parse(raw);
       }
+
 
       const result = await handler({ req, ip, body, query, params, user } as HandlerContext<A, B, Q, P>);
       return result instanceof Response ? result : NextResponse.json(result ?? null);

@@ -9,7 +9,7 @@ export const PATCH = route(
     summary: 'Accept an application',
     description:
       'Change application status to ACCEPTED. Increments offer filledCount atomically. Sets offer to FILLED when headcount reached. Emits agent.hired. Owner only.',
-    access: [Role.PROJECT_MANAGER, Role.HR_MANAGER],
+    access: [Role.PROJECT_MANAGER],
     params: idParams,
     response: applicationResponse,
   },

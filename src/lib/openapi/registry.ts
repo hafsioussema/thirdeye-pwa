@@ -21,6 +21,7 @@ import * as profiles from '@/app/api/profiles/route';
 import * as profilesMe from '@/app/api/profiles/me/route';
 import * as profilesById from '@/app/api/profiles/[id]/route';
 import * as profilesShare from '@/app/api/profiles/me/share/route';
+import * as profilesExtractCv from '@/app/api/profiles/extract-cv/route';
 import * as cv from '@/app/api/cv/[token]/route';
 import * as offers from '@/app/api/offers/route';
 import * as offerById from '@/app/api/offers/[id]/route';
@@ -35,7 +36,10 @@ import * as applicationsMe from '@/app/api/applications/me/route';
 import * as applicationShortlist from '@/app/api/applications/[id]/shortlist/route';
 import * as applicationAccept from '@/app/api/applications/[id]/accept/route';
 import * as applicationReject from '@/app/api/applications/[id]/reject/route';
+import * as applicationStatus from '@/app/api/applications/[id]/status/route';
 import * as skills from '@/app/api/skills/route';
+import * as notifications from '@/app/api/notifications/route';
+import * as notificationRead from '@/app/api/notifications/[id]/read/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -59,6 +63,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/profiles/me', module: profilesMe },
   { path: '/api/profiles/[id]', module: profilesById },
   { path: '/api/profiles/me/share', module: profilesShare },
+  { path: '/api/profiles/extract-cv', module: profilesExtractCv },
   { path: '/api/cv/[token]', module: cv },
   { path: '/api/offers', module: offers },
   { path: '/api/offers/[id]', module: offerById },
@@ -73,5 +78,8 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/applications/[id]/shortlist', module: applicationShortlist },
   { path: '/api/applications/[id]/accept', module: applicationAccept },
   { path: '/api/applications/[id]/reject', module: applicationReject },
+  { path: '/api/applications/[id]/status', module: applicationStatus },
+  { path: '/api/notifications', module: notifications },
+  { path: '/api/notifications/[id]/read', module: notificationRead },
   { path: '/api/skills', module: skills },
 ];

@@ -16,8 +16,8 @@ export const GET = route(
 
 export const PATCH = route(
   {
-    summary: 'Edit a draft job offer',
-    description: 'Only draft fields can be edited by the owner. targetRole, status and counters are server-owned.',
+    summary: 'Edit an owned job offer',
+    description: 'Owners can edit drafts; HR Managers can also edit their open offers targeting project managers. targetRole, status and counters are server-owned.',
     access: [Role.PROJECT_MANAGER, Role.HR_MANAGER],
     params: idParams,
     body: patchOfferBody,
