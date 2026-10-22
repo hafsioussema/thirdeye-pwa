@@ -2,28 +2,12 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { generateText } from 'ai';
 import { Role } from '@/lib/auth/roles';
 import { findRegionByCity } from '@/lib/constants/tunisia-regions';
+import { env } from '@/lib/env';
 import { HttpError } from '@/lib/http/errors';
 import { route } from '@/lib/http/route';
 import { Skill, normalizeSkillName } from '@/models/Skill';
 
-const CV_EXTRACTOR_URL = process.env.CV_EXTRACTOR_URL || 'http://127.0.0.1:8000/extract-cv';
 const AI_MODEL = 'openai/gpt-oss-120b';
-
-// Client Groq / OpenAI compatible avec le modèle 'openai/gpt-oss-120b'
-const aiApiKey =
-  process.env.GROQ_API_KEY ||
-  process.env.OPENAI_API_KEY ||
-  process.env.OPENROUTER_API_KEY;
-
-const aiBaseUrl =
-  process.env.GROQ_BASE_URL ||
-  process.env.OPENAI_BASE_URL ||
-  'https://api.groq.com/openai/v1';
-
-const aiClient = createOpenAI({
-  baseURL: aiBaseUrl,
-  apiKey: aiApiKey || 'dummy-key',
-});
 
 interface PythonCVExtraction {
   fullName?: string | null;
@@ -44,8 +28,11 @@ async function deduceProfessionalBio(
   existingBio?: string | null,
   detectedSkills: string[] = [],
 ): Promise<string> {
+  const { aiApiKey, aiBaseUrl } = env();
   if (aiApiKey && aiApiKey.trim().length > 0 && rawText.trim().length >= 30) {
     try {
+      // Client Groq / OpenAI compatible avec le modèle 'openai/gpt-oss-120b'
+      const aiClient = createOpenAI({ baseURL: aiBaseUrl, apiKey: aiApiKey });
       const response = await generateText({
         model: aiClient(AI_MODEL),
         system:
@@ -142,9 +129,10 @@ export const POST = route(
     const forwardFormData = new FormData();
     forwardFormData.append('file', file, file.name || 'cv.pdf');
 
+    const extractorUrl = `${env().cvExtractorUrl}/extract-cv`;
     let pythonResponse: Response;
     try {
-      pythonResponse = await fetch(CV_EXTRACTOR_URL, {
+      pythonResponse = await fetch(extractorUrl, {
         method: 'POST',
         body: forwardFormData,
       });
@@ -152,7 +140,7 @@ export const POST = route(
       console.error('Failed to reach Python CV extractor micro-service:', networkError);
       throw new HttpError(
         503,
-        `Le micro-service d'extraction Python n'est pas joignable (${CV_EXTRACTOR_URL}). Veuillez vous assurer qu'il est lancé (uvicorn main:app --reload --port 8000) ou poursuivre en saisie manuelle.`,
+        `Le micro-service d'extraction Python n'est pas joignable (${extractorUrl}). Lancez-le (docker compose up -d cv-extractor) ou poursuivez en saisie manuelle.`,
         'CV_EXTRACTOR_UNAVAILABLE',
       );
     }
