@@ -2,7 +2,7 @@ import type { QueryFilter } from 'mongoose';
 import { audit } from '../auth/audit';
 import { hashPassword } from '../auth/password';
 import type { Principal } from '../auth/principal';
-import { STAFF_ROLES, type Role, Role as R } from '../auth/roles';
+import { HIRE_ROLES, HIRED_FILTER, STAFF_ROLES, type Role, Role as R } from '../auth/roles';
 import { HttpError } from '../http/errors';
 import { Session } from '@/models/Session';
 import { User, type UserDoc } from '@/models/User';
@@ -24,6 +24,8 @@ export async function createUser(data: { email: string; name: string; role: Role
       email: data.email,
       name: data.name,
       role: data.role,
+      // Sales promoters don't wait for HR: hired as soon as they sign up.
+      hiredAt: data.role === R.SALES_PROMOTER ? new Date() : undefined,
       mustChangePassword: data.mustChangePassword ?? false,
       passwordHash: await hashPassword(data.password),
     });
@@ -45,8 +47,8 @@ export async function adminCreate(data: { email: string; name: string; role: Rol
 export async function listUsers(actor: Principal, q: { role?: Role; hired?: boolean }) {
   const filters: QueryFilter<UserDoc> = {};
   if (q.role) filters.role = q.role;
-  if (q.hired !== undefined) filters.hiredAt = q.hired ? { $ne: null } : null;
-  const users = await User.find({ $and: [scopeFor(actor), filters] }).sort({ createdAt: -1 }).limit(100).lean();
+  const hired = q.hired === undefined ? {} : q.hired ? HIRED_FILTER : { role: { $in: HIRE_ROLES }, hiredAt: null };
+  const users = await User.find({ $and: [scopeFor(actor), filters, hired] }).sort({ createdAt: -1 }).limit(100).lean();
   return toLegacyUsers(users);
 }
 
@@ -60,9 +62,9 @@ export async function updateProfile(actor: Principal, data: { name?: string; pho
   return updateLegacyProfile(actor, data);
 }
 
-/** HR_MANAGER turns an applicant (PROJECT_MANAGER / SALES_PROMOTER) into hired staff. */
+/** HR_MANAGER turns an applicant (PROJECT_MANAGER) into hired staff. Sales promoters are hired at sign-up. */
 export async function hire(id: string, actor: Principal) {
-  const target = await User.findOne({ $and: [{ _id: id }, scopeFor(actor), { role: { $in: STAFF_ROLES } }] }).lean();
+  const target = await User.findOne({ $and: [{ _id: id }, scopeFor(actor), { role: { $in: HIRE_ROLES } }] }).lean();
   if (!target) throw new HttpError(404, 'Not Found');
   if (!target.isActive) throw new HttpError(400, 'User is deactivated');
   if (target.hiredAt) throw new HttpError(409, 'Already hired');

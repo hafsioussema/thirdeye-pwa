@@ -271,6 +271,24 @@ describe('applicants and hiring', () => {
     expect((await c.call(listUsers, 'GET', '/api/users')).status).toBe(403);
   });
 
+  it('a sales promoter gets business access as soon as they sign up, without HR', async () => {
+    const c = new Client();
+    const reg = await c.call(register, 'POST', '/api/auth/register', {
+      body: { email: 'sp@test.dev', name: 'Sam', password: PASSWORD, role: Role.SALES_PROMOTER },
+    });
+    expect(reg.body.user.hiredAt).toBeTruthy();
+    expect((await c.call(staffProbe, 'GET', '/api/probe')).status).toBe(200);
+  });
+
+  it('a promoter created before direct access (no hiredAt) is treated as hired, and HR cannot hire them', async () => {
+    const hr = (await loginAs((await makeUser(Role.HR_MANAGER)).email)).c;
+    const legacy = await makeUser(Role.SALES_PROMOTER);
+    const sp = (await loginAs(legacy.email)).c;
+    expect((await sp.call(staffProbe, 'GET', '/api/probe')).status).toBe(200);
+    const id = String(legacy._id);
+    expect((await hr.call(hireUser, 'PATCH', `/api/users/${id}/hire`, { params: { id } })).status).toBe(404);
+  });
+
   it('profile edits accept only profile fields', async () => {
     const c = new Client();
     await c.call(register, 'POST', '/api/auth/register', {
@@ -308,7 +326,7 @@ describe('applicants and hiring', () => {
   it('nobody but HR can hire; HR cannot hire non-staff; malformed ids are a 400', async () => {
     await makeUser(Role.HR_MANAGER);
     await makeUser(Role.ADMIN);
-    const applicant = await makeUser(Role.SALES_PROMOTER);
+    const applicant = await makeUser(Role.PROJECT_MANAGER);
     const company = await makeUser(Role.COMPANY);
     const hr = (await loginAs(email(Role.HR_MANAGER))).c;
     const admin = (await loginAs(email(Role.ADMIN))).c;
@@ -376,7 +394,8 @@ describe('authorization scope (RBAC + data layer)', () => {
     const list = await hr.call(listUsers, 'GET', '/api/users');
     expect(list.body.map((u: { role: string }) => u.role).sort()).toEqual([Role.PROJECT_MANAGER, Role.SALES_PROMOTER]);
     expect((await hr.call(listUsers, 'GET', `/api/users?role=${Role.ADMIN}`)).body).toEqual([]); // a filter must never widen the scope
-    expect((await hr.call(listUsers, 'GET', '/api/users?hired=false')).body).toHaveLength(2);
+    // Only project managers wait for HR: sales promoters are never applicants.
+    expect((await hr.call(listUsers, 'GET', '/api/users?hired=false')).body.map((u: { role: string }) => u.role)).toEqual([Role.PROJECT_MANAGER]);
     expect((await hr.call(listUsers, 'GET', '/api/users?role=NOPE')).status).toBe(400);
 
     for (const role of [Role.ADMIN, Role.HYPERMARKET, Role.COMPANY]) {

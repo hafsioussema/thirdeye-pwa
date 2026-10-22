@@ -7,7 +7,7 @@ export const PATCH = route(
   {
     summary: 'Hire an applicant',
     description:
-      'Target must be an active PROJECT_MANAGER / SALES_PROMOTER (404 otherwise). 409 if already hired. Takes effect on their next request.',
+      'Target must be an active PROJECT_MANAGER (404 otherwise; sales promoters are hired at sign-up). 409 if already hired. Takes effect on their next request.',
     access: [Role.HR_MANAGER],
     params: idParams,
     response: userResponse,

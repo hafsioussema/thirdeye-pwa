@@ -120,7 +120,7 @@ describe('professional profiles', () => {
   });
 
   it('requires hiring for CV sharing and never exposes contact publicly', async () => {
-    for (const role of [Role.PROJECT_MANAGER, Role.SALES_PROMOTER]) {
+    for (const role of [Role.PROJECT_MANAGER]) {
       const applicant = await registerAs(role, `-applicant-${role}`);
       for (const handler of [enableShare, disableShare]) {
         const blocked = await applicant.client.call(handler, handler === enableShare ? 'POST' : 'DELETE', '/api/profiles/me/share');

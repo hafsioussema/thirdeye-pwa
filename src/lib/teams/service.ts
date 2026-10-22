@@ -18,7 +18,7 @@ const RECENT_DAYS = 14;
 export const scopeFor = (pm: Principal) => ({ projectManagerId: new Types.ObjectId(pm.id) });
 
 /** Only hired, active Sales Promoters can join a team. Hiring stays with HR. */
-const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true, hiredAt: { $ne: null } };
+const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true };
 
 /** Assignments that keep a promoter busy on at least one day of [from, to]. Cancelled ones never do. */
 const busyDuring = (from: Date, to: Date) => ({ cancelledAt: null, startsAt: { $lte: to }, endsAt: { $gte: from } });

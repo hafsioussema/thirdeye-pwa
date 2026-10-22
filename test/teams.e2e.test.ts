@@ -128,13 +128,12 @@ describe('teams: assignments', () => {
     expect(await TeamAssignment.countDocuments()).toBe(0);
   });
 
-  it('only accepts hired, active sales promoters', async () => {
+  it('only accepts active sales promoters (no HR approval needed)', async () => {
     const { pm } = await team();
-    const applicant = await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
     const gone = await makeUser(Role.SALES_PROMOTER, { email: 'gone@test.dev', hired: true });
     await User.updateOne({ _id: gone._id }, { $set: { isActive: false } });
     const otherPm = await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true });
-    for (const u of [applicant, gone, otherPm]) {
+    for (const u of [gone, otherPm]) {
       expect((await assign(pm, { promoterId: String(u._id), startsAt: day(1), endsAt: day(2) })).status).toBe(404);
     }
     expect(await TeamAssignment.countDocuments()).toBe(0);
@@ -321,8 +320,8 @@ describe('teams: replacement', () => {
     expect((await replace(pm, id, { promoterId: sickId })).status).toBe(400);
     expect((await replace(pm, id, { promoterId: coverId, endsAt: day(9) })).status).toBe(400);
     expect((await replace(pm, 'nope', { promoterId: coverId })).status).toBe(400);
-    const applicant = await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
-    expect((await replace(pm, id, { promoterId: String(applicant._id) })).status).toBe(404);
+    const notPromoter = await makeUser(Role.COMPANY, { email: 'company@test.dev' });
+    expect((await replace(pm, id, { promoterId: String(notPromoter._id) })).status).toBe(404);
     expect(await TeamAssignment.countDocuments()).toBe(1);
   });
 });
@@ -445,10 +444,10 @@ describe('teams: store inspections', () => {
 });
 
 describe('teams: available promoters', () => {
-  it('lists hired, active promoters with minimal fields and hides busy ones', async () => {
+  it('lists active promoters with minimal fields and hides busy ones', async () => {
     const { pm, spId } = await team();
-    await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
-    const free = await makeUser(Role.SALES_PROMOTER, { email: 'free@test.dev', hired: true });
+    // A promoter without hiredAt (signed up before direct access) is listed too.
+    const free = await makeUser(Role.SALES_PROMOTER, { email: 'free@test.dev' });
 
     const all = await available(pm);
     expect(all.status).toBe(200);

@@ -123,7 +123,8 @@ export function HrCandidateDashboard({ initialCandidates, currentUserId }: HrCan
   // Calcul des métriques KPI
   const pendingCount = candidates.filter((c) => !c.hiredAt).length;
   const hiredCount = candidates.filter((c) => !!c.hiredAt).length;
-  const promotersCount = candidates.filter((c) => !c.hiredAt && c.role === "SALES_PROMOTER").length;
+  // Sales promoters get in at sign-up (no HR approval): count the active ones.
+  const promotersCount = candidates.filter((c) => c.isActive && c.role === "SALES_PROMOTER").length;
   const pmCount = candidates.filter((c) => !c.hiredAt && c.role === "PROJECT_MANAGER").length;
 
   // Filtrage dynamique
@@ -198,7 +199,7 @@ export function HrCandidateDashboard({ initialCandidates, currentUserId }: HrCan
           <div>
             <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">Agents & Animateurs</p>
             <p className="text-2xl font-bold tracking-tight text-foreground">{promotersCount}</p>
-            <span className="text-[11px] text-muted-foreground">Postulants terrain</span>
+            <span className="text-[11px] text-muted-foreground">Accès direct, sans validation</span>
           </div>
         </Card>
 

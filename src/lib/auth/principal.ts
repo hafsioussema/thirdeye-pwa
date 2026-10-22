@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { connectDb } from '../db';
 import { Session } from '@/models/Session';
 import { User } from '@/models/User';
-import { STAFF_ROLES, type Role } from './roles';
+import { isHiredUser, type Role } from './roles';
 import { verifyAccessToken } from './tokens';
 
 /** The authenticated caller. Built from the DB on every request, never from the token alone. */
@@ -11,7 +11,7 @@ export interface Principal {
   email: string;
   role: Role;
   sessionId: string;
-  /** false for a PROJECT_MANAGER / SALES_PROMOTER that no HR_MANAGER has hired yet. */
+  /** false for a PROJECT_MANAGER that no HR_MANAGER has hired yet (sales promoters never wait). */
   isHired: boolean;
   /** true until an admin-created user replaces their temporary password. */
   mustChangePassword: boolean;
@@ -35,7 +35,7 @@ export async function principalFromToken(token: string | undefined): Promise<Pri
     email: user.email,
     role: user.role,
     sessionId: String(session._id),
-    isHired: !STAFF_ROLES.includes(user.role) || !!user.hiredAt,
+    isHired: isHiredUser(user),
     mustChangePassword: user.mustChangePassword,
   };
 }

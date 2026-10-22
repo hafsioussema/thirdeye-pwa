@@ -1,7 +1,7 @@
 import { Types, type QueryFilter } from 'mongoose';
 import { audit } from '@/lib/auth/audit';
 import type { Principal } from '@/lib/auth/principal';
-import { Role } from '@/lib/auth/roles';
+import { HIRED_FILTER, Role } from '@/lib/auth/roles';
 import { CareerLevelKey } from '@/lib/career/levels';
 import { emit } from '@/lib/events/bus';
 import { HttpError } from '@/lib/http/errors';
@@ -215,7 +215,7 @@ export async function suggestCandidates(actor: Principal, offerId: string, limit
   // Charger les utilisateurs du rôle cible qui sont embauchés ET actifs
   const users = await User.find({
     role: offer.targetRole,
-    hiredAt: { $ne: null },
+    ...HIRED_FILTER,
     deactivatedAt: null, // Seulement les utilisateurs actifs
   }).lean();
 

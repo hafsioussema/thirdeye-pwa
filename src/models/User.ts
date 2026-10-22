@@ -12,7 +12,7 @@ export interface UserDoc {
   lockedUntil?: Date | null;
   /** Admin-created accounts get a temporary password and must change it first. */
   mustChangePassword: boolean;
-  /** PROJECT_MANAGER / SALES_PROMOTER: unset = applicant, set = hired by an HR_MANAGER. */
+  /** PROJECT_MANAGER: unset = applicant, set = hired by an HR_MANAGER. SALES_PROMOTER: set at sign-up. */
   hiredAt?: Date | null;
   hiredBy?: Types.ObjectId | null;
   /** @deprecated ProfessionalProfile is the source of truth. Kept for lazy migration. */
@@ -55,7 +55,8 @@ export function toPublicUser(u: UserDoc) {
     role: u.role,
     isActive: u.isActive,
     mustChangePassword: u.mustChangePassword,
-    hiredAt: u.hiredAt ?? null,
+    // Sales promoters don't wait for HR: hired from the day they joined.
+    hiredAt: u.hiredAt ?? (u.role === Role.SALES_PROMOTER ? (u.createdAt ?? null) : null),
     phone: u.phone ?? null,
     bio: u.bio ?? null,
     skills: u.skills ?? [],
