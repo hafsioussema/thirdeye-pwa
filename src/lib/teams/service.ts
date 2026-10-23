@@ -3,6 +3,8 @@ import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { Role } from '../auth/roles';
 import { HttpError } from '../http/errors';
+import { ProfessionalProfile } from '@/models/ProfessionalProfile';
+import { Skill } from '@/models/Skill';
 import { TeamAssignment, type TeamAssignmentDoc } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { addDays, dayString, statusOf, toDay, today } from './days';
@@ -23,11 +25,24 @@ const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true };
 /** Assignments that keep a promoter busy on at least one day of [from, to]. Cancelled ones never do. */
 const busyDuring = (from: Date, to: Date) => ({ cancelledAt: null, startsAt: { $lte: to }, endsAt: { $gte: from } });
 
-/** Rows + their promoters in two queries (no N+1). The phone is only shared while the assignment is current. */
+/**
+ * Skill names per promoter, from their professional profile (what /profil saves), falling back to the older
+ * `User.skills` list for accounts that never filled the profile in. Two queries whatever the number of people.
+ */
+async function skillsOf(people: { _id: Types.ObjectId; skills?: string[] }[]) {
+  const profiles = await ProfessionalProfile.find({ userId: { $in: people.map((p) => p._id) } }, { userId: 1, skills: 1 }).lean();
+  const ids = [...new Set(profiles.flatMap((p) => p.skills.map(String)))];
+  const names = new Map((await Skill.find({ _id: { $in: ids }, isActive: true }, { name: 1 }).lean()).map((s) => [String(s._id), s.name]));
+  const byUser = new Map(profiles.map((p) => [String(p.userId), p.skills.flatMap((id) => names.get(String(id)) ?? [])]));
+  return new Map(people.map((p) => [String(p._id), byUser.get(String(p._id))?.length ? byUser.get(String(p._id))! : (p.skills ?? [])]));
+}
+
+/** Rows + their promoters in a few queries (no N+1). The phone is only shared while the assignment is current. */
 async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
   const ids = [...new Set(rows.map((r) => String(r.promoterId)))];
   const people = await User.find({ _id: { $in: ids } }, { name: 1, skills: 1, phone: 1, isActive: 1 }).lean();
   const byId = new Map(people.map((p) => [String(p._id), p]));
+  const skills = await skillsOf(people);
   const now = today();
   return rows.flatMap((r) => {
     const p = byId.get(String(r.promoterId));
@@ -45,7 +60,7 @@ async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
         footprint: r.footprint?.length ? r.footprint.map(([lng, lat]) => [lng, lat] as [number, number]) : null,
         place: r.place ?? null,
         floorSpot: r.floorSpot ? { x: r.floorSpot.x, y: r.floorSpot.y } : null,
-        promoter: { id: String(p._id), name: p.name, skills: p.skills ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
+        promoter: { id: String(p._id), name: p.name, skills: skills.get(String(p._id)) ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
       },
     ];
   });
@@ -62,7 +77,8 @@ export async function listMyTeam(pm: Principal) {
 export async function listAvailablePromoters(q: { from?: string; to?: string }) {
   const busy = q.from && q.to ? await TeamAssignment.distinct('promoterId', busyDuring(toDay(q.from), toDay(q.to))) : [];
   const people = await User.find({ $and: [ASSIGNABLE, { _id: { $nin: busy } }] }, { name: 1, skills: 1 }).sort({ name: 1 }).limit(100).lean();
-  return people.map((p) => ({ id: String(p._id), name: p.name, skills: p.skills ?? [] }));
+  const skills = await skillsOf(people);
+  return people.map((p) => ({ id: String(p._id), name: p.name, skills: skills.get(String(p._id)) ?? [] }));
 }
 
 async function assertFree(promoterId: string, from: Date, to: Date) {

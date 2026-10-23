@@ -15,6 +15,7 @@ import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
 import { Skill, SkillCategory } from '@/models/Skill';
+import { TeamAssignment } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { isProfileComplete } from '@/lib/profiles/service';
 import { Client, makeUser, PASSWORD } from './helpers';
@@ -41,7 +42,7 @@ beforeAll(async () => {
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), Skill.deleteMany({}), ProfessionalProfile.deleteMany({}), RateLimit.deleteMany({})]);
+  await Promise.all([TeamAssignment.deleteMany({}), User.deleteMany({}), Session.deleteMany({}), Skill.deleteMany({}), ProfessionalProfile.deleteMany({}), RateLimit.deleteMany({})]);
   await Skill.create([
     { name: 'Négociation', category: SkillCategory.VENTE },
     { name: 'Merchandising', category: SkillCategory.TERRAIN },
@@ -121,10 +122,10 @@ describe('professional profiles', () => {
     }
   });
 
-  it('rejects PM, SP and COMPANY from scoped profile reads without NOT_HIRED', async () => {
+  it('rejects SP and COMPANY from profile reads, and an unhired PM with NOT_HIRED', async () => {
     const target = await makeUser(Role.SALES_PROMOTER, { email: email(Role.SALES_PROMOTER, '-target'), hired: true });
-    for (const [role, hired] of [[Role.PROJECT_MANAGER, false], [Role.PROJECT_MANAGER, true], [Role.SALES_PROMOTER, true], [Role.COMPANY, true]] as const) {
-      const actor = await makeUser(role, { email: email(role, `-${hired ? 'hired' : 'applicant'}-${Math.random()}`), hired });
+    for (const role of [Role.SALES_PROMOTER, Role.COMPANY]) {
+      const actor = await makeUser(role, { email: email(role, `-hired-${Math.random()}`), hired: true });
       const client = (await loginAs(actor.email)).client;
       const detail = await client.call(getProfile, 'GET', `/api/profiles/${target._id}`, { params: { id: String(target._id) } });
       const list = await client.call(listProfiles, 'GET', '/api/profiles');
@@ -133,6 +134,30 @@ describe('professional profiles', () => {
       expect(list.status).toBe(403);
       expect(list.body.code).toBeUndefined();
     }
+    const applicant = await makeUser(Role.PROJECT_MANAGER, { email: email(Role.PROJECT_MANAGER, '-applicant') });
+    const blocked = await (await loginAs(applicant.email)).client.call(getProfile, 'GET', `/api/profiles/${target._id}`, { params: { id: String(target._id) } });
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.code).toBe('NOT_HIRED');
+  });
+
+  it('lets a PM check any active promoter before adding them, with contact only once on their team', async () => {
+    const pm = await makeUser(Role.PROJECT_MANAGER, { email: email(Role.PROJECT_MANAGER, '-team'), hired: true });
+    const promoter = await makeUser(Role.SALES_PROMOTER, { email: email(Role.SALES_PROMOTER, '-free'), hired: true });
+    const gone = await makeUser(Role.SALES_PROMOTER, { email: email(Role.SALES_PROMOTER, '-gone'), hired: true });
+    await User.updateOne({ _id: gone._id }, { $set: { isActive: false } });
+    const client = (await loginAs(pm.email)).client;
+    const read = (id: unknown) => client.call(getProfile, 'GET', `/api/profiles/${id}`, { params: { id: String(id) } });
+
+    const before = await read(promoter._id);
+    expect(before.status).toBe(200);
+    expect(before.body.name).toBe(Role.SALES_PROMOTER);
+    expect(before.body.email).toBeUndefined();
+    expect(before.body.phone).toBeUndefined();
+    expect((await read(gone._id)).status).toBe(404);
+
+    const day = new Date(new Date().toISOString().slice(0, 10));
+    await TeamAssignment.create({ projectManagerId: pm._id, promoterId: promoter._id, startsAt: day, endsAt: day, createdBy: pm._id });
+    expect((await read(promoter._id)).body.email).toBe(promoter.email);
   });
 
   it('requires hiring for CV sharing and never exposes contact publicly', async () => {

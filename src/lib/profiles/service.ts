@@ -7,7 +7,7 @@ import { CareerLevelKey } from '@/lib/career/levels';
 import { ProfessionalProfile, type ProfessionalProfileDoc, type ProfileStats } from '@/models/ProfessionalProfile';
 import { Skill, normalizeSkillName, type SkillCategory } from '@/models/Skill';
 import { User, type UserDoc, toPublicUser } from '@/models/User';
-import { profileScopeFor } from './scope';
+import { profileScopeFor, revealContactFor } from './scope';
 
 export type ProfilePatch = {
   headline?: string;
@@ -204,7 +204,7 @@ export async function updateLegacyProfile(actor: Principal, body: LegacyProfileP
 export async function getProfile(actor: Principal, targetId: string) {
   const user = await userByIdInScope(actor, targetId);
   const profile = await createOrLoadProfile(user);
-  return toPublicProfile(await viewFor(profile, user), { revealContact: true });
+  return toPublicProfile(await viewFor(profile, user), { revealContact: await revealContactFor(actor, targetId) });
 }
 
 export async function listProfiles(actor: Principal, query: { skill?: string; city?: string; minLevel?: CareerLevelKey; near?: [number, number]; maxKm?: number; cursor?: string }) {
