@@ -13,3 +13,8 @@ export const parseTnd = (raw: string) => {
   const v = Number(raw.trim().replace(/\s/g, "").replace(",", "."));
   return raw.trim() && Number.isFinite(v) && v > 0 && Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6 ? v : null;
 };
+
+const shortDayFormat = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
+
+/** "2026-10-05" -> "5 oct.". */
+export const formatShortDay = (day: string) => shortDayFormat.format(new Date(`${day}T00:00:00Z`));

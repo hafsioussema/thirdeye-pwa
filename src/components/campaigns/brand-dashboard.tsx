@@ -5,22 +5,26 @@ import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { Principal } from "@/lib/auth/principal";
+import { spendingOf } from "@/lib/campaigns/expenses";
 import { listCampaigns } from "@/lib/campaigns/service";
 import { isEngaged, sumTnd } from "@/lib/campaigns/types";
 import { dayString, today } from "@/lib/teams/days";
 import { CampaignFormDialog } from "./campaign-form-dialog";
 import { CampaignItem } from "./campaign-item";
 import { CampaignProgress } from "./campaign-progress";
+import { SpendCharts } from "./spend-charts";
 import { formatTnd } from "./format";
 
 /** The brand's home: its engaged (planned and active) campaigns, their budget and progress, from real data. */
 export async function BrandDashboard({ user, name }: { user: Principal; name: string }) {
   const t = await getTranslations("Campaigns.dashboard");
   const tp = await getTranslations("Campaigns.progress");
+  const tc = await getTranslations("Campaigns.charts");
   const hello = (await getTranslations("App.dash"))("hello");
   const engaged = (await listCampaigns(user, {})).filter(isEngaged);
   const budget = sumTnd(engaged.map((c) => c.budget));
   const spent = sumTnd(engaged.map((c) => c.spent));
+  const spending = await spendingOf(user, engaged.map((c) => c.id));
   const todayStr = dayString(today());
 
   const kpis = [
@@ -51,6 +55,13 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {engaged.map((c) => <li key={c.id} className="grid"><CampaignProgress campaign={c} today={todayStr} /></li>)}
           </ul>
+        </section>
+      )}
+
+      {engaged.length > 0 && (
+        <section aria-labelledby="charts-title" className="grid gap-3">
+          <h2 id="charts-title" className="text-lg font-semibold">{tc("title")}</h2>
+          <SpendCharts spending={spending} budget={budget} />
         </section>
       )}
 

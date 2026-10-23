@@ -111,6 +111,21 @@
       "ahead": "Dépense plus rapide que le calendrier",
       "onPace": "Dépense dans le rythme"
     },
+    "charts": {
+      "title": "Graphiques financiers",
+      "trend": "Dépense cumulée",
+      "trendSummary": "{spent} dépensés sur un budget engagé de {budget}.",
+      "budgetLine": "Budget engagé",
+      "weekOf": "Semaine du {day}",
+      "weekCol": "Semaine du",
+      "spentCol": "Dépense cumulée",
+      "category": "Dépenses par catégorie",
+      "categorySummary": "Répartition des {spent} dépensés sur les campagnes en cours.",
+      "categoryCol": "Catégorie",
+      "amountCol": "Montant",
+      "table": "Données du graphique",
+      "empty": "Aucune dépense saisie pour les campagnes en cours."
+    },
     "budgetView": {
       "back": "Retour aux campagnes",
       "label": "Résumé du budget",

@@ -5,6 +5,7 @@ import { HttpError } from '../http/errors';
 import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpense';
+import { type SpendingView, spendByCategory, weeklyCumulative } from './charts';
 import { forecastBudget } from './forecast';
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign } from './service';
@@ -107,4 +108,13 @@ export async function deleteExpense(company: Principal, id: string, expenseId: s
   if (res.deletedCount === 0) throw new HttpError(404, 'Not Found');
   audit('campaign.expense_deleted', { actorId: company.id, campaignId: id, expenseId });
   return getBudget(company, id);
+}
+
+/** The dashboard charts for the given campaigns of the caller: cumulative spend per week and spend per category. */
+export async function spendingOf(company: Principal, campaignIds: string[]): Promise<SpendingView> {
+  const ids = campaignIds.map((id) => new Types.ObjectId(id));
+  const rows = ids.length
+    ? await CampaignExpense.find({ $and: [scopeFor(company), { campaignId: { $in: ids } }] }, { amount: 1, category: 1, spentOn: 1 }).lean()
+    : [];
+  return { weekly: weeklyCumulative(rows, today()), byCategory: spendByCategory(rows) };
 }
