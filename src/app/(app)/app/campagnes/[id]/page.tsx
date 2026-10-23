@@ -7,6 +7,7 @@ import { BudgetMeter } from "@/components/campaigns/budget-meter";
 import { ExpenseFormDialog } from "@/components/campaigns/expense-form-dialog";
 import { ExpenseItem } from "@/components/campaigns/expense-item";
 import { ForecastCard } from "@/components/campaigns/forecast-card";
+import { InsightPanel } from "@/components/campaigns/insight-panel";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
 import { SplitDialog } from "@/components/campaigns/split-dialog";
 import { Card } from "@/components/ui/card";
@@ -14,6 +15,7 @@ import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { getBudget } from "@/lib/campaigns/expenses";
 import { connectDb } from "@/lib/db";
+import { env } from "@/lib/env";
 import { HttpError } from "@/lib/http/errors";
 import { dayString, today } from "@/lib/teams/days";
 import { cn } from "@/lib/utils";
@@ -37,6 +39,7 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]">)
   const archived = c.status === "archived";
   const canSplit = c.status === "draft" || c.status === "planned" || c.status === "active";
   const todayStr = dayString(today());
+  const aiEnabled = Boolean(env().groqApiKey);
   const pct = (v: number) => `${v.toLocaleString("fr-FR")} %`;
 
   return (
@@ -85,7 +88,9 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]">)
         <BudgetMeter spent={budget.spent} budget={budget.planned} percent={budget.percent} alert={budget.alert} />
       </section>
 
-      <ForecastCard forecast={budget.forecast} />
+      <ForecastCard forecast={budget.forecast}>
+        {aiEnabled && budget.expenses.length > 0 && <InsightPanel campaignId={c.id} />}
+      </ForecastCard>
 
       <Card className="grid gap-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

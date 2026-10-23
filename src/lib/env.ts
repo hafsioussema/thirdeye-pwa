@@ -33,6 +33,10 @@ function load() {
     googleMapsKey: process.env.GOOGLE_MAPS_API_KEY || undefined,
     // Or a free Cesium ion token (limit it to the Google Photorealistic 3D Tiles asset and your domains in ion).
     cesiumIonToken: process.env.CESIUM_ION_TOKEN || undefined,
+    // Optional Groq key for the AI budget explanation on campaign pages; without it the feature is hidden.
+    groqApiKey: process.env.GROQ_API_KEY || undefined,
+    // A Groq model that supports structured outputs (json_schema).
+    groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
   };
 }
 

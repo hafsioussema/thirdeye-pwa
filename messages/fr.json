@@ -117,6 +117,24 @@
       "exhaustion": "Le budget serait épuisé vers le {date}, avant la fin de la campagne.",
       "ended": "La campagne est terminée : la prévision est égale aux dépenses."
     },
+    "insight": {
+      "button": "Analyser avec l'IA",
+      "again": "Relancer l'analyse",
+      "loading": "Analyse en cours…",
+      "title": "Analyse IA",
+      "risk": {
+        "faible": "Risque faible",
+        "moyen": "Risque moyen",
+        "eleve": "Risque élevé"
+      },
+      "tips": "Conseils",
+      "disclaimer": "Généré par IA ({model}) à partir des chiffres ci-dessus. À vérifier avant de décider.",
+      "errors": {
+        "rate": "Trop de demandes. Patientez une minute puis réessayez.",
+        "failed": "L'analyse n'a pas pu être générée. Réessayez dans un instant.",
+        "disabled": "L'analyse IA n'est pas configurée sur ce serveur."
+      }
+    },
     "split": {
       "title": "Par catégorie",
       "category": "Catégorie",

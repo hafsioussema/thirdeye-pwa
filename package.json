@@ -18,12 +18,14 @@
     "check:contrast": "node scripts/design/check-contrast.mjs"
   },
   "dependencies": {
+    "@ai-sdk/groq": "^4.0.63",
     "@deck.gl/core": "9.4.0",
     "@deck.gl/geo-layers": "9.4.0",
     "@deck.gl/layers": "9.4.0",
     "@react-three/drei": "10.7.9",
     "@react-three/fiber": "9.8.1",
     "@tailwindcss/postcss": "^4.3.3",
+    "ai": "^7.0.143",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "framer-motion": "^14.2.0",
