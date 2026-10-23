@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { listCampaigns } from "@/lib/campaigns/service";
-import { CAMPAIGN_STATUSES, type CampaignStatus } from "@/lib/campaigns/types";
+import { CAMPAIGN_STATUSES, type CampaignStatus, isEngaged, sumTnd } from "@/lib/campaigns/types";
 import { connectDb } from "@/lib/db";
 import { dayString, today } from "@/lib/teams/days";
 import { cn } from "@/lib/utils";
@@ -36,7 +36,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
   const needle = q?.toLowerCase();
   const shown = all.filter((c) => (!status || c.status === status) && (!needle || `${c.name} ${c.client}`.toLowerCase().includes(needle)));
   const count = (s: CampaignStatus) => all.filter((c) => c.status === s).length;
-  const engaged = all.filter((c) => c.status === "planned" || c.status === "active").reduce((sum, c) => sum + c.budget, 0);
+  const engaged = sumTnd(all.filter(isEngaged).map((c) => c.budget));
   const todayStr = dayString(today());
 
   const href = (s?: CampaignStatus) => {

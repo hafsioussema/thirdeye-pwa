@@ -90,6 +90,17 @@
       "over": "Budget dépassé"
     },
     "seeBudget": "Voir le budget",
+    "dashboard": {
+      "lead": "Vos campagnes en cours et leur budget.",
+      "label": "Indicateurs clés",
+      "active": "Campagnes actives",
+      "engaged": "Budget engagé",
+      "spent": "Dépensé",
+      "remaining": "Restant",
+      "current": "Campagnes en cours",
+      "seeAll": "Voir toutes les campagnes",
+      "empty": "Aucune campagne planifiée ou active. Lancez une campagne pour la suivre ici."
+    },
     "budgetView": {
       "back": "Retour aux campagnes",
       "label": "Résumé du budget",

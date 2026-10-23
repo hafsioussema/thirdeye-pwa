@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
 import { Dashboard } from "@/components/app/dashboard";
+import { BrandDashboard } from "@/components/campaigns/brand-dashboard";
+import { Role } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
 import { homeRoute } from "@/lib/nav";
@@ -14,5 +16,6 @@ export default async function Page() {
   // Roles without a business dashboard land on their own home.
   if (homeRoute[user.role] !== "/app") redirect(homeRoute[user.role]);
   await connectDb();
-  return <Dashboard name={(await me(user)).name} />;
+  const { name } = await me(user);
+  return user.role === Role.COMPANY ? <BrandDashboard user={user} name={name} /> : <Dashboard name={name} />;
 }

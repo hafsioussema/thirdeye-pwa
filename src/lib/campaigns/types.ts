@@ -7,6 +7,9 @@ export type CampaignType = (typeof CAMPAIGN_TYPES)[number];
 export const CAMPAIGN_STATUSES = ['draft', 'planned', 'active', 'finished', 'archived'] as const;
 export type CampaignStatus = (typeof CAMPAIGN_STATUSES)[number];
 
+/** Planned and active campaigns: the ones whose budget is engaged. */
+export const isEngaged = (c: { status: CampaignStatus }) => c.status === 'planned' || c.status === 'active';
+
 /** Budget lines: what an expense pays for, and how the planned budget can be split. */
 export const EXPENSE_CATEGORIES = ['espaces', 'promoteurs', 'materiel', 'logistique', 'autre'] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
