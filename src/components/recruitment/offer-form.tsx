@@ -35,11 +35,36 @@ type OfferFormProps = {
 
 const categories = ["TERRAIN", "VENTE", "ANIMATION", "GESTION", "LOGISTIQUE", "LANGUES"] as const;
 const daysOfWeek = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] as const;
+
+/** Week days covered by a yyyy-mm-dd period (all seven from one week on), or null while the period is incomplete or reversed. */
+function daysInPeriod(start: string, end: string): string[] | null {
+  const from = Date.parse(`${start}T00:00:00Z`);
+  const to = Date.parse(`${end}T00:00:00Z`);
+  if (Number.isNaN(from) || Number.isNaN(to) || to < from) return null;
+  const covered = new Set<string>();
+  for (let t = from; t <= to && covered.size < 7; t += 86_400_000) covered.add(daysOfWeek[(new Date(t).getUTCDay() + 6) % 7]);
+  return daysOfWeek.filter((d) => covered.has(d));
+}
 const payUnits = ["HOUR", "DAY", "MISSION"] as const;
 const levels = ["BEGINNER", "CONFIRMED", "SENIOR"] as const;
 
-type ErrorPayload = { code?: string; fields?: string[] };
+type ErrorPayload = { code?: string; fields?: string[]; message?: string | string[] };
 type FormError = { summary: string; fields: Record<string, string> };
+
+/** Server issues come as "path: message" (src/lib/http/route.ts): point each one at the field the PM can fix. */
+function validationFields(payload: ErrorPayload, t: (key: string) => string): Record<string, string> {
+  const paths = (Array.isArray(payload.message) ? payload.message : []).map((m) => m.split(":")[0].trim());
+  const fields: Record<string, string> = {};
+  for (const path of paths.length ? paths : payload.fields ?? []) {
+    if (path === "schedule.days" || path.startsWith("schedule.days.")) fields.days = t("errors.daysRequired");
+    else if (path === "schedule.to" || path === "schedule.from") fields[path.split(".")[1]] = t("errors.toBeforeFrom");
+    else if (path === "endDate") fields.endDate = t("errors.endBeforeStart");
+    else if (path === "requiredSkills") fields.skills = t("errors.invalidSkills");
+    else if (path === "city") fields.city = t("errors.fieldInvalid");
+    else fields[path.split(".")[0]] = t("errors.fieldInvalid");
+  }
+  return fields;
+}
 
 function errorFor(result: { status: number; data: unknown }, t: (key: string) => string): FormError {
   const payload = typeof result.data === "object" && result.data !== null ? (result.data as ErrorPayload) : {};
@@ -55,7 +80,7 @@ function errorFor(result: { status: number; data: unknown }, t: (key: string) =>
   }
   if (payload.code === "INVALID_SKILLS") return { summary: t("errors.invalidSkills"), fields: { skills: t("errors.invalidSkills") } };
   if (payload.code === "VALIDATION_ERROR" || result.status === 400) {
-    return { summary: t("errors.validation"), fields: {} };
+    return { summary: t("errors.validation"), fields: validationFields(payload, t) };
   }
   return { summary: result.status >= 500 ? t("errors.network") : t("errors.create"), fields: {} };
 }
@@ -68,6 +93,7 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
   const [summaryError, setSummaryError] = React.useState<string | null>(null);
   const summaryRef = React.useRef<HTMLDivElement>(null);
+  const formRef = React.useRef<HTMLFormElement>(null);
 
   const governorates = React.useMemo(() => Object.keys(TUNISIA_REGIONS_MAP), []);
 
@@ -91,7 +117,12 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
   function showError(summary: string, fields: Record<string, string> = {}) {
     setSummaryError(summary);
     setFieldErrors(fields);
-    requestAnimationFrame(() => summaryRef.current?.focus());
+    requestAnimationFrame(() => {
+      summaryRef.current?.focus({ preventScroll: true });
+      // Bring the first flagged field into view; the summary alone sits far above the days and times.
+      const first = formRef.current?.querySelector('[aria-invalid="true"], [data-invalid="true"]');
+      (first ?? summaryRef.current)?.scrollIntoView({ block: "center", behavior: "smooth" });
+    });
   }
 
   function toggleSkill(skillId: string, checked: boolean) {
@@ -105,6 +136,23 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
       }
       return next;
     });
+  }
+
+  // Picking the dates ticks every day they cover; the PM then unticks the days off. Saved days of an offer being
+  // edited stay as they are until a date changes.
+  const initialStart = initial?.startDate?.split("T")[0] ?? "";
+  const initialEnd = initial?.endDate?.split("T")[0] ?? "";
+  const period = React.useRef({ start: initialStart, end: initialEnd });
+  const ticked = React.useRef(`${initialStart}|${initialEnd}`); // period whose days were last ticked
+  function changeDate(which: "start" | "end", value: string) {
+    period.current[which] = value;
+    const key = `${period.current.start}|${period.current.end}`;
+    const days = daysInPeriod(period.current.start, period.current.end);
+    // Same period as last time (e.g. leaving the field): keep the days the PM unticked.
+    if (!days || key === ticked.current) return;
+    ticked.current = key;
+    setSelectedDays(new Set(days));
+    setFieldErrors((current) => ({ ...current, days: "" }));
   }
 
   function toggleDay(day: string, checked: boolean) {
@@ -123,6 +171,15 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
+    const start = String(f.get("startDate") ?? "");
+    const end = String(f.get("endDate") ?? "");
+    const local: Record<string, string> = {};
+    if (selectedDays.size === 0) local.days = t("errors.daysRequired");
+    if (start && end && end < start) local.endDate = t("errors.endBeforeStart");
+    if (Object.keys(local).length) {
+      showError(t("errors.validation"), local);
+      return;
+    }
     setPending(true);
     setSummaryError(null);
     setFieldErrors({});
@@ -163,7 +220,7 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
   }
 
   return (
-    <form onSubmit={onSubmit} className="grid gap-5">
+    <form ref={formRef} onSubmit={onSubmit} className="grid gap-5">
       {summaryError && (
         <div ref={summaryRef} tabIndex={-1} role="alert" aria-live="assertive" className="rounded-sm border border-danger bg-danger-soft p-3 text-sm font-medium text-danger">
           {summaryError}
@@ -234,11 +291,16 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
       <input type="hidden" name="city" value={delegation ? `${governorate}, ${delegation}` : governorate} />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="offer-startDate" name="startDate" type="date" required defaultValue={initial?.startDate?.split("T")[0]} label={t("form.startDate")} error={fieldErrors.startDate} />
-        <Field id="offer-endDate" name="endDate" type="date" required defaultValue={initial?.endDate?.split("T")[0]} label={t("form.endDate")} error={fieldErrors.endDate} />
+        <Field id="offer-startDate" name="startDate" type="date" required defaultValue={initial?.startDate?.split("T")[0]} onChange={(e) => changeDate("start", e.currentTarget.value)} onBlur={(e) => changeDate("start", e.currentTarget.value)} label={t("form.startDate")} error={fieldErrors.startDate} />
+        <Field id="offer-endDate" name="endDate" type="date" required defaultValue={initial?.endDate?.split("T")[0]} onChange={(e) => changeDate("end", e.currentTarget.value)} onBlur={(e) => changeDate("end", e.currentTarget.value)} label={t("form.endDate")} error={fieldErrors.endDate} />
       </div>
-      <fieldset aria-describedby={fieldErrors.days ? "offer-days-error" : undefined} className="grid gap-3 rounded-md border border-input p-4">
+      <fieldset
+        aria-describedby={fieldErrors.days ? "offer-days-error" : undefined}
+        data-invalid={fieldErrors.days ? "true" : undefined}
+        className={`grid gap-3 rounded-md border p-4 ${fieldErrors.days ? "border-danger bg-danger-soft/40" : "border-input"}`}
+      >
         <legend className="px-1 font-semibold">{t("form.days")}</legend>
+        {selectedDays.size > 0 && <p className="text-sm text-muted-foreground">{t("form.daysHint")}</p>}
         <div className="grid gap-2 sm:grid-cols-2">
           {daysOfWeek.map((day) => (
             <div key={day} className="flex min-h-11 items-center gap-3 rounded-sm px-2 py-1 outline-none hover:bg-muted focus-within:ring-2 focus-within:ring-ring">

@@ -634,7 +634,8 @@
         "skills": "Compétences requises",
         "submit": "Enregistrer",
         "submitting": "Enregistrement…",
-        "cancel": "Annuler"
+        "cancel": "Annuler",
+        "daysHint": "Tous les jours de la période sont cochés : décochez ceux où il n'y a pas de travail."
       },
       "payUnits": {
         "HOUR": "Par heure",
@@ -703,7 +704,11 @@
         "apply": "Impossible de postuler à cette offre. Réessayez.",
         "alreadyApplied": "Vous avez déjà postulé à cette offre.",
         "notEligible": "Vous ne remplissez pas les critères pour cette offre.",
-        "offerNotFound": "Offre introuvable."
+        "offerNotFound": "Offre introuvable.",
+        "daysRequired": "Cochez au moins un jour de travail.",
+        "endBeforeStart": "La date de fin doit être le jour du début ou après.",
+        "toBeforeFrom": "L'heure de fin doit être après l'heure de début.",
+        "fieldInvalid": "Valeur invalide : vérifiez ce champ."
       },
       "success": {
         "applied": "Votre candidature a été envoyée avec succès."

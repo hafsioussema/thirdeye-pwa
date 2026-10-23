@@ -872,7 +872,8 @@
         "skills": "Required skills",
         "submit": "Save",
         "submitting": "Saving…",
-        "cancel": "Cancel"
+        "cancel": "Cancel",
+        "daysHint": "Every day in the period is ticked: untick the days with no work."
       },
       "payUnits": {
         "HOUR": "Per hour",
@@ -941,7 +942,11 @@
         "apply": "Unable to apply for this offer. Please try again.",
         "alreadyApplied": "You have already applied for this offer.",
         "notEligible": "You do not meet the criteria for this offer.",
-        "offerNotFound": "Offer not found."
+        "offerNotFound": "Offer not found.",
+        "daysRequired": "Tick at least one working day.",
+        "endBeforeStart": "The end date must be on or after the start date.",
+        "toBeforeFrom": "The end time must be after the start time.",
+        "fieldInvalid": "Invalid value: check this field."
       },
       "success": {
         "applied": "Your application was sent successfully."
