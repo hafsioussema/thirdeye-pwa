@@ -10,11 +10,13 @@ import { isEngaged, sumTnd } from "@/lib/campaigns/types";
 import { dayString, today } from "@/lib/teams/days";
 import { CampaignFormDialog } from "./campaign-form-dialog";
 import { CampaignItem } from "./campaign-item";
+import { CampaignProgress } from "./campaign-progress";
 import { formatTnd } from "./format";
 
-/** The brand's home: its engaged (planned and active) campaigns and their budget, from real data. */
+/** The brand's home: its engaged (planned and active) campaigns, their budget and progress, from real data. */
 export async function BrandDashboard({ user, name }: { user: Principal; name: string }) {
   const t = await getTranslations("Campaigns.dashboard");
+  const tp = await getTranslations("Campaigns.progress");
   const hello = (await getTranslations("App.dash"))("hello");
   const engaged = (await listCampaigns(user, {})).filter(isEngaged);
   const budget = sumTnd(engaged.map((c) => c.budget));
@@ -42,6 +44,15 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
           ))}
         </dl>
       </section>
+
+      {engaged.length > 0 && (
+        <section aria-labelledby="progress-title" className="grid gap-3">
+          <h2 id="progress-title" className="text-lg font-semibold">{tp("title")}</h2>
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {engaged.map((c) => <li key={c.id} className="grid"><CampaignProgress campaign={c} today={todayStr} /></li>)}
+          </ul>
+        </section>
+      )}
 
       <section aria-labelledby="current-title" className="grid gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

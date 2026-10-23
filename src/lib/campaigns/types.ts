@@ -25,6 +25,19 @@ export const sumTnd = (amounts: number[]) => amounts.reduce((s, a) => s + Math.r
 /** Spent / budget in %, one decimal. */
 export const percentOf = (spent: number, budget: number) => (budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0);
 
+const DAY_MS = 86_400_000;
+const dayIndex = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+
+/** Where a campaign is in its calendar (days as "YYYY-MM-DD", inclusive): day 0 before it starts, `total` once over. */
+export function timeProgress(startsAt: string, endsAt: string, today: string) {
+  const total = dayIndex(endsAt) - dayIndex(startsAt) + 1;
+  const day = Math.min(total, Math.max(0, dayIndex(today) - dayIndex(startsAt) + 1));
+  return { day, total, percent: percentOf(day, total), startsIn: Math.max(0, dayIndex(startsAt) - dayIndex(today)) };
+}
+
+/** Spending runs ahead of the calendar when the budget used is more than 10 points past the time elapsed. */
+export const isAheadOfPace = (budgetPercent: number, timePercent: number) => budgetPercent > timePercent + 10;
+
 /** ok below 80 % of the budget, warning from 80 % up to the budget, over past it. */
 export function alertFor(spent: number, budget: number): BudgetAlert {
   if (spent > budget) return 'over';
