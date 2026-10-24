@@ -1,22 +1,25 @@
 "use client";
 
-import { ArrowRightLeft, ChevronRight, Printer, X } from "lucide-react";
-import Link from "next/link";
+import { ArrowRightLeft, ChevronRight, CloudUpload, Printer, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { PLACE_FOR_STATUS, type Asset, type AssetStatus } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { ConditionBadge, StatusBadge } from "./badges";
+import { LLink } from "./nav";
 import { currentGps, DestinationFields, placesFor, useDestinationLabel, type PlaceOption } from "./passport-actions";
 import { useMove } from "./use-move";
+import { useGpsPreference } from "./use-stored";
 
 /**
  * The equipment as cards. Each card opens its passport; its checkbox selects it, and a bar at the bottom then moves or
- * prints the labels of every selected piece at once. Retired pieces (history only) cannot be selected.
+ * prints the labels of every selected piece at once. Retired pieces (history only) cannot be selected. `pending`: codes
+ * with a change still waiting on the phone.
  */
-export function AssetList({ assets, places, title }: { assets: Asset[]; places: PlaceOption[]; title: string }) {
+export function AssetList({ assets, places, title, pending }: { assets: Asset[]; places: PlaceOption[]; title: string; pending?: Set<string> }) {
   const t = useTranslations("App.logistics");
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const dialog = React.useRef<HTMLDialogElement>(null);
@@ -52,7 +55,7 @@ export function AssetList({ assets, places, title }: { assets: Asset[]; places: 
                   )}
                   <div className="min-w-0">
                     <h3 className="truncate font-semibold">
-                      <Link href={`/app/logistique/m/${a.code}`} className="rounded-sm after:absolute after:inset-0 after:content-['']" aria-label={t("list.open", { name: a.name, code: a.code })}>{a.name}</Link>
+                      <LLink href={`/app/logistique/m/${a.code}`} className="rounded-sm after:absolute after:inset-0 after:content-['']" aria-label={t("list.open", { name: a.name, code: a.code })}>{a.name}</LLink>
                     </h3>
                     <p className="text-sm text-muted-foreground">{t(`category.${a.category}`)} · <span className="font-mono tracking-wider">{a.code}</span></p>
                   </div>
@@ -60,6 +63,7 @@ export function AssetList({ assets, places, title }: { assets: Asset[]; places: 
                 <div className="flex flex-wrap items-center gap-2">
                   {a.retiredAt ? <span className="text-sm text-muted-foreground">{t("list.retired")}</span> : <StatusBadge status={a.status} label={t(`status.${a.status}`)} />}
                   {a.condition !== "good" && !a.retiredAt && <ConditionBadge condition={a.condition} label={t(`condition.${a.condition}`)} />}
+                  {pending?.has(a.code) && <Badge tone="warning" icon={<CloudUpload />}>{t("list.pending")}</Badge>}
                 </div>
                 {!a.retiredAt && <p className="truncate text-sm text-muted-foreground">{a.place?.name ?? t("list.nowhere")}</p>}
                 <ChevronRight className="absolute end-3 top-4 size-5 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
@@ -75,7 +79,7 @@ export function AssetList({ assets, places, title }: { assets: Asset[]; places: 
             <p className="px-2 text-sm font-semibold" aria-live="polite">{t("select.count", { count: chosen.length })}</p>
             <div className="ms-auto flex flex-wrap gap-2">
               <Button size="sm" onClick={() => dialog.current?.showModal()}><ArrowRightLeft aria-hidden="true" />{t("select.move")}</Button>
-              <Button size="sm" variant="outline" asChild><Link href={`/app/logistique/etiquettes?codes=${chosen.map((a) => a.code).join(",")}`}><Printer aria-hidden="true" />{t("select.labels")}</Link></Button>
+              <Button size="sm" variant="outline" asChild><LLink href={`/app/logistique/etiquettes?codes=${chosen.map((a) => a.code).join(",")}`}><Printer aria-hidden="true" />{t("select.labels")}</LLink></Button>
               <Button size="sm" variant="ghost" aria-label={t("select.none")} onClick={() => setSelected(new Set())}><X aria-hidden="true" /><span className="max-sm:sr-only">{t("select.none")}</span></Button>
             </div>
           </div>
@@ -94,7 +98,7 @@ function MoveDialog({ dialog, codes, places, onDone }: { dialog: React.RefObject
   const label = useDestinationLabel(places);
   const [to, setTo] = React.useState<{ status: AssetStatus; placeId: string }>({ status: "site", placeId: placesFor("site", places)[0]?.id ?? "" });
   const [note, setNote] = React.useState("");
-  const [withGps, setWithGps] = React.useState(false);
+  const [withGps, setWithGps] = useGpsPreference();
   const [pending, setPending] = React.useState(false);
   const can = codes.length > 0 && (PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId)) && !pending;
 

@@ -2,27 +2,29 @@
 
 import { Archive, ChevronRight, List, Map as MapIcon, MapPin } from "lucide-react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Card } from "@/components/ui/card";
 import { PLACE_KINDS, type Place } from "@/lib/logistics/schemas";
 import type { MapPlace } from "./map/places-map";
+import { LLink, useLogisticsNav } from "./nav";
 import { PlaceDialog } from "./place-dialog";
 import { ArchivePlaceButton } from "./place-form";
+import { useOnline } from "./use-offline";
 import { useStored } from "./use-stored";
 
 const PlacesMap = dynamic(() => import("./map/places-map"), { ssr: false, loading: () => <div className="absolute inset-0 animate-pulse bg-muted" /> });
 
 const VIEWS = ["list", "map"] as const;
 
-/** Depots and sites as a list (the default, and the accessible equivalent) or on a map. The choice is remembered. */
+/** Depots and sites as a list (the default, and the accessible equivalent) or on a map. The choice is remembered; offline the map tiles cannot load, so the list shows. */
 export function PlacesView({ places }: { places: Place[] }) {
   const t = useTranslations("App.logistics");
-  const router = useRouter();
+  const go = useLogisticsNav();
   const [view, choose] = useStored("logistics.places.view", "list", VIEWS);
-  const [noMap, setNoMap] = React.useState(false);
+  const [broken, setBroken] = React.useState(false);
+  const online = useOnline();
+  const noMap = broken || !online;
 
   const pinned = React.useMemo(
     () => places.flatMap((p): MapPlace[] => (p.location ? [{ id: p.id, name: p.name, kind: p.kind, assets: p.assets, location: p.location }] : [])),
@@ -50,15 +52,15 @@ export function PlacesView({ places }: { places: Place[] }) {
               places={pinned}
               label={t("places.mapLabel")}
               markerLabel={(p) => `${p.name}, ${t(`kind.${p.kind}`)}, ${t("places.count", { count: p.assets })}`}
-              onOpen={(id) => router.push(`/app/logistique/lieux/${id}`)}
-              onUnavailable={() => setNoMap(true)}
+              onOpen={(id) => go(`/app/logistique/lieux/${id}`)}
+              onUnavailable={() => setBroken(true)}
             />
           </div>
           {unpinned > 0 && <p className="text-sm text-muted-foreground">{t("places.unpinned", { count: unpinned })}</p>}
         </div>
       ) : (
         <div className="grid gap-6">
-          {noMap && view === "map" && <p className="text-sm text-muted-foreground">{t("places.noMap")}</p>}
+          {noMap && view === "map" && <p className="text-sm text-muted-foreground">{online ? t("places.noMap") : t("offline.noMap")}</p>}
           {PLACE_KINDS.map((kind) => {
             const list = places.filter((p) => p.kind === kind);
             return (
@@ -76,10 +78,10 @@ export function PlacesView({ places }: { places: Place[] }) {
                           <div className="grid min-w-0 gap-1">
                             <p className="flex items-center gap-2 font-semibold">
                               {kind === "depot" ? <Archive className="size-4 shrink-0" aria-hidden="true" /> : <MapPin className="size-4 shrink-0" aria-hidden="true" />}
-                              <Link href={`/app/logistique/lieux/${p.id}`} className="truncate rounded-sm after:absolute after:inset-0 after:content-['']">{p.name}</Link>
+                              <LLink href={`/app/logistique/lieux/${p.id}`} className="truncate rounded-sm after:absolute after:inset-0 after:content-['']">{p.name}</LLink>
                             </p>
                             {(p.address || p.city) && <p className="text-sm text-muted-foreground">{[p.address, p.city].filter(Boolean).join(", ")}</p>}
-                            <p className="tabular text-sm">{t("places.count", { count: p.assets })}{!p.location && <span className="text-muted-foreground"> · {t("places.noPin")}</span>}</p>
+                            <p className="text-sm"><span className="tabular-nums">{t("places.count", { count: p.assets })}</span>{!p.location && <span className="text-muted-foreground"> · {t("places.noPin")}</span>}</p>
                           </div>
                           {/* Above the card's link: these keep their own taps. */}
                           <div className="relative z-10 flex items-start gap-1">

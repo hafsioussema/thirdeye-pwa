@@ -698,7 +698,8 @@
         "nowhere": "No place",
         "open": "Open the passport of {name} ({code})",
         "retired": "Retired from the fleet",
-        "retiredTitle": "Retired pieces"
+        "retiredTitle": "Retired pieces",
+        "pending": "Waiting to be sent"
       },
       "empty": {
         "title": "No equipment yet",
@@ -776,7 +777,14 @@
         "retired": "Retired from the fleet",
         "retiredBanner": "Retired from the fleet on {date}. Its history stays available.",
         "scansMap": "Scan positions on the map ({count})",
-        "conditionSaved": "Condition saved: {condition}"
+        "conditionSaved": "Condition saved: {condition}",
+        "actions": "Act on the piece",
+        "current": "Now: {where}",
+        "currentCondition": "Current condition: {condition}",
+        "sameDestination": "The piece is already there: choose another destination.",
+        "sameCondition": "That is already its condition: choose another, or add a note for a check.",
+        "more": "More actions",
+        "category": "Category"
       },
       "labels": {
         "title": "QR labels",
@@ -912,7 +920,8 @@
         "undoExpired": "Too late to undo: move the pieces by hand.",
         "undoError": "Could not undo. Try again.",
         "moveError": "Could not move the pieces. Try again.",
-        "queued": "No connection: kept on the phone, sent when the network is back."
+        "queued": "No connection: kept on the phone, sent when the network is back.",
+        "queuedUndone": "Change removed from the phone."
       },
       "start": {
         "title": "Getting started",
@@ -948,16 +957,17 @@
         "retry": "Send now",
         "open": "See equipment offline",
         "conditionFailed": "Condition of {code} not saved: piece not found or retired.",
-        "title": "Logistics offline",
-        "lead": "Copy kept on this phone on {date}. Your changes are sent when the network is back.",
         "none": "No data on this phone. Open logistics once with a network to keep it here.",
         "backOnline": "Back online",
-        "tabList": "Equipment",
-        "tabScan": "Scanner",
-        "search": "Search a code or a name",
-        "noMatch": "No piece found.",
-        "count": "{count, plural, one {# piece} other {# pieces}}",
-        "back": "Back to the list"
+        "needsNetwork": "Needs the network: try again once connected.",
+        "noMap": "The map needs the network: here is the list.",
+        "backAgain": "The network is back.",
+        "copyOf": "Copy from {date}",
+        "notInCopy": "Piece {code} is not in the copy on this phone.",
+        "sent": "{count, plural, one {# change sent} other {# changes sent}}",
+        "sentSome": "{count, plural, one {# change sent} other {# changes sent}}, refused for: {codes}",
+        "title": "Logistics offline",
+        "placeNotInCopy": "This place is not in the copy on this phone."
       }
     }
   }

@@ -439,7 +439,8 @@
         "nowhere": "Aucun lieu",
         "open": "Ouvrir la fiche de {name} ({code})",
         "retired": "Retirée du parc",
-        "retiredTitle": "Pièces retirées"
+        "retiredTitle": "Pièces retirées",
+        "pending": "En attente d'envoi"
       },
       "empty": {
         "title": "Aucun matériel pour l'instant",
@@ -517,7 +518,14 @@
         "retired": "Retiré du parc",
         "retiredBanner": "Pièce retirée du parc le {date}. Son historique reste consultable.",
         "scansMap": "Positions de scan sur la carte ({count})",
-        "conditionSaved": "État enregistré : {condition}"
+        "conditionSaved": "État enregistré : {condition}",
+        "actions": "Agir sur la pièce",
+        "current": "Actuellement : {where}",
+        "currentCondition": "État actuel : {condition}",
+        "sameDestination": "La pièce y est déjà : choisissez une autre destination.",
+        "sameCondition": "C'est déjà son état : choisissez-en un autre, ou ajoutez une note pour un contrôle.",
+        "more": "Autres actions",
+        "category": "Catégorie"
       },
       "labels": {
         "title": "Étiquettes QR",
@@ -653,7 +661,8 @@
         "undoExpired": "Trop tard pour annuler : déplacez les pièces à la main.",
         "undoError": "Impossible d'annuler. Réessayez.",
         "moveError": "Impossible de déplacer les pièces. Réessayez.",
-        "queued": "Pas de connexion : gardé sur le téléphone, envoi au retour du réseau."
+        "queued": "Pas de connexion : gardé sur le téléphone, envoi au retour du réseau.",
+        "queuedUndone": "Changement retiré du téléphone."
       },
       "start": {
         "title": "Pour démarrer",
@@ -689,16 +698,17 @@
         "retry": "Envoyer maintenant",
         "open": "Voir le matériel hors ligne",
         "conditionFailed": "État de {code} non enregistré : pièce introuvable ou retirée.",
-        "title": "Logistique hors ligne",
-        "lead": "Copie gardée sur ce téléphone le {date}. Vos changements partent au retour du réseau.",
         "none": "Aucune donnée sur ce téléphone. Ouvrez la logistique une fois avec du réseau pour la garder ici.",
         "backOnline": "Revenir en ligne",
-        "tabList": "Matériel",
-        "tabScan": "Scanner",
-        "search": "Chercher un code ou un nom",
-        "noMatch": "Aucune pièce trouvée.",
-        "count": "{count, plural, one {# pièce} other {# pièces}}",
-        "back": "Retour à la liste"
+        "needsNetwork": "Disponible avec le réseau : réessayez une fois connecté.",
+        "noMap": "La carte demande le réseau : voici la liste.",
+        "backAgain": "Le réseau est revenu.",
+        "copyOf": "Copie du {date}",
+        "notInCopy": "La pièce {code} n'est pas dans la copie de ce téléphone.",
+        "sent": "{count, plural, one {# changement envoyé} other {# changements envoyés}}",
+        "sentSome": "{count, plural, one {# changement envoyé} other {# changements envoyés}}, refusés pour : {codes}",
+        "title": "Logistique hors ligne",
+        "placeNotInCopy": "Ce lieu n'est pas dans la copie de ce téléphone."
       }
     }
   }

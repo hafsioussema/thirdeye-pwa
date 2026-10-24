@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
+import { useOnlineOnly } from "./use-offline";
 
 /**
  * Archive an empty place, in two steps (the first tap asks, the second archives). The API refuses a place that still
@@ -16,6 +17,8 @@ export function ArchivePlaceButton({ id, name, afterArchive, wide = false }: { i
   const router = useRouter();
   const [confirming, setConfirming] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const ifOnline = useOnlineOnly();
+  const ask = () => ifOnline(() => setConfirming(true));
 
   React.useEffect(() => {
     if (!confirming) return;
@@ -35,9 +38,9 @@ export function ArchivePlaceButton({ id, name, afterArchive, wide = false }: { i
       {confirming ? (
         <Button variant="destructive" size="sm" onClick={archive}><Archive aria-hidden="true" />{t("confirmArchive")}</Button>
       ) : wide ? (
-        <Button variant="outline" onClick={() => setConfirming(true)}><Archive aria-hidden="true" />{t("archiveShort")}</Button>
+        <Button variant="outline" onClick={ask}><Archive aria-hidden="true" />{t("archiveShort")}</Button>
       ) : (
-        <Button variant="ghost" size="icon" aria-label={t("archive", { name })} onClick={() => setConfirming(true)}><Archive /></Button>
+        <Button variant="ghost" size="icon" aria-label={t("archive", { name })} onClick={ask}><Archive /></Button>
       )}
       {error && <p role="alert" className="max-w-[24ch] text-end text-sm text-danger">{error}</p>}
     </div>

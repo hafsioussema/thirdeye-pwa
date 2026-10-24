@@ -7,13 +7,17 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { api } from "@/lib/client/api";
+import { api, retryLater } from "@/lib/client/api";
 import { fieldErrors } from "@/lib/client/field-errors";
-import { ASSET_CATEGORIES, type Asset } from "@/lib/logistics/schemas";
+import { ASSET_CATEGORIES, type Asset, type AssetCategory } from "@/lib/logistics/schemas";
+import { queueAction } from "./use-offline";
 
 const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
 
-/** Edit a piece's name, category, value and note (where it is and its condition change through their own actions). */
+/**
+ * Edit a piece's name, category, value and note (where it is and its condition change through their own actions).
+ * Offline the edit waits on the phone and the page shows it at once.
+ */
 export function AssetEditDialog({ asset }: { asset: Asset }) {
   const t = useTranslations("App.logistics");
   const router = useRouter();
@@ -35,12 +39,18 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const value = String(f.get("value") ?? "").replace(",", ".").trim();
+    const changes = { name: String(f.get("name") ?? "").trim(), category: String(f.get("category")) as AssetCategory, valueCents: value ? Math.round(Number(value) * 100) : null, note: String(f.get("note") ?? "") };
     setPending(true);
-    const r = await api(`/api/logistics/assets/${asset.code}`, {
-      method: "PATCH",
-      body: { name: String(f.get("name") ?? ""), category: String(f.get("category")), valueCents: value ? Math.round(Number(value) * 100) : null, note: String(f.get("note") ?? "") },
-    });
+    const r = await api(`/api/logistics/assets/${asset.code}`, { method: "PATCH", body: changes });
     setPending(false);
+    if (retryLater(r)) {
+      // Checked here as the server would, so a bad edit is not kept for later only to be refused then.
+      const bad = new Set([...(changes.name ? [] : ["name"]), ...(changes.valueCents === null || Number.isFinite(changes.valueCents) ? [] : ["valueCents"])]);
+      if (bad.size) { setInvalid(bad); return setError(true); }
+      queueAction({ kind: "edit", batchId: crypto.randomUUID(), code: asset.code, changes, at: new Date().toISOString() });
+      dialog.current?.close();
+      return toast({ text: t("toast.queued") });
+    }
     if (!r.ok) {
       setInvalid(fieldErrors(r.data));
       return setError(true);
@@ -86,6 +96,7 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
 
 /** Retire a piece from the fleet, for good: the first tap asks (with an optional reason), the second retires it. */
 export function RetireAssetButton({ code }: { code: string }) {
+  const tl = useTranslations("App.logistics");
   const t = useTranslations("App.logistics.retire");
   const router = useRouter();
   const toast = useToast();
@@ -97,6 +108,11 @@ export function RetireAssetButton({ code }: { code: string }) {
     setPending(true);
     const r = await api(`/api/logistics/assets/${code}/retire`, { method: "POST", body: note.trim() ? { note } : {} });
     setPending(false);
+    if (retryLater(r)) {
+      queueAction({ kind: "retire", batchId: crypto.randomUUID(), code, ...(note.trim() && { note }), at: new Date().toISOString() });
+      setConfirming(false);
+      return toast({ text: tl("toast.queued") });
+    }
     if (!r.ok) return toast({ tone: "error", text: t("error") });
     toast({ text: t("done", { code }) });
     setConfirming(false);

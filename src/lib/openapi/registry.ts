@@ -39,6 +39,7 @@ import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
 import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/route';
 import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
 import * as logisticsGeocodeReverse from '@/app/api/logistics/geocode/reverse/route';
+import * as logisticsSnapshot from '@/app/api/logistics/snapshot/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -80,4 +81,5 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/assets/moves/[batchId]/undo', module: logisticsMovesUndo },
   { path: '/api/logistics/geocode', module: logisticsGeocode },
   { path: '/api/logistics/geocode/reverse', module: logisticsGeocodeReverse },
+  { path: '/api/logistics/snapshot', module: logisticsSnapshot },
 ];

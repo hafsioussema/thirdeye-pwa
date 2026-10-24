@@ -166,6 +166,13 @@ export const assetEventResponse = z.object({
 });
 
 export const passportResponse = z.object({ asset: assetResponse, events: z.array(assetEventResponse) });
+export const snapshotResponse = z.object({
+  at: z.string(),
+  user: z.object({ name: z.string() }),
+  assets: z.array(assetResponse).describe('Every piece, retired ones too'),
+  places: z.array(placeResponse).describe('Every place, archived ones too'),
+  history: z.record(z.string(), z.array(assetEventResponse)).describe("Each piece's history by code, newest first"),
+});
 export const movesResponse = z.object({
   batchId: z.string(),
   moved: z.array(assetResponse),
@@ -179,3 +186,4 @@ export type Place = z.infer<typeof placeResponse>;
 export type Asset = z.infer<typeof assetResponse>;
 export type AssetEventView = z.infer<typeof assetEventResponse>;
 export type Passport = z.infer<typeof passportResponse>;
+export type Snapshot = z.infer<typeof snapshotResponse>;

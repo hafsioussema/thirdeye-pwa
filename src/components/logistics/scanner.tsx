@@ -1,7 +1,6 @@
 "use client";
 
 import { Camera, CameraOff, CircleAlert, CircleCheck, CircleHelp, Flashlight, FlashlightOff, LoaderCircle, Trash2, Volume2, VolumeX } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -11,10 +10,11 @@ import { codeFrom } from "@/lib/logistics/codes";
 import { PLACE_FOR_STATUS, type AssetStatus, type Passport } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { currentGps, DestinationFields, placesFor, useDestinationLabel, type PlaceOption } from "./passport-actions";
+import { useLogisticsNav } from "./nav";
 import { loadSnapshot } from "./offline-store";
 import { useMove } from "./use-move";
 import { storage } from "./use-offline";
-import { useStored } from "./use-stored";
+import { useGpsPreference, useStored } from "./use-stored";
 
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 /** `pending`: scanned offline, checked by the server when the session is sent. */
@@ -70,12 +70,12 @@ function useBeep(enabled: boolean) {
  * pieces go, scan them one after the other (a beep and a short vibration each), then move them all at once.
  * Offline, codes are kept "to check" (named from the copy kept on the phone) and the session waits on the phone until the
  * network is back (useMove, OfflineSync). Typing the code always works too, for a damaged label or a phone without
- * camera access. `onOpen` replaces opening the passport page (the offline page shows its own copy).
+ * camera access.
  */
-export function Scanner({ places, initialPlaceId, onOpen }: { places: PlaceOption[]; initialPlaceId?: string; onOpen?: (code: string) => void }) {
+export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; initialPlaceId?: string }) {
   const t = useTranslations("App.logistics.scan");
   const tp = useTranslations("App.logistics.passport");
-  const router = useRouter();
+  const go = useLogisticsNav();
   const doMove = useMove();
   const label = useDestinationLabel(places);
   const [sound, setSound] = useStored("logistics.scan.sound", "on", SOUND);
@@ -86,7 +86,7 @@ export function Scanner({ places, initialPlaceId, onOpen }: { places: PlaceOptio
   const [to, setTo] = React.useState<{ status: AssetStatus; placeId: string }>(
     preset ? { status: preset.kind, placeId: preset.id } : { status: "site", placeId: placesFor("site", places)[0]?.id ?? "" },
   );
-  const [withGps, setWithGps] = React.useState(true);
+  const [withGps, setWithGps] = useGpsPreference();
   const [camera, setCamera] = React.useState<CameraState>("off");
   const [torch, setTorch] = React.useState<"none" | "off" | "on">("none");
   const [items, setItems] = React.useState<Item[]>([]);
@@ -116,8 +116,7 @@ export function Scanner({ places, initialPlaceId, onOpen }: { places: PlaceOptio
     if (modeRef.current === "view") {
       beep("ok");
       stop();
-      if (onOpen) onOpen(code);
-      else router.push(`/app/logistique/m/${code}`);
+      go(`/app/logistique/m/${code}`);
       return;
     }
     if (itemsRef.current.some((i) => i.code === code)) return;
@@ -128,7 +127,7 @@ export function Scanner({ places, initialPlaceId, onOpen }: { places: PlaceOptio
     const name = r.ok ? r.data.asset.name : r.network ? (loadSnapshot(storage())?.assets.find((a) => a.code === code)?.name ?? null) : null;
     beep(state);
     setItems((list) => list.map((i) => (i.code === code ? { code, name, state } : i)));
-  }, [beep, onOpen, router, stop]);
+  }, [beep, go, stop]);
 
   async function start() {
     setMessage(null);

@@ -18,6 +18,7 @@ import {
   type Passport,
   type Place,
   type PlaceKind,
+  type Snapshot,
 } from './schemas';
 
 /**
@@ -129,12 +130,13 @@ async function usablePlace(company: Principal, placeId: string, kind: PlaceKind 
 
 // ---- Assets ----
 
-export async function listAssets(company: Principal, q: { retired?: '1'; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string }) {
+export async function listAssets(company: Principal, q: { retired?: '1'; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string; codes?: string[] }) {
   // Retired pieces only show when asked for: they are history, not equipment to manage.
   const filters: Record<string, unknown>[] = [scopeFor(company), { retiredAt: q.retired ? { $ne: null } : null }];
   if (q.status) filters.push({ status: q.status });
   if (q.category) filters.push({ category: q.category });
   if (q.placeId) filters.push({ placeId: new Types.ObjectId(q.placeId) });
+  if (q.codes) filters.push({ code: { $in: q.codes } }); // exact pieces (labels to print), however old
   if (q.q) {
     const safe = q.q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     filters.push({ $or: [{ name: { $regex: safe, $options: 'i' } }, { code: q.q.toUpperCase() }] });
@@ -158,6 +160,29 @@ export async function progress(company: Principal) {
     AssetEvent.exists({ ...scopeFor(company), type: 'moved' }),
   ]);
   return { depot: Boolean(depots), assets: Boolean(assets), moved: Boolean(moved) };
+}
+
+/**
+ * Everything the logistics pages show, in one answer, for the copy the phone keeps to work offline: every piece (retired
+ * ones too), every place (archived ones too, for old history lines) and each piece's history, newest first.
+ */
+export async function getSnapshot(company: Principal): Promise<Snapshot> {
+  // ponytail: capped (2000 pieces, 5000 history lines); page it if a brand ever outgrows that on one phone.
+  const [rows, places, events, owner] = await Promise.all([
+    AssetModel.find(scopeFor(company)).sort({ updatedAt: -1 }).limit(2000).lean(),
+    listPlaces(company, { includeArchived: true }),
+    AssetEvent.find(scopeFor(company)).sort({ at: -1, _id: -1 }).limit(5000).lean(),
+    User.findById(company.id, { name: 1 }).lean(),
+  ]);
+  const assets = await toAssets(rows);
+  const codeById = new Map(rows.map((r) => [String(r._id), r.code]));
+  const views = await toEvents(events);
+  const history: Record<string, AssetEventView[]> = {};
+  events.forEach((e, i) => {
+    const code = codeById.get(String(e.assetId));
+    if (code) (history[code] ??= []).push(views[i]);
+  });
+  return { at: new Date().toISOString(), user: { name: owner?.name ?? '' }, assets, places, history };
 }
 
 /** A piece by its exact code (search box, USB scanner), or null. */

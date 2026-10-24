@@ -29,3 +29,10 @@ export function useStored<T extends string>(key: string, fallback: T, allowed: r
   }, [key]);
   return [value, set];
 }
+
+const GPS = ["on", "off"] as const;
+/** "Joindre ma position": one choice for every form that saves a scan (passport, multi-select, scanner), remembered. */
+export function useGpsPreference(): [boolean, (on: boolean) => void] {
+  const [v, set] = useStored("logistics.gps", "on", GPS);
+  return [v === "on", React.useCallback((on: boolean) => set(on ? "on" : "off"), [set])];
+}

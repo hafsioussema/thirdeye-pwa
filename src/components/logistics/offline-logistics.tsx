@@ -1,109 +1,104 @@
 "use client";
 
-import { ArrowLeft } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
+import { AppShell } from "@/components/app/app-shell";
+import { Role } from "@/lib/auth/roles";
 import { codeFrom } from "@/lib/logistics/codes";
-import { ConditionBadge, StatusBadge } from "./badges";
+import { ASSET_STATUSES, listAssetsQuery, type AssetStatus } from "@/lib/logistics/schemas";
+import { navFor } from "@/lib/nav";
+import { offlineHref, OfflineNavProvider } from "./nav";
+import { filterAssets } from "./offline-store";
 import { OfflineSync } from "./offline-sync";
-import { PassportActions, type PlaceOption } from "./passport-actions";
-import { Scanner } from "./scanner";
-import { useSnapshot } from "./use-offline";
+import { useOfflineData } from "./use-offline";
+import { HomeView } from "./views/home-view";
+import { LabelsView } from "./views/labels-view";
+import { PassportView } from "./views/passport-view";
+import { PlacesPageView, PlaceView } from "./views/places-views";
+import { ScanView } from "./views/scan-view";
 
-const when = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
+type Data = NonNullable<ReturnType<typeof useOfflineData>>;
 
 /**
- * Logistics without a network, from the copy kept on the phone: find a piece, see where it was, move it or report its
- * condition, or scan a batch. Changes wait on the phone (OfflineSync sends them). `?from=` is the page that could not
- * load (set by the service worker): a passport opens that piece, the scanner opens the scanner.
+ * The logistics pages without a network: the same shell and the same views as online, drawn from the copy on the phone
+ * with the waiting changes applied. `?from=` is the page shown (set by the service worker, then by the views' links).
  */
 export function OfflineLogistics() {
-  const t = useTranslations("App.logistics");
+  const t = useTranslations("App.logistics.offline");
+  const data = useOfflineData();
   const from = useSearchParams().get("from") ?? "";
-  const snap = useSnapshot();
-  const [tab, setTab] = React.useState<"list" | "scan">(from.endsWith("/scan") ? "scan" : "list");
-  const [selected, setSelected] = React.useState<string | null>(from.includes("/m/") ? codeFrom(from) : null);
-  const [q, setQ] = React.useState("");
-  const back = from.startsWith("/app/logistique") ? from : "/app/logistique";
+  const href = from.startsWith("/app/logistique") ? from : "/app/logistique";
+  // Native pushState: Next keeps useSearchParams in step without loading anything, and Back works.
+  const go = React.useCallback((to: string) => {
+    window.history.pushState(null, "", offlineHref(to));
+    window.scrollTo(0, 0);
+  }, []);
 
-  const places: PlaceOption[] = (snap?.places ?? []).map((p) => ({ id: p.id, name: p.name, kind: p.kind }));
-  const asset = snap?.assets.find((a) => a.code === selected);
-  const term = q.trim().toLowerCase();
-  const shown = (snap?.assets ?? []).filter((a) => !term || a.code.toLowerCase().includes(term) || a.name.toLowerCase().includes(term));
+  if (!data) {
+    return (
+      <main id="main" className="mx-auto grid min-h-dvh max-w-md content-center gap-4 p-6">
+        <h1 className="text-2xl font-bold">{t("title")}</h1>
+        <p className="text-muted-foreground">{t("none")}</p>
+        {/* A full page load: back online, the real page; still offline, this one again. */}
+        <a href={href} className="inline-flex min-h-11 items-center justify-self-start rounded-pill border border-input px-5 font-semibold">{t("backOnline")}</a>
+      </main>
+    );
+  }
 
+  const items = navFor[Role.COMPANY].map(({ key, href: h, Icon }) => ({ key, href: h, icon: <Icon /> }));
   return (
-    <div className="grid gap-4">
-      <header className="grid gap-2">
-        <h1 className="text-2xl font-bold">{t("offline.title")}</h1>
-        {snap && <p className="text-muted-foreground">{t("offline.lead", { date: when.format(new Date(snap.at)) })}</p>}
-        {/* A full page load: back online, the real page; still offline, the service worker brings this one back. */}
-        <Button variant="outline" asChild className="justify-self-start"><a href={back}>{t("offline.backOnline")}</a></Button>
-      </header>
-      <OfflineSync onOfflinePage />
-
-      {!snap ? (
-        <p className="max-w-[56ch] rounded-lg border border-dashed border-input bg-card p-6">{t("offline.none")}</p>
-      ) : selected ? (
-        <div className="grid max-w-2xl gap-4">
-          <Button variant="ghost" onClick={() => setSelected(null)} className="-ms-3 justify-self-start"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("offline.back")}</Button>
-          {asset ? (
-            <>
-              <Card className="grid gap-2 p-4">
-                <h2 className="text-xl font-semibold">{asset.name}</h2>
-                <p className="font-mono tracking-wider text-muted-foreground">{asset.code}</p>
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={asset.status} label={t(`status.${asset.status}`)} />
-                  {asset.place && <span className="text-sm">{asset.place.name}</span>}
-                  <ConditionBadge condition={asset.condition} label={t(`condition.${asset.condition}`)} />
-                </div>
-              </Card>
-              <PassportActions key={asset.code} code={asset.code} status={asset.status} condition={asset.condition} places={places} />
-            </>
-          ) : (
-            <p className="font-medium text-danger">{t("scan.unknown")} : <span className="font-mono">{selected}</span></p>
-          )}
-        </div>
-      ) : (
-        <>
-          <fieldset className="grid min-w-0 max-w-md grid-cols-2 gap-2">
-            <legend className="sr-only">{t("offline.title")}</legend>
-            {(["list", "scan"] as const).map((v) => (
-              <label key={v} className="flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-input bg-card px-3 text-sm font-medium has-[:checked]:border-primary has-[:checked]:bg-muted">
-                <input type="radio" name="offline-tab" value={v} checked={tab === v} onChange={() => setTab(v)} className="sr-only" />
-                {v === "list" ? t("offline.tabList") : t("offline.tabScan")}
-              </label>
-            ))}
-          </fieldset>
-
-          {tab === "scan" ? (
-            <Scanner places={places} onOpen={setSelected} />
-          ) : (
-            <section aria-label={t("offline.tabList")} className="grid max-w-2xl gap-3">
-              <label className="grid gap-1.5 text-sm font-medium">
-                {t("offline.search")}
-                <input type="search" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} className="h-11 rounded-md border border-input bg-card px-3 text-base" />
-              </label>
-              <p className="text-sm text-muted-foreground" aria-live="polite">{shown.length ? t("offline.count", { count: shown.length }) : t("offline.noMatch")}</p>
-              <ul className="grid gap-2">
-                {shown.map((a) => (
-                  <li key={a.code}>
-                    <button type="button" onClick={() => setSelected(a.code)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg border border-border bg-card p-3 text-start transition-colors hover:bg-muted">
-                      <span className="grid min-w-0">
-                        <span className="truncate font-medium">{a.name}</span>
-                        <span className="truncate text-sm text-muted-foreground"><span className="font-mono">{a.code}</span>{a.place && ` · ${a.place.name}`}</span>
-                      </span>
-                      <StatusBadge status={a.status} label={t(`status.${a.status}`)} />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-        </>
-      )}
-    </div>
+    <AppShell items={items} user={{ name: data.user.name, role: Role.COMPANY }} currentPath="/app/logistique">
+      <OfflineNavProvider value={go}>
+        <OfflineSync onOfflinePage copyAt={data.at} onlineHref={href} />
+        <Page key={href} href={href} data={data} />
+      </OfflineNavProvider>
+    </AppShell>
   );
+}
+
+/** Which view a logistics URL shows, with the data its server page would have loaded. */
+function Page({ href, data }: { href: string; data: Data }) {
+  const t = useTranslations("App.logistics.offline");
+  const url = new URL(href, "http://offline");
+  const path = url.pathname.replace(/\/$/, "");
+  const sp = url.searchParams;
+  const options = data.places.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name, kind: p.kind }));
+  const live = data.assets.filter((a) => !a.retiredAt);
+
+  const passport = (code: string | null) => {
+    const asset = code ? data.assets.find((a) => a.code === code) : undefined;
+    if (!asset) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("notInCopy", { code: code ?? "" })}</p>;
+    return <PassportView asset={asset} events={data.history[asset.code] ?? []} places={data.places} pending={data.pending.has(asset.code)} />;
+  };
+
+  const m = path.match(/^\/app\/logistique\/m\/([^/]+)$/);
+  if (m) return passport(codeFrom(decodeURIComponent(m[1])));
+  if (path === "/app/logistique/lieux") return <PlacesPageView places={data.places} />;
+  const place = path.match(/^\/app\/logistique\/lieux\/([a-f\d]{24})$/i);
+  if (place) {
+    const p = data.places.find((x) => x.id === place[1]);
+    if (!p) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("placeNotInCopy")}</p>;
+    return <PlaceView place={p} assets={filterAssets(live, { placeId: p.id })} places={data.places} pending={data.pending} />;
+  }
+  if (path === "/app/logistique/etiquettes") {
+    const codes = new Set((sp.get("codes") ?? "").split(",").flatMap((c) => codeFrom(c) ?? []));
+    const placeId = sp.get("placeId") ?? undefined;
+    return <LabelsView assets={filterAssets(live, { placeId }).filter((a) => !codes.size || codes.has(a.code))} origin={window.location.origin} />;
+  }
+  if (path === "/app/logistique/scan") return <ScanView places={options} initialPlaceId={sp.get("to") ?? undefined} />;
+
+  // Home, filtered like the server would. An exact code in the search opens its passport, as online.
+  const q = sp.get("q") ?? undefined;
+  const exact = q ? codeFrom(q) : null;
+  if (exact && data.assets.some((a) => a.code === exact)) return passport(exact);
+  const parsed = listAssetsQuery.safeParse({ retired: sp.get("retired") ?? undefined, status: sp.get("status") ?? undefined, category: sp.get("category") ?? undefined, q });
+  const filters = parsed.success ? parsed.data : {};
+  const counts = Object.fromEntries(ASSET_STATUSES.map((s) => [s, live.filter((a) => a.status === s).length])) as Record<AssetStatus, number>;
+  const done = {
+    depot: data.places.some((p) => p.kind === "depot"),
+    assets: data.assets.length > 0,
+    moved: Object.values(data.history).some((events) => events.some((e) => e.type === "moved")),
+  };
+  return <HomeView assets={filterAssets(data.assets, filters)} counts={counts} places={options} done={done} filters={filters} pending={data.pending} />;
 }

@@ -17,10 +17,12 @@ import { cn } from "@/lib/utils";
 /**
  * Adaptive shell: sidebar from 1024px, top bar + bottom nav (max 5 destinations, icon AND label) below.
  * Icons come in as components through `icons` so the shell stays a plain client component.
+ * `currentPath` stands in for the URL on a page shown in place of another (the offline logistics page).
  */
-export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string }; children: React.ReactNode }) {
+export function AppShell({ items, user, currentPath, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string }; currentPath?: string; children: React.ReactNode }) {
   const t = useTranslations("App");
-  const pathname = usePathname();
+  const urlPath = usePathname();
+  const pathname = currentPath ?? urlPath;
   const router = useRouter();
   const isActive = (href: string) => (href === "/app" ? pathname === "/app" : pathname.startsWith(href));
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();

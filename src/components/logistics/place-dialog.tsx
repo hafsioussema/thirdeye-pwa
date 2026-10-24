@@ -12,6 +12,7 @@ import { fieldErrors } from "@/lib/client/field-errors";
 import { PLACE_KINDS, type FoundAddress, type Place, type PlaceKind } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { currentGps } from "./passport-actions";
+import { useOnlineOnly } from "./use-offline";
 import type { LatLng } from "./map/place-picker-map";
 
 const PlacePickerMap = dynamic(() => import("./map/place-picker-map"), {
@@ -57,6 +58,7 @@ export function PlaceDialog({ place, onSaved, trigger = "button" }: {
   const [invalid, setInvalid] = React.useState<Set<string>>(new Set());
   const [pending, setPending] = React.useState(false);
 
+  const ifOnline = useOnlineOnly();
   function open() {
     setKind(place?.kind ?? "depot");
     setName(place?.name ?? "");
@@ -148,9 +150,9 @@ export function PlaceDialog({ place, onSaved, trigger = "button" }: {
   return (
     <>
       {trigger === "icon" ? (
-        <Button variant="ghost" size="icon" aria-label={t("editNamed", { name: place?.name ?? "" })} onClick={open}><Pencil /></Button>
+        <Button variant="ghost" size="icon" aria-label={t("editNamed", { name: place?.name ?? "" })} onClick={() => ifOnline(open)}><Pencil /></Button>
       ) : (
-        <Button variant={editing ? "outline" : "default"} onClick={open}>{editing ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{editing ? t("edit") : t("add")}</Button>
+        <Button variant={editing ? "outline" : "default"} onClick={() => ifOnline(open)}>{editing ? <Pencil aria-hidden="true" /> : <Plus aria-hidden="true" />}{editing ? t("edit") : t("add")}</Button>
       )}
       <dialog
         ref={dialog}

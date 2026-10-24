@@ -13,9 +13,7 @@ export default async function Page() {
   const t = await getTranslations("App.logistics");
   return (
     <ToastProvider closeLabel={t("toast.close")}>
-      <main id="main" className="mx-auto grid w-full max-w-5xl gap-4 px-4 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-        <Suspense><OfflineLogistics /></Suspense>
-      </main>
+      <Suspense><OfflineLogistics /></Suspense>
     </ToastProvider>
   );
 }

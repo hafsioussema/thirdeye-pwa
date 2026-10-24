@@ -1,9 +1,11 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import * as React from "react";
+import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import type { Asset, Place } from "@/lib/logistics/schemas";
-import { clearSnapshot, enqueue, parseQueue, parseSnapshot, QUEUE_KEY, removeBatch, saveSnapshot, SNAPSHOT_KEY, type QueuedAction } from "./offline-store";
+import type { Snapshot } from "@/lib/logistics/schemas";
+import { clearSnapshot, enqueue, parseQueue, parseSnapshot, QUEUE_KEY, removeBatch, saveSnapshot, SNAPSHOT_KEY, withQueue, type QueuedAction } from "./offline-store";
 
 export const storage = () => {
   try {
@@ -36,12 +38,30 @@ const NO_QUEUE: QueuedAction[] = [];
 export const useQueue = () => useStoredValue(QUEUE_KEY, parseQueue, NO_QUEUE);
 export const useSnapshot = () => useStoredValue(SNAPSHOT_KEY, parseSnapshot, null);
 
+/** The copy kept on the phone with the waiting changes applied, as the offline pages show it. */
+export function useOfflineData() {
+  const snapshot = useSnapshot();
+  const queue = useQueue();
+  return React.useMemo(() => (snapshot ? withQueue(snapshot, queue) : null), [snapshot, queue]);
+}
+
 const onlineSubscribe = (cb: () => void) => {
   window.addEventListener("online", cb);
   window.addEventListener("offline", cb);
   return () => { window.removeEventListener("online", cb); window.removeEventListener("offline", cb); };
 };
 export const useOnline = () => React.useSyncExternalStore(onlineSubscribe, () => navigator.onLine, () => true);
+
+/**
+ * For what cannot wait on the phone (new pieces get their codes from the server, places need the address search): the
+ * control stays where it is and, offline, says why it does nothing instead of failing later.
+ */
+export function useOnlineOnly() {
+  const online = useOnline();
+  const toast = useToast();
+  const t = useTranslations("App.logistics.offline");
+  return React.useCallback((fn: () => void) => (online ? fn() : toast({ tone: "error", text: t("needsNetwork") })), [online, t, toast]);
+}
 
 export function queueAction(action: QueuedAction) {
   enqueue(storage(), action);
@@ -53,12 +73,11 @@ export function dropBatch(batchId: string) {
   notify();
 }
 
-/** Keeps the latest pieces and places on the phone, for the offline page. Quietly does nothing offline. */
+/** Keeps the latest copy of the logistics pages on the phone, for the offline page. Quietly does nothing offline. */
 export async function refreshSnapshot() {
-  // ponytail: the list API returns the latest 200 pieces; page through it if a brand ever has more.
-  const [assets, places] = await Promise.all([api<Asset[]>("/api/logistics/assets"), api<Place[]>("/api/logistics/places")]);
-  if (!assets.ok || !places.ok) return;
-  saveSnapshot(storage(), { at: new Date().toISOString(), assets: assets.data, places: places.data });
+  const r = await api<Snapshot>("/api/logistics/snapshot");
+  if (!r.ok) return;
+  saveSnapshot(storage(), r.data);
   notify();
 }
 

@@ -11,6 +11,7 @@ import { POST as movesRoute } from '@/app/api/logistics/assets/moves/route';
 import { GET as listAssetsRoute, POST as createAssetsRoute } from '@/app/api/logistics/assets/route';
 import { PATCH as updatePlaceRoute } from '@/app/api/logistics/places/[id]/route';
 import { GET as listPlacesRoute, POST as createPlaceRoute } from '@/app/api/logistics/places/route';
+import { GET as snapshotRoute } from '@/app/api/logistics/snapshot/route';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { Asset } from '@/models/Asset';
@@ -40,6 +41,7 @@ const condition = (c: Client, code: string, body: Record<string, unknown>) =>
 const editAsset = (c: Client, code: string, body: Record<string, unknown>) => c.call(editAssetRoute, 'PATCH', `/api/logistics/assets/${code}`, { params: { code }, body });
 const retire = (c: Client, code: string, body: Record<string, unknown> = {}) => c.call(retireRoute, 'POST', `/api/logistics/assets/${code}/retire`, { params: { code }, body });
 const undo = (c: Client, batchId: string) => c.call(undoRoute, 'POST', `/api/logistics/assets/moves/${batchId}/undo`, { params: { batchId } });
+const snapshot = (c: Client) => c.call(snapshotRoute, 'GET', '/api/logistics/snapshot');
 const geocode = (c: Client, qs: string) => c.call(geocodeRoute, 'GET', `/api/logistics/geocode${qs}`);
 const reverse = (c: Client, qs: string) => c.call(reverseRoute, 'GET', `/api/logistics/geocode/reverse${qs}`);
 
@@ -83,7 +85,15 @@ describe('logistics: access', () => {
         await undo(c, '3f1c9a52-7d4e-4b8a-9c2d-5e6f7a8b9c0d'),
         await geocode(c, '?q=Tunis'),
         await reverse(c, '?lat=36.8&lng=10.18'),
+        await snapshot(c),
       ]) expect(res.status).toBe(403);
+    }
+  });
+
+  it('keeps unhired field staff out of the offline copy', async () => {
+    for (const role of [Role.PROJECT_MANAGER, Role.SALES_PROMOTER]) {
+      const c = await loginAs((await makeUser(role, { email: `${role}@unhired.dev` })).email);
+      expect((await snapshot(c)).status).toBe(403);
     }
   });
 
@@ -103,6 +113,10 @@ describe('logistics: access', () => {
     expect((await passport(other, codes[0])).status).toBe(404);
     expect((await condition(other, codes[0], { condition: 'damaged' })).status).toBe(404);
     expect((await editPlace(other, depot.id, { name: 'Taken' })).status).toBe(404);
+    const copy = (await snapshot(other)).body;
+    expect(copy.assets).toEqual([]);
+    expect(copy.places.map((p: { id: string }) => p.id)).toEqual([otherSite.id]);
+    expect(copy.history).toEqual({});
     // Same answer as a code that does not exist: nothing tells the two apart.
     const res = await move(other, { codes: [codes[0], 'ZZZZZZ'], to: { status: 'site', placeId: otherSite.id } });
     expect(res.body).toMatchObject({ moved: [], notFound: [codes[0], 'ZZZZZZ'], retired: [] });
@@ -229,6 +243,20 @@ describe('logistics: maps, editing and undo', () => {
     expect(again.body).toMatchObject({ batchId, alreadyApplied: true, moved: [] });
     expect((await assets(b, '?status=site')).body).toHaveLength(3);
     expect(await AssetEvent.countDocuments({ type: 'moved' })).toBe(3);
+  });
+
+  it('gives the offline copy: every piece (retired too), every place, each history newest first', async () => {
+    const { b, codes, site } = await stocked();
+    await move(b, { codes: [codes[0]], to: { status: 'site', placeId: site.id } });
+    await retire(b, codes[2]);
+    const res = await snapshot(b);
+    expect(res.status).toBe(200);
+    expect(res.body.user.name).toBe('COMPANY');
+    expect(res.body.assets).toHaveLength(3);
+    expect(res.body.assets.find((a: { code: string }) => a.code === codes[2]).retiredAt).not.toBeNull();
+    expect(res.body.places).toHaveLength(2);
+    expect(res.body.history[codes[0]].map((e: { type: string }) => e.type)).toEqual(['moved', 'created']);
+    expect(res.body.history[codes[0]][0].to.place.id).toBe(site.id);
   });
 
   it('does not save a condition report twice when it is sent again from the offline queue', async () => {

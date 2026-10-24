@@ -1,7 +1,6 @@
 "use client";
 
 import { CopyPlus, PackagePlus, Printer, X } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -10,6 +9,8 @@ import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import { fieldErrors } from "@/lib/client/field-errors";
 import { ASSET_CATEGORIES, type Asset, type AssetCategory } from "@/lib/logistics/schemas";
+import { LLink } from "./nav";
+import { useOnlineOnly } from "./use-offline";
 
 const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
 
@@ -29,6 +30,7 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
   const [made, setMade] = React.useState<Asset[] | null>(null);
   const [round, setRound] = React.useState(0); // remounts the form with fresh defaults each time it opens
 
+  const ifOnline = useOnlineOnly();
   function open() {
     setMade(null);
     setError(false);
@@ -66,9 +68,9 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
   return (
     <>
       {preset ? (
-        <Button variant="outline" onClick={open}><CopyPlus aria-hidden="true" />{t("add.same")}</Button>
+        <Button variant="outline" onClick={() => ifOnline(open)}><CopyPlus aria-hidden="true" />{t("add.same")}</Button>
       ) : (
-        <Button variant="outline" onClick={open}><PackagePlus aria-hidden="true" />{t("nav.add")}</Button>
+        <Button variant="outline" onClick={() => ifOnline(open)}><PackagePlus aria-hidden="true" />{t("nav.add")}</Button>
       )}
       <dialog
         ref={dialog}
@@ -83,15 +85,15 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
 
           {depots.length === 0 ? (
             <p className="text-muted-foreground">
-              {t("add.noDepot")} <Link href="/app/logistique/lieux" className="font-medium text-primary underline underline-offset-4">{t("nav.places")}</Link>
+              {t("add.noDepot")} <LLink href="/app/logistique/lieux" className="font-medium text-primary underline underline-offset-4">{t("nav.places")}</LLink>
             </p>
           ) : made ? (
             <div className="grid gap-4">
               <p role="status" className="font-medium">{t("add.done", { count: made.length })}</p>
               <ul className="flex flex-wrap gap-2">
-                {made.map((a) => <li key={a.id}><Link href={`/app/logistique/m/${a.code}`} className="rounded-sm font-mono tracking-wider text-primary underline underline-offset-4">{a.code}</Link></li>)}
+                {made.map((a) => <li key={a.id}><LLink href={`/app/logistique/m/${a.code}`} className="rounded-sm font-mono tracking-wider text-primary underline underline-offset-4">{a.code}</LLink></li>)}
               </ul>
-              <Button asChild><Link href={`/app/logistique/etiquettes?codes=${made.map((a) => a.code).join(",")}`}><Printer aria-hidden="true" />{t("add.printThem")}</Link></Button>
+              <Button asChild><LLink href={`/app/logistique/etiquettes?codes=${made.map((a) => a.code).join(",")}`}><Printer aria-hidden="true" />{t("add.printThem")}</LLink></Button>
             </div>
           ) : (
             <form key={round} onSubmit={submit} className="grid gap-4" noValidate>

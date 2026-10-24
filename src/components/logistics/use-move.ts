@@ -6,7 +6,7 @@ import * as React from "react";
 import { useToast } from "@/components/ui/toast";
 import { api, retryLater } from "@/lib/client/api";
 import type { AssetStatus } from "@/lib/logistics/schemas";
-import { queueAction, refreshSnapshot } from "./use-offline";
+import { dropBatch, queueAction, refreshSnapshot } from "./use-offline";
 
 export type MoveRequest = {
   codes: string[];
@@ -35,16 +35,14 @@ export function useMove() {
     router.refresh();
   }, [router, t, toast]);
 
-  /** `queue: false` when sending what already waits in the queue (it stays there, in order, on a network failure). */
-  return React.useCallback(async (req: MoveRequest, destinationLabel: string, { queue = true } = {}): Promise<(MoveResult & { network?: false }) | { network: true } | null> => {
+  return React.useCallback(async (req: MoveRequest, destinationLabel: string): Promise<(MoveResult & { network?: false }) | { network: true } | null> => {
     const batchId = req.batchId ?? crypto.randomUUID();
     const r = await api<MoveResult>("/api/logistics/assets/moves", { method: "POST", body: { ...req, batchId } });
     if (!r.ok) {
       if (retryLater(r)) {
-        if (queue) {
-          queueAction({ kind: "move", ...req, batchId, label: destinationLabel, at: new Date().toISOString() });
-          toast({ text: t("queued") });
-        }
+        queueAction({ kind: "move", ...req, batchId, at: new Date().toISOString() });
+        // Undoing a move that never left the phone just takes it out of the queue.
+        toast({ text: t("queued"), action: { label: t("undo"), run: () => { dropBatch(batchId); toast({ text: t("queuedUndone") }); } } });
         return { network: true };
       }
       toast({ tone: "error", text: t("moveError") });

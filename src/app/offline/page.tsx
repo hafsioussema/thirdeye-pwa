@@ -2,9 +2,9 @@ import { SNAPSHOT_KEY } from "@/components/logistics/offline-store";
 
 export const metadata = { title: "Hors ligne" };
 
-// The installed app opens on "/": offline, a brand with equipment kept on the phone goes straight to its offline
-// logistics page. Inline on purpose, it runs before (and without) any app script.
-const toLogistics = `try{if(localStorage.getItem(${JSON.stringify(SNAPSHOT_KEY)}))location.replace("/offline/logistique")}catch(e){}`;
+// Opening the installed app offline (its start URL, or "/"): a brand with equipment kept on the phone goes straight to its
+// offline logistics page. Other pages keep this message. Inline on purpose, it runs before (and without) any app script.
+const toLogistics = `try{if((location.pathname==="/"||/source=pwa/.test(location.search))&&localStorage.getItem(${JSON.stringify(SNAPSHOT_KEY)}))location.replace("/offline/logistique")}catch(e){}`;
 
 // Precached by the service worker and shown when a page can't be loaded without a connection.
 export default function OfflinePage() {
