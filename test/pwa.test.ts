@@ -31,5 +31,7 @@ describe("PWA", () => {
     expect(sw).toContain('request.mode === "navigate"');
     expect(sw).not.toMatch(/cache\.put\([^)]*navigate/);
     expect(existsSync(join(process.cwd(), "src/app/offline/page.tsx"))).toBe(true);
+    expect(existsSync(join(process.cwd(), "src/app/offline/logistique/page.tsx"))).toBe(true);
+    expect(sw).toContain('const OFFLINE_LOGISTICS = "/offline/logistique"');
   });
 });

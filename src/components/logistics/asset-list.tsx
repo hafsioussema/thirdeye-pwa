@@ -105,7 +105,7 @@ function MoveDialog({ dialog, codes, places, onDone }: { dialog: React.RefObject
     const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
     const r = await doMove({ codes, to: dest, ...(note.trim() && { note }), ...(gps && { gps }) }, label(dest));
     setPending(false);
-    if (r && !("network" in r && r.network)) {
+    if (r) { // moved, or kept on the phone until the network is back
       setNote("");
       dialog.current?.close();
       onDone();

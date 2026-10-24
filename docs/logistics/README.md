@@ -18,7 +18,7 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
 
 | Lot | Contenu | Immersif / IA | État |
 |---|---|---|---|
-| **1. Passeport matériel + QR** | Dépôts et sites, un code unique par pièce, étiquettes QR imprimables, scan caméra → passeport (où, état, historique), déplacements en rafale. Puis : lieux choisis sur une carte, carte des lieux, modification et retrait des pièces, sélection multiple, annulation, scanner pro (son, lampe, hors ligne) | 🎯 scan caméra, cartes, chronologie, position GPS du scan | **Fait** |
+| **1. Passeport matériel + QR** | Dépôts et sites, un code unique par pièce, étiquettes QR imprimables, scan caméra → passeport (où, état, historique), déplacements en rafale. Puis : lieux choisis sur une carte, carte des lieux, modification et retrait des pièces, sélection multiple, annulation, scanner pro (son, lampe, hors ligne complet) | 🎯 scan caméra, cartes, chronologie, position GPS du scan | **Fait** |
 | 2. Commandes & transport | Commande de matériel pour un lieu et une date, préparation au dépôt par scan, tournée optimisée, position du livreur en direct, heure d'arrivée | 🎯 carte en direct · 🤖 ordre de tournée | À faire |
 | 3. Plan de chargement 3D | Rangement de la commande dans un véhicule (Kangoo, Master, 20 m³), vue 3D couche par couche, taux de remplissage | 🎯 3D | À faire |
 | 4. Réception sur place | Scan du QR de la livraison, pièces cochées, photo et GPS, écarts signalés | 🎯 scan + photo · 🤖 lecture du bon de livraison | À faire |
@@ -83,12 +83,13 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
 | **Cartes** | Lieu choisi sur une carte : recherche d'adresse (OpenStreetMap via notre serveur, `GET /api/logistics/geocode`, sur validation uniquement), épingle à poser ou faire glisser, « Ma position », adresse remplie depuis l'épingle (`GET /api/logistics/geocode/reverse`). Carte des lieux (interrupteur Liste / Carte, mémorisé). Mini-carte des positions de scan sur le passeport, numérotées comme l'historique. |
 | **CRUD** | Modifier une pièce (`PATCH /api/logistics/assets/{code}`), la retirer du parc (`POST …/retire`, définitif, avec confirmation, filtre « Pièces retirées »). Page d'un lieu (`/app/logistique/lieux/{id}`) avec son matériel, « Scanner vers ce lieu », ses étiquettes. Sélection multiple dans les listes → déplacer ou imprimer d'un coup. « Ajouter des pièces identiques ». Un code exact dans la recherche ouvre la fiche (compatible douchette USB). |
 | **Retours** | Messages éphémères avec **Annuler** après un déplacement (`POST /api/logistics/assets/moves/{batchId}/undo`, 15 minutes, les pièces redéplacées depuis sont laissées). Liste de démarrage en 4 étapes cochées automatiquement. Confirmation en deux temps pour archiver et retirer. Erreurs affichées sous le bon champ. |
-| **Scanner** | Bip et vibration différents selon que la pièce est connue ou non (son désactivable), lampe torche si le téléphone la gère, **mode hors ligne** : les scans attendent sur le téléphone et partent au retour du réseau, une seule fois grâce au `batchId` de la session. |
+| **Scanner** | Bip et vibration différents selon que la pièce est connue ou non (son désactivable), lampe torche si le téléphone la gère, les codes scannés hors ligne sont nommés depuis la copie gardée sur le téléphone. |
+| **Hors ligne** | **Copie sur le téléphone** : chaque page logistique ouverte en ligne garde la liste des pièces et des lieux (`localStorage`, effacée à la déconnexion). **Page hors ligne** `/offline/logistique` : le service worker la garde avec ses scripts et l'affiche à la place d'une page logistique qui ne charge pas (`?from=` ouvre la fiche ou le scanner demandé). On y cherche une pièce, on voit où elle était, on la déplace, on signale son état, on scanne en rafale. **File d'attente commune** : déplacements (fiche, liste, scanner) et états signalés attendent sur le téléphone, partent dans l'ordre au retour du réseau, une seule fois grâce à leur `batchId` (`POST …/condition` accepte aussi un `batchId`). Une session expirée ou une erreur serveur garde la file ; un refus définitif (pièce retirée) la vide avec un message. À tester sur l'application installée en HTTPS : le service worker ne tourne qu'en production. |
 
 Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tuiles OpenFreeMap sans clé, fichiers dans `public/vendor`) avec des composants propres au module (`src/components/logistics/map/`).
 
 ### Tests
-* `npm test` : `src/lib/logistics/{codes,geocode}.test.ts`, `src/lib/client/field-errors.test.ts`, `src/components/logistics/{vendor,scan-queue}.test.ts`.
+* `npm test` : `src/lib/logistics/{codes,geocode}.test.ts`, `src/lib/client/field-errors.test.ts`, `src/components/logistics/{vendor,offline-store}.test.ts`.
 * `npm run test:e2e` : `test/logistics.e2e.test.ts`. Il couvre :
   * l'accès réservé aux marques, et le mot de passe temporaire bloqué ;
   * l'isolation entre marques ;

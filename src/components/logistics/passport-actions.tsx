@@ -7,9 +7,10 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
-import { api } from "@/lib/client/api";
+import { api, retryLater } from "@/lib/client/api";
 import { ASSET_CONDITIONS, ASSET_STATUSES, PLACE_FOR_STATUS, type AssetCondition, type AssetStatus, type PlaceKind } from "@/lib/logistics/schemas";
 import { useMove } from "./use-move";
+import { queueAction } from "./use-offline";
 
 export type PlaceOption = { id: string; name: string; kind: PlaceKind };
 const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
@@ -100,17 +101,22 @@ export function PassportActions({ code, status, condition, places }: { code: str
     const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
     const r = await doMove({ codes: [code], to: dest, ...(moveNote.trim() && { note: moveNote }), ...(gps && { gps }) }, label(dest));
     setSaving(false);
-    if (r && !r.network) setMoveNote("");
-    else if (r?.network) toast({ tone: "error", text: t("offline") });
+    if (r) setMoveNote(""); // saved, or kept on the phone until the network is back
   }
 
   async function report(e: React.FormEvent) {
     e.preventDefault();
     setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
-    const r = await api(`/api/logistics/assets/${code}/condition`, { method: "POST", body: { condition: newCondition, ...(conditionNote.trim() && { note: conditionNote }), ...(gps && { gps }) } });
+    const report = { batchId: crypto.randomUUID(), condition: newCondition, ...(conditionNote.trim() && { note: conditionNote }), ...(gps && { gps }) };
+    const r = await api(`/api/logistics/assets/${code}/condition`, { method: "POST", body: report });
     setSaving(false);
-    toast(r.ok ? { text: t("conditionSaved", { condition: tl(`condition.${newCondition}`) }) } : { tone: "error", text: r.network ? t("offline") : t("error") });
+    if (retryLater(r)) {
+      queueAction({ kind: "condition", code, ...report, at: new Date().toISOString() }); // sent by OfflineSync, once
+      toast({ text: tl("toast.queued") });
+      return setConditionNote("");
+    }
+    toast(r.ok ? { text: t("conditionSaved", { condition: tl(`condition.${newCondition}`) }) } : { tone: "error", text: t("error") });
     if (r.ok) { setConditionNote(""); router.refresh(); }
   }
 

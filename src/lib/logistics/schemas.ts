@@ -99,7 +99,12 @@ export const moveAssetsBody = z.strictObject({
 
 export const batchParams = z.strictObject({ batchId });
 
-export const conditionBody = z.strictObject({ condition: z.enum(ASSET_CONDITIONS), note: text(280).optional(), gps: gps.optional() });
+export const conditionBody = z.strictObject({
+  condition: z.enum(ASSET_CONDITIONS),
+  note: text(280).optional(),
+  gps: gps.optional(),
+  batchId: batchId.optional().describe('Chosen by the client (a report made offline); sending the same one again changes nothing'),
+});
 
 // ---- Address search (OpenStreetMap Nominatim, through our server) ----
 

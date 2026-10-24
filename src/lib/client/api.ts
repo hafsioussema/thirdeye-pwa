@@ -37,6 +37,9 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
   }
 }
 
+/** Worth sending again later: no network, signed out, rate-limited or a server error (not a refusal of the request itself). */
+export const retryLater = (r: ApiResult) => Boolean(r.network) || r.status === 401 || r.status === 403 || r.status === 429 || r.status >= 500;
+
 export type SessionUser = { id: string; email: string; name: string; role: string; hiredAt: string | null; mustChangePassword: boolean };
 export type SessionBody = { expiresIn: number; user: SessionUser };
 

@@ -776,7 +776,6 @@
         "retired": "Retired from the fleet",
         "retiredBanner": "Retired from the fleet on {date}. Its history stays available.",
         "scansMap": "Scan positions on the map ({count})",
-        "offline": "No connection. Try again once online.",
         "conditionSaved": "Condition saved: {condition}"
       },
       "labels": {
@@ -814,10 +813,6 @@
         "back": "Equipment",
         "torch": "Torch",
         "sound": "Sound",
-        "pending": "{count, plural, one {# shipment waiting for the network} other {# shipments waiting for the network}}",
-        "offline": "Offline: scans will be sent when the network is back.",
-        "retry": "Try again",
-        "queued": "{count, plural, one {# piece kept} other {# pieces kept}} on the phone: sent when the network is back",
         "toCheck": "To check"
       },
       "placeForm": {
@@ -916,7 +911,8 @@
         "undonePartly": "Undone for {count, plural, one {# piece} other {# pieces}}, {skipped, plural, one {# already moved again} other {# already moved again}}",
         "undoExpired": "Too late to undo: move the pieces by hand.",
         "undoError": "Could not undo. Try again.",
-        "moveError": "Could not move the pieces. Try again."
+        "moveError": "Could not move the pieces. Try again.",
+        "queued": "No connection: kept on the phone, sent when the network is back."
       },
       "start": {
         "title": "Getting started",
@@ -945,6 +941,23 @@
             "link": "Open the scanner"
           }
         }
+      },
+      "offline": {
+        "pending": "{count, plural, one {# change waiting for the network} other {# changes waiting for the network}}",
+        "banner": "Offline: your changes stay on the phone and are sent when the network is back.",
+        "retry": "Send now",
+        "open": "See equipment offline",
+        "conditionFailed": "Condition of {code} not saved: piece not found or retired.",
+        "title": "Logistics offline",
+        "lead": "Copy kept on this phone on {date}. Your changes are sent when the network is back.",
+        "none": "No data on this phone. Open logistics once with a network to keep it here.",
+        "backOnline": "Back online",
+        "tabList": "Equipment",
+        "tabScan": "Scanner",
+        "search": "Search a code or a name",
+        "noMatch": "No piece found.",
+        "count": "{count, plural, one {# piece} other {# pieces}}",
+        "back": "Back to the list"
       }
     }
   }

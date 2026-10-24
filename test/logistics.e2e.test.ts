@@ -231,6 +231,16 @@ describe('logistics: maps, editing and undo', () => {
     expect(await AssetEvent.countDocuments({ type: 'moved' })).toBe(3);
   });
 
+  it('does not save a condition report twice when it is sent again from the offline queue', async () => {
+    const { b, codes } = await stocked();
+    const batchId = 'c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f';
+    expect((await condition(b, codes[0], { batchId, condition: 'damaged' })).body.condition).toBe('damaged');
+    const again = await condition(b, codes[0], { batchId, condition: 'good' });
+    expect(again.status).toBe(200);
+    expect(again.body.condition).toBe('damaged');
+    expect(await AssetEvent.countDocuments({ type: 'condition' })).toBe(1);
+  });
+
   it('undoes a scan session, leaving pieces that moved again since', async () => {
     const { b, codes, depot, site } = await stocked();
     const { batchId } = (await move(b, { codes, to: { status: 'site', placeId: site.id } })).body;

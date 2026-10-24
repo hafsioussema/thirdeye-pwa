@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Logo } from "@/components/brand/logo";
+import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import type { NavItem } from "@/lib/nav";
@@ -26,6 +27,7 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
+    clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
     router.replace("/connexion");
   }
 

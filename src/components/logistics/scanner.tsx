@@ -1,19 +1,19 @@
 "use client";
 
-import { Camera, CameraOff, CircleAlert, CircleCheck, CircleHelp, CloudOff, Flashlight, FlashlightOff, LoaderCircle, RefreshCw, Trash2, Volume2, VolumeX } from "lucide-react";
+import { Camera, CameraOff, CircleAlert, CircleCheck, CircleHelp, Flashlight, FlashlightOff, LoaderCircle, Trash2, Volume2, VolumeX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
 import { codeFrom } from "@/lib/logistics/codes";
 import { PLACE_FOR_STATUS, type AssetStatus, type Passport } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { currentGps, DestinationFields, placesFor, useDestinationLabel, type PlaceOption } from "./passport-actions";
-import { enqueue, loadQueue, removeBatch, type QueuedMove } from "./scan-queue";
+import { loadSnapshot } from "./offline-store";
 import { useMove } from "./use-move";
+import { storage } from "./use-offline";
 import { useStored } from "./use-stored";
 
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
@@ -22,13 +22,6 @@ type Item = { code: string; name: string | null; state: "checking" | "ok" | "unk
 type CameraState = "off" | "starting" | "on" | "denied" | "insecure";
 
 const SOUND = ["on", "off"] as const;
-const storage = () => {
-  try {
-    return window.localStorage;
-  } catch {
-    return undefined;
-  }
-};
 
 /**
  * The browser's own BarcodeDetector where it reads QR codes (Chrome on Android), otherwise the same API from
@@ -75,14 +68,14 @@ function useBeep(enabled: boolean) {
 /**
  * Scan QR labels with the camera. "Open a passport": the first label opens its page. "Move in a batch": pick where the
  * pieces go, scan them one after the other (a beep and a short vibration each), then move them all at once.
- * Offline, codes are kept "to check" and the session waits on the phone until the network is back. Typing the code
- * always works too, for a damaged label or a phone without camera access.
+ * Offline, codes are kept "to check" (named from the copy kept on the phone) and the session waits on the phone until the
+ * network is back (useMove, OfflineSync). Typing the code always works too, for a damaged label or a phone without
+ * camera access. `onOpen` replaces opening the passport page (the offline page shows its own copy).
  */
-export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; initialPlaceId?: string }) {
+export function Scanner({ places, initialPlaceId, onOpen }: { places: PlaceOption[]; initialPlaceId?: string; onOpen?: (code: string) => void }) {
   const t = useTranslations("App.logistics.scan");
   const tp = useTranslations("App.logistics.passport");
   const router = useRouter();
-  const toast = useToast();
   const doMove = useMove();
   const label = useDestinationLabel(places);
   const [sound, setSound] = useStored("logistics.scan.sound", "on", SOUND);
@@ -100,8 +93,6 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
   const [manual, setManual] = React.useState("");
   const [message, setMessage] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
-  const [queue, setQueue] = React.useState<QueuedMove[]>([]);
-  const [online, setOnline] = React.useState(true);
 
   const video = React.useRef<HTMLVideoElement>(null);
   const stream = React.useRef<MediaStream | null>(null);
@@ -121,39 +112,12 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
   }, []);
   React.useEffect(() => stop, [stop]);
 
-  // ---- Offline queue: sessions saved on the phone, sent when the network is back (same batchId, never twice). ----
-  const flushing = React.useRef(false);
-  const flush = React.useCallback(async () => {
-    if (flushing.current) return;
-    flushing.current = true;
-    try {
-      for (const m of loadQueue(storage())) {
-        const r = await doMove({ batchId: m.batchId, codes: m.codes, to: m.to, ...(m.gps && { gps: m.gps }) }, m.label);
-        if (r && "network" in r && r.network) break; // still offline: keep the rest for later
-        setQueue(removeBatch(storage(), m.batchId)); // sent (or refused for good: the toast said so)
-      }
-    } finally {
-      flushing.current = false;
-    }
-  }, [doMove]);
-
-  React.useEffect(() => {
-    const sync = () => setOnline(navigator.onLine);
-    const back = () => { sync(); void flush(); };
-    // Read what this phone has waiting, once mounted (it lives in the browser, not on the server).
-    const waiting = loadQueue(storage());
-    queueMicrotask(() => { sync(); setQueue(waiting); });
-    if (navigator.onLine && waiting.length) void flush();
-    window.addEventListener("online", back);
-    window.addEventListener("offline", sync);
-    return () => { window.removeEventListener("online", back); window.removeEventListener("offline", sync); };
-  }, [flush]);
-
   const handleCode = React.useCallback(async (code: string) => {
     if (modeRef.current === "view") {
       beep("ok");
       stop();
-      router.push(`/app/logistique/m/${code}`);
+      if (onOpen) onOpen(code);
+      else router.push(`/app/logistique/m/${code}`);
       return;
     }
     if (itemsRef.current.some((i) => i.code === code)) return;
@@ -161,9 +125,10 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
     setItems((list) => [{ code, name: null, state: "checking" }, ...list]);
     const r = await api<Passport>(`/api/logistics/assets/${code}`);
     const state = r.ok ? "ok" : r.network ? "pending" : "unknown";
+    const name = r.ok ? r.data.asset.name : r.network ? (loadSnapshot(storage())?.assets.find((a) => a.code === code)?.name ?? null) : null;
     beep(state);
-    setItems((list) => list.map((i) => (i.code === code ? { code, name: r.ok ? r.data.asset.name : null, state } : i)));
-  }, [beep, router, stop]);
+    setItems((list) => list.map((i) => (i.code === code ? { code, name, state } : i)));
+  }, [beep, onOpen, router, stop]);
 
   async function start() {
     setMessage(null);
@@ -227,19 +192,9 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
     setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
     const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
-    const session: QueuedMove = { batchId: crypto.randomUUID(), codes: sendable.map((i) => i.code), to: dest, ...(gps && { gps }), label: label(dest), at: new Date().toISOString() };
-    const keep = () => {
-      setQueue(enqueue(storage(), session));
-      toast({ text: t("queued", { count: session.codes.length }) });
-      setItems([]);
-    };
-    if (!navigator.onLine) {
-      keep();
-      return setSaving(false);
-    }
-    const r = await doMove({ batchId: session.batchId, codes: session.codes, to: dest, ...(gps && { gps }) }, session.label);
+    // Offline, useMove keeps the session on the phone and says so: the list is cleared either way.
+    const r = await doMove({ codes: sendable.map((i) => i.code), to: dest, ...(gps && { gps }) }, label(dest));
     setSaving(false);
-    if (r && "network" in r && r.network) return keep();
     if (r) setItems([]);
   }
 
@@ -247,16 +202,6 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
 
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
-      {(queue.length > 0 || !online) && (
-        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-warning-soft px-4 py-2 text-sm xl:col-span-2">
-          <span className="flex items-center gap-2 font-medium text-warning">
-            <CloudOff className="size-4" aria-hidden="true" />
-            {queue.length > 0 ? t("pending", { count: queue.length }) : t("offline")}
-          </span>
-          {queue.length > 0 && online && <Button size="sm" variant="outline" onClick={() => void flush()}><RefreshCw aria-hidden="true" />{t("retry")}</Button>}
-        </div>
-      )}
-
       <div className="grid w-full max-w-2xl content-start gap-4">
         <fieldset className="grid min-w-0 grid-cols-2 gap-2">
           <legend className="sr-only">{t("title")}</legend>
@@ -335,7 +280,7 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
                         : <CircleAlert className="size-4 shrink-0 text-danger" aria-hidden="true" />}
                       <span className="font-mono tracking-wider">{i.code}</span>
                       <span className={cn("truncate text-sm", i.state === "unknown" ? "text-danger" : "text-muted-foreground")}>
-                        {i.state === "unknown" ? t("unknown") : i.state === "pending" ? t("toCheck") : i.name}
+                        {i.state === "unknown" ? t("unknown") : i.state === "pending" ? [i.name, t("toCheck")].filter(Boolean).join(" · ") : i.name}
                       </span>
                     </span>
                     <Button variant="ghost" size="icon" aria-label={t("remove", { code: i.code })} onClick={() => setItems((list) => list.filter((x) => x.code !== i.code))}><Trash2 /></Button>

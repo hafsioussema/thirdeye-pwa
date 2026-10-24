@@ -4,8 +4,9 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { useToast } from "@/components/ui/toast";
-import { api } from "@/lib/client/api";
+import { api, retryLater } from "@/lib/client/api";
 import type { AssetStatus } from "@/lib/logistics/schemas";
+import { queueAction, refreshSnapshot } from "./use-offline";
 
 export type MoveRequest = {
   codes: string[];
@@ -19,7 +20,8 @@ export type MoveResult = { batchId: string; moved: unknown[]; notFound: string[]
 
 /**
  * Move pieces, then say so in a toast with "Annuler" (undoes the whole session within 15 minutes), and refresh the
- * page. Returns the API result, or null when it failed (a toast says why; `network` tells an offline failure apart).
+ * page. Without a network the move waits on the phone (same batchId) and is sent when it is back, see OfflineSync.
+ * Returns the API result, `{ network: true }` when it was kept for later, or null when it failed (a toast says why).
  */
 export function useMove() {
   const t = useTranslations("App.logistics.toast");
@@ -33,11 +35,18 @@ export function useMove() {
     router.refresh();
   }, [router, t, toast]);
 
-  return React.useCallback(async (req: MoveRequest, destinationLabel: string): Promise<(MoveResult & { network?: false }) | { network: true } | null> => {
+  /** `queue: false` when sending what already waits in the queue (it stays there, in order, on a network failure). */
+  return React.useCallback(async (req: MoveRequest, destinationLabel: string, { queue = true } = {}): Promise<(MoveResult & { network?: false }) | { network: true } | null> => {
     const batchId = req.batchId ?? crypto.randomUUID();
     const r = await api<MoveResult>("/api/logistics/assets/moves", { method: "POST", body: { ...req, batchId } });
     if (!r.ok) {
-      if (r.network) return { network: true };
+      if (retryLater(r)) {
+        if (queue) {
+          queueAction({ kind: "move", ...req, batchId, label: destinationLabel, at: new Date().toISOString() });
+          toast({ text: t("queued") });
+        }
+        return { network: true };
+      }
       toast({ tone: "error", text: t("moveError") });
       return null;
     }
@@ -48,6 +57,7 @@ export function useMove() {
       action: moved.length && !r.data.alreadyApplied ? { label: t("undo"), run: () => undo(r.data.batchId) } : undefined,
     });
     router.refresh();
+    void refreshSnapshot();
     return r.data;
   }, [router, t, toast, undo]);
 }

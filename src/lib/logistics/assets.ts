@@ -311,10 +311,16 @@ export async function retireAsset(company: Principal, code: string, b: { note?: 
   return (await toAssets([after!]))[0];
 }
 
-export async function setCondition(company: Principal, code: string, b: { condition: AssetCondition; note?: string; gps?: Gps }) {
+export async function setCondition(company: Principal, code: string, b: { condition: AssetCondition; note?: string; gps?: Gps; batchId?: string }) {
+  // A report made offline and sent again (flaky connection): already saved, the piece comes back as it is.
+  if (b.batchId && (await AssetEvent.exists({ $and: [scopeFor(company), { batchId: b.batchId }] }))) {
+    const saved = await AssetModel.findOne({ $and: [scopeFor(company), { code }] }).lean();
+    if (!saved) throw NOT_FOUND();
+    return (await toAssets([saved]))[0];
+  }
   const asset = await AssetModel.findOneAndUpdate({ $and: [scopeFor(company), { code, retiredAt: null }] }, { $set: { condition: b.condition } }, { returnDocument: 'after' }).lean();
   if (!asset) throw NOT_FOUND();
-  await AssetEvent.create({ assetId: asset._id, ...scopeFor(company), type: 'condition', condition: b.condition, note: b.note ?? '', gps: b.gps ?? null, by: company.id });
+  await AssetEvent.create({ assetId: asset._id, ...scopeFor(company), type: 'condition', condition: b.condition, note: b.note ?? '', gps: b.gps ?? null, batchId: b.batchId ?? null, by: company.id });
   audit('logistics.asset_condition', { actorId: company.id, assetId: String(asset._id), condition: b.condition });
   return (await toAssets([asset]))[0];
 }

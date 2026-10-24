@@ -517,7 +517,6 @@
         "retired": "Retiré du parc",
         "retiredBanner": "Pièce retirée du parc le {date}. Son historique reste consultable.",
         "scansMap": "Positions de scan sur la carte ({count})",
-        "offline": "Pas de connexion. Réessayez une fois en ligne.",
         "conditionSaved": "État enregistré : {condition}"
       },
       "labels": {
@@ -555,10 +554,6 @@
         "back": "Matériel",
         "torch": "Lampe",
         "sound": "Son",
-        "pending": "{count, plural, one {# envoi en attente de réseau} other {# envois en attente de réseau}}",
-        "offline": "Hors ligne : les scans seront envoyés au retour du réseau.",
-        "retry": "Réessayer",
-        "queued": "{count, plural, one {# pièce gardée} other {# pièces gardées}} sur le téléphone : envoi au retour du réseau",
         "toCheck": "À vérifier"
       },
       "placeForm": {
@@ -657,7 +652,8 @@
         "undonePartly": "Annulé pour {count, plural, one {# pièce} other {# pièces}}, {skipped, plural, one {# déjà redéplacée} other {# déjà redéplacées}}",
         "undoExpired": "Trop tard pour annuler : déplacez les pièces à la main.",
         "undoError": "Impossible d'annuler. Réessayez.",
-        "moveError": "Impossible de déplacer les pièces. Réessayez."
+        "moveError": "Impossible de déplacer les pièces. Réessayez.",
+        "queued": "Pas de connexion : gardé sur le téléphone, envoi au retour du réseau."
       },
       "start": {
         "title": "Pour démarrer",
@@ -686,6 +682,23 @@
             "link": "Ouvrir le scanner"
           }
         }
+      },
+      "offline": {
+        "pending": "{count, plural, one {# changement en attente de réseau} other {# changements en attente de réseau}}",
+        "banner": "Hors ligne : vos changements restent sur le téléphone et partent au retour du réseau.",
+        "retry": "Envoyer maintenant",
+        "open": "Voir le matériel hors ligne",
+        "conditionFailed": "État de {code} non enregistré : pièce introuvable ou retirée.",
+        "title": "Logistique hors ligne",
+        "lead": "Copie gardée sur ce téléphone le {date}. Vos changements partent au retour du réseau.",
+        "none": "Aucune donnée sur ce téléphone. Ouvrez la logistique une fois avec du réseau pour la garder ici.",
+        "backOnline": "Revenir en ligne",
+        "tabList": "Matériel",
+        "tabScan": "Scanner",
+        "search": "Chercher un code ou un nom",
+        "noMatch": "Aucune pièce trouvée.",
+        "count": "{count, plural, one {# pièce} other {# pièces}}",
+        "back": "Retour à la liste"
       }
     }
   }
