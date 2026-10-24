@@ -18,7 +18,7 @@ export const GET = route(
 export const PATCH = route(
   {
     summary: 'Edit a campaign',
-    description: 'Any subset of the fields; `objective: null` clears it. Archived or finished campaigns are read-only (409 `CAMPAIGN_LOCKED`).',
+    description: 'Any subset of the fields; `allocations: null` clears the split. Archived or finished campaigns are read-only (409 `CAMPAIGN_LOCKED`).',
     access: [Role.COMPANY],
     params: idParams,
     body: updateCampaignBody,

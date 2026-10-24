@@ -12,7 +12,6 @@ import type { CampaignView } from "@/lib/campaigns/schemas";
 import { alertFor, percentOf } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { BudgetMeter } from "./budget-meter";
-import { CampaignFormDialog } from "./campaign-form-dialog";
 import { formatDay, formatTnd } from "./format";
 
 const tone = { draft: "neutral", planned: "info", active: "success", finished: "neutral", archived: "neutral" } as const;
@@ -69,7 +68,7 @@ export function CampaignItem({ campaign: c, today }: { campaign: CampaignView; t
         </div>
       </dl>
 
-      {c.objective && <p className="text-sm [overflow-wrap:anywhere]">{c.objective}</p>}
+      {c.objective && <p className="text-sm">{t("objectiveLabel", { objective: t(`objectives.${c.objective}`) })}</p>}
 
       <BudgetMeter spent={c.spent} budget={c.budget} percent={percentOf(c.spent, c.budget)} alert={alertFor(c.spent, c.budget)} />
 
@@ -87,7 +86,11 @@ export function CampaignItem({ campaign: c, today }: { campaign: CampaignView; t
               <Button asChild variant="outline" size="sm">
                 <Link href={`/app/campagnes/${c.id}`}><Wallet />{t("seeBudget")}<span className="sr-only">: {c.name}</span></Link>
               </Button>
-              {canEdit && <CampaignFormDialog today={today} campaign={c} />}
+              {canEdit && (
+                <Button asChild variant="outline" size="sm">
+                  <Link href={`/app/campagnes/${c.id}/modifier`}><PencilLine />{t("actions.edit")}<span className="sr-only">: {c.name}</span></Link>
+                </Button>
+              )}
               {canLaunch && (
                 <Button size="sm" onClick={() => run("launch")} disabled={busy} aria-busy={busy}>
                   <Rocket />{busy ? t("actions.launching") : t("actions.launch")}<span className="sr-only">: {c.name}</span>

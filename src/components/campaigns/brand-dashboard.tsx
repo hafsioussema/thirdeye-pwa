@@ -9,7 +9,7 @@ import { spendingOf } from "@/lib/campaigns/expenses";
 import { listCampaigns } from "@/lib/campaigns/service";
 import { isEngaged, sumTnd } from "@/lib/campaigns/types";
 import { dayString, today } from "@/lib/teams/days";
-import { CampaignFormDialog } from "./campaign-form-dialog";
+import { NewCampaignButton } from "./new-campaign-button";
 import { CampaignItem } from "./campaign-item";
 import { CampaignProgress } from "./campaign-progress";
 import { SpendCharts } from "./spend-charts";
@@ -36,7 +36,7 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
 
   return (
     <div className="grid max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={`${hello} ${name.split(" ")[0]}`} lead={t("lead")} action={<CampaignFormDialog today={todayStr} />} />
+      <PageHeader className="mb-0" title={`${hello} ${name.split(" ")[0]}`} lead={t("lead")} action={<NewCampaignButton />} />
 
       <section aria-label={t("label")}>
         <dl className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">

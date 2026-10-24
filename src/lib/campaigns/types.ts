@@ -22,15 +22,35 @@ export const WARNING_RATIO = 0.8;
 /** Money is summed in millimes (integers) and rounded back, so 0.1 + 0.2 never shows as 0.30000000000000004. */
 export const sumTnd = (amounts: number[]) => amounts.reduce((s, a) => s + Math.round(a * 1000), 0) / 1000;
 
+/** `amount` times `n`, in millimes like sumTnd. */
+export const timesTnd = (amount: number, n: number) => (Math.round(amount * 1000) * n) / 1000;
+
 /** Spent / budget in %, one decimal. */
 export const percentOf = (spent: number, budget: number) => (budget > 0 ? Math.round((spent / budget) * 1000) / 10 : 0);
 
 const DAY_MS = 86_400_000;
 const dayIndex = (day: string) => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
 
+/** Days from `from` to `to`, both included ("YYYY-MM-DD"). */
+export const dayCount = (from: string, to: string) => dayIndex(to) - dayIndex(from) + 1;
+
+/**
+ * The cheapest way to pay a stand for a period: per day, per started week, or the whole-campaign price.
+ * null when the stand proposes none of them. An estimate: the marketplace fixes the agreed price at acceptance.
+ */
+export function estimatePrice(prices: { perDay: number | null; perWeek: number | null; perCampaign: number | null }, from: string, to: string): number | null {
+  const days = dayCount(from, to);
+  const options = [
+    prices.perDay === null ? null : timesTnd(prices.perDay, days),
+    prices.perWeek === null ? null : timesTnd(prices.perWeek, Math.ceil(days / 7)),
+    prices.perCampaign,
+  ].filter((p): p is number => p !== null);
+  return options.length ? Math.min(...options) : null;
+}
+
 /** Where a campaign is in its calendar (days as "YYYY-MM-DD", inclusive): day 0 before it starts, `total` once over. */
 export function timeProgress(startsAt: string, endsAt: string, today: string) {
-  const total = dayIndex(endsAt) - dayIndex(startsAt) + 1;
+  const total = dayCount(startsAt, endsAt);
   const day = Math.min(total, Math.max(0, dayIndex(today) - dayIndex(startsAt) + 1));
   return { day, total, percent: percentOf(day, total), startsIn: Math.max(0, dayIndex(startsAt) - dayIndex(today)) };
 }
@@ -48,3 +68,32 @@ export function alertFor(spent: number, budget: number): BudgetAlert {
 export const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
 export type ReceiptType = (typeof RECEIPT_TYPES)[number];
 export const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;
+
+/** A booked stand as Campaigns follows it (mirrors the marketplace's BookingStatus). */
+export const SPACE_STATUSES = ['pending', 'negotiating', 'accepted', 'refused', 'cancelled'] as const;
+export type SpaceStatus = (typeof SPACE_STATUSES)[number];
+/** Still running: can be cancelled, and blocks the stand's slot. */
+export const OPEN_SPACE_STATUSES: readonly SpaceStatus[] = ['pending', 'negotiating', 'accepted'];
+
+/** What a campaign aims at: a fixed list, so campaigns can be compared (no free text). */
+export const CAMPAIGN_OBJECTIVES = ['notoriete', 'ventes', 'lancement', 'echantillonnage', 'fidelisation', 'contacts'] as const;
+export type CampaignObjective = (typeof CAMPAIGN_OBJECTIVES)[number];
+export const isObjective = (v: unknown): v is CampaignObjective => CAMPAIGN_OBJECTIVES.includes(v as CampaignObjective);
+
+/** Promoter career levels (étudiant 3), lowest first. */
+export const PROMOTER_LEVELS = ['debutant', 'confirme', 'senior'] as const;
+export type PromoterLevel = (typeof PROMOTER_LEVELS)[number];
+
+/** What a campaign needs on the ground, chosen at creation: promoters and logistics items (priced when chosen). */
+export type CampaignNeeds = {
+  promoters: { count: number; level: PromoterLevel | null };
+  logistics: { itemId: string; label: string; unitPrice: number; quantity: number }[];
+};
+
+/** Estimated cost of the needs over `days`: promoters at their daily rate, logistics items once. */
+export function needsCost(needs: CampaignNeeds, days: number, dailyRate: number): { promoters: number; logistics: number } {
+  return {
+    promoters: timesTnd(dailyRate, needs.promoters.count * days),
+    logistics: sumTnd(needs.logistics.map((l) => timesTnd(l.unitPrice, l.quantity))),
+  };
+}

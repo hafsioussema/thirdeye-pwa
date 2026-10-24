@@ -5,10 +5,11 @@ import { HttpError } from '../http/errors';
 import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
-import type { CampaignView, CreateCampaignBody, ListCampaignsQuery, UpdateCampaignBody } from './schemas';
+import { logisticsCatalog } from './providers';
+import type { CampaignView, CreateCampaignBody, ListCampaignsQuery, NeedsInput, UpdateCampaignBody } from './schemas';
 import { removeReceipts } from './receipt-store';
 import { editableFilter, statusFilter, statusOf } from './status';
-import { sumTnd } from './types';
+import { type CampaignNeeds, isObjective, sumTnd } from './types';
 
 /**
  * THE scope rule of this module: a brand only ever sees its own campaigns (and their expenses).
@@ -26,8 +27,9 @@ export function toCampaign(c: CampaignDoc, spent = 0): CampaignView {
     id: String(c._id),
     name: c.name,
     client: c.client,
-    objective: c.objective ?? null,
+    objective: isObjective(c.objective) ? c.objective : null,
     type: c.type,
+    needs: c.needs ? { promoters: { count: c.needs.promoters.count, level: c.needs.promoters.level ?? null }, logistics: c.needs.logistics.map(({ itemId, label, unitPrice, quantity }) => ({ itemId, label, unitPrice, quantity })) } : null,
     budget: c.budget,
     allocations: (c.allocations ?? []).map(({ category, amount }) => ({ category, amount })),
     spent,
@@ -84,7 +86,18 @@ export async function getCampaign(company: Principal, id: string): Promise<Campa
   return toCampaign(row, await spentOn(company, row._id));
 }
 
-/** Creates a draft. It may not start in the past. */
+/** Prices the logistics items from the catalogue (400 for an unknown item), so the campaign keeps what was chosen. */
+async function resolveNeeds(n: NeedsInput): Promise<CampaignNeeds> {
+  const catalogue = new Map((await logisticsCatalog.items()).map((i) => [i.id, i]));
+  const logistics = n.logistics.map(({ itemId, quantity }) => {
+    const item = catalogue.get(itemId);
+    if (!item) throw new HttpError(400, `needs.logistics: unknown item ${itemId}`);
+    return { itemId, label: item.label, unitPrice: item.unitPrice, quantity };
+  });
+  return { promoters: n.promoters, logistics };
+}
+
+/** Creates a draft, or a launched campaign with `launch`. It may not start in the past. Stands are booked by the caller. */
 export async function createCampaign(company: Principal, b: CreateCampaignBody): Promise<CampaignView> {
   const startsAt = toDay(b.startsAt);
   if (startsAt < today()) throw new HttpError(400, 'startsAt: must be today or later');
@@ -94,13 +107,15 @@ export async function createCampaign(company: Principal, b: CreateCampaignBody):
     client: b.client,
     objective: b.objective,
     type: b.type,
+    needs: await resolveNeeds(b.needs),
+    ...(b.launch && { launchedAt: new Date() }),
     budget: b.budget,
     allocations: b.allocations,
     startsAt,
     endsAt: toDay(b.endsAt),
     createdBy: company.id,
   });
-  audit('campaign.created', { actorId: company.id, campaignId: String(row._id) });
+  audit('campaign.created', { actorId: company.id, campaignId: String(row._id), launched: Boolean(b.launch) });
   return toCampaign(row.toObject());
 }
 
@@ -127,8 +142,9 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
   }
 
   const { name, client, type, objective, allocations } = b;
-  const set = { name, client, type, budget: b.budget, startsAt, endsAt, ...(objective && { objective }), ...(allocations && { allocations }) };
-  const unset = { ...(objective === null && { objective: 1 }), ...(allocations === null && { allocations: 1 }) };
+  const needs = b.needs && (await resolveNeeds(b.needs));
+  const set = { name, client, type, objective, needs, budget: b.budget, startsAt, endsAt, ...(allocations && { allocations }) };
+  const unset = { ...(allocations === null && { allocations: 1 }) };
   const update: Record<string, unknown> = { $set: Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined)) };
   if (Object.keys(unset).length) update.$unset = unset;
 

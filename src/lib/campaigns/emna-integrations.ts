@@ -12,11 +12,16 @@
  * Ce que Campagnes consomme
  *   Interface        Pour quoi faire                                   Fourni par
  *   StandDirectory   chercher des stands, voir leur fiche, leurs prix  étudiant 1 (PromotionSpace, SpaceOffer, Availability)
- *                    (jour, semaine, campagne) et leurs disponibilités
+ *                    (jour, semaine, campagne), leurs disponibilités
+ *                    et le lien vers leur vue 3D (view3dUrl)
  *   Bookings         demander, annuler et suivre une réservation       étudiant 1 (Booking, BookingRequest)
  *                    depuis une campagne
+ *   PromoterRates    tarif journalier d'un promoteur selon son niveau  étudiant 3 (rémunération, niveaux de carrière)
+ *                    (pour estimer le coût à la création)
  *   PromoterCosts    coût des promoteurs d'une campagne                étudiant 3 (rémunération) et étudiant 4 (heures pointées)
  *   SalesReports     ventes réalisées, pour calculer le ROI            étudiant 4 (DailyReport, Performance)
+ *   LogisticsCatalog articles de logistique et leur prix               étudiant 5
+ *                    (pour les choisir à la création)
  *   LogisticsCosts   coûts de matériel et de transport                 étudiant 5
  *
  * Ce que Campagnes offre
@@ -28,6 +33,7 @@
  * Partagé avec les composants client : aucun import réservé au serveur ici.
  */
 import type { Principal } from '../auth/principal';
+import type { CampaignType, PromoterLevel, SpaceStatus } from './types';
 
 /* ---------- étudiant 1: marketplace ---------- */
 
@@ -41,12 +47,14 @@ export type Stand = {
   city: string;
   location: { lat: number; lng: number };
   surfaceM2: number;
-  /** Mission types allowed on this space (CAMPAIGN_TYPES values). */
-  allowedTypes: string[];
+  /** Mission types allowed on this space. */
+  allowedTypes: CampaignType[];
   prices: { perDay: number | null; perWeek: number | null; perCampaign: number | null };
   /** 0 to 5; null when not rated yet. */
   rating: number | null;
   photoUrl: string | null;
+  /** The marketplace's 3D view of the space (étudiant 1); null until it has one. */
+  view3dUrl: string | null;
 };
 
 export type StandSearch = {
@@ -57,7 +65,7 @@ export type StandSearch = {
   /** Only stands free on the whole period. */
   from?: string;
   to?: string;
-  type?: string;
+  type?: CampaignType;
 };
 
 export interface StandDirectory {
@@ -69,8 +77,8 @@ export interface StandDirectory {
   isAvailable(standId: string, from: string, to: string): Promise<boolean>;
 }
 
-/** Statuses as Campaigns needs them; the marketplace may have finer ones (negotiation) and maps them. */
-export type BookingStatus = 'pending' | 'negotiating' | 'accepted' | 'refused' | 'cancelled';
+/** Statuses as Campaigns needs them: pending, negotiating, accepted, refused, cancelled (SPACE_STATUSES in types.ts). */
+export type BookingStatus = SpaceStatus;
 
 export type Booking = {
   id: string;
@@ -105,6 +113,11 @@ export interface BookingEvents {
 
 /* ---------- étudiants 3 and 4: teams and field app ---------- */
 
+export interface PromoterRates {
+  /** TND per promoter per day for a career level; null = any level (the lowest rate). */
+  dailyRate(level: PromoterLevel | null): Promise<number>;
+}
+
 export type PromoterCost = { promoterId: string; days: number; amount: number };
 
 export interface PromoterCosts {
@@ -124,4 +137,12 @@ export type LogisticsCost = { category: 'materiel' | 'logistique'; label: string
 export interface LogisticsCosts {
   /** BF-09, "matériel" and "logistique" categories. */
   forCampaign(company: Principal, campaignId: string): Promise<LogisticsCost[]>;
+}
+
+/** A logistics item a brand can ask for (material, transport), priced per unit for the whole campaign. */
+export type LogisticsItem = { id: string; label: string; unitPrice: number };
+
+export interface LogisticsCatalog {
+  /** Everything that can be asked for, at creation. */
+  items(): Promise<LogisticsItem[]>;
 }

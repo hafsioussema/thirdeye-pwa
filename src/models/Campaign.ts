@@ -1,5 +1,13 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { CAMPAIGN_TYPES, type CampaignType, EXPENSE_CATEGORIES, type ExpenseCategory } from '@/lib/campaigns/types';
+import {
+  CAMPAIGN_OBJECTIVES,
+  CAMPAIGN_TYPES,
+  type CampaignNeeds,
+  type CampaignType,
+  EXPENSE_CATEGORIES,
+  type ExpenseCategory,
+  PROMOTER_LEVELS,
+} from '@/lib/campaigns/types';
 
 /**
  * A brand's (COMPANY) marketing campaign in hypermarkets.
@@ -11,8 +19,11 @@ export interface CampaignDoc {
   companyId: Types.ObjectId;
   name: string;
   client: string;
+  /** One of CAMPAIGN_OBJECTIVES; older campaigns may hold free text, read back as null. */
   objective?: string;
   type: CampaignType;
+  /** Promoters and logistics asked for at creation (logistics priced when chosen). Absent on older campaigns. */
+  needs?: CampaignNeeds;
   /** Planned budget in TND. */
   budget: number;
   /** Optional split of the budget per category (TND); the total never exceeds `budget`. */
@@ -33,8 +44,24 @@ const schema = new Schema<CampaignDoc>(
     companyId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     name: { type: String, required: true, trim: true, maxlength: 80 },
     client: { type: String, required: true, trim: true, maxlength: 80 },
-    objective: { type: String, trim: true, maxlength: 500 },
+    objective: { type: String, enum: CAMPAIGN_OBJECTIVES },
     type: { type: String, enum: CAMPAIGN_TYPES, required: true },
+    needs: {
+      type: new Schema(
+        {
+          promoters: {
+            count: { type: Number, required: true, min: 0 },
+            level: { type: String, enum: [...PROMOTER_LEVELS, null], default: null },
+          },
+          logistics: {
+            type: [{ _id: false, itemId: { type: String, required: true }, label: { type: String, required: true }, unitPrice: { type: Number, required: true, min: 0 }, quantity: { type: Number, required: true, min: 1 } }],
+            default: [],
+          },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     budget: { type: Number, required: true, min: 0 },
     allocations: {
       type: [{ _id: false, category: { type: String, enum: EXPENSE_CATEGORIES, required: true }, amount: { type: Number, required: true, min: 0 } }],

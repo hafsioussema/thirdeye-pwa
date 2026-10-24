@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleAlert, TriangleAlert } from "lucide-react";
+import { ArrowLeft, CircleAlert, PencilLine, Store, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -9,11 +9,15 @@ import { ExpenseItem } from "@/components/campaigns/expense-item";
 import { ForecastCard } from "@/components/campaigns/forecast-card";
 import { InsightPanel } from "@/components/campaigns/insight-panel";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
+import { SpaceItem } from "@/components/campaigns/space-item";
 import { SplitDialog } from "@/components/campaigns/split-dialog";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { getBudget } from "@/lib/campaigns/expenses";
+import { MARKETPLACE_IS_SAMPLE } from "@/lib/campaigns/marketplace";
+import { listSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { env } from "@/lib/env";
 import { HttpError } from "@/lib/http/errors";
@@ -24,9 +28,11 @@ export const instant = false; // per-user page, see layout.tsx
 
 export const metadata = { title: "Budget de campagne" };
 
-/** One campaign's budget: tiles, alert, split per category and the expenses. */
-export default async function Page({ params }: PageProps<"/app/campagnes/[id]">) {
+/** One campaign's budget: tiles, alert, its needs, split per category, the booked stands and the expenses. */
+export default async function Page({ params, searchParams }: PageProps<"/app/campagnes/[id]">) {
   const { id } = await params;
+  // Set by the creation page when some chosen stands could not be requested.
+  const standsFailed = Math.min(Number((await searchParams).standsFailed) || 0, 10);
   const user = await requireRole([Role.COMPANY], { next: `/app/campagnes/${id}` });
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
   const t = await getTranslations("Campaigns");
@@ -37,7 +43,9 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]">)
   });
   const { campaign: c } = budget;
   const archived = c.status === "archived";
-  const canSplit = c.status === "draft" || c.status === "planned" || c.status === "active";
+  // Not archived nor over: the budget can be split and stands booked.
+  const open = c.status === "draft" || c.status === "planned" || c.status === "active";
+  const spaces = await listSpaces(user, id);
   const todayStr = dayString(today());
   const aiEnabled = Boolean(env().groqApiKey);
   const pct = (v: number) => `${v.toLocaleString("fr-FR")} %`;
@@ -56,6 +64,38 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]">)
       />
 
       {archived && <p className="rounded-md border border-border bg-muted px-4 py-3 text-sm">{t("budgetView.archivedNote")}</p>}
+
+      {standsFailed > 0 && (
+        <p role="status" className="flex items-start gap-3 rounded-md border border-warning bg-warning-soft px-4 py-3 text-sm text-warning">
+          <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />{t("spaces.failedNotice", { count: standsFailed })}
+        </p>
+      )}
+
+      {c.needs && (
+        <Card className="grid gap-3 p-4 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-xl font-semibold">{t("needs.title")}</h2>
+            {open && (
+              <Button asChild variant="outline" size="sm"><Link href={`/app/campagnes/${c.id}/modifier`}><PencilLine />{t("needs.edit")}</Link></Button>
+            )}
+          </div>
+          <p className="flex flex-wrap items-center gap-1.5">
+            <Users className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            {t("needs.promoters", { count: c.needs.promoters.count })}
+            {c.needs.promoters.level && <span className="text-muted-foreground">· {t("needs.level", { level: t(`levels.${c.needs.promoters.level}`) })}</span>}
+          </p>
+          <div className="grid gap-1">
+            <h3 className="font-medium">{t("needs.logistics")}</h3>
+            {c.needs.logistics.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("needs.noLogistics")}</p>
+            ) : (
+              <ul className="grid gap-0.5 text-sm">
+                {c.needs.logistics.map((l) => <li key={l.itemId}>{t("needs.item", { label: l.label, quantity: l.quantity })}</li>)}
+              </ul>
+            )}
+          </div>
+        </Card>
+      )}
 
       {budget.alert !== "ok" && (
         <div role="status" className={cn("flex items-start gap-3 rounded-md border px-4 py-3", budget.alert === "over" ? "border-danger bg-danger-soft text-danger" : "border-warning bg-warning-soft text-warning")}>
@@ -95,7 +135,7 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]">)
       <Card className="grid gap-4 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">{t("split.title")}</h2>
-          {canSplit && <SplitDialog campaign={c} />}
+          {open && <SplitDialog campaign={c} />}
         </div>
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
           <table className="w-full min-w-[28rem] text-sm">
@@ -125,6 +165,24 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]">)
             </tbody>
           </table>
         </div>
+      </Card>
+
+      <Card className="grid gap-2 p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">{t("spaces.title")}</h2>
+          {open && <Button asChild variant="outline"><Link href={`/app/campagnes/${c.id}/stands`}><Store />{t("spaces.book")}</Link></Button>}
+        </div>
+        {!open && !archived && <p className="text-sm text-muted-foreground">{t("spaces.lockedNote")}</p>}
+        {MARKETPLACE_IS_SAMPLE && spaces.some((s) => s.status === "pending" || s.status === "negotiating") && (
+          <p className="text-sm text-muted-foreground">{t("spaces.simulateHint")}</p>
+        )}
+        {spaces.length === 0 ? (
+          <p className="text-muted-foreground">{t("spaces.empty")}</p>
+        ) : (
+          <ul className="divide-y divide-border">
+            {spaces.map((s) => <SpaceItem key={s.id} campaignId={c.id} space={s} readOnly={archived} sample={MARKETPLACE_IS_SAMPLE} />)}
+          </ul>
+        )}
       </Card>
 
       <Card className="grid gap-2 p-4 sm:p-6">

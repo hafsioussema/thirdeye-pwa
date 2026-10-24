@@ -2,7 +2,7 @@ import { Megaphone, Search, X } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
-import { CampaignFormDialog } from "@/components/campaigns/campaign-form-dialog";
+import { NewCampaignButton } from "@/components/campaigns/new-campaign-button";
 import { CampaignItem } from "@/components/campaigns/campaign-item";
 import { formatTnd } from "@/components/campaigns/format";
 import { Button } from "@/components/ui/button";
@@ -46,7 +46,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
 
   return (
     <div className="grid max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<CampaignFormDialog today={todayStr} />} />
+      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<NewCampaignButton />} />
 
       <section aria-label={t("summary.label")}>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">

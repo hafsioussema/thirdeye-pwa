@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRealDay } from '../teams/days';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, EXPENSE_CATEGORIES, RECEIPT_TYPES, sumTnd } from './types';
+import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, EXPENSE_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 
@@ -17,9 +17,28 @@ export const dinars = z
 
 const name = z.string().trim().min(2).max(80);
 const client = z.string().trim().min(1).max(80);
-const objective = z.string().trim().min(1).max(500);
+const objective = z.enum(CAMPAIGN_OBJECTIVES);
 const type = z.enum(CAMPAIGN_TYPES);
 const category = z.enum(EXPENSE_CATEGORIES);
+
+/** Promoters and logistics needed. Logistics items are priced from the catalogue by the server. */
+const needs = z.strictObject({
+  promoters: z.strictObject({ count: z.number().int().min(0).max(500), level: z.enum(PROMOTER_LEVELS).nullable() }),
+  logistics: z
+    .array(z.strictObject({ itemId: z.string().trim().min(1).max(60), quantity: z.number().int().min(1).max(1000) }))
+    .max(30)
+    .refine((a) => new Set(a.map((x) => x.itemId)).size === a.length, 'each item at most once'),
+});
+
+const standId = z.string().trim().min(1).max(100);
+
+/** Stands asked for at creation, each for days within the campaign (checked in the service). */
+const standRequests = z
+  .array(
+    z.strictObject({ standId, from: day, to: day }).refine((b) => b.to >= b.from, { path: ['to'], message: 'must be on or after from' }),
+  )
+  .max(10)
+  .refine((a) => new Set(a.map((x) => x.standId)).size === a.length, 'each stand at most once');
 
 /** The planned budget split per category: each category at most once. The total is checked against the budget. */
 export const allocations = z
@@ -30,13 +49,16 @@ export const allocations = z
 const fitsBudget = (b: { budget?: number; allocations?: { amount: number }[] | null }) =>
   !b.budget || !b.allocations || sumTnd(b.allocations.map((a) => a.amount)) <= b.budget;
 
-/** The brand never sends its own id: the owner is always the caller. New campaigns are drafts. */
+/** The brand never sends its own id: the owner is always the caller. New campaigns are drafts unless `launch`. */
 export const createCampaignBody = z
   .strictObject({
     name,
     client: client.describe('Who the campaign is run for'),
-    objective: objective.optional(),
+    objective,
     type,
+    needs,
+    stands: standRequests.optional().describe('Stands to book right away (sent to the marketplace once the campaign exists)'),
+    launch: z.boolean().optional().describe('Create it launched instead of as a draft'),
     budget: dinars.describe('Planned budget in TND'),
     allocations: allocations.optional().describe('Optional split of the budget per category; the total may not exceed the budget'),
     startsAt: day,
@@ -46,14 +68,15 @@ export const createCampaignBody = z
   .refine(fitsBudget, { path: ['allocations'], message: 'total may not exceed the budget' });
 
 /**
- * Any subset of the fields; `objective: null` and `allocations: null` clear them. Dates, the budget (never below what
+ * Any subset of the fields; `allocations: null` clears the split. Dates, the budget (never below what
  * is already spent) and the allocations are checked against the stored values in the service.
  */
 export const updateCampaignBody = z
   .strictObject({
     name: name.optional(),
     client: client.optional(),
-    objective: objective.nullable().optional(),
+    objective: objective.optional(),
+    needs: needs.optional(),
     type: type.optional(),
     budget: dinars.optional(),
     allocations: allocations.nullable().optional(),
@@ -100,7 +123,14 @@ export const campaignResponse = z.object({
   id: z.string(),
   name: z.string(),
   client: z.string(),
-  objective: z.string().nullable(),
+  objective: objective.nullable().describe('null on older campaigns'),
+  needs: z
+    .object({
+      promoters: z.object({ count: z.number(), level: z.enum(PROMOTER_LEVELS).nullable() }),
+      logistics: z.array(z.object({ itemId: z.string(), label: z.string(), unitPrice: z.number(), quantity: z.number() })),
+    })
+    .nullable()
+    .describe('Promoters and logistics asked for; null on older campaigns'),
   type,
   budget: z.number().describe('Planned budget in TND'),
   allocations: z.array(z.object({ category, amount: z.number() })).describe('Budget split per category; empty when not split'),
@@ -159,6 +189,78 @@ export const budgetResponse = z.object({
     .describe('Computed from the expenses, no AI'),
 });
 
+// Stands (marketplace, étudiant 1) and the spaces booked for a campaign.
+
+/** BF-13 filters. The campaign's type and remaining period are added by the server. */
+export const standQuery = z.strictObject({
+  city: z.string().trim().min(1).max(60).optional(),
+  maxPricePerDay: z.coerce.number().positive().max(1_000_000).optional().describe('TND per day'),
+  minSurfaceM2: z.coerce.number().positive().max(10_000).optional(),
+  minRating: z.coerce.number().min(0).max(5).optional(),
+});
+
+export const standParams = z.strictObject({ id: objectId, standId });
+export const spaceParams = z.strictObject({ id: objectId, spaceId: objectId });
+
+/** BF-15: a stand for part or all of the campaign's remaining period. */
+export const requestSpaceBody = z
+  .strictObject({ standId, from: day, to: day })
+  .refine((b) => b.to >= b.from, { path: ['to'], message: 'must be on or after from' });
+
+/** Sample marketplace only: the hypermarket's answer, played by the brand. */
+export const simulateBody = z.strictObject({ decision: z.enum(['accepted', 'refused']) });
+
+const period = z.object({ from: z.string(), to: z.string() }).nullable().describe("The campaign's remaining bookable period; null once archived or over");
+const nullablePrice = z.number().nullable();
+export const standResponse = z.object({
+  id: z.string(),
+  hypermarketId: z.string(),
+  storeName: z.string(),
+  name: z.string(),
+  city: z.string(),
+  location: z.object({ lat: z.number(), lng: z.number() }),
+  surfaceM2: z.number(),
+  allowedTypes: z.array(type),
+  prices: z.object({ perDay: nullablePrice, perWeek: nullablePrice, perCampaign: nullablePrice }),
+  rating: z.number().nullable(),
+  photoUrl: z.string().nullable(),
+  view3dUrl: z.string().nullable().describe("The marketplace's 3D view of the space"),
+});
+
+export const campaignStandsResponse = z.object({
+  sample: z.boolean().describe('true while the stands are sample data'),
+  period,
+  stands: z.array(standResponse.extend({ estimate: nullablePrice.describe('Cheapest price for the period, TND') })),
+});
+
+export const standDetailResponse = z.object({
+  sample: z.boolean(),
+  stand: standResponse,
+  period,
+  typeAllowed: z.boolean(),
+  available: z.boolean().describe('Free on the whole remaining period'),
+  estimate: nullablePrice,
+});
+
+export const spaceResponse = z.object({
+  id: z.string(),
+  bookingId: z.string(),
+  stand: z.object({ id: z.string(), name: z.string(), storeName: z.string(), city: z.string() }),
+  from: z.string(),
+  to: z.string(),
+  status: z.enum(SPACE_STATUSES),
+  estimatedPrice: nullablePrice,
+  agreedPrice: nullablePrice.describe('Set at acceptance'),
+  expenseId: z.string().nullable().describe('The "espaces" expense created at acceptance'),
+  createdAt: z.string(),
+});
+
+export const createCampaignResponse = z.object({
+  campaign: campaignResponse,
+  spaces: z.array(spaceResponse).describe('Stands requested from the marketplace'),
+  failedStands: z.array(z.object({ standId: z.string(), code: z.string() })).describe('Stands that could not be requested, with the reason'),
+});
+
 // Shared with client components (this file has no server-only imports).
 export type CampaignView = z.infer<typeof campaignResponse>;
 export type ExpenseView = z.infer<typeof expenseResponse>;
@@ -168,3 +270,11 @@ export type UpdateCampaignBody = z.infer<typeof updateCampaignBody>;
 export type ListCampaignsQuery = z.infer<typeof listCampaignsQuery>;
 export type CreateExpenseBody = z.infer<typeof createExpenseBody>;
 export type UpdateExpenseBody = z.infer<typeof updateExpenseBody>;
+export type StandQuery = z.infer<typeof standQuery>;
+export type RequestSpaceBody = z.infer<typeof requestSpaceBody>;
+export type StandView = CampaignStandsView['stands'][number];
+export type CampaignStandsView = z.infer<typeof campaignStandsResponse>;
+export type StandDetailView = z.infer<typeof standDetailResponse>;
+export type SpaceView = z.infer<typeof spaceResponse>;
+export type CreateCampaignView = z.infer<typeof createCampaignResponse>;
+export type NeedsInput = z.infer<typeof needs>;
