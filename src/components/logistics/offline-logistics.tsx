@@ -18,11 +18,13 @@ import { PassportView } from "./views/passport-view";
 import { PlacesPageView, PlaceView } from "./views/places-views";
 import { ScanView } from "./views/scan-view";
 
-type Data = NonNullable<ReturnType<typeof useOfflineData>>;
+export type OfflineData = NonNullable<ReturnType<typeof useOfflineData>>;
+type Data = OfflineData;
 
 /**
- * The logistics pages without a network: the same shell and the same views as online, drawn from the copy on the phone
- * with the waiting changes applied. `?from=` is the page shown (set by the service worker, then by the views' links).
+ * The offline page (/offline/logistique), for when the app is opened or reloaded without a network: the same shell and
+ * the same views as online, from the copy on the phone. `?from=` is the page shown. When the network comes back the
+ * waiting changes are sent and the real page opens on its own.
  */
 export function OfflineLogistics() {
   const t = useTranslations("App.logistics.offline");
@@ -34,14 +36,14 @@ export function OfflineLogistics() {
     window.history.pushState(null, "", offlineHref(to));
     window.scrollTo(0, 0);
   }, []);
+  const backOnline = React.useCallback(() => window.location.replace(href), [href]);
 
   if (!data) {
     return (
       <main id="main" className="mx-auto grid min-h-dvh max-w-md content-center gap-4 p-6">
+        <OfflineSync onBack={backOnline} />
         <h1 className="text-2xl font-bold">{t("title")}</h1>
         <p className="text-muted-foreground">{t("none")}</p>
-        {/* A full page load: back online, the real page; still offline, this one again. */}
-        <a href={href} className="inline-flex min-h-11 items-center justify-self-start rounded-pill border border-input px-5 font-semibold">{t("backOnline")}</a>
       </main>
     );
   }
@@ -50,15 +52,15 @@ export function OfflineLogistics() {
   return (
     <AppShell items={items} user={{ name: data.user.name, role: Role.COMPANY }} currentPath="/app/logistique">
       <OfflineNavProvider value={go}>
-        <OfflineSync onOfflinePage copyAt={data.at} onlineHref={href} />
-        <Page key={href} href={href} data={data} />
+        <OfflineSync onBack={backOnline} />
+        <OfflinePages key={href} href={href} data={data} />
       </OfflineNavProvider>
     </AppShell>
   );
 }
 
 /** Which view a logistics URL shows, with the data its server page would have loaded. */
-function Page({ href, data }: { href: string; data: Data }) {
+export function OfflinePages({ href, data }: { href: string; data: Data }) {
   const t = useTranslations("App.logistics.offline");
   const url = new URL(href, "http://offline");
   const path = url.pathname.replace(/\/$/, "");

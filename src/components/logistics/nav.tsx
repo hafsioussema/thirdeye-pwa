@@ -19,7 +19,7 @@ export function LLink({ href, onClick, ...rest }: Omit<React.ComponentProps<type
   if (!go) return <Link href={href} onClick={onClick} {...rest} />;
   return (
     <a
-      href={offlineHref(href)}
+      href={href} // the real page: opened in a new tab offline, the service worker shows its offline view
       onClick={(e) => {
         onClick?.(e);
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;

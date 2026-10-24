@@ -920,7 +920,7 @@
         "undoExpired": "Too late to undo: move the pieces by hand.",
         "undoError": "Could not undo. Try again.",
         "moveError": "Could not move the pieces. Try again.",
-        "queued": "No connection: kept on the phone, sent when the network is back.",
+        "queued": "Saved on the phone: sent when the network is back.",
         "queuedUndone": "Change removed from the phone."
       },
       "start": {
@@ -952,16 +952,13 @@
         }
       },
       "offline": {
-        "pending": "{count, plural, one {# change waiting for the network} other {# changes waiting for the network}}",
-        "banner": "Offline: your changes stay on the phone and are sent when the network is back.",
+        "pending": "{count, plural, one {# change waiting} other {# changes waiting}}",
+        "banner": "You are offline",
         "retry": "Send now",
-        "open": "See equipment offline",
-        "conditionFailed": "Condition of {code} not saved: piece not found or retired.",
         "none": "No data on this phone. Open logistics once with a network to keep it here.",
-        "backOnline": "Back online",
         "needsNetwork": "Needs the network: try again once connected.",
         "noMap": "The map needs the network: here is the list.",
-        "backAgain": "The network is back.",
+        "backAgain": "Back online",
         "copyOf": "Copy from {date}",
         "notInCopy": "Piece {code} is not in the copy on this phone.",
         "sent": "{count, plural, one {# change sent} other {# changes sent}}",
