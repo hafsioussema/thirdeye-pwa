@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     ".seed/**",
     // Third-party files served as-is (MapLibre worker, see src/components/teams/map/maplibre.ts).
     "public/vendor/**",
+    // Separate Hardhat project with its own tooling (smart contracts, see blockchain/hardhat.config.ts).
+    "blockchain/**",
   ]),
 ]);
 

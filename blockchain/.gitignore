@@ -1,0 +1,8 @@
+node_modules
+artifacts
+cache
+types
+dist
+coverage
+# Local deployments only; Sepolia deployments (chain-11155111) are kept so the app knows the contract address.
+ignition/deployments/chain-31337
