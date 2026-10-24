@@ -1,7 +1,6 @@
 "use client";
 
-import { Camera, CameraOff, CircleAlert, CircleCheck, LoaderCircle, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { Camera, CameraOff, CircleAlert, CircleCheck, CircleHelp, Flashlight, FlashlightOff, LoaderCircle, Trash2, Volume2, VolumeX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -10,11 +9,19 @@ import { api } from "@/lib/client/api";
 import { codeFrom } from "@/lib/logistics/codes";
 import { PLACE_FOR_STATUS, type AssetStatus, type Passport } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
-import { currentGps, DestinationFields, placesFor, type PlaceOption } from "./passport-actions";
+import { currentGps, DestinationFields, placesFor, useDestinationLabel, type PlaceOption } from "./passport-actions";
+import { useLogisticsNav } from "./nav";
+import { loadSnapshot } from "./offline-store";
+import { useMove } from "./use-move";
+import { storage } from "./use-offline";
+import { useGpsPreference, useStored } from "./use-stored";
 
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
-type Item = { code: string; name: string | null; state: "checking" | "ok" | "unknown" };
+/** `pending`: scanned offline, checked by the server when the session is sent. */
+type Item = { code: string; name: string | null; state: "checking" | "ok" | "unknown" | "pending" };
 type CameraState = "off" | "starting" | "on" | "denied" | "insecure";
+
+const SOUND = ["on", "off"] as const;
 
 /**
  * The browser's own BarcodeDetector where it reads QR codes (Chrome on Android), otherwise the same API from
@@ -30,23 +37,61 @@ async function makeDetector(): Promise<Detector> {
   return new m.BarcodeDetector({ formats: ["qr_code"] });
 }
 
+/** A short beep made on the fly (no sound file): high for a known piece, low for an unknown code, mid for "to check". */
+function useBeep(enabled: boolean) {
+  const ctx = React.useRef<AudioContext | null>(null);
+  /** Browsers only allow sound after a tap: called from the "turn on the camera" and "add" taps. */
+  const unlock = React.useCallback(() => {
+    try {
+      ctx.current ??= new AudioContext();
+      void ctx.current.resume();
+    } catch {
+      /* no Web Audio: silent */
+    }
+  }, []);
+  const beep = React.useCallback((kind: "ok" | "unknown" | "pending") => {
+    navigator.vibrate?.(kind === "unknown" ? [80, 60, 80] : 40);
+    const c = ctx.current;
+    if (!enabled || !c) return;
+    const osc = c.createOscillator();
+    const gain = c.createGain();
+    osc.frequency.value = kind === "ok" ? 880 : kind === "pending" ? 600 : 220;
+    gain.gain.setValueAtTime(0.15, c.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + (kind === "unknown" ? 0.25 : 0.1));
+    osc.connect(gain).connect(c.destination);
+    osc.start();
+    osc.stop(c.currentTime + 0.3);
+  }, [enabled]);
+  return { beep, unlock };
+}
+
 /**
  * Scan QR labels with the camera. "Open a passport": the first label opens its page. "Move in a batch": pick where the
- * pieces go, scan them one after the other (a short vibration per new piece), then save them all at once.
- * Typing the code always works too, for a damaged label or a phone without camera access.
+ * pieces go, scan them one after the other (a beep and a short vibration each), then move them all at once.
+ * Offline, codes are kept "to check" (named from the copy kept on the phone) and the session waits on the phone until the
+ * network is back (useMove, OfflineSync). Typing the code always works too, for a damaged label or a phone without
+ * camera access.
  */
-export function Scanner({ places }: { places: PlaceOption[] }) {
+export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; initialPlaceId?: string }) {
   const t = useTranslations("App.logistics.scan");
   const tp = useTranslations("App.logistics.passport");
-  const router = useRouter();
+  const go = useLogisticsNav();
+  const doMove = useMove();
+  const label = useDestinationLabel(places);
+  const [sound, setSound] = useStored("logistics.scan.sound", "on", SOUND);
+  const { beep, unlock } = useBeep(sound === "on");
+
+  const preset = places.find((p) => p.id === initialPlaceId);
   const [mode, setMode] = React.useState<"view" | "burst">("burst");
-  const firstSite = placesFor("site", places)[0]?.id ?? "";
-  const [to, setTo] = React.useState<{ status: AssetStatus; placeId: string }>({ status: "site", placeId: firstSite });
-  const [withGps, setWithGps] = React.useState(true);
+  const [to, setTo] = React.useState<{ status: AssetStatus; placeId: string }>(
+    preset ? { status: preset.kind, placeId: preset.id } : { status: "site", placeId: placesFor("site", places)[0]?.id ?? "" },
+  );
+  const [withGps, setWithGps] = useGpsPreference();
   const [camera, setCamera] = React.useState<CameraState>("off");
+  const [torch, setTorch] = React.useState<"none" | "off" | "on">("none");
   const [items, setItems] = React.useState<Item[]>([]);
   const [manual, setManual] = React.useState("");
-  const [message, setMessage] = React.useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [message, setMessage] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
 
   const video = React.useRef<HTMLVideoElement>(null);
@@ -62,26 +107,31 @@ export function Scanner({ places }: { places: PlaceOption[] }) {
     timer.current = null;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
+    setTorch("none");
     setCamera((c) => (c === "on" || c === "starting" ? "off" : c));
   }, []);
   React.useEffect(() => stop, [stop]);
 
   const handleCode = React.useCallback(async (code: string) => {
-    navigator.vibrate?.(40);
     if (modeRef.current === "view") {
+      beep("ok");
       stop();
-      router.push(`/app/logistique/m/${code}`);
+      go(`/app/logistique/m/${code}`);
       return;
     }
     if (itemsRef.current.some((i) => i.code === code)) return;
     setMessage(null);
     setItems((list) => [{ code, name: null, state: "checking" }, ...list]);
     const r = await api<Passport>(`/api/logistics/assets/${code}`);
-    setItems((list) => list.map((i) => (i.code === code ? { code, name: r.ok ? r.data.asset.name : null, state: r.ok ? "ok" : "unknown" } : i)));
-  }, [router, stop]);
+    const state = r.ok ? "ok" : r.network ? "pending" : "unknown";
+    const name = r.ok ? r.data.asset.name : r.network ? (loadSnapshot(storage())?.assets.find((a) => a.code === code)?.name ?? null) : null;
+    beep(state);
+    setItems((list) => list.map((i) => (i.code === code ? { code, name, state } : i)));
+  }, [beep, go, stop]);
 
   async function start() {
     setMessage(null);
+    unlock();
     if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return setCamera("insecure");
     setCamera("starting");
     try {
@@ -89,6 +139,9 @@ export function Scanner({ places }: { places: PlaceOption[] }) {
       const v = video.current!;
       v.srcObject = stream.current;
       await v.play();
+      const track = stream.current.getVideoTracks()[0];
+      const caps = (track?.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { torch?: boolean };
+      setTorch(caps.torch ? "off" : "none");
       const detector = await makeDetector();
       setCamera("on");
       timer.current = window.setInterval(async () => {
@@ -109,30 +162,39 @@ export function Scanner({ places }: { places: PlaceOption[] }) {
     }
   }
 
+  /** Android cameras that have a flash can light the label (not iPhone browsers). */
+  async function toggleTorch() {
+    const track = stream.current?.getVideoTracks()[0];
+    if (!track) return;
+    const next = torch !== "on";
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+      setTorch(next ? "on" : "off");
+    } catch {
+      setTorch("none");
+    }
+  }
+
   function submitManual(e: React.FormEvent) {
     e.preventDefault();
     const code = codeFrom(manual);
-    if (!code) return setMessage({ tone: "error", text: t("badCode") });
+    if (!code) return setMessage(t("badCode"));
+    unlock();
     setManual("");
     handleCode(code);
   }
 
-  const ready = items.filter((i) => i.state === "ok");
-  const canSave = ready.length > 0 && (PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId)) && !saving;
+  const sendable = items.filter((i) => i.state === "ok" || i.state === "pending");
+  const canSave = sendable.length > 0 && (PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId)) && !saving;
 
   async function save() {
     setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
-    const r = await api<{ moved: unknown[]; notFound: string[] }>("/api/logistics/assets/moves", {
-      method: "POST",
-      body: { codes: ready.map((i) => i.code), to: { status: to.status, ...(to.placeId && { placeId: to.placeId }) }, ...(gps && { gps }) },
-    });
+    const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
+    // Offline, useMove keeps the session on the phone and says so: the list is cleared either way.
+    const r = await doMove({ codes: sendable.map((i) => i.code), to: dest, ...(gps && { gps }) }, label(dest));
     setSaving(false);
-    if (!r.ok) return setMessage({ tone: "error", text: t("error") });
-    setItems([]);
-    const skipped = r.data.notFound.length ? ` ${t("notFound", { count: r.data.notFound.length })}` : "";
-    setMessage({ tone: "ok", text: `${t("done", { count: r.data.moved.length })}.${skipped}` });
-    router.refresh();
+    if (r) setItems([]);
   }
 
   const help = camera === "insecure" ? t("insecure") : camera === "denied" ? t("denied") : null;
@@ -165,11 +227,21 @@ export function Scanner({ places }: { places: PlaceOption[] }) {
             </div>
           )}
         </div>
-        {camera === "on" ? (
-          <Button variant="outline" onClick={stop}><CameraOff aria-hidden="true" />{t("stop")}</Button>
-        ) : (
-          <Button onClick={start} disabled={camera === "starting"}><Camera aria-hidden="true" />{t("start")}</Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {camera === "on" ? (
+            <Button variant="outline" onClick={stop} className="flex-1"><CameraOff aria-hidden="true" />{t("stop")}</Button>
+          ) : (
+            <Button onClick={start} disabled={camera === "starting"} className="flex-1"><Camera aria-hidden="true" />{t("start")}</Button>
+          )}
+          {torch !== "none" && (
+            <Button variant="outline" onClick={toggleTorch} aria-pressed={torch === "on"}>
+              {torch === "on" ? <FlashlightOff aria-hidden="true" /> : <Flashlight aria-hidden="true" />}{t("torch")}
+            </Button>
+          )}
+          <Button variant="outline" onClick={() => setSound(sound === "on" ? "off" : "on")} aria-pressed={sound === "on"}>
+            {sound === "on" ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}{t("sound")}
+          </Button>
+        </div>
 
         <form onSubmit={submitManual} className="flex items-end gap-2">
           <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-medium" htmlFor="manual-code">
@@ -180,6 +252,7 @@ export function Scanner({ places }: { places: PlaceOption[] }) {
           <Button type="submit" variant="outline">{mode === "burst" ? t("addCode") : t("openCode")}</Button>
         </form>
         <p id="manual-hint" className="-mt-2 text-sm text-muted-foreground">{t("manualHint")}</p>
+        {message && <p role="alert" className="text-sm font-medium text-danger">{message}</p>}
       </div>
 
       {mode === "burst" && (
@@ -192,7 +265,7 @@ export function Scanner({ places }: { places: PlaceOption[] }) {
           </label>
 
           <section aria-labelledby="scanned-title" className="grid gap-2">
-            <h2 id="scanned-title" className="flex items-baseline gap-2 text-base font-semibold">{t("scanned")}<span className="tabular text-sm text-muted-foreground">{ready.length}</span></h2>
+            <h2 id="scanned-title" className="flex items-baseline gap-2 text-base font-semibold">{t("scanned")}<span className="tabular text-sm text-muted-foreground">{sendable.length}</span></h2>
             {items.length === 0 ? (
               <p className="text-sm text-muted-foreground">{t("empty")}</p>
             ) : (
@@ -202,9 +275,12 @@ export function Scanner({ places }: { places: PlaceOption[] }) {
                     <span className="flex min-w-0 items-center gap-2">
                       {i.state === "checking" ? <LoaderCircle className="size-4 shrink-0 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                         : i.state === "ok" ? <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
+                        : i.state === "pending" ? <CircleHelp className="size-4 shrink-0 text-warning" aria-hidden="true" />
                         : <CircleAlert className="size-4 shrink-0 text-danger" aria-hidden="true" />}
                       <span className="font-mono tracking-wider">{i.code}</span>
-                      <span className={cn("truncate text-sm", i.state === "unknown" ? "text-danger" : "text-muted-foreground")}>{i.state === "unknown" ? t("unknown") : i.name}</span>
+                      <span className={cn("truncate text-sm", i.state === "unknown" ? "text-danger" : "text-muted-foreground")}>
+                        {i.state === "unknown" ? t("unknown") : i.state === "pending" ? [i.name, t("toCheck")].filter(Boolean).join(" · ") : i.name}
+                      </span>
                     </span>
                     <Button variant="ghost" size="icon" aria-label={t("remove", { code: i.code })} onClick={() => setItems((list) => list.filter((x) => x.code !== i.code))}><Trash2 /></Button>
                   </li>
@@ -213,11 +289,9 @@ export function Scanner({ places }: { places: PlaceOption[] }) {
             )}
           </section>
 
-          <Button onClick={save} disabled={!canSave}>{t("validate", { count: ready.length })}</Button>
+          <Button onClick={save} disabled={!canSave}>{t("validate", { count: sendable.length })}</Button>
         </Card>
       )}
-
-      <p role="status" className={cn("text-sm font-medium xl:col-span-2", message?.tone === "error" ? "text-danger" : "text-success")}>{message?.text ?? ""}</p>
     </div>
   );
 }

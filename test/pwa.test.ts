@@ -12,7 +12,7 @@ describe("PWA", () => {
     expect(m.name).toBeTruthy();
     expect(m.short_name).toBeTruthy();
     expect(m.display).toBe("standalone");
-    expect(m.start_url).toBeTruthy();
+    expect(m.start_url).toMatch(/^\/app/); // opens signed in, not on the public landing page
     expect(m.scope).toBe("/");
     const icons = m.icons ?? [];
     expect(icons.some((i) => i.sizes === "192x192" && i.purpose === "any")).toBe(true);
@@ -31,5 +31,7 @@ describe("PWA", () => {
     expect(sw).toContain('request.mode === "navigate"');
     expect(sw).not.toMatch(/cache\.put\([^)]*navigate/);
     expect(existsSync(join(process.cwd(), "src/app/offline/page.tsx"))).toBe(true);
+    expect(existsSync(join(process.cwd(), "src/app/offline/logistique/page.tsx"))).toBe(true);
+    expect(sw).toContain('const OFFLINE_LOGISTICS = "/offline/logistique"');
   });
 });

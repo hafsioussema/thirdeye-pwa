@@ -1,7 +1,7 @@
 import { Role } from '@/lib/auth/roles';
 import { route } from '@/lib/http/route';
-import { getPassport } from '@/lib/logistics/assets';
-import { codeParams, passportResponse } from '@/lib/logistics/schemas';
+import { getPassport, updateAsset } from '@/lib/logistics/assets';
+import { assetResponse, codeParams, passportResponse, updateAssetBody } from '@/lib/logistics/schemas';
 
 export const GET = route(
   {
@@ -12,4 +12,16 @@ export const GET = route(
     response: passportResponse,
   },
   async ({ user, params }) => getPassport(user, params.code),
+);
+
+export const PATCH = route(
+  {
+    summary: 'Edit a piece of equipment',
+    description: 'Name, category, value or note. Where it is and its condition change through moves and condition reports, which keep their history. 404 for a retired piece.',
+    access: [Role.COMPANY],
+    params: codeParams,
+    body: updateAssetBody,
+    response: assetResponse,
+  },
+  async ({ user, params, body }) => updateAsset(user, params.code, body),
 );

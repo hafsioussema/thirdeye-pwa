@@ -13,6 +13,8 @@ export interface LogisticsPlaceDoc {
   name: string;
   address: string;
   city: string;
+  /** The pin chosen on the map (or found from the address), shown on the places map. */
+  location?: { lat: number; lng: number } | null;
   refs?: { bookingId?: Types.ObjectId; storeId?: Types.ObjectId; standId?: Types.ObjectId; campaignId?: Types.ObjectId };
   /** Hidden from pickers; only possible once nothing is stored there. */
   archivedAt?: Date | null;
@@ -27,6 +29,7 @@ const schema = new Schema<LogisticsPlaceDoc>(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     address: { type: String, trim: true, maxlength: 160, default: '' },
     city: { type: String, trim: true, maxlength: 60, default: '' },
+    location: { type: { _id: false, lat: { type: Number, min: -90, max: 90 }, lng: { type: Number, min: -180, max: 180 } }, default: null },
     refs: {
       type: { _id: false, bookingId: Schema.Types.ObjectId, storeId: Schema.Types.ObjectId, standId: Schema.Types.ObjectId, campaignId: Schema.Types.ObjectId },
       default: undefined,
