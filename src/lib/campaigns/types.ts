@@ -75,8 +75,8 @@ export type SpaceStatus = (typeof SPACE_STATUSES)[number];
 /** Still running: can be cancelled, and blocks the stand's slot. */
 export const OPEN_SPACE_STATUSES: readonly SpaceStatus[] = ['pending', 'negotiating', 'accepted'];
 
-/** What a campaign aims at: a fixed list, so campaigns can be compared (no free text). */
-export const CAMPAIGN_OBJECTIVES = ['notoriete', 'ventes', 'lancement', 'echantillonnage', 'fidelisation', 'contacts'] as const;
+/** Why a campaign runs: a measurable result, never an action (that is the type). A fixed list, so campaigns compare. */
+export const CAMPAIGN_OBJECTIVES = ['notoriete', 'ventes', 'conquete', 'fidelisation', 'contacts', 'image'] as const;
 export type CampaignObjective = (typeof CAMPAIGN_OBJECTIVES)[number];
 export const isObjective = (v: unknown): v is CampaignObjective => CAMPAIGN_OBJECTIVES.includes(v as CampaignObjective);
 

@@ -17,7 +17,7 @@ const SYSTEM = [
 ].join('\n');
 
 /** Model text goes on screen: no em or en dashes (project copy rule), no stray whitespace, bounded length. */
-const clean = (s: string, max: number) => s.replace(/\s*[—–]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, max);
+export const clean = (s: string, max: number) => s.replace(/\s*[—–]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, max);
 
 /**
  * AI explanation of a campaign's budget, written by a Groq model through the Vercel AI SDK. The model only receives

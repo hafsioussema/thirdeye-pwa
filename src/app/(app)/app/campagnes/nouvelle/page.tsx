@@ -7,6 +7,7 @@ import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { campaignFormOptions } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
+import { env } from "@/lib/env";
 import { dayString, today } from "@/lib/teams/days";
 
 export const instant = false; // per-user page, see layout.tsx
@@ -21,12 +22,12 @@ export default async function Page() {
   const options = await campaignFormOptions();
 
   return (
-    <div className="grid max-w-4xl gap-6">
+    <div className="mx-auto grid w-full max-w-6xl gap-6">
       <Link href="/app/campagnes" className="inline-flex min-h-11 items-center gap-2 justify-self-start rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />{t("form.back")}
       </Link>
       <PageHeader className="mb-0" title={t("form.createTitle")} />
-      <CampaignForm today={dayString(today())} {...options} />
+      <CampaignForm today={dayString(today())} aiEnabled={Boolean(env().groqApiKey)} {...options} />
     </div>
   );
 }

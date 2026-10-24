@@ -87,6 +87,11 @@ export const updateCampaignBody = z
   .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
   .refine(fitsBudget, { path: ['allocations'], message: 'total may not exceed the budget' });
 
+/** What the AI needs to suggest campaigns: no names, no free text. Dates are optional (a week is assumed). */
+export const ideasBody = z
+  .strictObject({ objective, budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
+  .refine((b) => !b.startsAt === !b.endsAt && (!b.startsAt || b.endsAt! >= b.startsAt), { path: ['endsAt'], message: 'give both days, the end on or after the start' });
+
 export const listCampaignsQuery = z.strictObject({
   status: z.enum(CAMPAIGN_STATUSES).optional(),
   type: type.optional(),
@@ -278,3 +283,4 @@ export type StandDetailView = z.infer<typeof standDetailResponse>;
 export type SpaceView = z.infer<typeof spaceResponse>;
 export type CreateCampaignView = z.infer<typeof createCampaignResponse>;
 export type NeedsInput = z.infer<typeof needs>;
+export type IdeasBody = z.infer<typeof ideasBody>;

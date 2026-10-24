@@ -30,12 +30,12 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]/mo
   const editable = campaign.status === "draft" || campaign.status === "planned" || campaign.status === "active";
 
   return (
-    <div className="grid max-w-4xl gap-6">
+    <div className="mx-auto grid w-full max-w-6xl gap-6">
       <Link href={`/app/campagnes/${id}`} className="inline-flex min-h-11 items-center gap-2 justify-self-start rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />{t("form.backToCampaign")}
       </Link>
       <PageHeader className="mb-0" title={t("form.editTitle")} lead={campaign.name} />
-      {editable ? <CampaignForm today={dayString(today())} campaign={campaign} {...options} /> : <p>{t("errors.locked")}</p>}
+      {editable ? <CampaignForm today={dayString(today())} campaign={campaign} aiEnabled={false} {...options} /> : <p>{t("errors.locked")}</p>}
     </div>
   );
 }
