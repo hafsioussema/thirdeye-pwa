@@ -1,6 +1,6 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { AppShell } from "@/components/app/app-shell";
@@ -11,7 +11,7 @@ import { navFor } from "@/lib/nav";
 import { offlineHref, OfflineNavProvider } from "./nav";
 import { filterAssets } from "./offline-store";
 import { OfflineSync } from "./offline-sync";
-import { useOfflineData } from "./use-offline";
+import { useHeldOnReconnect, useOfflineData } from "./use-offline";
 import { HomeView } from "./views/home-view";
 import { LabelsView } from "./views/labels-view";
 import { PassportView } from "./views/passport-view";
@@ -24,11 +24,11 @@ type Data = OfflineData;
 /**
  * The offline page (/offline/logistique), for when the app is opened or reloaded without a network: the same shell and
  * the same views as online, from the copy on the phone. `?from=` is the page shown. When the network comes back the
- * waiting changes are sent and the real page opens on its own.
+ * waiting changes are sent and the real page takes over on its own, without a reload.
  */
 export function OfflineLogistics() {
   const t = useTranslations("App.logistics.offline");
-  const data = useOfflineData();
+  const data = useHeldOnReconnect(useOfflineData());
   const from = useSearchParams().get("from") ?? "";
   const href = from.startsWith("/app/logistique") ? from : "/app/logistique";
   // Native pushState: Next keeps useSearchParams in step without loading anything, and Back works.
@@ -36,7 +36,9 @@ export function OfflineLogistics() {
     window.history.pushState(null, "", offlineHref(to));
     window.scrollTo(0, 0);
   }, []);
-  const backOnline = React.useCallback(() => window.location.replace(href), [href]);
+  const router = useRouter();
+  // A soft navigation to the real page (same root layout): no reload, the scroll position stays.
+  const backOnline = React.useCallback(() => router.replace(href, { scroll: false }), [href, router]);
 
   if (!data) {
     return (

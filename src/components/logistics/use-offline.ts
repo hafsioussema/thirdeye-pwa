@@ -45,6 +45,25 @@ export function useOfflineData() {
   return React.useMemo(() => (snapshot ? withQueue(snapshot, queue) : null), [snapshot, queue]);
 }
 
+/**
+ * When the connection comes back, the waiting changes leave the queue one by one before the fresh copy arrives: shown
+ * live, a piece would flash back to its old state for a moment. This keeps showing what was on screen until the online
+ * page takes over (the next drop shows live data again).
+ */
+export function useHeldOnReconnect<T>(value: T): T {
+  const latest = React.useRef(value);
+  React.useEffect(() => { latest.current = value; });
+  const [held, setHeld] = React.useState<{ value: T } | null>(null);
+  React.useEffect(() => {
+    const up = () => setHeld({ value: latest.current });
+    const down = () => setHeld(null);
+    window.addEventListener("online", up);
+    window.addEventListener("offline", down);
+    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
+  }, []);
+  return held ? held.value : value;
+}
+
 const onlineSubscribe = (cb: () => void) => {
   window.addEventListener("online", cb);
   window.addEventListener("offline", cb);

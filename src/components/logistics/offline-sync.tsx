@@ -11,6 +11,9 @@ import { cn } from "@/lib/utils";
 import { codesOf, loadQueue, type QueuedAction } from "./offline-store";
 import { dropBatch, refreshSnapshot, storage, useOnline, useQueue, useSnapshot } from "./use-offline";
 
+/** Fired once the waiting changes are sent after the connection comes back (LogisticsFrame listens). */
+export const BACK_ONLINE = "logistics:back-online";
+
 const when = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
 
 /** Sends one waiting change with the batchId it was made with, so a second send changes nothing. */
@@ -75,7 +78,9 @@ export function OfflineSync({ onBack }: { onBack?: () => void }) {
     const up = async () => {
       setBack(true);
       await flush();
+      // Only now (changes sent) the online page can come back without showing an old state first.
       onBackRef.current?.();
+      window.dispatchEvent(new Event(BACK_ONLINE));
     };
     const down = () => { setBack(false); setStuck(false); };
     window.addEventListener("online", up);
