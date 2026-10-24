@@ -57,6 +57,9 @@ describe('offline copy', () => {
     expect(loadSnapshot(s)).toBeNull();
     s.raw.set('logistics.offline.snapshot', '{"assets":"nope"}');
     expect(loadSnapshot(s)).toBeNull();
+    // A copy from an older version of the app (no history, no name) still shows.
+    s.raw.set('logistics.offline.snapshot', JSON.stringify({ at: '2026-10-24T10:00:00Z', assets: [], places: [] }));
+    expect(loadSnapshot(s)).toMatchObject({ history: {}, user: { name: '' } });
   });
 });
 

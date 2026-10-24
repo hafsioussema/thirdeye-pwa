@@ -47,9 +47,11 @@ export function parseQueue(raw: string | null | undefined): QueuedAction[] {
 }
 
 export function parseSnapshot(raw: string | null | undefined): Snapshot | null {
-  const v = parse(raw) as Snapshot | null;
-  // An older copy (before history was kept) is ignored: the next page seen online replaces it.
-  return v && Array.isArray(v.assets) && Array.isArray(v.places) && typeof v.history === "object" && v.history && typeof v.at === "string" ? v : null;
+  const v = parse(raw) as Partial<Snapshot> | null;
+  if (!v || !Array.isArray(v.assets) || !Array.isArray(v.places) || typeof v.at !== "string") return null;
+  // A copy saved by an older version of the app (open on the phone across a deploy) has no history or name yet: still
+  // shown, without them, until the next page seen online replaces it.
+  return { at: v.at, assets: v.assets, places: v.places, history: v.history && typeof v.history === "object" ? v.history : {}, user: { name: v.user?.name ?? "" } };
 }
 
 export const loadQueue = (storage: Storage | undefined) => parseQueue(storage?.getItem(QUEUE_KEY));
