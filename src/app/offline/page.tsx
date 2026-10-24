@@ -1,9 +1,16 @@
+import { SNAPSHOT_KEY } from "@/components/logistics/offline-store";
+
 export const metadata = { title: "Hors ligne" };
+
+// The installed app opens on "/": offline, a brand with equipment kept on the phone goes straight to its offline
+// logistics page. Inline on purpose, it runs before (and without) any app script.
+const toLogistics = `try{if(localStorage.getItem(${JSON.stringify(SNAPSHOT_KEY)}))location.replace("/offline/logistique")}catch(e){}`;
 
 // Precached by the service worker and shown when a page can't be loaded without a connection.
 export default function OfflinePage() {
   return (
     <main style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: "1.5rem", textAlign: "center" }}>
+      <script dangerouslySetInnerHTML={{ __html: toLogistics }} />
       <div style={{ maxWidth: 420 }}>
         <h1 style={{ fontSize: "1.5rem", marginBottom: "0.5rem" }}>Vous êtes hors ligne</h1>
         <p style={{ marginBottom: "1.25rem", opacity: 0.8 }}>
