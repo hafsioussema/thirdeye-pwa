@@ -6,6 +6,7 @@ import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
 import type { CampaignView, CreateCampaignBody, ListCampaignsQuery, UpdateCampaignBody } from './schemas';
+import { removeReceipts } from './receipt-store';
 import { editableFilter, statusFilter, statusOf } from './status';
 import { sumTnd } from './types';
 
@@ -164,6 +165,9 @@ export async function archiveCampaign(company: Principal, id: string): Promise<C
 export async function deleteCampaign(company: Principal, id: string): Promise<void> {
   const res = await Campaign.deleteOne({ $and: [{ _id: id }, scopeFor(company), { launchedAt: null, archivedAt: null }] });
   if (res.deletedCount === 0) await conflictOr404(company, id, 'Only a draft can be deleted; archive a launched campaign', 'CAMPAIGN_NOT_DRAFT');
-  const { deletedCount } = await CampaignExpense.deleteMany({ $and: [scopeFor(company), { campaignId: new Types.ObjectId(id) }] });
+  const expenses = { $and: [scopeFor(company), { campaignId: new Types.ObjectId(id) }] };
+  const receipts = await CampaignExpense.find({ $and: [expenses, { receipt: { $exists: true } }] }, { receipt: 1 }).lean();
+  const { deletedCount } = await CampaignExpense.deleteMany(expenses);
+  await removeReceipts(receipts.flatMap((e) => (e.receipt ? [e.receipt.fileId] : [])));
   audit('campaign.deleted', { actorId: company.id, campaignId: id, expensesDeleted: deletedCount });
 }

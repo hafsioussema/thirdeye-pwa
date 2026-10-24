@@ -43,3 +43,8 @@ export function alertFor(spent: number, budget: number): BudgetAlert {
   if (spent > budget) return 'over';
   return spent >= budget * WARNING_RATIO ? 'warning' : 'ok';
 }
+
+/** Receipts (justificatifs) attached to an expense: a photo or a PDF, checked from the file's own bytes. */
+export const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'] as const;
+export type ReceiptType = (typeof RECEIPT_TYPES)[number];
+export const RECEIPT_MAX_BYTES = 5 * 1024 * 1024;

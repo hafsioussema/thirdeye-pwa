@@ -206,7 +206,20 @@
       "referenceHint": "Numéro de facture ou de reçu.",
       "create": "Ajouter la dépense",
       "save": "Enregistrer",
-      "saving": "Enregistrement…"
+      "saving": "Enregistrement…",
+      "receipt": {
+        "attach": "Joindre un justificatif",
+        "replace": "Remplacer le justificatif",
+        "view": "Voir le justificatif",
+        "remove": "Retirer le justificatif",
+        "removeQuestion": "Retirer ce justificatif ?",
+        "removeConfirm": "Oui, retirer",
+        "uploading": "Envoi…",
+        "hint": "Photo ou PDF, 5 Mo maximum.",
+        "attached": "Justificatif joint : {name}",
+        "tooLarge": "Le fichier dépasse 5 Mo.",
+        "badType": "Formats acceptés : JPEG, PNG, WebP ou PDF."
+      }
     },
     "errors": {
       "summary": "Corrigez ces points :",

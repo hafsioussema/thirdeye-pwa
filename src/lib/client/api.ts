@@ -1,12 +1,14 @@
 // Browser-side helper for our own API. Cookies carry the session, so there is nothing to store here.
 export type ApiResult<T = unknown> = { ok: boolean; status: number; data: T; network?: boolean };
 
+/** JSON bodies are serialised; a FormData body (file upload) is sent as is, so the browser sets the multipart boundary. */
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<ApiResult<T>> {
+  const json = init.body !== undefined && !(init.body instanceof FormData);
   try {
     const res = await fetch(path, {
       method: init.method ?? "GET",
-      headers: init.body !== undefined ? { "content-type": "application/json" } : undefined,
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      headers: json ? { "content-type": "application/json" } : undefined,
+      body: json ? JSON.stringify(init.body) : (init.body as FormData | undefined),
       credentials: "same-origin",
     });
     const text = await res.text();

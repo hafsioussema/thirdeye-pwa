@@ -1,5 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { EXPENSE_CATEGORIES, type ExpenseCategory } from '@/lib/campaigns/types';
+import { EXPENSE_CATEGORIES, type ExpenseCategory, RECEIPT_TYPES, type ReceiptType } from '@/lib/campaigns/types';
 
 /**
  * Money a brand spent on one of its campaigns, in TND (up to 3 decimals). `spentOn` is a UTC-midnight day.
@@ -13,8 +13,10 @@ export interface CampaignExpenseDoc {
   label: string;
   amount: number;
   spentOn: Date;
-  /** Invoice or receipt number; receipts themselves are not uploaded yet. */
+  /** Invoice or receipt number. */
   reference?: string;
+  /** The uploaded receipt; its bytes live in GridFS (src/lib/campaigns/receipt-store.ts). */
+  receipt?: { fileId: Types.ObjectId; name: string; type: ReceiptType; size: number };
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -29,6 +31,18 @@ const schema = new Schema<CampaignExpenseDoc>(
     amount: { type: Number, required: true, min: 0 },
     spentOn: { type: Date, required: true },
     reference: { type: String, trim: true, maxlength: 60 },
+    receipt: {
+      type: new Schema(
+        {
+          fileId: { type: Schema.Types.ObjectId, required: true },
+          name: { type: String, required: true, maxlength: 120 },
+          type: { type: String, enum: RECEIPT_TYPES, required: true },
+          size: { type: Number, required: true, min: 1 },
+        },
+        { _id: false },
+      ),
+      default: undefined,
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

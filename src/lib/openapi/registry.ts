@@ -25,6 +25,7 @@ import * as campaignArchive from '@/app/api/campaigns/[id]/archive/route';
 import * as campaignBudget from '@/app/api/campaigns/[id]/budget/route';
 import * as campaignExpenses from '@/app/api/campaigns/[id]/expenses/route';
 import * as campaignExpense from '@/app/api/campaigns/[id]/expenses/[expenseId]/route';
+import * as campaignExpenseReceipt from '@/app/api/campaigns/[id]/expenses/[expenseId]/receipt/route';
 import * as campaignInsight from '@/app/api/campaigns/[id]/forecast/insight/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
@@ -53,5 +54,6 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]/budget', module: campaignBudget },
   { path: '/api/campaigns/[id]/expenses', module: campaignExpenses },
   { path: '/api/campaigns/[id]/expenses/[expenseId]', module: campaignExpense },
+  { path: '/api/campaigns/[id]/expenses/[expenseId]/receipt', module: campaignExpenseReceipt },
   { path: '/api/campaigns/[id]/forecast/insight', module: campaignInsight },
 ];

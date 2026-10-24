@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRealDay } from '../teams/days';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, EXPENSE_CATEGORIES, sumTnd } from './types';
+import { BUDGET_ALERTS, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, EXPENSE_CATEGORIES, RECEIPT_TYPES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 
@@ -123,6 +123,10 @@ export const expenseResponse = z.object({
   amount: z.number(),
   spentOn: z.string(),
   reference: z.string().nullable(),
+  receipt: z
+    .object({ name: z.string(), type: z.enum(RECEIPT_TYPES), size: z.number().describe('Bytes') })
+    .nullable()
+    .describe('The attached receipt, downloadable at .../expenses/{expenseId}/receipt; null when none'),
   createdAt: z.string(),
 });
 
