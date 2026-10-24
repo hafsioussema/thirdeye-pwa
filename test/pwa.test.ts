@@ -12,7 +12,7 @@ describe("PWA", () => {
     expect(m.name).toBeTruthy();
     expect(m.short_name).toBeTruthy();
     expect(m.display).toBe("standalone");
-    expect(m.start_url).toBeTruthy();
+    expect(m.start_url).toMatch(/^\/app/); // opens signed in, not on the public landing page
     expect(m.scope).toBe("/");
     const icons = m.icons ?? [];
     expect(icons.some((i) => i.sizes === "192x192" && i.purpose === "any")).toBe(true);
