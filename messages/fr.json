@@ -786,7 +786,8 @@
         },
         "success": {
           "withdrawn": "Candidature retirée avec succès."
-        }
+        },
+        "offline": "Hors ligne : voici vos candidatures telles qu'elles étaient à votre dernière connexion."
       },
       "offerApplications": {
         "title": "Candidatures de l'offre",

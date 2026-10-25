@@ -160,3 +160,42 @@ export const offlineCache = {
   },
 };
 
+
+/**
+ * Logout on this device: forgets everything kept for offline use (the agent pages the service worker saved, and this
+ * IndexedDB / localStorage cache), so the next person on a shared phone sees none of it.
+ */
+export async function clearOfflineData(): Promise<void> {
+  if (typeof window === "undefined") return;
+  try {
+    navigator.serviceWorker?.controller?.postMessage({ type: "clear-user-data" });
+    if ("caches" in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith("thirdeye-pages-")).map((k) => caches.delete(k)));
+    }
+  } catch {
+    // Cache Storage unavailable (private mode...): nothing was saved there.
+  }
+  try {
+    // Empty the store rather than deleting the database: the app keeps a connection open, which blocks a deletion.
+    const db = await openDB();
+    if (db) {
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(STORE_NAME, "readwrite");
+        tx.objectStore(STORE_NAME).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+  } catch {
+    // Ignore
+  }
+  try {
+    const storage = getStorage();
+    if (storage) {
+      for (const key of Object.keys(storage)) if (key.startsWith("thirdeye_offline_")) storage.removeItem(key);
+    }
+  } catch {
+    // Ignore
+  }
+}

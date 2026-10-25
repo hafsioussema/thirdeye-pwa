@@ -24,6 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/client/api";
+import { clearOfflineData } from "@/lib/offline/cache";
 import { TUNISIA_REGIONS, findRegionByCity } from "@/lib/constants/tunisia-regions";
 
 export type SkillOption = {
@@ -383,6 +384,7 @@ export function ProfileWizard({
 
   const handleLogout = async () => {
     await api("/api/auth/logout", { method: "POST" });
+    await clearOfflineData(); // saved offline pages hold this user's data
     router.replace("/connexion");
   };
 

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
+import { clearOfflineData } from "@/lib/offline/cache";
 import { cn } from "@/lib/utils";
 
 
@@ -57,6 +58,7 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
+    await clearOfflineData(); // saved offline pages hold this user's data
     router.replace("/connexion");
   }
 
@@ -122,7 +124,8 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
                 {unreadCount > 0 && <span className="absolute -end-0.5 -top-0.5 min-w-5 rounded-pill bg-danger px-1 text-center text-[10px] font-bold leading-5 text-danger-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}
               </Button>
               {notificationsOpen && (
-                <div className="absolute end-0 top-12 z-30 w-80 rounded-lg border border-border bg-card p-3 shadow-lg">
+                // Phones: full width under the header (anchored to the bell, it ran off the left edge); larger screens: under the bell.
+                <div className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4rem)] z-30 max-h-[70dvh] overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg sm:absolute sm:inset-x-auto sm:end-0 sm:top-12 sm:w-80">
                   <p className="mb-2 font-semibold">{t("notifications")}</p>
                   {notifications.length === 0 ? (
                     <p className="text-sm text-muted-foreground">{t("notificationsEmpty")}</p>

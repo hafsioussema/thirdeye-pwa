@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/client/api";
+import { clearOfflineData } from "@/lib/offline/cache";
 
 type SkillOption = { id: string; name: string; category: string };
 type Initial = { name: string; phone: string; bio: string; skills: SkillOption[]; skillOptions: SkillOption[] };
@@ -98,6 +99,7 @@ export function ProfileForm({ initial }: { initial: Initial }) {
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
+    await clearOfflineData(); // saved offline pages hold this user's data
     router.replace("/connexion");
   }
 

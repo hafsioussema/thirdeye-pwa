@@ -5,6 +5,7 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
+import { offlineCache } from "@/lib/offline/cache";
 
 type Application = {
   id: string;
@@ -136,6 +137,7 @@ export function MyApplications() {
   const [error, setError] = React.useState<string | null>(null);
   const [withdrawing, setWithdrawing] = React.useState(false);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
+  const [offline, setOffline] = React.useState(false);
 
   async function loadApplications() {
     setLoading(true);
@@ -146,8 +148,16 @@ export function MyApplications() {
 
     if (result.ok && result.data) {
       setApplications(result.data.items);
+      void offlineCache.set("my_applications", result.data.items); // shown again when offline
     } else {
-      setError(t("myApplications.errors.load"));
+      // Offline (or server down): the last list seen online, if any.
+      const cached = result.network ? await offlineCache.get<Application[]>("my_applications") : null;
+      if (cached) {
+        setApplications(cached);
+        setOffline(true);
+      } else {
+        setError(t("myApplications.errors.load"));
+      }
     }
   }
 
@@ -193,6 +203,9 @@ export function MyApplications() {
 
   return (
     <div>
+      {offline && (
+        <p role="status" className="mb-4 rounded-lg border border-border bg-muted p-4 text-sm text-muted-foreground">{t("myApplications.offline")}</p>
+      )}
       {successMessage && (
         <div className="mb-4 rounded-lg border border-success bg-success-soft p-4 text-success">
           <p>{successMessage}</p>

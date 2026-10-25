@@ -1069,7 +1069,8 @@
         },
         "success": {
           "withdrawn": "Application withdrawn successfully."
-        }
+        },
+        "offline": "Offline: these are your applications as they were when you were last online."
       },
       "offerApplications": {
         "title": "Offer applications",
