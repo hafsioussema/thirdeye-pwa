@@ -154,18 +154,26 @@
       "seeAll": "Voir toutes les campagnes",
       "empty": "Aucune campagne planifiée ou active. Lancez une campagne pour la suivre ici.",
       "contractsToSign": "{count, plural, one {Un contrat attend votre signature} other {# contrats attendent votre signature}}",
-      "contractsPending": "{count, plural, =0 {} one {Un contrat attend la réponse d'un hypermarché.} other {# contrats attendent la réponse d'un hypermarché.}}",
-      "seeContracts": "Voir les contrats"
+      "plannedCount": "{count, plural, =0 {Aucune planifiée} one {# planifiée} other {# planifiées}}",
+      "campaignCount": "{count, plural, =0 {Aucune campagne en cours} one {Sur # campagne} other {Sur # campagnes}}",
+      "spentShare": "{percent} % du budget engagé",
+      "overBudget": "Budget dépassé",
+      "toSpend": "Encore disponible",
+      "dayOf": "Jour {day} sur {total}",
+      "budgetUsed": "{percent} % du budget",
+      "colCampaign": "Campagne",
+      "colCalendar": "Calendrier",
+      "colBudget": "Budget",
+      "colStatus": "Statut",
+      "todoTitle": "À faire",
+      "todoEmpty": "Rien à faire pour l'instant.",
+      "todoOver": "{name} : budget dépassé",
+      "todoWarning": "{name} : {percent} % du budget utilisé",
+      "todoAhead": "{name} : dépense plus rapide que le calendrier",
+      "todoPending": "{count, plural, one {Un stand attend la réponse d'un hypermarché} other {# stands attendent la réponse d'un hypermarché}}"
     },
     "progress": {
-      "title": "Progression",
-      "time": "Calendrier",
-      "day": "Jour {day} sur {total}",
-      "startsIn": "Commence dans {days, plural, one {# jour} other {# jours}}",
-      "budget": "Budget consommé",
-      "percent": "{percent} %",
-      "ahead": "Dépense plus rapide que le calendrier",
-      "onPace": "Dépense dans le rythme"
+      "startsIn": "Commence dans {days, plural, one {# jour} other {# jours}}"
     },
     "spaces": {
       "title": "Stands réservés",
@@ -249,7 +257,6 @@
       }
     },
     "charts": {
-      "title": "Graphiques financiers",
       "trend": "Dépense cumulée",
       "trendSummary": "{spent} dépensés sur un budget engagé de {budget}.",
       "budgetLine": "Budget engagé",

@@ -1,21 +1,18 @@
 "use client";
 
-import { Archive, CalendarClock, CircleCheck, History, PencilLine, Rocket, Wallet } from "lucide-react";
+import { Archive, PencilLine, Rocket, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { CampaignView } from "@/lib/campaigns/schemas";
 import { alertFor, percentOf } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { BudgetMeter } from "./budget-meter";
+import { CampaignStatusBadge } from "./campaign-status-badge";
 import { formatDay, formatTnd } from "./format";
-
-const tone = { draft: "neutral", planned: "info", active: "success", finished: "neutral", archived: "neutral" } as const;
-const icon = { draft: <PencilLine />, planned: <CalendarClock />, active: <CircleCheck />, finished: <History />, archived: <Archive /> };
 
 /** One campaign with the actions its status allows. Archive and delete ask for a second tap, so a stray touch changes nothing. */
 export function CampaignItem({ campaign: c, today }: { campaign: CampaignView; today: string }) {
@@ -50,7 +47,7 @@ export function CampaignItem({ campaign: c, today }: { campaign: CampaignView; t
           <h3 className="text-lg font-semibold [overflow-wrap:anywhere]">{c.name}</h3>
           <p className="text-sm text-muted-foreground">{t("client", { client: c.client })}</p>
         </div>
-        <Badge tone={tone[c.status]} icon={icon[c.status]} className="shrink-0">{t(`status.${c.status}`)}</Badge>
+        <CampaignStatusBadge status={c.status} className="shrink-0" />
       </div>
 
       <dl className="grid grid-cols-2 gap-3 text-sm">
