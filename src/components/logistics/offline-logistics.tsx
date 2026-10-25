@@ -6,6 +6,7 @@ import * as React from "react";
 import { AppShell } from "@/components/app/app-shell";
 import { Role } from "@/lib/auth/roles";
 import { codeFrom } from "@/lib/logistics/codes";
+import { listOrdersQuery } from "@/lib/logistics/delivery-schemas";
 import { ASSET_STATUSES, listAssetsQuery, type AssetStatus } from "@/lib/logistics/schemas";
 import { navFor } from "@/lib/nav";
 import { offlineHref, OfflineNavProvider } from "./nav";
@@ -14,9 +15,11 @@ import { OfflineSync } from "./offline-sync";
 import { useHeldOnReconnect, useOfflineData } from "./use-offline";
 import { HomeView } from "./views/home-view";
 import { LabelsView } from "./views/labels-view";
+import { OrdersView, OrderView, PickView } from "./views/orders-views";
 import { PassportView } from "./views/passport-view";
 import { PlacesPageView, PlaceView } from "./views/places-views";
 import { ScanView } from "./views/scan-view";
+import { ToursView, TourView } from "./views/tours-views";
 
 export type OfflineData = NonNullable<ReturnType<typeof useOfflineData>>;
 type Data = OfflineData;
@@ -92,11 +95,33 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   }
   if (path === "/app/logistique/scan") return <ScanView places={options} initialPlaceId={sp.get("to") ?? undefined} />;
 
+  // Lot 2 pages: orders (with picking, which works offline) and runs, from the copy.
+  const missing = <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("itemNotInCopy")}</p>;
+  if (path === "/app/logistique/commandes") {
+    const parsed = listOrdersQuery.safeParse({ status: sp.get("status") || undefined });
+    const status = parsed.success ? parsed.data.status : undefined;
+    return <OrdersView orders={data.orders} places={options} status={status} />;
+  }
+  const order = path.match(/^\/app\/logistique\/commandes\/([a-f\d]{24})(\/preparer)?$/i);
+  if (order) {
+    const o = data.orders.find((x) => x.id === order[1]);
+    if (!o) return missing;
+    return order[2] ? <PickView key={o.id} order={o} /> : <OrderView order={o} />;
+  }
+  if (path === "/app/logistique/tournees") {
+    return <ToursView tours={data.tours} readyOrders={data.orders.filter((o) => o.status === "ready")} depots={options.filter((p) => p.kind === "depot")} />;
+  }
+  const tour = path.match(/^\/app\/logistique\/tournees\/([a-f\d]{24})$/i);
+  if (tour) {
+    const found = data.tours.find((x) => x.id === tour[1]);
+    return found ? <TourView key={found.id} tour={found} /> : missing;
+  }
+
   // Home, filtered like the server would. An exact code in the search opens its passport, as online.
   const q = sp.get("q") ?? undefined;
   const exact = q ? codeFrom(q) : null;
   if (exact && data.assets.some((a) => a.code === exact)) return passport(exact);
-  const parsed = listAssetsQuery.safeParse({ retired: sp.get("retired") ?? undefined, status: sp.get("status") ?? undefined, category: sp.get("category") ?? undefined, q });
+  const parsed = listAssetsQuery.safeParse({ retired: sp.get("retired") ?? undefined, status: sp.get("status") ?? undefined, category: sp.get("category") ?? undefined, placeId: sp.get("placeId") ?? undefined, sort: sp.get("sort") ?? undefined, q });
   const filters = parsed.success ? parsed.data : {};
   const counts = Object.fromEntries(ASSET_STATUSES.map((s) => [s, live.filter((a) => a.status === s).length])) as Record<AssetStatus, number>;
   const done = {
@@ -104,5 +129,5 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
     assets: data.assets.length > 0,
     moved: Object.values(data.history).some((events) => events.some((e) => e.type === "moved")),
   };
-  return <HomeView assets={filterAssets(data.assets, filters)} counts={counts} places={options} done={done} filters={filters} pending={data.pending} />;
+  return <HomeView assets={data.assets} counts={counts} places={options} done={done} filters={filters} pending={data.pending} />;
 }

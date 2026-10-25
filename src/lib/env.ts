@@ -39,6 +39,18 @@ function load() {
     // Optional OpenAI-compatible key (Groq by default) to write the CV bio; without it a rule-based bio is used.
     aiApiKey: process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || undefined,
     aiBaseUrl: process.env.GROQ_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
+    // Google Gemini key for the AI helpers (reading a delivery note). Server only, never sent to the browser. Without it
+    // the AI buttons are hidden and everything is done by hand.
+    geminiApiKey: process.env.GEMINI_API_KEY || undefined,
+    // Road routing for the live delivery map (OSRM, OpenStreetMap, no key). Empty: straight lines (the tests use that).
+    osrmUrl: process.env.OSRM_URL ?? 'https://router.project-osrm.org',
+    // Models tried in order: the next one takes over on a quota or server error ("high demand" happens on the free tier).
+    // Free-tier defaults: the two Flash Lite (500 requests a day each), then the strongest (20 a day). Gemma is left out
+    // (it thinks for over 20 s). Set GEMINI_MODELS for a paid plan.
+    geminiModels: (process.env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash')
+      .split(',')
+      .map((m) => m.trim())
+      .filter(Boolean),
   };
 }
 

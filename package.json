@@ -15,6 +15,7 @@
     "seed": "esbuild scripts/seed.ts --bundle --platform=node --format=esm --packages=external --outfile=.seed/seed.mjs --log-level=warning && node .seed/seed.mjs",
     "seed:skills": "esbuild scripts/seed-skills.ts --bundle --platform=node --format=esm --packages=external --outfile=.seed/seed-skills.mjs --log-level=warning && node .seed/seed-skills.mjs",
     "seed:team": "esbuild scripts/seed-team.ts --bundle --platform=node --format=esm --packages=external --outfile=.seed/seed-team.mjs --log-level=warning && node .seed/seed-team.mjs",
+    "seed:logistics": "esbuild scripts/seed-logistics.ts --bundle --platform=node --format=esm --packages=external --outfile=.seed/seed-logistics.mjs --log-level=warning && node .seed/seed-logistics.mjs",
     "seed:hypermarket": "esbuild scripts/seed-hypermarket.ts --bundle --platform=node --format=esm --packages=external --outfile=.seed/seed-hypermarket.mjs --log-level=warning && node .seed/seed-hypermarket.mjs",
     "icons": "node scripts/design/make-icons.mjs",
     "tokens": "node scripts/design/make-tokens.mjs",

@@ -9,6 +9,7 @@ import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import { fieldErrors } from "@/lib/client/field-errors";
 import { ASSET_CATEGORIES, type Asset, type AssetCategory } from "@/lib/logistics/schemas";
+import { MoneyField, NumberStepper, toCents } from "./inputs";
 import { LLink } from "./nav";
 import { useOnlineOnly } from "./use-offline";
 
@@ -42,7 +43,8 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const value = String(f.get("value") ?? "").replace(",", ".").trim();
+    const cents = toCents(String(f.get("value") ?? ""));
+    if (Number.isNaN(cents)) { setInvalid(new Set(["valueCents"])); return setError(true); }
     setPending(true);
     setError(false);
     const r = await api<Asset[]>("/api/logistics/assets", {
@@ -52,7 +54,7 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
         category: String(f.get("category")),
         quantity: Number(f.get("quantity")),
         placeId: String(f.get("placeId")),
-        ...(value && { valueCents: Math.round(Number(value) * 100) }),
+        ...(cents !== null && { valueCents: cents }),
         ...(String(f.get("note") ?? "").trim() && { note: String(f.get("note")) }),
       },
     });
@@ -106,8 +108,7 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
                     {ASSET_CATEGORIES.map((c) => <option key={c} value={c}>{t(`category.${c}`)}</option>)}
                   </select>
                 </label>
-                <Field id="asset-qty" name="quantity" label={t("add.quantity")} type="number" inputMode="numeric" min={1} max={50} defaultValue={1} required
-                  error={invalid.has("quantity") ? t("errors.quantity") : undefined} />
+                <NumberStepper id="asset-qty" name="quantity" label={t("add.quantity")} min={1} max={50} defaultValue={1} error={invalid.has("quantity") ? t("errors.quantity") : undefined} />
               </div>
               <p className="-mt-2 text-sm text-muted-foreground">{t("add.quantityHint")}</p>
               <label className="grid gap-1.5 text-sm font-medium">
@@ -116,8 +117,8 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
                   {depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
                 </select>
               </label>
-              <Field id="asset-value" name="value" label={t("add.value")} hint={t("add.valueHint")} inputMode="decimal" pattern="[0-9]+([.,][0-9]{1,2})?"
-                defaultValue={preset?.valueCents != null ? String(preset.valueCents / 100) : undefined} error={invalid.has("valueCents") ? t("errors.value") : undefined} />
+              <MoneyField id="asset-value" name="value" label={t("add.value")} hint={t("add.valueHint")}
+                defaultValue={preset?.valueCents != null ? String(preset.valueCents / 100).replace(".", ",") : undefined} error={invalid.has("valueCents") ? t("inputs.moneyError") : undefined} />
               <Field id="asset-note" name="note" label={t("add.note")} maxLength={280} />
               {error && <p role="alert" className="text-sm font-medium text-danger">{t("add.error")}</p>}
               <Button type="submit" disabled={pending}><PackagePlus aria-hidden="true" />{t("add.submit")}</Button>

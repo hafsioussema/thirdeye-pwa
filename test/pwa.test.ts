@@ -39,6 +39,7 @@ describe("PWA", () => {
     expect(existsSync(join(process.cwd(), "src/app/offline/page.tsx"))).toBe(true);
     expect(existsSync(join(process.cwd(), "src/app/offline/logistique/page.tsx"))).toBe(true);
     expect(sw).toContain('const OFFLINE_LOGISTICS = "/offline/logistique"');
+    expect(sw).toContain('const LINK_PAGES = ["/livraison", "/reception"]');
   });
 
   it("caches production build files, whatever their hash looks like", () => {

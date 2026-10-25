@@ -24,9 +24,13 @@ export default async function Page({ searchParams }: PageProps<"/app/logistique"
   if (exact && (await findCode(user, exact))) redirect(`/app/logistique/m/${exact}`);
 
   // Bad filters from a hand-edited URL are simply ignored.
-  const parsed = listAssetsQuery.safeParse({ retired: one(sp.retired), status: one(sp.status), category: one(sp.category), q: typed });
+  const parsed = listAssetsQuery.safeParse({ retired: one(sp.retired), status: one(sp.status), category: one(sp.category), placeId: one(sp.placeId), sort: one(sp.sort), q: typed });
   const filters = parsed.success ? parsed.data : {};
-  const [assets, counts, places, done] = await Promise.all([listAssets(user, filters), countByStatus(user), listPlaces(user), progress(user)]);
+  // Every piece (in use and retired): the view filters, searches and sorts them in place, without a round trip.
+  // ponytail: 2000 of each, like the offline copy (getSnapshot); page it if a brand ever owns more.
+  const [active, retired, counts, places, done] = await Promise.all([
+    listAssets(user, {}, 2000), listAssets(user, { retired: '1' }, 2000), countByStatus(user), listPlaces(user), progress(user),
+  ]);
 
-  return <HomeView assets={assets} counts={counts} places={places.map((p) => ({ id: p.id, name: p.name, kind: p.kind }))} done={done} filters={filters} />;
+  return <HomeView assets={[...active, ...retired]} counts={counts} places={places.map((p) => ({ id: p.id, name: p.name, kind: p.kind }))} done={done} filters={filters} />;
 }
