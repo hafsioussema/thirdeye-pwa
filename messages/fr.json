@@ -827,7 +827,8 @@
           "shortlisted": "Candidat présélectionné.",
           "accepted": "Candidat accepté.",
           "rejected": "Candidat refusé."
-        }
+        },
+        "back": "Retour à mes offres"
       },
       "status": {
         "APPLIED": "En attente",

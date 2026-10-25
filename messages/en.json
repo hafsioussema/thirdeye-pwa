@@ -1035,7 +1035,6 @@
         "sunday": "Sunday"
       },
       "loading": "Loading…",
-      "opportunitiesHeading": "Opportunities for me",
       "appliedFilter": {
         "label": "Filter by application",
         "all": "All ({count})",
@@ -1110,7 +1109,8 @@
           "shortlisted": "Applicant shortlisted.",
           "accepted": "Applicant accepted.",
           "rejected": "Applicant rejected."
-        }
+        },
+        "back": "Back to my offers"
       },
       "status": {
         "APPLIED": "Applied",
