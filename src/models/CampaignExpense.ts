@@ -17,6 +17,8 @@ export interface CampaignExpenseDoc {
   reference?: string;
   /** The uploaded receipt; its bytes live in GridFS (src/lib/campaigns/receipt-store.ts). */
   receipt?: { fileId: Types.ObjectId; name: string; type: ReceiptType; size: number };
+  /** Set when the expense was typed offline and sent later: sending it twice (flaky network) adds it once. */
+  batchId?: string | null;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -43,12 +45,14 @@ const schema = new Schema<CampaignExpenseDoc>(
       ),
       default: undefined,
     },
+    batchId: { type: String, default: undefined },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },
 );
 
 schema.index({ companyId: 1, campaignId: 1, spentOn: -1 }); // a campaign's expenses, and spend per campaign for a brand
+schema.index({ companyId: 1, batchId: 1 }, { unique: true, partialFilterExpression: { batchId: { $type: 'string' } } }); // offline sends: once
 
 // Re-register on every evaluation so `next dev` hot reload never keeps an old schema (see TeamAssignment).
 if (mongoose.models.CampaignExpense) mongoose.deleteModel('CampaignExpense');

@@ -4,12 +4,16 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { NewCampaignButton } from "@/components/campaigns/new-campaign-button";
 import { CampaignItem } from "@/components/campaigns/campaign-item";
+import { CampaignsOfflineCopy } from "@/components/campaigns/campaigns-offline-copy";
+import { CampaignsOfflineSync } from "@/components/campaigns/campaigns-offline-sync";
 import { CampaignSearch } from "@/components/campaigns/campaign-search";
 import { formatTnd } from "@/components/campaigns/format";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
+import { offlineSnapshot } from "@/lib/campaigns/offline";
 import { listCampaigns } from "@/lib/campaigns/service";
+import { me } from "@/lib/users/service";
 import { CAMPAIGN_STATUSES, type CampaignStatus, isEngaged, sumTnd } from "@/lib/campaigns/types";
 import { connectDb } from "@/lib/db";
 import { cn } from "@/lib/utils";
@@ -30,7 +34,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
   const q = one(sp.q)?.trim().slice(0, 80) || undefined;
 
   await connectDb();
-  const all = await listCampaigns(user, {}); // read straight from the service, no API round trip
+  const [all, offline] = await Promise.all([listCampaigns(user, {}), me(user).then((p) => offlineSnapshot(user, p.name))]); // read straight from the service, no API round trip
   const needle = q?.toLowerCase();
   const shown = all.filter((c) => (!status || c.status === status) && (!needle || `${c.name} ${c.client}`.toLowerCase().includes(needle)));
   const count = (s: CampaignStatus) => all.filter((c) => c.status === s).length;
@@ -44,6 +48,8 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
       <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<NewCampaignButton />} />
+      <CampaignsOfflineCopy snapshot={offline} />
+      <CampaignsOfflineSync />
 
       <section aria-label={t("summary.label")}>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">

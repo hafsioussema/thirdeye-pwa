@@ -576,6 +576,24 @@
         "expenses": "Dépenses",
         "invoices": "Factures"
       }
+    },
+    "offline": {
+      "title": "Campagnes hors ligne",
+      "copyOf": "Données enregistrées sur ce téléphone le {date}.",
+      "noCopy": "Aucune copie sur ce téléphone. Ouvrez vos campagnes une fois avec du réseau pour les retrouver hors ligne.",
+      "noCampaign": "Aucune campagne à afficher.",
+      "allCampaigns": "Toutes les campagnes",
+      "backOnline": "Réseau retrouvé : revenir à l'application",
+      "addTitle": "Nouvelle dépense (hors ligne)",
+      "addHint": "Elle est gardée sur ce téléphone et envoyée automatiquement dès le retour du réseau.",
+      "addSave": "Garder la dépense",
+      "pending": "En attente d'envoi",
+      "offline": "Vous êtes hors ligne. Vos campagnes restent consultables.",
+      "offlineWaiting": "Vous êtes hors ligne. {count, plural, one {Une dépense attend} other {# dépenses attendent}} le retour du réseau.",
+      "stuck": "{count, plural, one {Une dépense n'a pas pu être envoyée} other {# dépenses n'ont pas pu être envoyées}}. Reconnectez-vous puis réessayez.",
+      "retry": "Réessayer",
+      "sent": "{count, plural, =0 {Aucune dépense envoyée.} one {Une dépense envoyée.} other {# dépenses envoyées.}}",
+      "refused": "{count, plural, one {Une dépense a été refusée (campagne archivée ou supprimée).} other {# dépenses ont été refusées (campagnes archivées ou supprimées).}}"
     }
   },
   "Common": {

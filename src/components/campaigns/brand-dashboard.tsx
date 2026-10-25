@@ -5,11 +5,14 @@ import type { Principal } from "@/lib/auth/principal";
 import { contractCounts } from "@/lib/campaigns/contracts";
 import { spendingOf } from "@/lib/campaigns/expenses";
 import { financeSummary, listInvoices } from "@/lib/campaigns/invoices";
+import { offlineSnapshot } from "@/lib/campaigns/offline";
 import { listCampaigns } from "@/lib/campaigns/service";
 import { syncSpaces } from "@/lib/campaigns/spaces";
 import { isEngaged, percentOf, sumTnd } from "@/lib/campaigns/types";
 import { dayString, today } from "@/lib/teams/days";
 import { cn } from "@/lib/utils";
+import { CampaignsOfflineCopy } from "./campaigns-offline-copy";
+import { CampaignsOfflineSync } from "./campaigns-offline-sync";
 import { DashboardCampaigns } from "./dashboard-campaigns";
 import { DashboardTodo } from "./dashboard-todo";
 import { formatTnd } from "./format";
@@ -29,7 +32,7 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
   const spent = sumTnd(engaged.map((c) => c.spent));
   const remaining = sumTnd([budget, -spent]);
   const share = percentOf(spent, budget);
-  const [spending, counts, invoices] = await Promise.all([spendingOf(user, engaged.map((c) => c.id)), contractCounts(user), listInvoices(user)]);
+  const [spending, counts, invoices, offline] = await Promise.all([spendingOf(user, engaged.map((c) => c.id)), contractCounts(user), listInvoices(user), offlineSnapshot(user, name)]);
   const finance = financeSummary(invoices);
   const todayStr = dayString(today());
   const active = engaged.filter((c) => c.status === "active").length;
@@ -44,6 +47,8 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
       <PageHeader className="mb-0" title={`${hello} ${name.split(" ")[0]}`} lead={t("lead")} action={<NewCampaignButton />} />
+      <CampaignsOfflineCopy snapshot={offline} />
+      <CampaignsOfflineSync />
 
       <section aria-label={t("label")}>
         <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">

@@ -108,6 +108,7 @@ export const createExpenseBody = z.strictObject({
   amount: dinars.describe('Amount in TND'),
   spentOn: day.describe('Day the money was spent; today or earlier'),
   reference: reference.optional().describe('Invoice or receipt number'),
+  batchId: z.string().uuid().optional().describe('Given by the phone to an expense typed offline: sending it again adds nothing'),
 });
 
 /** Any subset of the fields; `reference: null` clears it. */

@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { BudgetMeter } from "@/components/campaigns/budget-meter";
 import { CampaignActions } from "@/components/campaigns/campaign-actions";
 import { CampaignStatusBadge } from "@/components/campaigns/campaign-status-badge";
+import { CampaignsOfflineSync } from "@/components/campaigns/campaigns-offline-sync";
 import { ContractCard } from "@/components/campaigns/contract-card";
 import { ExpenseFormDialog } from "@/components/campaigns/expense-form-dialog";
 import { ExpenseItem } from "@/components/campaigns/expense-item";
@@ -100,6 +101,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
         <BudgetMeter spent={budget.spent} budget={budget.planned} percent={budget.percent} alert={budget.alert} />
       </header>
 
+      <CampaignsOfflineSync />
       {archived && <p className="rounded-md border border-border bg-muted px-4 py-3 text-sm">{t("budgetView.archivedNote")}</p>}
       {standsFailed > 0 && (
         <p role="status" className="flex items-start gap-3 rounded-md border border-warning bg-warning-soft px-4 py-3 text-sm text-warning">

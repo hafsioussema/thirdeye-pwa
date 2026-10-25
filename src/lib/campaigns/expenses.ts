@@ -69,6 +69,8 @@ const notInFuture = (spentOn: Date) => {
 /** Adds an expense and returns the campaign's new budget picture. Going over the budget is allowed, and flagged. */
 export async function addExpense(company: Principal, id: string, b: CreateExpenseBody): Promise<BudgetView> {
   const campaign = await findOpen(company, id);
+  // Sent again from the phone's offline queue (the first answer was lost): already there, nothing to add.
+  if (b.batchId && (await CampaignExpense.exists({ $and: [scopeFor(company), { batchId: b.batchId }] }))) return getBudget(company, id);
   const spentOn = toDay(b.spentOn);
   notInFuture(spentOn);
   const row = await CampaignExpense.create({
@@ -79,8 +81,13 @@ export async function addExpense(company: Principal, id: string, b: CreateExpens
     amount: b.amount,
     spentOn,
     reference: b.reference,
+    batchId: b.batchId,
     createdBy: company.id,
+  }).catch((e: unknown) => {
+    if (b.batchId && (e as { code?: number }).code === 11000) return null; // the same offline send, twice at once
+    throw e;
   });
+  if (!row) return getBudget(company, id);
   // The draft may have been deleted (or archived) meanwhile: back out instead of leaving an orphan.
   if (!(await Campaign.exists({ $and: [{ _id: campaign._id }, scopeFor(company), { archivedAt: null }] }))) {
     await CampaignExpense.deleteOne({ _id: row._id });

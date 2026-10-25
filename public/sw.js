@@ -1,14 +1,15 @@
 // ThirdEye service worker: installability + offline fallback + fast static assets.
 // Deliberately small. It NEVER caches /api/* or HTML pages: those hold private, per-user data that must be
-// fresh and must not outlive logout. The two offline pages are the exception: they hold no data (the offline
+// fresh and must not outlive logout. The offline pages are the exception: they hold no data (the offline campaigns and
 // logistics page reads the copy the app keeps on the phone, removed at logout). Bump VERSION to drop old caches
 // (and to re-download the offline logistics page after a deploy).
-const VERSION = "v10";
+const VERSION = "v11";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const OFFLINE_URL = "/offline";
 const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
+const OFFLINE_CAMPAIGNS = "/offline/campagnes";
 
 /** The offline logistics page must work with no network at all: keep the scripts and styles it names too. */
 async function precacheLogistics(shell, path = OFFLINE_LOGISTICS) {
@@ -26,6 +27,7 @@ self.addEventListener("install", (event) => {
         // Never blocks the install: without it, logistics offline falls back to the plain offline page.
         await cache.add(OFFLINE_PLANS).then(() => precacheLogistics(cache, OFFLINE_PLANS));
         await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
+        await cache.add(OFFLINE_CAMPAIGNS).then(() => precacheLogistics(cache, OFFLINE_CAMPAIGNS)).catch(() => {});
       })
       .then(() => self.skipWaiting()),
   );
@@ -59,6 +61,10 @@ self.addEventListener("fetch", (event) => {
         if (logistics && url.pathname.startsWith("/app/logistique")) {
           return Response.redirect(`${self.location.origin}${OFFLINE_LOGISTICS}?from=${encodeURIComponent(url.pathname)}`, 302);
         }
+        // A campaign page (list, campaign, contracts, payments) goes to the offline campaigns page.
+        const campaigns = await caches.match(OFFLINE_CAMPAIGNS);
+        if (campaigns && url.pathname === OFFLINE_CAMPAIGNS) return campaigns;
+        if (campaigns && /^\/app\/(campagnes|contrats|paiements)(\/|$)/.test(url.pathname)) return Response.redirect(`${self.location.origin}${OFFLINE_CAMPAIGNS}`, 302);
         return caches.match(OFFLINE_URL);
       }),
     );
