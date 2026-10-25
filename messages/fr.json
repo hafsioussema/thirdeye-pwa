@@ -200,7 +200,8 @@
       "simulateAccept": "Simuler l'acceptation (exemple)",
       "simulateRefuse": "Simuler le refus (exemple)",
       "simulateHint": "Données d'exemple : ces boutons jouent la réponse de l'hypermarché en attendant la vraie marketplace.",
-      "failedNotice": "{count, plural, one {Un stand n'a pas pu être demandé} other {# stands n'ont pas pu être demandés}} : déjà réservé ou indisponible. Réservez un autre stand ci-dessous."
+      "failedNotice": "{count, plural, one {Un stand n'a pas pu être demandé} other {# stands n'ont pas pu être demandés}} : déjà réservé ou indisponible. Réservez un autre stand ci-dessous.",
+      "answerCounter": "Répondre à la contre-proposition"
     },
     "stands": {
       "titleFor": "Réserver un stand : {name}",

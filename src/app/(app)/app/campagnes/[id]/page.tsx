@@ -48,7 +48,8 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const archived = c.status === "archived";
   // Not archived nor over: the budget can be split and stands booked.
   const open = c.status === "draft" || c.status === "planned" || c.status === "active";
-  const [spaces, contracts] = await Promise.all([listSpaces(user, id), listContracts(user, "all", id)]);
+  const spaces = await listSpaces(user, id); // syncs the marketplace answers first
+  const contracts = await listContracts(user, "all", id);
   const todayStr = dayString(today());
   const aiEnabled = Boolean(env().groqApiKey);
   const contractsEnabled = contractsConfigured();

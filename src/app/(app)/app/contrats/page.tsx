@@ -9,6 +9,7 @@ import { requireRole } from "@/lib/auth/server";
 import { contractsConfigured } from "@/lib/campaigns/chain";
 import { type ContractFilter, listContracts } from "@/lib/campaigns/contracts";
 import { MARKETPLACE_IS_SAMPLE } from "@/lib/campaigns/marketplace";
+import { syncSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +26,7 @@ export default async function Page({ searchParams }: PageProps<"/app/contrats">)
   const raw = (await searchParams).filter;
   const filter = FILTERS.includes(raw as ContractFilter) ? (raw as ContractFilter) : "open";
   await connectDb();
+  await syncSpaces(user); // marketplace answers since the last visit
   const contracts = await listContracts(user, filter);
   const enabled = contractsConfigured();
 

@@ -16,7 +16,7 @@ import { dayString } from '../teams/days';
 import { agreementIdOf, CONTRACT_CHAIN, signAgreementTypedData } from './agreement';
 import { contractAddress, registerAgreement, submitSignature, toPrivateKey } from './chain';
 import { buildContractPdf } from './contract-pdf';
-import { hypermarketWallets, MARKETPLACE_IS_SAMPLE } from './marketplace';
+import { HYPERMARKET_WALLETS_ARE_SAMPLE, hypermarketWallets } from './marketplace';
 import { openFile, saveFile } from './receipt-store';
 import type { ContractView } from './schemas';
 import { findOwn, scopeFor } from './service';
@@ -116,7 +116,7 @@ export async function prepareContract(space: CampaignSpaceDoc, price: number): P
   });
   const documentHash = `0x${createHash('sha256').update(pdf).digest('hex')}`;
   const fileId = await saveFile('campaignContracts', pdf, `contrat-${contract._id}.pdf`, 'application/pdf');
-  await CampaignContract.updateOne({ _id: contract._id, documentHash: null }, { $set: { terms, pdf: { fileId, size: pdf.byteLength }, documentHash } });
+  await CampaignContract.updateOne({ _id: contract._id, documentHash: null }, { $set: { terms, from: space.from, to: space.to, pdf: { fileId, size: pdf.byteLength }, documentHash } });
   audit('campaign.contract_ready', { campaignId: String(space.campaignId), contractId: String(contract._id) });
 }
 
@@ -191,10 +191,10 @@ export async function contractPdf(company: Principal, id: string, contractId: st
 
 /* ---------- signing (BF-19) ---------- */
 
-/** Sample marketplace only: the demo hypermarket signs with its test wallet, as soon as the brand has. */
+/** While hypermarkets have no wallet: the demo hypermarket wallet signs, as soon as the brand has. */
 async function signAsSampleHypermarket(row: CampaignContractDoc, address: Address) {
   const key = env().sampleHypermarketKey;
-  if (!MARKETPLACE_IS_SAMPLE || !key || row.hypermarketSignedAt) return;
+  if (!HYPERMARKET_WALLETS_ARE_SAMPLE || !key || row.hypermarketSignedAt) return;
   const signature = await privateKeyToAccount(toPrivateKey(key, 'SAMPLE_HYPERMARKET_PRIVATE_KEY')).signTypedData(signAgreementTypedData(address, row.agreementId as Hex, row.documentHash as Hex));
   const tx = await submitSignature(row.agreementId as Hex, signature);
   await CampaignContract.updateOne({ _id: row._id }, { $set: { hypermarketSignedAt: new Date(), hypermarketSignTx: tx } });

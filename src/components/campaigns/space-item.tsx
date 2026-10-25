@@ -1,6 +1,7 @@
 "use client";
 
 import { Ban, CircleCheck, CircleX, Clock, Handshake, Receipt } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -65,6 +66,9 @@ export function SpaceItem({ campaignId, space: s, readOnly, sample }: { campaign
             </div>
           ) : (
             <>
+              {s.status === "negotiating" && (
+                <Button asChild size="sm"><Link href="/app/reservations"><Handshake />{t("spaces.answerCounter")}<span className="sr-only">: {s.stand.name}</span></Link></Button>
+              )}
               {sample && waiting && (
                 <>
                   <Button variant="outline" size="sm" onClick={() => run(`${base}/simulate`, { decision: "accepted" })} disabled={busy} aria-busy={busy}>

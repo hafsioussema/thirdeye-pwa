@@ -5,6 +5,7 @@ import type { Principal } from "@/lib/auth/principal";
 import { contractCounts } from "@/lib/campaigns/contracts";
 import { spendingOf } from "@/lib/campaigns/expenses";
 import { listCampaigns } from "@/lib/campaigns/service";
+import { syncSpaces } from "@/lib/campaigns/spaces";
 import { isEngaged, percentOf, sumTnd } from "@/lib/campaigns/types";
 import { dayString, today } from "@/lib/teams/days";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,7 @@ import { SpendCategoryCard, SpendTrendCard } from "./spend-charts";
 export async function BrandDashboard({ user, name }: { user: Principal; name: string }) {
   const t = await getTranslations("Campaigns.dashboard");
   const hello = (await getTranslations("App.dash"))("hello");
+  await syncSpaces(user); // marketplace answers since the last visit: expenses and contracts are up to date below
   const engaged = (await listCampaigns(user, {})).filter(isEngaged);
   const budget = sumTnd(engaged.map((c) => c.budget));
   const spent = sumTnd(engaged.map((c) => c.spent));

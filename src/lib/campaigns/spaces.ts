@@ -14,7 +14,7 @@ import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, Reques
 import { createCampaign, findOwn, scopeFor } from './service';
 import { statusOf } from './status';
 import { LOGISTICS_IS_SAMPLE, logisticsCatalog, PROMOTER_RATES_IS_SAMPLE, promoterRates } from './providers';
-import { estimatePrice, PROMOTER_LEVELS, type PromoterLevel } from './types';
+import { estimatePrice, OPEN_SPACE_STATUSES, PROMOTER_LEVELS, type PromoterLevel } from './types';
 
 function toSpace(s: CampaignSpaceDoc): SpaceView {
   return {
@@ -68,8 +68,30 @@ export async function standForCampaign(company: Principal, id: string, standId: 
   };
 }
 
+/**
+ * The marketplace doesn't call BookingEvents (yet): Campaigns reads back the bookings still open and replays what
+ * changed. Accepted: expense and contract (accepted()); refused or cancelled: closed(); a counter-offer: negotiating.
+ * New dates from a counter-offer are copied first, so the expense and the contract use the agreed period.
+ */
+export async function syncSpaces(company: Principal, campaignId?: string): Promise<void> {
+  const open = await CampaignSpace.find({
+    $and: [scopeFor(company), { status: { $in: OPEN_SPACE_STATUSES } }, ...(campaignId ? [{ campaignId: new Types.ObjectId(campaignId) }] : [])],
+  }).lean();
+  for (const space of open) {
+    const b = await bookings.get(company, space.bookingId);
+    if (!b) continue; // not in the marketplace (e.g. made with the former sample data)
+    const moved = b.from !== dayString(space.from) || b.to !== dayString(space.to);
+    if (moved) await CampaignSpace.updateOne({ _id: space._id }, { $set: { from: toDay(b.from), to: toDay(b.to) } });
+    if (b.status === space.status) continue;
+    if (b.status === 'accepted') await bookingEvents.accepted(b);
+    else if (b.status === 'refused' || b.status === 'cancelled') await bookingEvents.closed({ ...b, status: b.status });
+    else await CampaignSpace.updateOne({ _id: space._id }, { $set: { status: b.status } });
+  }
+}
+
 export async function listSpaces(company: Principal, id: string): Promise<SpaceView[]> {
   const c = await findOwn(company, id);
+  await syncSpaces(company, id);
   const rows = await CampaignSpace.find({ $and: [scopeFor(company), { campaignId: c._id }] }).sort({ createdAt: -1, _id: -1 }).lean();
   return rows.map(toSpace);
 }
