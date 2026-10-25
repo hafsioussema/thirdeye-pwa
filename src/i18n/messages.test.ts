@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 // The Project Manager area renders with messages/en.json (src/i18n/locale.ts). Any key it can reach in the
 // shared namespaces must exist in English too, or the PM would see a raw key instead of text.
-const SHARED = ['Common', 'Brand', 'App'];
+const SHARED = ['Common', 'Brand', 'App', 'recruitment'];
 
 type Tree = { [k: string]: string | string[] | Tree };
 const load = (f: string) => JSON.parse(readFileSync(`messages/${f}.json`, 'utf8')) as Tree;

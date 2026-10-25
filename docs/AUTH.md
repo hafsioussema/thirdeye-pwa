@@ -72,10 +72,35 @@ Interactive docs with request/response shapes: **`/api/docs`** (see [Swagger](#s
 | `POST /api/auth/change-password` | any role, allowed while restricted | `{currentPassword,newPassword}`; clears `mustChangePassword`, signs out all *other* devices |
 | `GET /api/users/me` | any role, allowed while restricted | The caller's profile (incl. `hiredAt`, `mustChangePassword`) |
 | `PATCH /api/users/me/profile` | `PROJECT_MANAGER`, `SALES_PROMOTER`, allowed while restricted | Edit own `name`, `phone`, `bio`, `skills` only |
+| `GET /api/profiles/me` | `PROJECT_MANAGER`, `SALES_PROMOTER`, allowed while restricted | Read the caller's professional profile |
+| `PATCH /api/profiles/me` | `PROJECT_MANAGER`, `SALES_PROMOTER`, allowed while restricted | Edit professional fields and active `skillIds`; server-owned stats and career fields are rejected |
+| `GET /api/profiles` | `ADMIN`, `HR_MANAGER` | Search profiles with skill, city, level, location and cursor filters (max 50) |
+| `GET /api/profiles/:id` | `ADMIN`, `HR_MANAGER`, `PROJECT_MANAGER` | Read a scoped professional profile; PM sees only candidates who applied (not withdrawn) to their offers; contacts visible only for ACCEPTED applications |
+| `POST /api/profiles/me/share` | `PROJECT_MANAGER`, `SALES_PROMOTER` | Enable or regenerate the public CV link; requires a hired account |
+| `DELETE /api/profiles/me/share` | `PROJECT_MANAGER`, `SALES_PROMOTER` | Disable the public CV link; requires a hired account |
+| `GET /api/cv/:token` | public (30/min/IP) | Read the public CV view without email or phone |
+| `GET /api/skills` | any role, allowed while restricted | List active skills for profile self-service |
+| `POST /api/offers` | `PROJECT_MANAGER`, `HR_MANAGER` | Create a DRAFT offer; target role is derived from the principal |
+| `GET /api/offers` | `ADMIN`, `PROJECT_MANAGER`, `HR_MANAGER` | List own offers for PM/HR, or all offers for Admin |
+| `GET /api/offers/:id` | `PROJECT_MANAGER`, `HR_MANAGER` | Read an owned offer |
+| `PATCH /api/offers/:id` | `PROJECT_MANAGER`, `HR_MANAGER` | Edit an owned DRAFT offer |
+| `POST /api/offers/:id/publish` | `PROJECT_MANAGER`, `HR_MANAGER` | Atomically publish a DRAFT offer |
+| `POST /api/offers/:id/close` | `PROJECT_MANAGER`, `HR_MANAGER` | Atomically close an OPEN offer |
+| `GET /api/offers/open` | `PROJECT_MANAGER`, `SALES_PROMOTER` | List OPEN offers targeting the caller's business role |
+| `POST /api/offers/:id/applications` | `PROJECT_MANAGER`, `SALES_PROMOTER` | Apply to an OPEN offer; checks role match, level, hired status; calculates matching score |
+| `GET /api/applications/me` | `PROJECT_MANAGER`, `SALES_PROMOTER` | List own applications with offer details and status |
+| `DELETE /api/applications/:id` | owner | Withdraw own application (APPLIED or SHORTLISTED only) |
+| `GET /api/offers/:id/applications/list` | owner of offer | List applications to an owned offer, sorted by score DESC |
+| `GET /api/offers/:id/suggestions` | owner of offer | Get up to 20 scored candidates who haven't applied; contacts hidden |
+| `PATCH /api/applications/:id/shortlist` | owner of offer | Transition APPLIED → SHORTLISTED |
+| `PATCH /api/applications/:id/accept` | owner of offer | Atomic: reserve position (if OPEN and not full), transition APPLIED/SHORTLISTED → ACCEPTED, mark offer FILLED if headcount reached; 403 if offer not OPEN, 409 if full |
+| `PATCH /api/applications/:id/reject` | owner of offer | Transition APPLIED/SHORTLISTED → REJECTED |
 | `GET /api/users?role=&hired=` | `ADMIN` (everyone), `HR_MANAGER` (PM/SP only) | List users (max 100). `hired=false` = applicants |
 | `POST /api/users` | `ADMIN` | Create `ADMIN` / `HYPERMARKET` / `HR_MANAGER` with a temporary password |
 | `PATCH /api/users/:id/hire` | `HR_MANAGER` | Hire an applicant PM/SP |
 | `PATCH /api/users/:id/deactivate` | `ADMIN` (anyone but self), `HR_MANAGER` (PM/SP only) | Disable the account and kill its sessions |
+
+Module carrière, fondations T1: aucun endpoint ni écran n'est ajouté. Les compétences se chargent avec `npm run seed:skills` et les règles de paliers restent une configuration serveur en lecture seule jusqu'à l'ouverture d'une future route métier.
 
 ## How authentication works
 

@@ -14,6 +14,7 @@ import {
   type AssetCategory,
   type AssetCondition,
   type AssetEventView,
+  type AssetSort,
   type AssetStatus,
   type Passport,
   type Place,
@@ -25,8 +26,8 @@ import {
  * THE scope rule of this module: a brand only ever sees its own places, equipment and history.
  * Every query ANDs this in; the owner always comes from the principal, never from the request.
  */
-const scopeFor = (company: Principal) => ({ companyId: new Types.ObjectId(company.id) });
-const NOT_FOUND = () => new HttpError(404, 'Not Found');
+export const scopeFor = (company: Principal) => ({ companyId: new Types.ObjectId(company.id) });
+export const NOT_FOUND = () => new HttpError(404, 'Not Found');
 
 type Gps = { lat: number; lng: number; accuracy?: number };
 type PlaceRef = { id: string; name: string; kind: PlaceKind } | null;
@@ -36,7 +37,7 @@ type PlaceRef = { id: string; name: string; kind: PlaceKind } | null;
 const ref = (p: Pick<LogisticsPlaceDoc, '_id' | 'name' | 'kind'> | undefined): PlaceRef => (p ? { id: String(p._id), name: p.name, kind: p.kind } : null);
 
 /** Assets + their places in two queries (no N+1). */
-async function toAssets(rows: AssetDoc[]): Promise<Asset[]> {
+export async function toAssets(rows: AssetDoc[]): Promise<Asset[]> {
   const ids = [...new Set(rows.flatMap((r) => (r.placeId ? [String(r.placeId)] : [])))];
   const places = ids.length ? await LogisticsPlace.find({ _id: { $in: ids } }, { name: 1, kind: 1 }).lean() : [];
   const byId = new Map(places.map((p) => [String(p._id), p]));
@@ -130,7 +131,7 @@ async function usablePlace(company: Principal, placeId: string, kind: PlaceKind 
 
 // ---- Assets ----
 
-export async function listAssets(company: Principal, q: { retired?: '1'; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string; codes?: string[] }) {
+export async function listAssets(company: Principal, q: { retired?: '1'; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string; codes?: string[]; sort?: AssetSort }, limit = 200) {
   // Retired pieces only show when asked for: they are history, not equipment to manage.
   const filters: Record<string, unknown>[] = [scopeFor(company), { retiredAt: q.retired ? { $ne: null } : null }];
   if (q.status) filters.push({ status: q.status });
@@ -142,7 +143,8 @@ export async function listAssets(company: Principal, q: { retired?: '1'; status?
     filters.push({ $or: [{ name: { $regex: safe, $options: 'i' } }, { code: q.q.toUpperCase() }] });
   }
   // ponytail: first 200 only, a cursor when a brand owns more equipment than fits a screen.
-  const rows = await AssetModel.find({ $and: filters }).sort({ updatedAt: -1 }).limit(200).lean();
+  const order: Record<AssetSort, Record<string, 1 | -1>> = { recent: { updatedAt: -1 }, name: { name: 1, code: 1 }, code: { code: 1 }, category: { category: 1, name: 1 }, value: { valueCents: -1, name: 1 } };
+  const rows = await AssetModel.find({ $and: filters }).sort(order[q.sort ?? 'recent']).limit(limit).lean();
   return toAssets(rows);
 }
 

@@ -91,6 +91,7 @@ export const availablePromotersQuery = z
 // Response shapes (documentation only). Keep in sync with toMember / toAvailable in service.ts.
 export const assignmentStatus = z.enum(['planned', 'active', 'finished', 'ended', 'cancelled']);
 
+
 export const teamMemberResponse = z.object({
   id: z.string().describe('Assignment id'),
   status: assignmentStatus,
@@ -108,6 +109,7 @@ export const teamMemberResponse = z.object({
     isActive: z.boolean().describe('false once HR deactivated the account'),
     phone: z.string().nullable().describe('Only while the assignment is planned or active'),
   }),
+  evaluation: z.object({ rating: z.number(), attended: z.boolean() }).nullable().describe('Set once the PM evaluated this finished assignment'),
 });
 
 export const replaceResponse = z.object({

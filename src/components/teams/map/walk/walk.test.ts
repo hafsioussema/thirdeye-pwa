@@ -16,6 +16,7 @@ const box = (w: number, d: number): [number, number][] => {
 const member = (id: string, place: string): TeamMember => ({
   id, status: 'active', startsAt: '2026-10-14', endsAt: '2026-10-20', storeName: 'Store', location: pin, footprint: null, place, floorSpot: null,
   promoter: { id: `p${id}`, name: `Promoter ${id}`, skills: [], isActive: true, phone: null },
+  evaluation: null,
 });
 const store = (footprint: [number, number][], places: string[]): MapStore => ({
   key: 'store', name: 'Store', ...pin, footprint, uncovered: false,

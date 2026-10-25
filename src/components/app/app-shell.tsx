@@ -11,8 +11,10 @@ import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-
 import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
+import { OfflineBanner } from "@/components/pwa/offline-banner";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
+import { clearOfflineData, saveOfflinePages } from "@/lib/offline/cache";
 import { cn } from "@/lib/utils";
 
 
@@ -26,11 +28,47 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
   const router = useRouter();
-  const isActive = (href: string) => (href === "/app" ? pathname === "/app" : pathname.startsWith(href));
+  const matches = (href: string) => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
+  const activeHref = items.map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
+  const isActive = (href: string) => href === activeHref;
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+  const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null; link: string | null }>>([]);
+  const [unreadCount, setUnreadCount] = React.useState(0);
+  const [notificationsOpen, setNotificationsOpen] = React.useState(false);
+
+  const loadNotifications = React.useCallback(async () => {
+    const result = await api<{ items: typeof notifications; unreadCount: number }>("/api/notifications");
+    if (result.ok && result.data) {
+      setNotifications(result.data.items);
+      setUnreadCount(result.data.unreadCount);
+    }
+  }, []);
+
+  async function markAsRead(id: string) {
+    const result = await api(`/api/notifications/${id}/read`, { method: "PATCH" });
+    if (result.ok) {
+      setNotifications((current) => current.map((notification) => notification.id === id ? { ...notification, read: true } : notification));
+      setUnreadCount((count) => Math.max(0, count - 1));
+    }
+  }
+
+  React.useEffect(() => {
+    const timer = window.setTimeout(() => void loadNotifications(), 0);
+    const interval = window.setInterval(() => void loadNotifications(), 15000);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearInterval(interval);
+    };
+  }, [loadNotifications]);
+
+  // A field agent may lose the network on the road: keep their offers, applications and profile readable offline.
+  React.useEffect(() => {
+    if (user.role === "SALES_PROMOTER") saveOfflinePages();
+  }, [user.role, pathname]);
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
+    await clearOfflineData(); // saved offline pages hold this user's data
     await clearPlanStorage().catch(() => {});
     clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
     clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
@@ -79,11 +117,54 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
       </aside>
 
       <div className="flex min-w-0 flex-col">
+        <OfflineBanner />
         <header className="sticky top-0 z-20 flex print:hidden items-center justify-between gap-3 border-b border-border bg-background px-4 pb-3 pt-[env(safe-area-inset-top)] lg:px-8">
           <Link href="/app" className="lg:hidden" aria-label="ThirdEye"><Logo markOnly /></Link>
           <div className="ms-auto flex items-center gap-1 py-2">
             <Button variant="ghost" size="icon" aria-label={t("search")}><Search /></Button>
-            <Button variant="ghost" size="icon" aria-label={t("notifications")}><Bell /></Button>
+            <div className="relative">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("notifications")}
+                aria-expanded={notificationsOpen}
+                onClick={() => {
+                  setNotificationsOpen((open) => !open);
+                  if (!notificationsOpen) void loadNotifications();
+                }}
+              >
+                <Bell />
+                {unreadCount > 0 && <span className="absolute -end-0.5 -top-0.5 min-w-5 rounded-pill bg-danger px-1 text-center text-[10px] font-bold leading-5 text-danger-foreground">{unreadCount > 99 ? "99+" : unreadCount}</span>}
+              </Button>
+              {notificationsOpen && (
+                // Phones: full width under the header (anchored to the bell, it ran off the left edge); larger screens: under the bell.
+                <div className="fixed inset-x-4 top-[calc(env(safe-area-inset-top)+4rem)] z-30 max-h-[70dvh] overflow-y-auto rounded-lg border border-border bg-card p-3 shadow-lg sm:absolute sm:inset-x-auto sm:end-0 sm:top-12 sm:w-80">
+                  <p className="mb-2 font-semibold">{t("notifications")}</p>
+                  {notifications.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">{t("notificationsEmpty")}</p>
+                  ) : (
+                    <ul className="grid max-h-80 gap-2 overflow-y-auto">
+                      {notifications.map((notification) => (
+                        <li key={notification.id} className={cn("rounded-md border border-border p-3 text-sm", !notification.read && "bg-muted")}>
+                          {notification.offerId || notification.link ? (
+                            <Link href={notification.link ?? `/app/offres/${notification.offerId}`} onClick={() => { if (!notification.read) void markAsRead(notification.id); setNotificationsOpen(false); }} className="block">
+                              <p className="font-semibold">{notification.title}</p>
+                              <p className="mt-1 text-muted-foreground">{notification.message}</p>
+                            </Link>
+                          ) : (
+                            <>
+                              <p className="font-semibold">{notification.title}</p>
+                              <p className="mt-1 text-muted-foreground">{notification.message}</p>
+                            </>
+                          )}
+                          {!notification.read && <Button variant="ghost" size="sm" className="mt-1 px-0 text-primary" onClick={() => void markAsRead(notification.id)}>{t("markAsRead")}</Button>}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+            </div>
             <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} className="lg:hidden"><LogOut /></Button>
           </div>
         </header>

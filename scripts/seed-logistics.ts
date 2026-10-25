@@ -1,0 +1,132 @@
+// DEV/DEMO. Demo data for the logistics module (module 5) on one brand account, so every screen has something to show:
+// depots and stores in Tunisia with map pins, ~55 pieces in every status and condition with their history, orders at
+// every step (draft, to prepare, being prepared, ready, on the road, delivered, delivered with issues), a run on the road
+// with a live position, a planned run and a finished one with receptions and incidents.
+// Run: npm run seed:logistics [-- someone@example.com]   (default: demo.marque@thirdeye.local; reads MONGODB_URI from .env)
+// It goes through the module's own services, so everything is consistent. It only ever adds to that one account, and
+// runs once: a second run stops (pass --force to add another set).
+import mongoose from 'mongoose';
+import { Role } from '../src/lib/auth/roles';
+import { createAssets, createPlace, moveAssets, retireAsset, setCondition } from '../src/lib/logistics/assets';
+import { createOrder, pickAssets, updateOrder } from '../src/lib/logistics/orders';
+import { confirmReception } from '../src/lib/logistics/reception';
+import { linkToken } from '../src/lib/logistics/tokens';
+import { asCompany, createTour, driverLink, driverPosition, updateTour } from '../src/lib/logistics/tours';
+import { LogisticsPlace } from '../src/models/LogisticsPlace';
+import { User } from '../src/models/User';
+
+try {
+  process.loadEnvFile(); // .env; never overrides variables already set
+} catch {
+  // no .env file: rely on real environment variables
+}
+
+const email = (process.argv.slice(2).find((a) => a.includes('@')) ?? 'demo.marque@thirdeye.local').toLowerCase();
+const force = process.argv.includes('--force');
+if (!process.env.MONGODB_URI) throw new Error('Set MONGODB_URI');
+const MARKER = 'Dépôt Charguia';
+
+await mongoose.connect(process.env.MONGODB_URI);
+const user = await User.findOne({ email }).lean();
+if (!user || user.role !== Role.COMPANY) throw new Error(`${email}: no brand (COMPANY) account with this email`);
+const company = asCompany(user._id);
+if (!force && (await LogisticsPlace.exists({ companyId: user._id, name: MARKER }))) {
+  console.log(`${email} already has the logistics demo (${MARKER}). Pass --force to add another set.`);
+  await mongoose.disconnect();
+  process.exit(0);
+}
+
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const uuid = () => crypto.randomUUID();
+
+// ---- Places (real areas, approximate pins) ----
+const depot = await createPlace(company, { kind: 'depot', name: MARKER, address: 'Zone industrielle Charguia 2', city: 'Tunis', location: { lat: 36.8437, lng: 10.2105 } });
+const sfax = await createPlace(company, { kind: 'depot', name: 'Dépôt Sfax', address: 'Route de Gabès km 4', city: 'Sfax', location: { lat: 34.712, lng: 10.73 } });
+const site = async (name: string, address: string, city: string, lat: number, lng: number) => createPlace(company, { kind: 'site', name, address, city, location: { lat, lng } });
+const marsa = await site('Carrefour La Marsa', 'Route de la Marsa', 'La Marsa', 36.878, 10.324);
+const geant = await site('Géant Tunis City', 'Route de Bizerte', 'Tunis', 36.838, 10.184);
+const lac = await site('Monoprix Lac 2', 'Les Berges du Lac 2', 'Tunis', 36.846, 10.272);
+const ennasr = await site('Carrefour Market Ennasr', 'Avenue Hédi Nouira, Ennasr 2', 'Ariana', 36.862, 10.164);
+const sousse = await site('MG Maxi Sousse', 'Route de la Corniche, Sahloul', 'Sousse', 35.825, 10.62);
+const sfaxStore = await site('Carrefour Sfax', 'Route de Tunis km 3', 'Sfax', 34.748, 10.74);
+
+// ---- Equipment ----
+const add = async (name: string, category: Parameters<typeof createAssets>[1]['category'], quantity: number, placeId: string, tnd: number, note?: string) =>
+  (await createAssets(company, { name, category, quantity, placeId, valueCents: tnd * 100, ...(note && { note }) })).map((a) => a.code);
+const rollups = await add('Roll-up « Fraîcheur été »', 'rollup', 8, depot.id, 120);
+const counters = await add('Comptoir lumineux 120 cm', 'counter', 4, depot.id, 850, 'Habillage changeable');
+const kiosks = await add('Borne tactile 32"', 'kiosk', 3, depot.id, 2400);
+const totems = await add('Totem LED', 'totem', 3, depot.id, 600);
+const tablets = await add('Tablette Samsung Tab A9', 'tablet', 6, depot.id, 900);
+const screens = await add('Écran 43 pouces', 'screen', 3, depot.id, 1300);
+const fridges = await add('Frigo vitrine 2 portes', 'fridge', 2, depot.id, 2200);
+const spots = await add('Spot LED sur pince', 'lighting', 6, depot.id, 90);
+const stools = await add('Tabouret haut', 'furniture', 8, depot.id, 70);
+const sfaxRollups = await add('Roll-up « Fraîcheur été »', 'rollup', 4, sfax.id, 120);
+const sfaxCounters = await add('Comptoir lumineux 120 cm', 'counter', 2, sfax.id, 850);
+await add('Frigo vitrine 2 portes', 'fridge', 1, sfax.id, 2200);
+await add('Tablette Samsung Tab A9', 'tablet', 2, sfax.id, 900);
+
+// ---- Life of the fleet: stands already set up, a piece on the road, repairs, a loss, wear ----
+const moveTo = (codes: string[], status: 'site' | 'transit' | 'maintenance' | 'lost' | 'depot', placeId?: string, note?: string, gps?: { lat: number; lng: number }) =>
+  moveAssets(company, { codes, to: { status, ...(placeId && { placeId }) }, ...(note && { note }), ...(gps && { gps }) });
+await moveTo([rollups[7], counters[3], screens[2]], 'site', marsa.id, 'Stand Fraîcheur, allée 7', { lat: 36.8781, lng: 10.3238 });
+await moveTo([rollups[6], totems[2]], 'site', lac.id, 'Animation week-end', { lat: 36.8461, lng: 10.2719 });
+await moveTo([tablets[5]], 'transit', geant.id, 'Envoi par coursier');
+await moveTo([fridges[1]], 'maintenance', undefined, 'Compresseur bruyant, chez le réparateur');
+await setCondition(company, fridges[1], { condition: 'damaged', note: 'Compresseur à remplacer' });
+await moveTo([spots[5]], 'lost', undefined, 'Introuvable après le salon');
+await setCondition(company, rollups[7], { condition: 'worn', note: 'Toile un peu délavée' });
+await setCondition(company, stools[6], { condition: 'worn' });
+await retireAsset(company, stools[7], { note: 'Pied cassé, jeté' });
+await moveTo([sfaxRollups[3], sfaxCounters[1]], 'site', sfaxStore.id, 'Stand de rentrée', { lat: 34.7481, lng: 10.7399 });
+
+// ---- Orders at every step ----
+const order = (siteId: string, depotId: string, from: number, to: number, lines: { category: Parameters<typeof createAssets>[1]['category']; quantity: number }[], note?: string) =>
+  createOrder(company, { siteId, depotId, from: day(from), to: day(to), lines, ...(note && { note }) });
+const pick = (id: string, codes: string[]) => pickAssets(company, id, { codes, batchId: uuid() });
+
+await order(ennasr.id, depot.id, 7, 21, [{ category: 'rollup', quantity: 2 }, { category: 'kiosk', quantity: 1 }], 'Lancement nouvelle gamme'); // draft
+const toPrepare = await order(sousse.id, sfax.id, 3, 10, [{ category: 'rollup', quantity: 1 }, { category: 'fridge', quantity: 1 }]);
+await updateOrder(company, toPrepare.id, { status: 'confirmed' });
+const preparing = await order(geant.id, depot.id, 2, 16, [{ category: 'rollup', quantity: 3 }, { category: 'counter', quantity: 1 }], 'Dégustation');
+await updateOrder(company, preparing.id, { status: 'confirmed' });
+await pick(preparing.id, [rollups[0]]);
+
+const planned = await order(geant.id, depot.id, 1, 8, [{ category: 'kiosk', quantity: 1 }, { category: 'totem', quantity: 1 }]);
+await updateOrder(company, planned.id, { status: 'confirmed' });
+await pick(planned.id, [kiosks[0], totems[0]]);
+
+const onRoadLac = await order(lac.id, depot.id, 0, 14, [{ category: 'tablet', quantity: 2 }, { category: 'screen', quantity: 1 }]);
+await updateOrder(company, onRoadLac.id, { status: 'confirmed' });
+await pick(onRoadLac.id, [tablets[0], tablets[1], screens[0]]);
+const onRoadMarsa = await order(marsa.id, depot.id, 0, 7, [{ category: 'rollup', quantity: 2 }, { category: 'lighting', quantity: 2 }], 'Renfort du stand');
+await updateOrder(company, onRoadMarsa.id, { status: 'confirmed' });
+await pick(onRoadMarsa.id, [rollups[1], rollups[2], spots[0], spots[1]]);
+
+const deliveredClean = await order(lac.id, depot.id, -2, 5, [{ category: 'furniture', quantity: 4 }]);
+await updateOrder(company, deliveredClean.id, { status: 'confirmed' });
+await pick(deliveredClean.id, stools.slice(0, 4));
+const deliveredIssues = await order(geant.id, depot.id, -2, 12, [{ category: 'tablet', quantity: 2 }, { category: 'counter', quantity: 1 }]);
+await updateOrder(company, deliveredIssues.id, { status: 'confirmed' });
+await pick(deliveredIssues.id, [tablets[2], tablets[3], counters[0]]);
+
+// ---- Runs: one finished yesterday (with receptions), one on the road now, one planned for tomorrow ----
+const done = await createTour(company, { date: day(-1), depotId: depot.id, vehicle: 'Kangoo blanc 214 TU 8812', driverName: 'Ali Ben Ahmed', driverPhone: '22123456', orderIds: [deliveredClean.id, deliveredIssues.id] });
+await updateTour(company, done.id, { action: 'start' });
+await confirmReception(linkToken('reception', deliveredClean.id), { batchId: uuid(), checked: stools.slice(0, 4), extra: [], damaged: [], photoIds: [], by: 'Mme Jlassi', gps: { lat: 36.846, lng: 10.272 } });
+await confirmReception(linkToken('reception', deliveredIssues.id), {
+  batchId: uuid(), checked: [tablets[2], counters[0]], extra: [], damaged: [{ code: counters[0], note: 'Plateau rayé pendant le transport' }], photoIds: [], by: 'M. Trabelsi', note: 'Une tablette manquait au déchargement',
+});
+await updateTour(company, done.id, { costCents: 18000, action: 'finish' });
+
+const live = await createTour(company, { date: day(0), depotId: depot.id, vehicle: 'Master 12 m³ 187 TU 4410', driverName: 'Sami Gharbi', driverPhone: '98765432', orderIds: [onRoadLac.id, onRoadMarsa.id] });
+await updateTour(company, live.id, { action: 'start', costCents: 24000 });
+const token = (await driverLink(company, live.id)).path.split('/').pop()!;
+await driverPosition(token, { lat: 36.8452, lng: 10.2398, heading: 85, speed: 11, accuracy: 9 }); // on the way from Charguia to the Lac
+
+await createTour(company, { date: day(1), depotId: depot.id, vehicle: 'Kangoo blanc 214 TU 8812', driverName: 'Ali Ben Ahmed', driverPhone: '22123456', orderIds: [planned.id] });
+
+console.log(`Logistics demo added to ${email}: 2 depots, 6 stores, 55 pieces, 8 orders, 3 runs (one on the road now).`);
+console.log(`The live run's driver link: /livraison/${token}`);
+await mongoose.disconnect();

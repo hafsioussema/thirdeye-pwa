@@ -1,0 +1,53 @@
+import mongoose, { Model, Schema, Types } from 'mongoose';
+
+export const NotificationType = {
+  NEW_APPLICATION: 'NEW_APPLICATION',
+  OFFER_ACCEPTED: 'OFFER_ACCEPTED',
+  OFFER_REJECTED: 'OFFER_REJECTED',
+  /** To a promoter, the day before (or the morning of) a team assignment. */
+  MISSION_REMINDER: 'MISSION_REMINDER',
+  /** To a promoter, once a project manager evaluated one of their assignments. */
+  EVALUATION_RECEIVED: 'EVALUATION_RECEIVED',
+} as const;
+export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
+
+export interface NotificationDoc {
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  /**
+   * The record the notification is about: the application, or the team assignment (reminder) or evaluation it reports.
+   * With `type`, it keeps one notification per event (unique index below).
+   */
+  applicationId: Types.ObjectId;
+  offerId?: Types.ObjectId;
+  /** Where a click goes, for notifications that are not about an offer (e.g. /app/missions). */
+  link?: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  read: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const schema = new Schema<NotificationDoc>(
+  {
+    userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    applicationId: { type: Schema.Types.ObjectId, ref: 'Application', required: true },
+    offerId: { type: Schema.Types.ObjectId, ref: 'JobOffer' },
+    link: { type: String, trim: true, maxlength: 200 },
+    title: { type: String, required: true, trim: true, maxlength: 160 },
+    message: { type: String, required: true, trim: true, maxlength: 500 },
+    type: { type: String, enum: Object.values(NotificationType), required: true },
+    read: { type: Boolean, default: false },
+  },
+  { timestamps: true },
+);
+
+schema.index({ userId: 1, applicationId: 1, type: 1 }, { unique: true });
+schema.index({ userId: 1, read: 1, createdAt: -1 });
+
+// Re-register on every evaluation (like TeamAssignment): `next dev` would otherwise keep an old schema, here the old list
+// of types, and reject the new ones. Production evaluates this module once.
+if (mongoose.models.Notification) mongoose.deleteModel('Notification');
+export const Notification: Model<NotificationDoc> = mongoose.model<NotificationDoc>('Notification', schema);

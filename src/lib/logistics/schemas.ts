@@ -10,6 +10,8 @@ export const ASSET_CONDITIONS = ['good', 'worn', 'damaged'] as const;
 /** Where a piece is. `depot` and `site` need a place of that kind; `transit` may name where it is going. */
 export const ASSET_STATUSES = ['depot', 'transit', 'site', 'maintenance', 'lost'] as const;
 
+export const ASSET_SORTS = ['recent', 'name', 'code', 'category', 'value'] as const;
+export type AssetSort = (typeof ASSET_SORTS)[number];
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export type AssetCategory = (typeof ASSET_CATEGORIES)[number];
 export type AssetCondition = (typeof ASSET_CONDITIONS)[number];
@@ -18,8 +20,8 @@ export type AssetStatus = (typeof ASSET_STATUSES)[number];
 /** Which place kind a status needs (null: no place, or optional for transit). */
 export const PLACE_FOR_STATUS: Record<AssetStatus, PlaceKind | null> = { depot: 'depot', transit: null, site: 'site', maintenance: null, lost: null };
 
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
-const text = (max: number) => z.string().trim().max(max);
+export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
+export const text = (max: number) => z.string().trim().max(max);
 
 export const code = z.string().trim().toUpperCase().regex(CODE_PATTERN, 'must be a 6-character asset code');
 export const codeParams = z.strictObject({ code });
@@ -79,6 +81,7 @@ export const listAssetsQuery = z.strictObject({
   category: z.enum(ASSET_CATEGORIES).optional(),
   placeId: objectId.optional(),
   q: text(80).optional().describe('Name or code contains'),
+  sort: z.enum(ASSET_SORTS).optional().describe('recent (default), name, code, category or value (highest first)'),
 });
 
 export const destination = z

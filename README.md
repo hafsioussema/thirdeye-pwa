@@ -7,7 +7,8 @@ Admins add Hypermarkets and HR Managers; Companies, Project Managers and Sales P
 **Auth/authorization guide for devs and AI assistants: [docs/AUTH.md](docs/AUTH.md)**  
 **API docs (Swagger UI): `http://localhost:$PORT/api/docs`** (on outside production)  
 **All commands (run, test, database, Docker, troubleshooting): [docs/COMMANDS.md](docs/COMMANDS.md)**  
-**Design (direction, tokens, screens, Stitch review): [docs/design/](docs/design/)**
+**Design (direction, tokens, screens, Stitch review): [docs/design/](docs/design/)**  
+**Recruitment feature docs: [docs/Recrutement et ressources humaines/](docs/Recrutement%20et%20ressources%20humaines/)** (T1-T4: profile, offers, applications, matching)
 
 ## Quick start (Docker)
 

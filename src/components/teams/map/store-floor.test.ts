@@ -18,6 +18,7 @@ const local = ([lng, lat]: [number, number]) => ({ x: (lng - pin.lng) * k, y: (l
 const member = (id: string, place: string | null): TeamMember => ({
   id, status: 'active', startsAt: '2026-10-14', endsAt: '2026-10-20', storeName: 'Store', location: pin, footprint: null, place, floorSpot: null,
   promoter: { id: `p${id}`, name: `Promoter ${id}`, skills: [], isActive: true, phone: null },
+  evaluation: null,
 });
 const store = (footprint: [number, number][] | null, members: TeamMember[], places: (string | null)[] = members.map((m) => m.place)): MapStore => ({
   key: 'store', name: 'Store', ...pin, footprint, members, places: places.map((place, i) => ({ id: `a${i}`, place, spot: null })), uncovered: false,
