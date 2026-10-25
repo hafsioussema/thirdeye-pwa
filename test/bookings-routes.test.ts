@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { GUARDED, type RouteOptions, type Access } from '@/lib/http/route';
 import { Role } from '@/lib/auth/roles';
 import type { Principal } from '@/lib/auth/principal';
-import { respondBookingBody, counterBookingBody, idParams } from '@/lib/spaces/schemas';
+import { respondBookingBody, counterBookingBody, createBookingBody, idParams } from '@/lib/spaces/schemas';
 import { PATCH as respondHandler } from '@/app/api/bookings/[id]/respond/route';
 import { PATCH as counterHandler } from '@/app/api/bookings/[id]/counter/route';
 import { Booking } from '@/models/Booking';
@@ -252,4 +252,31 @@ describe('Double Booking Concurrency Test (standalone Mongo or MONGODB_TEST_URI)
       await mongoose.disconnect();
     });
   }
+});
+
+
+describe('Reservation calendar dates', () => {
+  it('rejects impossible dates instead of rolling into the next month', () => {
+    for (const date of ['2026-02-29', '2026-04-31', '2026-13-01', '2026-00-10']) {
+      expect(createBookingBody.safeParse({
+        spaceId: new Types.ObjectId().toString(),
+        startsAt: date, endsAt: '2026-12-31',
+        activityType: 'ANIMATION', proposedDailyRate: 120,
+      }).success).toBe(false);
+      for (const schema of [respondBookingBody, counterBookingBody]) {
+        expect(schema.safeParse({
+          action: 'COUNTER', message: 'Dates ajustées',
+          counterDates: { startsAt: '2026-01-01', endsAt: date },
+        }).success).toBe(false);
+      }
+    }
+  });
+
+  it('accepts a real leap day', () => {
+    expect(createBookingBody.safeParse({
+      spaceId: new Types.ObjectId().toString(),
+      startsAt: '2028-02-29', endsAt: '2028-02-29',
+      activityType: 'ANIMATION', proposedDailyRate: 120,
+    }).success).toBe(true);
+  });
 });

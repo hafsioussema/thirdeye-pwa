@@ -1,10 +1,14 @@
+import type { StoreLayout } from '@/lib/layouts/schema';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
-import { useEffect, useRef } from 'react';
+import { Component, useEffect, useRef, type ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
 import { Store3DScene, type Stand3D, type StandCustomizationConfig } from './store-3d-scene';
 import type { FloorPlan } from '@/lib/spaces/floor-plan';
 
 export interface Store3DCanvasProps {
+  layout?: StoreLayout;
+  spaceStates?: Record<string, 'available' | 'reserved' | 'unavailable' | 'pending'>;
   plan?: FloorPlan;
   stands: Stand3D[];
   selectedStandId: string | null;
@@ -12,7 +16,8 @@ export interface Store3DCanvasProps {
   drawMode: boolean;
   onPlaceStand: (coords: { x: number; y: number; surfaceArea: number }) => void;
   customization?: StandCustomizationConfig;
-  cameraPreset?: 'iso' | 'top' | 'front';
+  cameraPreset?: 'iso' | 'top' | 'front' | 'side' | 'focus';
+  cameraRequest?: number;
 }
 
 function CanvasResizeSync() {
@@ -56,10 +61,20 @@ function CanvasResizeSync() {
   return null;
 }
 
+class CanvasBoundary extends Component<{ children: ReactNode; fallback: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? this.props.fallback : this.props.children; }
+}
 export default function Store3DCanvas(props: Store3DCanvasProps) {
+  const t = useTranslations('Twin');
+  const fallback = <p role="status" className="p-4 text-muted-foreground">{t('webglError')}</p>;
   return (
+    <CanvasBoundary fallback={fallback}>
     <Canvas
+      fallback={fallback}
       shadows
+      dpr={[1, 1.75]}
       camera={{ position: [0, 16, 22], fov: 42 }}
       className="w-full h-full block"
       style={{
@@ -82,5 +97,6 @@ export default function Store3DCanvas(props: Store3DCanvasProps) {
       <CanvasResizeSync />
       <Store3DScene {...props} />
     </Canvas>
+    </CanvasBoundary>
   );
 }

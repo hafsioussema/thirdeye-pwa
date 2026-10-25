@@ -74,6 +74,7 @@ interface Store3DStudioProps {
 
 export function Store3DStudio({
   storeName,
+  userRole = 'HYPERMARKET',
   initialFloorPlan,
   initialZones,
   initialSpaces,
@@ -112,8 +113,8 @@ export function Store3DStudio({
   const [inspectorTab, setInspectorTab] = useState<'info' | 'customize' | 'book'>('info');
 
   // Booking Form State
-  const [bookingStartsAt, setBookingStartsAt] = useState('2026-11-01');
-  const [bookingEndsAt, setBookingEndsAt] = useState('2026-11-05');
+  const [bookingStartsAt, setBookingStartsAt] = useState(new Date().toISOString().slice(0, 10));
+  const [bookingEndsAt, setBookingEndsAt] = useState(new Date().toISOString().slice(0, 10));
   const [bookingRate, setBookingRate] = useState('120');
   const [bookingActivity, setBookingActivity] = useState<string>('ANIMATION');
   const [bookingNotes, setBookingNotes] = useState('');
@@ -144,10 +145,15 @@ export function Store3DStudio({
     let isSubscribed = true;
     fetch('/api/bookings/calendar')
       .then((res) => (res.ok ? res.json() : []))
-      .then((items: Array<{ spaceId: string; status: string }>) => {
+      .then((items: Array<{ spaceId: string; status: string; startsAt: string; endsAt: string }>) => {
         if (!isSubscribed) return;
+        const today = new Date().toISOString().slice(0, 10);
         const ids = new Set(
-          items.filter((item) => item.status === 'ACCEPTED').map((item) => item.spaceId),
+          items.filter((item) =>
+            item.status === 'ACCEPTED' &&
+            item.startsAt.slice(0, 10) <= today &&
+            item.endsAt.slice(0, 10) >= today,
+          ).map((item) => item.spaceId),
         );
         setAcceptedSpaceIds(ids);
       })
@@ -454,7 +460,7 @@ export function Store3DStudio({
 
   const handleCreateBooking = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedStand || isSubmittingBooking) return;
+    if (!selectedStand || isSubmittingBooking || userRole !== 'COMPANY') return;
 
     if (!/^[0-9a-f]{24}$/i.test(selectedStand.id)) {
       setNotificationType('error');
@@ -893,7 +899,7 @@ export function Store3DStudio({
                       <Palette className="size-3.5 text-primary" />
                       <span>Personnaliser</span>
                     </button>
-                    <button
+                    {userRole === 'COMPANY' && (<button
                       type="button"
                       onClick={() => setInspectorTab('book')}
                       className={`flex-1 min-h-[36px] px-2 py-1 text-xs font-semibold rounded-md transition-all flex items-center justify-center gap-1.5 ${
@@ -904,7 +910,7 @@ export function Store3DStudio({
                     >
                       <Calendar className="size-3.5 text-amber-500" />
                       <span>Réserver</span>
-                    </button>
+                    </button>)}
                   </div>
                 ) : null}
 
@@ -965,14 +971,14 @@ export function Store3DStudio({
                         <Palette className="size-3.5 text-primary" />
                         <span>Personnaliser 3D</span>
                       </Button>
-                      <Button
+                      {userRole === 'COMPANY' && (<Button
                         type="button"
                         className="min-h-[44px] text-xs justify-center flex items-center gap-1.5"
                         onClick={() => setInspectorTab('book')}
                       >
                         <Calendar className="size-3.5" />
                         <span>Réserver</span>
-                      </Button>
+                      </Button>)}
                     </div>
                   )}
                 </div>
@@ -1105,19 +1111,19 @@ export function Store3DStudio({
                     </label>
                   </div>
 
-                  <Button
+                  {userRole === 'COMPANY' && (<Button
                     type="button"
                     className="w-full min-h-[44px] text-xs justify-center mt-2 flex items-center gap-1.5"
                     onClick={() => setInspectorTab('book')}
                   >
                     <Calendar className="size-3.5" />
                     <span>Valider et réserver ce stand</span>
-                  </Button>
+                  </Button>)}
                 </div>
               )}
 
               {/* Tab 3: Booking Form Submission */}
-              {inspectorTab === 'book' && !('isRecommended' in selectedStand && selectedStand.isRecommended) && (
+              {inspectorTab === 'book' && userRole === 'COMPANY' && !('isRecommended' in selectedStand && selectedStand.isRecommended) && (
                 <form onSubmit={handleCreateBooking} className="space-y-3 text-xs animate-in fade-in-50">
                   <div className="grid grid-cols-2 gap-2">
                     <div>

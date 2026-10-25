@@ -130,10 +130,14 @@ describe('Bookings E2E: Role access, negotiation turns & concurrency', () => {
   it('prevents double booking race on standalone MongoDB with atomic SpaceDayLock', async () => {
     const mallUser = await makeUser(Role.HYPERMARKET);
     const brand1 = await makeUser(Role.COMPANY);
-    const brand2 = await makeUser(Role.COMPANY);
+    const brand2 = await makeUser(Role.COMPANY, { email: 'second-brand@test.dev' });
 
     const store = await Store.create({
       name: 'Carrefour Test Store',
+      chain: 'Carrefour', type: 'HYPERMARKET',
+      location: { type: 'Point', coordinates: [10.18, 36.8] },
+      openingHours: '08:00 - 22:00',
+      contactEmail: mallUser.email, contactPhone: '1234',
       ownerId: mallUser._id,
       address: { street: 'Av Habib Bourguiba', city: 'Tunis', postalCode: '1000' },
     });

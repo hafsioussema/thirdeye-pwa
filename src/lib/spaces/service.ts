@@ -1,3 +1,6 @@
+import { StoreLayoutModel } from '@/models/StoreLayout';
+import { layoutSchema } from '@/lib/layouts/schema';
+import { publicLayout, toFloorPlan } from '@/lib/layouts/geometry';
 import { Types } from 'mongoose';
 import type { Principal } from '@/lib/auth/principal';
 import { HttpError } from '@/lib/http/errors';
@@ -99,7 +102,7 @@ export async function listStores(filter: { city?: string } = {}) {
     query['address.city'] = new RegExp(filter.city, 'i');
   }
   const stores = await Store.find(query).sort({ name: 1 });
-  return stores.map(toPublicStore);
+  return stores.map(store => ({ ...toPublicStore(store), floorPlan: null }));
 }
 
 export async function getStoreFloorPlan(user: Principal): Promise<FloorPlan> {
@@ -188,6 +191,12 @@ export async function updateSpace(user: Principal, id: string, input: z.infer<ty
   });
   if (!space) throw new HttpError(404, 'Promotion space not found');
 
+  if (input.floorSpot !== undefined || input.dimensions !== undefined || input.surfaceArea !== undefined || (input.status !== undefined && input.status !== space.status)) {
+    const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+    const protectedBooking = await Booking.exists({ spaceId: space._id, status: { $in: ['ACCEPTED', 'PENDING', 'COUNTER_OFFER'] }, endsAt: { $gte: today } });
+    if (protectedBooking) throw new HttpError(409, 'Cet espace possède une réservation en cours. Réconciliez les réservations avant de modifier sa géométrie ou son statut.', 'RESERVED_SPACE_CHANGED');
+  }
+
   if (input.name !== undefined) space.name = input.name;
   if (input.surfaceArea !== undefined) space.surfaceArea = input.surfaceArea;
   if (input.agentCapacity !== undefined) space.agentCapacity = input.agentCapacity;
@@ -221,7 +230,7 @@ export async function deleteSpace(user: Principal, id: string) {
   // Check active bookings
   const activeBookings = await Booking.countDocuments({
     spaceId: space._id,
-    status: { $in: ['ACCEPTED', 'PENDING'] },
+    status: { $in: ['ACCEPTED', 'PENDING', 'COUNTER_OFFER'] },
     endsAt: { $gte: new Date() },
   });
   if (activeBookings > 0) {
@@ -282,7 +291,7 @@ export async function listMarketplaceOffers(filters?: {
   ]);
 
   const spaceMap = new Map(spaces.map((s) => [String(s._id), toPublicPromotionSpace(s)]));
-  const storeMap = new Map(stores.map((s) => [String(s._id), toPublicStore(s)]));
+  const storeMap = new Map(stores.map((s) => [String(s._id), { ...toPublicStore(s), floorPlan: null }]));
 
   return offers
     .map((o) => {
@@ -386,12 +395,28 @@ export async function createBookingRequest(user: Principal, input: z.infer<typeo
     throw new HttpError(404, 'Espace promotionnel indisponible ou introuvable');
   }
 
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  if (startsAt < today) {
+    throw new HttpError(400, 'La réservation ne peut pas commencer dans le passé');
+  }
+  if (!space.allowedActivities.includes(input.activityType)) {
+    throw new HttpError(400, 'Cette activité n’est pas autorisée pour cet espace');
+  }
+  const store = await Store.findOne({ _id: space.storeId, isActive: true });
+  if (!store) throw new HttpError(404, 'Magasin indisponible');
+
   const available = await isSpaceAvailable(space._id, startsAt, endsAt);
   if (!available) {
     throw new HttpError(409, 'Cet espace est déjà réservé sur cette période', 'SPACE_CONFLICT');
   }
 
   const days = daysInclusive(startsAt, endsAt);
+  if (input.offerId) {
+    const offer = await SpaceOffer.findOne({ $and: [{ spaceId: space._id, storeId: space.storeId, isPublished: true }, { _id: new Types.ObjectId(input.offerId) }] });
+    if (!offer) throw new HttpError(404, 'Offre introuvable');
+    if (days < offer.minDurationDays || (offer.maxDurationDays && days > offer.maxDurationDays)) throw new HttpError(400, 'La durée ne respecte pas les conditions de cette offre');
+  }
   const totalPrice = days * input.proposedDailyRate;
 
   const booking = await Booking.create({
@@ -610,9 +635,11 @@ export async function getStorePublicPlan(storeId: string) {
     throw new HttpError(404, 'Magasin introuvable');
   }
 
+  const publishedRecord = await StoreLayoutModel.findOne({ storeId: store._id, published: { $ne: null } });
+  const published = publishedRecord?.published ? publicLayout(layoutSchema.parse(publishedRecord.published)) : null;
+  const publishedSpaceIds = published?.objects.flatMap(o => o.linkedSpaceId ? [new Types.ObjectId(o.linkedSpaceId)] : []) ?? [];
   const spaces = await PromotionSpace.find({
-    storeId: store._id,
-    status: 'ACTIVE',
+    $and: [{ storeId: store._id, status: 'ACTIVE' }, { _id: { $in: publishedSpaceIds } }],
   }).sort({ name: 1 });
 
   return {
@@ -620,7 +647,7 @@ export async function getStorePublicPlan(storeId: string) {
     name: store.name,
     chain: store.chain,
     type: store.type,
-    floorPlan: (store.floorPlan as unknown as FloorPlan) || null,
+    floorPlan: published ? { ...toFloorPlan(published), walls: published.objects.filter(o => o.type === 'wall').map(o => ({ position: [o.x, o.height / 2, o.z], size: [o.width, o.height, o.depth], rotationY: o.rotation })) } : null,
     spaces: spaces.map((s) => ({
       id: String(s._id),
       name: s.name,

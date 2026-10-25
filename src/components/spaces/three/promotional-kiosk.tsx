@@ -61,6 +61,7 @@ export class CanvasTextureCache {
       }
     }
     const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearFilter;
     this.cache.set(key, texture);
     return texture;
@@ -89,6 +90,7 @@ export class CanvasTextureCache {
       ctx.fillText(text, 256, 64);
     }
     const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearFilter;
     this.cache.set(key, texture);
     return texture;
@@ -113,6 +115,7 @@ export class CanvasTextureCache {
       ctx.fillText(text, 256, 64);
     }
     const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
     texture.minFilter = THREE.LinearFilter;
     this.cache.set(key, texture);
     return texture;

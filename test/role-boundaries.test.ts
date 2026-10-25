@@ -1,3 +1,5 @@
+import { StoreLayoutModel } from '@/models/StoreLayout';
+import { emptyLayout, makeObject } from '@/lib/layouts/schema';
 import { describe, expect, it, vi } from 'vitest';
 import { GUARDED, type RouteOptions, type Access } from '@/lib/http/route';
 import { Role } from '@/lib/auth/roles';
@@ -334,6 +336,7 @@ describe('Hardened Role Boundaries & Mall Management Route Access', () => {
       ];
 
       const spyStore = vi.spyOn(Store, 'findOne').mockResolvedValue(fakeStore as never);
+      const spyLayout = vi.spyOn(StoreLayoutModel, 'findOne').mockResolvedValue({ published: { ...emptyLayout(), calibrated: true, objects: [{ ...makeObject('stand', 's', 'Stand'), linkedSpaceId: String(fakeSpaces[0]._id) }] } } as never);
       const spySpaces = vi.spyOn(PromotionSpace, 'find').mockReturnValue({
         sort: () => Promise.resolve(fakeSpaces),
       } as never);
@@ -347,6 +350,7 @@ describe('Hardened Role Boundaries & Mall Management Route Access', () => {
 
       spyStore.mockRestore();
       spySpaces.mockRestore();
+      spyLayout.mockRestore();
     });
 
     it('throws 404 for non-existent or inactive store', async () => {

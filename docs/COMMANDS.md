@@ -148,3 +148,7 @@ lsof -iTCP:3000 -sTCP:LISTEN
 * [../README.md](../README.md): overview and quick start
 * [AUTH.md](AUTH.md): authentication, authorization, roles, how to add routes/roles
 * [../AGENTS.md](../AGENTS.md): rules for AI assistants and contributors
+
+## Digital twin browser verification
+
+See [DIGITAL_TWIN.md](DIGITAL_TWIN.md) for import scope, editor routes and isolated database setup. `npm run test:browser` uses installed Chrome, a separate test app on port 3100, and `thirdeye_browser_test` on local MongoDB port 27017. API E2E still defaults to Docker port 27018; an explicit ignored `.env.test.local` can select the dedicated `thirdeye_test` database. Never use the development database for either suite.

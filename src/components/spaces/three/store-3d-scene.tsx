@@ -1,8 +1,10 @@
 'use client';
 
+import { LayoutMeshes } from '@/components/layouts/layout-meshes';
+import type { StoreLayout } from '@/lib/layouts/schema';
 import { useRef, useState, useMemo, useEffect } from 'react';
 import { type ThreeEvent, useThree, useFrame } from '@react-three/fiber';
-import { OrbitControls, Environment, Lightformer, ContactShadows } from '@react-three/drei';
+import { OrbitControls, Environment, Lightformer, ContactShadows, Billboard } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   CARREFOUR_FLOOR_PLAN,
@@ -37,13 +39,16 @@ import {
 } from './promotional-kiosk';
 
 export interface Store3DSceneProps {
+  layout?: StoreLayout;
+  spaceStates?: Record<string, 'available' | 'reserved' | 'unavailable' | 'pending'>;
   plan?: FloorPlan;
   stands: Stand3D[];
   selectedStandId: string | null;
   onSelectStand: (id: string) => void;
   drawMode: boolean;
   onPlaceStand: (coords: { x: number; y: number; surfaceArea: number }) => void;
-  cameraPreset?: 'iso' | 'top' | 'front';
+  cameraPreset?: 'iso' | 'top' | 'front' | 'side' | 'focus';
+  cameraRequest?: number;
   customization?: StandCustomizationConfig;
 }
 
@@ -274,12 +279,17 @@ function CameraController({
   preset,
   selectedStandWorldPos,
   roomDepth,
+  roomWidth,
+  request,
 }: {
-  preset?: 'iso' | 'top' | 'front';
+  preset?: 'iso' | 'top' | 'front' | 'side' | 'focus';
+  request?: number;
+  roomWidth: number;
   selectedStandWorldPos?: [number, number, number] | null;
   roomDepth: number;
 }) {
-  const { camera } = useThree();
+  const { camera, controls } = useThree();
+  const orbit = controls as unknown as { target: THREE.Vector3; update: () => void } | null;
   const targetPos = useRef<THREE.Vector3 | null>(null);
   const targetLook = useRef<THREE.Vector3 | null>(null);
 
@@ -289,24 +299,33 @@ function CameraController({
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-    if (preset === 'top') {
-      targetPos.current = new THREE.Vector3(0, 34, 0.1);
+    const distance = Math.max(roomWidth, roomDepth);
+    if (preset === 'focus' && selectedStandWorldPos) {
+      targetPos.current = new THREE.Vector3(selectedStandWorldPos[0] + 4, 5.5, selectedStandWorldPos[2] + 6);
+      targetLook.current = new THREE.Vector3(selectedStandWorldPos[0], 1, selectedStandWorldPos[2]);
+    } else if (preset === 'side') {
+      targetPos.current = new THREE.Vector3(roomWidth / 2 + distance, distance * 0.35, 0);
+      targetLook.current = new THREE.Vector3(0, 1, 0);
+    } else if (preset === 'top') {
+      targetPos.current = new THREE.Vector3(0, distance * 1.6, 0.1);
       targetLook.current = new THREE.Vector3(0, 0, 0);
     } else if (preset === 'front') {
-      targetPos.current = new THREE.Vector3(0, 3.5, roomDepth / 2 + 5);
+      targetPos.current = new THREE.Vector3(0, distance * 0.2, roomDepth / 2 + distance);
       targetLook.current = new THREE.Vector3(0, 1.5, 0);
     } else {
-      targetPos.current = new THREE.Vector3(0, 16, 22);
+      targetPos.current = new THREE.Vector3(distance * 0.4, distance * 0.7, distance * 0.9);
       targetLook.current = new THREE.Vector3(0, 0.5, 0);
     }
 
     if (reducedMotion) {
       camera.position.copy(targetPos.current);
+      orbit?.target.copy(targetLook.current);
       camera.lookAt(targetLook.current);
+      orbit?.update();
       targetPos.current = null;
       targetLook.current = null;
     }
-  }, [preset, roomDepth, camera]);
+  }, [preset, roomDepth, roomWidth, camera, orbit, request, selectedStandWorldPos]);
 
   useEffect(() => {
     if (!selectedStandWorldPos) return;
@@ -327,17 +346,27 @@ function CameraController({
 
     if (reducedMotion) {
       camera.position.copy(targetPos.current);
+      orbit?.target.copy(targetLook.current);
       camera.lookAt(targetLook.current);
+      orbit?.update();
       targetPos.current = null;
       targetLook.current = null;
     }
-  }, [selectedStandWorldPos, camera]);
+  }, [selectedStandWorldPos, camera, orbit]);
 
-  useFrame(() => {
-    if (!targetPos.current) return;
-    camera.position.lerp(targetPos.current, 0.08);
-    if (camera.position.distanceTo(targetPos.current) < 0.1) {
+  useFrame((_, delta) => {
+    if (!targetPos.current || !targetLook.current) return;
+    const blend = 1 - Math.exp(-6 * delta);
+    camera.position.lerp(targetPos.current, blend);
+    orbit?.target.lerp(targetLook.current, blend);
+    camera.lookAt(orbit?.target ?? targetLook.current);
+    orbit?.update();
+    if (camera.position.distanceTo(targetPos.current) < 0.01) {
+      camera.position.copy(targetPos.current);
+      orbit?.target.copy(targetLook.current);
+      orbit?.update();
       targetPos.current = null;
+      targetLook.current = null;
     }
   });
 
@@ -345,6 +374,8 @@ function CameraController({
 }
 
 export function Store3DScene({
+  layout,
+  spaceStates,
   plan = CARREFOUR_FLOOR_PLAN,
   stands,
   selectedStandId,
@@ -352,6 +383,7 @@ export function Store3DScene({
   drawMode,
   onPlaceStand,
   cameraPreset,
+  cameraRequest,
   customization,
 }: Store3DSceneProps) {
   const [hoveredFloor, setHoveredFloor] = useState<[number, number] | null>(null);
@@ -359,10 +391,12 @@ export function Store3DScene({
 
   const selectedStand = stands.find((s) => s.id === selectedStandId);
   const selectedStandWorldPos = useMemo(() => {
+    const object = layout?.objects.find(o => o.id === selectedStandId);
+    if (object) return [object.x, 0, object.z] as [number, number, number];
     if (!selectedStand?.floorSpot) return null;
     const pt = floorSpotToWorld(plan, selectedStand.floorSpot);
     return [pt.x, pt.y, pt.z] as [number, number, number];
-  }, [selectedStand, plan]);
+  }, [selectedStand, plan, layout, selectedStandId]);
 
   const textureCache = useMemo(() => new CanvasTextureCache(), []);
 
@@ -425,6 +459,7 @@ export function Store3DScene({
     }
 
     const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
     map.wrapS = THREE.RepeatWrapping;
     map.wrapT = THREE.RepeatWrapping;
     map.repeat.set(plan.widthM / 2, plan.depthM / 2);
@@ -440,11 +475,12 @@ export function Store3DScene({
   // Clean up WebGL textures on unmount to prevent GPU memory leaks
   useEffect(() => {
     return () => {
-      textureCache.disposeAll();
       floorTextures.map.dispose();
       floorTextures.roughnessMap.dispose();
     };
-  }, [textureCache, floorTextures]);
+  }, [floorTextures]);
+
+  useEffect(() => () => textureCache.disposeAll(), [textureCache]);
 
   const handleFloorClick = (e: ThreeEvent<MouseEvent>) => {
     if (!drawMode) return;
@@ -468,6 +504,8 @@ export function Store3DScene({
         preset={cameraPreset}
         selectedStandWorldPos={selectedStandWorldPos}
         roomDepth={plan.depthM}
+        roomWidth={plan.widthM}
+        request={cameraRequest}
       />
 
       {/* Smooth Orbit Navigation */}
@@ -475,9 +513,9 @@ export function Store3DScene({
         ref={controlsRef}
         makeDefault
         minDistance={8}
-        maxDistance={50}
+        maxDistance={Math.max(50, plan.widthM * 3, plan.depthM * 3)}
         maxPolarAngle={Math.PI / 2.05} // prevent going under floor
-        minPolarAngle={Math.PI / 8}
+        minPolarAngle={0}
         target={[0, 0.5, 0]}
         enableDamping
         dampingFactor={0.06}
@@ -581,12 +619,13 @@ export function Store3DScene({
         receiveShadow
         onClick={handleFloorClick}
         onPointerMove={handleFloorPointerMove}
+        onPointerOut={() => setHoveredFloor(null)}
       >
         <planeGeometry args={[plan.widthM, plan.depthM]} />
         <meshStandardMaterial
           map={floorTextures.map}
           roughnessMap={floorTextures.roughnessMap}
-          roughness={0.22}
+          roughness={0.8}
           metalness={0.06}
         />
       </mesh>
@@ -660,6 +699,7 @@ export function Store3DScene({
         </group>
       )}
 
+      {layout && <LayoutMeshes spaceStates={spaceStates} layout={layout} selected={selectedStandId} onSelect={onSelectStand} />}
       {/* Render Stands on Floor */}
       {stands.map((stand) => {
         const [x, y, z] = floorSpotToWorld(plan, stand.floorSpot);
@@ -674,7 +714,10 @@ export function Store3DScene({
         );
 
         return (
-          <group key={stand.id} position={[x, y, z]}>
+          <group key={stand.id} position={[x, y, z]} onClick={(event) => {
+            event.stopPropagation();
+            if (!drawMode) onSelectStand(stand.id);
+          }}>
             {/* Ground Stand Footprint / Highlight Pad */}
             <mesh
               rotation={[-Math.PI / 2, 0, 0]}
@@ -727,9 +770,9 @@ export function Store3DScene({
               />
             )}
 
-            {/* Floating Billboard Label Badge */}
+            {/* Keep labels readable from every camera angle. */}
+            <Billboard position={[0, isSelected ? 3.3 : 2.2, 0]}>
             <mesh
-              position={[0, isSelected ? 3.3 : 2.2, 0]}
               onClick={(e) => {
                 e.stopPropagation();
                 onSelectStand(stand.id);
@@ -738,6 +781,7 @@ export function Store3DScene({
               <planeGeometry args={[2.5, 0.98]} />
               <meshBasicMaterial map={badgeTexture} transparent />
             </mesh>
+            </Billboard>
           </group>
         );
       })}

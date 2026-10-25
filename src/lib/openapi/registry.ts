@@ -1,3 +1,5 @@
+import * as storeLayout from '@/app/api/stores/mine/layout/route';
+import * as publicLayout from '@/app/api/marketplace/stores/[id]/layout/route';
 // Every documented route module and its URL. Add new route files here (test/routes.test.ts fails if one is missing).
 // openapi.json and docs are left out on purpose: they are generated from this list.
 import * as health from '@/app/api/health/route';
@@ -32,6 +34,8 @@ import * as bookingsCalendar from '@/app/api/bookings/calendar/route';
 import * as marketplaceStoresPlan from '@/app/api/marketplace/stores/[id]/plan/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
+  { path: '/api/stores/mine/layout', module: storeLayout },
+  { path: '/api/marketplace/stores/[id]/layout', module: publicLayout },
   { path: '/api/health', module: health },
   { path: '/api/auth/register', module: register },
   { path: '/api/auth/login', module: login },

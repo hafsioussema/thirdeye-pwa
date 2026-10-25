@@ -18,8 +18,7 @@ import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import type { FloorPlan } from '@/lib/spaces/floor-plan';
-import { Store3DStudio } from './three/store-3d-studio';
+import { LayoutEditor } from '@/components/layouts/layout-editor';
 
 interface StoreData {
   id: string;
@@ -278,12 +277,10 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
       </div>
 
       {viewMode === '3D' ? (
-        <Store3DStudio
+        <LayoutEditor
           storeId={store.id}
-          storeName={store.name}
-          initialFloorPlan={(store.floorPlan as unknown as FloorPlan) || undefined}
-          initialZones={zones}
-          initialSpaces={spaces}
+          zones={zones}
+          spaces={spaces}
           onSpacesUpdated={() => {
             // Re-fetch spaces if updated from 3D studio
             fetch('/api/spaces')

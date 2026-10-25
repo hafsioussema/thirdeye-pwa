@@ -1,3 +1,6 @@
+import Link from 'next/link';
+import { getTranslations } from 'next-intl/server';
+import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/app/page-header';
 import { SpacesView } from '@/components/spaces/spaces-view';
 import { requireRole } from '@/lib/auth/server';
@@ -14,6 +17,7 @@ export const instant = false;
 export const metadata = { title: 'Gestion des espaces' };
 
 export default async function EspacesPage() {
+  const t = await getTranslations('Twin');
   const user = await requireRole([Role.HYPERMARKET], { next: '/app/espaces' });
   await connectDb();
 
@@ -29,6 +33,7 @@ export default async function EspacesPage() {
         title="Gestion des espaces promotionnels"
         lead="Organisez vos zones, stands, dimensions et publiez vos disponibilités pour les marques."
       />
+      <Button asChild><Link href="/app/espaces/atelier">{t('title')}</Link></Button>
       <SpacesView
         initialStore={store}
         initialZones={zones}

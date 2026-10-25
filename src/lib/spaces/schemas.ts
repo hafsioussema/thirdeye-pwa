@@ -190,9 +190,10 @@ export const standCustomizationSchema = z.strictObject({
 });
 
 export const createBookingBody = z.strictObject({
+  offerId: z.string().regex(/^[0-9a-f]{24}$/i).optional(),
   spaceId: z.string().regex(/^[0-9a-f]{24}$/i),
-  startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
-  endsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
+  startsAt: z.iso.date(),
+  endsAt: z.iso.date(),
   activityType: z.enum(ALLOWED_ACTIVITIES),
   proposedDailyRate: z.number().min(1),
   notes: z.string().max(500).optional(),
@@ -205,8 +206,8 @@ export const respondBookingBody = z.strictObject({
   counterDailyRate: z.number().min(1).optional(),
   counterDates: z
     .strictObject({
-      startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
-      endsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
+      startsAt: z.iso.date(),
+      endsAt: z.iso.date(),
     })
     .optional(),
   cancellationReason: z.string().min(1).max(300).optional(),
@@ -218,8 +219,8 @@ export const counterBookingBody = z.strictObject({
   counterDailyRate: z.number().min(1).optional(),
   counterDates: z
     .strictObject({
-      startsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
-      endsAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'YYYY-MM-DD expected'),
+      startsAt: z.iso.date(),
+      endsAt: z.iso.date(),
     })
     .optional(),
   cancellationReason: z.string().min(1).max(300).optional(),
