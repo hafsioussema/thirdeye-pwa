@@ -16,6 +16,7 @@ import { dayString } from '../teams/days';
 import { agreementIdOf, CONTRACT_CHAIN, judgeAgreement, signAgreementTypedData } from './agreement';
 import { contractAddress, readAgreement, registerAgreement, submitSignature, toPrivateKey } from './chain';
 import { buildContractPdf } from './contract-pdf';
+import { issueInvoice } from './invoices';
 import { HYPERMARKET_WALLETS_ARE_SAMPLE, hypermarketWallets } from './marketplace';
 import { openFile, readFile, saveFile } from './receipt-store';
 import type { ContractVerification, ContractView } from './schemas';
@@ -237,7 +238,9 @@ export async function signContract(company: Principal, id: string, contractId: s
 
   const fresh = (await CampaignContract.findById(row._id).lean())!;
   await signAsSampleHypermarket(fresh, address);
-  return toContract((await CampaignContract.findById(row._id).lean())!, campaign.name);
+  const signed = (await CampaignContract.findById(row._id).lean())!;
+  await issueInvoice(signed); // BF-22: once both have signed
+  return toContract(signed, campaign.name);
 }
 
 /**

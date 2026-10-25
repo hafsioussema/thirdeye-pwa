@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import type { Principal } from "@/lib/auth/principal";
 import { contractCounts } from "@/lib/campaigns/contracts";
 import { spendingOf } from "@/lib/campaigns/expenses";
+import { financeSummary, listInvoices } from "@/lib/campaigns/invoices";
 import { listCampaigns } from "@/lib/campaigns/service";
 import { syncSpaces } from "@/lib/campaigns/spaces";
 import { isEngaged, percentOf, sumTnd } from "@/lib/campaigns/types";
@@ -28,7 +29,8 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
   const spent = sumTnd(engaged.map((c) => c.spent));
   const remaining = sumTnd([budget, -spent]);
   const share = percentOf(spent, budget);
-  const [spending, counts] = await Promise.all([spendingOf(user, engaged.map((c) => c.id)), contractCounts(user)]);
+  const [spending, counts, invoices] = await Promise.all([spendingOf(user, engaged.map((c) => c.id)), contractCounts(user), listInvoices(user)]);
+  const finance = financeSummary(invoices);
   const todayStr = dayString(today());
   const active = engaged.filter((c) => c.status === "active").length;
 
@@ -66,7 +68,7 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
           <DashboardCampaigns campaigns={engaged} today={todayStr} />
         </div>
         <div className="grid min-w-0 gap-4">
-          <DashboardTodo campaigns={engaged} toSign={counts.to_sign + counts.hypermarket_signed} pending={counts.pending} today={todayStr} />
+          <DashboardTodo campaigns={engaged} toSign={counts.to_sign + counts.hypermarket_signed} pending={counts.pending} finance={finance} today={todayStr} />
           <SpendCategoryCard spending={spending} />
         </div>
       </div>

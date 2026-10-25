@@ -40,6 +40,9 @@ import * as campaignContract from '@/app/api/campaigns/[id]/contracts/[contractI
 import * as campaignContractPdf from '@/app/api/campaigns/[id]/contracts/[contractId]/pdf/route';
 import * as campaignContractSign from '@/app/api/campaigns/[id]/contracts/[contractId]/sign/route';
 import * as campaignContractVerify from '@/app/api/campaigns/[id]/contracts/[contractId]/verify/route';
+import * as campaignInvoices from '@/app/api/campaigns/[id]/invoices/route';
+import * as campaignInvoicePayments from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/route';
+import * as campaignInvoicePayment from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/route';
 import * as campaignInsight from '@/app/api/campaigns/[id]/forecast/insight/route';
 import * as storesMine from '@/app/api/stores/mine/route';
 import * as storesMineFloorPlan from '@/app/api/stores/mine/floor-plan/route';
@@ -114,6 +117,9 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]/contracts/[contractId]/pdf', module: campaignContractPdf },
   { path: '/api/campaigns/[id]/contracts/[contractId]/sign', module: campaignContractSign },
   { path: '/api/campaigns/[id]/contracts/[contractId]/verify', module: campaignContractVerify },
+  { path: '/api/campaigns/[id]/invoices', module: campaignInvoices },
+  { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments', module: campaignInvoicePayments },
+  { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]', module: campaignInvoicePayment },
   { path: '/api/campaigns/[id]/forecast/insight', module: campaignInsight },
   { path: '/api/stores/mine', module: storesMine },
   { path: '/api/stores/mine/floor-plan', module: storesMineFloorPlan },

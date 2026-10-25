@@ -166,7 +166,9 @@
       "todoOver": "{name} : budget dépassé",
       "todoWarning": "{name} : {percent} % du budget utilisé",
       "todoAhead": "{name} : dépense plus rapide que le calendrier",
-      "todoPending": "{count, plural, one {Un stand attend la réponse d'un hypermarché} other {# stands attendent la réponse d'un hypermarché}}"
+      "todoPending": "{count, plural, one {Un stand attend la réponse d'un hypermarché} other {# stands attendent la réponse d'un hypermarché}}",
+      "todoOverdueInvoices": "{count, plural, one {Une facture est en retard} other {# factures sont en retard}} : {amount}",
+      "todoOpenInvoices": "{count, plural, one {Une facture à payer} other {# factures à payer}} : {amount}"
     },
     "progress": {
       "startsIn": "Commence dans {days, plural, one {# jour} other {# jours}}"
@@ -499,7 +501,74 @@
       },
       "empty": "Aucun contrat ici. Réservez un stand depuis une campagne : son contrat apparaîtra aussitôt."
     },
-    "listBudget": "{spent} sur {budget} · {percent} %"
+    "listBudget": "{spent} sur {budget} · {percent} %",
+    "invoices": {
+      "title": "Factures",
+      "lead": "Une facture par contrat signé par les deux parties, à payer sous 15 jours.",
+      "empty": "Aucune facture pour l'instant. Elle est créée dès qu'un contrat est signé par les deux parties.",
+      "campaign": "Campagne : {name}",
+      "status": {
+        "unpaid": "À payer",
+        "partial": "Partiellement payée",
+        "paid": "Payée",
+        "overdue": "En retard"
+      },
+      "paidOf": "{paid} payés · {percent} %",
+      "dates": "Émise le {issued} · échéance le {due}",
+      "paymentsCount": "{count, plural, one {# paiement} other {# paiements}}",
+      "record": "Enregistrer un paiement",
+      "recordTitle": "Paiement de la facture {number}",
+      "left": "Reste à payer : {amount}",
+      "amount": "Montant en TND *",
+      "paidOn": "Date du paiement *",
+      "method": "Moyen de paiement *",
+      "methods": {
+        "virement": "Virement",
+        "cheque": "Chèque",
+        "carte": "Carte bancaire",
+        "especes": "Espèces"
+      },
+      "reference": "Référence",
+      "referenceHint": "Numéro de virement ou de chèque.",
+      "save": "Enregistrer le paiement",
+      "remove": "Supprimer le paiement du {date}",
+      "removeConfirm": "Supprimer",
+      "seeCampaign": "Voir la campagne",
+      "errors": {
+        "amount": "Indiquez un montant supérieur à 0, au plus {remaining}.",
+        "paidOn": "Indiquez une date d'aujourd'hui ou passée.",
+        "changed": "La facture a changé entre-temps. La page est actualisée."
+      }
+    },
+    "payments": {
+      "title": "Paiements",
+      "lead": "Vos factures de location de stands, leurs paiements et votre historique financier.",
+      "label": "Résumé financier",
+      "toPay": "Reste à payer",
+      "openCount": "{count, plural, =0 {Aucune facture ouverte} one {# facture ouverte} other {# factures ouvertes}}",
+      "overdue": "En retard",
+      "overdueCount": "{count, plural, =0 {Aucune facture en retard} one {# facture en retard} other {# factures en retard}}",
+      "paidThisMonth": "Payé ce mois-ci",
+      "views": {
+        "label": "Affichage",
+        "invoices": "Factures",
+        "history": "Historique financier"
+      },
+      "filters": {
+        "label": "Filtrer les factures",
+        "open": "À payer",
+        "overdue": "En retard",
+        "paid": "Payées",
+        "all": "Toutes"
+      },
+      "noMatch": "Aucune facture ici.",
+      "historyEmpty": "Aucun paiement enregistré pour l'instant.",
+      "colDate": "Date",
+      "colInvoice": "Facture",
+      "colFor": "Objet",
+      "colMethod": "Moyen",
+      "colAmount": "Montant"
+    }
   },
   "Common": {
     "skipToContent": "Aller au contenu",

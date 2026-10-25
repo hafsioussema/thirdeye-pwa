@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRealDay } from '../teams/days';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
+import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, INVOICE_STATUSES, PAYMENT_METHODS, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 
@@ -310,6 +310,38 @@ export const contractVerificationResponse = z.object({
   checkedAt: z.string(),
 });
 
+// Invoices and payments (BF-22 to 26).
+
+export const invoiceParams = z.strictObject({ id: objectId, invoiceId: objectId });
+export const paymentParams = z.strictObject({ id: objectId, invoiceId: objectId, paymentId: objectId });
+
+/** BF-24: a payment against an invoice; never more than what is left to pay (checked in the service). */
+export const recordPaymentBody = z.strictObject({
+  amount: dinars.describe('Amount paid in TND'),
+  paidOn: day.describe('Day of the payment; today or earlier'),
+  method: z.enum(PAYMENT_METHODS),
+  reference: z.string().trim().min(1).max(60).optional().describe('Transfer or cheque number'),
+});
+
+const paymentView = z.object({ id: z.string(), amount: z.number(), paidOn: z.string(), method: z.enum(PAYMENT_METHODS), reference: z.string().nullable() });
+
+export const invoiceResponse = z.object({
+  id: z.string(),
+  campaignId: z.string(),
+  contractId: z.string(),
+  number: z.string().describe('FAC-YYYY-NNNN'),
+  amount: z.number(),
+  paid: z.number(),
+  remaining: z.number(),
+  status: z.enum(INVOICE_STATUSES).describe('Derived: overdue once the due day has passed with something left to pay'),
+  issuedOn: z.string(),
+  dueOn: z.string(),
+  terms: z.object({ campaignName: z.string(), client: z.string(), standName: z.string(), storeName: z.string(), city: z.string(), from: z.string(), to: z.string() }),
+  payments: z.array(paymentView).describe('Newest first'),
+});
+
+export const paymentHistoryEntry = paymentView.extend({ invoiceId: z.string(), campaignId: z.string(), number: z.string(), campaignName: z.string(), standName: z.string() });
+
 // Shared with client components (this file has no server-only imports).
 export type CampaignView = z.infer<typeof campaignResponse>;
 export type ExpenseView = z.infer<typeof expenseResponse>;
@@ -330,3 +362,6 @@ export type NeedsInput = z.infer<typeof needs>;
 export type IdeasBody = z.infer<typeof ideasBody>;
 export type ContractView = z.infer<typeof contractResponse>;
 export type ContractVerification = z.infer<typeof contractVerificationResponse>;
+export type InvoiceView = z.infer<typeof invoiceResponse>;
+export type PaymentHistoryEntry = z.infer<typeof paymentHistoryEntry>;
+export type RecordPaymentBody = z.infer<typeof recordPaymentBody>;

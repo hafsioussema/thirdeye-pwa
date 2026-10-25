@@ -1,22 +1,32 @@
-import { ChevronRight, CircleAlert, CircleCheck, Clock, FileSignature, TrendingUp, TriangleAlert } from "lucide-react";
+import { ChevronRight, CircleAlert, CircleCheck, Clock, FileSignature, Receipt, TrendingUp, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { Card } from "@/components/ui/card";
 import type { CampaignView } from "@/lib/campaigns/schemas";
 import { alertFor, isAheadOfPace, percentOf, timeProgress } from "@/lib/campaigns/types";
 import { cn } from "@/lib/utils";
+import { formatTnd } from "./format";
 
 type Item = { key: string; href: string; text: string; tone: "danger" | "warning" | "info"; icon: React.ReactNode };
 
 const toneClass = { danger: "text-danger", warning: "text-warning", info: "text-info" } as const;
 
 /**
- * What needs the brand's attention, most urgent first: contracts to sign, budgets over or near their limit, spending
- * running ahead of the calendar, stands waiting for a hypermarket. Every item says why (text + icon) and links to it.
+ * What needs the brand's attention, most urgent first: overdue invoices, contracts to sign, budgets over or near their
+ * limit, spending running ahead of the calendar, invoices to pay, stands waiting for a hypermarket. Every item says
+ * why (text + icon) and links to it.
  */
-export function DashboardTodo({ campaigns, toSign, pending, today }: { campaigns: CampaignView[]; toSign: number; pending: number; today: string }) {
+export function DashboardTodo({ campaigns, toSign, pending, finance, today }: {
+  campaigns: CampaignView[]; toSign: number; pending: number; today: string;
+  finance: { overdue: number; overdueCount: number; toPay: number; openCount: number };
+}) {
   const t = useTranslations("Campaigns.dashboard");
   const items: Item[] = [];
+  if (finance.overdueCount > 0) {
+    items.push({ key: "overdue-invoices", href: "/app/paiements?filter=overdue", text: t("todoOverdueInvoices", { count: finance.overdueCount, amount: formatTnd(finance.overdue) }), tone: "danger", icon: <Receipt /> });
+  } else if (finance.openCount > 0) {
+    items.push({ key: "open-invoices", href: "/app/paiements", text: t("todoOpenInvoices", { count: finance.openCount, amount: formatTnd(finance.toPay) }), tone: "info", icon: <Receipt /> });
+  }
   if (toSign > 0) items.push({ key: "sign", href: "/app/contrats?filter=open", text: t("contractsToSign", { count: toSign }), tone: "warning", icon: <FileSignature /> });
   for (const c of campaigns) {
     const percent = percentOf(c.spent, c.budget);
