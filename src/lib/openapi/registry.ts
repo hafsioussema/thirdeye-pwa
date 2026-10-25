@@ -1,3 +1,6 @@
+import * as catalogStores from '@/app/api/stores/catalog/route';
+import * as storeLayout from '@/app/api/stores/mine/layout/route';
+import * as publicLayout from '@/app/api/marketplace/stores/[id]/layout/route';
 // Every documented route module and its URL. Add new route files here (test/routes.test.ts fails if one is missing).
 // openapi.json and docs are left out on purpose: they are generated from this list.
 import * as health from '@/app/api/health/route';
@@ -19,8 +22,19 @@ import * as teamsAssignmentById from '@/app/api/teams/assignments/[id]/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
-import * as teamsInspections from '@/app/api/teams/inspections/route';
+import * as storesMine from '@/app/api/stores/mine/route';
+import * as storesMineFloorPlan from '@/app/api/stores/mine/floor-plan/route';
 import * as stores from '@/app/api/stores/route';
+import * as spacesZones from '@/app/api/spaces/zones/route';
+import * as spaces from '@/app/api/spaces/route';
+import * as spacesId from '@/app/api/spaces/[id]/route';
+import * as marketplaceOffers from '@/app/api/marketplace/offers/route';
+import * as bookings from '@/app/api/bookings/route';
+import * as bookingsRespond from '@/app/api/bookings/[id]/respond/route';
+import * as bookingsCounter from '@/app/api/bookings/[id]/counter/route';
+import * as bookingsCalendar from '@/app/api/bookings/calendar/route';
+import * as marketplaceStoresPlan from '@/app/api/marketplace/stores/[id]/plan/route';
+import * as teamsInspections from '@/app/api/teams/inspections/route';
 import * as storesSearch from '@/app/api/stores/search/route';
 import * as storeById from '@/app/api/stores/[id]/route';
 import * as storeScan from '@/app/api/stores/[id]/scan/route';
@@ -42,6 +56,8 @@ import * as logisticsGeocodeReverse from '@/app/api/logistics/geocode/reverse/ro
 import * as logisticsSnapshot from '@/app/api/logistics/snapshot/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
+  { path: '/api/stores/mine/layout', module: storeLayout },
+  { path: '/api/marketplace/stores/[id]/layout', module: publicLayout },
   { path: '/api/health', module: health },
   { path: '/api/auth/register', module: register },
   { path: '/api/auth/login', module: login },
@@ -61,8 +77,20 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
-  { path: '/api/teams/inspections', module: teamsInspections },
+  { path: '/api/stores/mine', module: storesMine },
+  { path: '/api/stores/mine/floor-plan', module: storesMineFloorPlan },
   { path: '/api/stores', module: stores },
+  { path: '/api/stores/catalog', module: catalogStores },
+  { path: '/api/spaces/zones', module: spacesZones },
+  { path: '/api/spaces', module: spaces },
+  { path: '/api/spaces/[id]', module: spacesId },
+  { path: '/api/marketplace/offers', module: marketplaceOffers },
+  { path: '/api/marketplace/stores/[id]/plan', module: marketplaceStoresPlan },
+  { path: '/api/bookings', module: bookings },
+  { path: '/api/bookings/[id]/respond', module: bookingsRespond },
+  { path: '/api/bookings/[id]/counter', module: bookingsCounter },
+  { path: '/api/bookings/calendar', module: bookingsCalendar },
+  { path: '/api/teams/inspections', module: teamsInspections },
   { path: '/api/stores/search', module: storesSearch },
   { path: '/api/stores/[id]', module: storeById },
   { path: '/api/stores/[id]/scan', module: storeScan },

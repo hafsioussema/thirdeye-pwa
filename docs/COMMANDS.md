@@ -40,6 +40,7 @@ The phone opens the Mac by its **local name**, which does not change when the Wi
 | Command | What it does |
 |---|---|
 | `npm test` | Unit tests, no database. Includes the check that every API route is guarded and documented |
+| `npm run test:offline` | Chrome production offline checks on port 3100 using isolated `thirdeye_browser_test` on local MongoDB port 27017 |
 | `npm run test:watch` | Unit tests in watch mode |
 | `npm run test:e2e` | End-to-end tests against the `thirdeye_test` MongoDB database (`docker compose up -d mongo` first). They **delete all users/sessions** in that database |
 | `npx vitest run --config ./vitest.config.e2e.mts -t "hires an applicant"` | Run e2e tests whose name matches |
@@ -160,3 +161,7 @@ lsof -iTCP:3000 -sTCP:LISTEN
 * [../README.md](../README.md): overview and quick start
 * [AUTH.md](AUTH.md): authentication, authorization, roles, how to add routes/roles
 * [../AGENTS.md](../AGENTS.md): rules for AI assistants and contributors
+
+## Digital twin browser verification
+
+See [DIGITAL_TWIN.md](DIGITAL_TWIN.md) for import scope, editor routes and isolated database setup. `npm run test:browser` uses installed Chrome, a separate test app on port 3100, and `thirdeye_browser_test` on local MongoDB port 27017. API E2E still defaults to Docker port 27018; an explicit ignored `.env.test.local` can select the dedicated `thirdeye_test` database. Never use the development database for either suite.

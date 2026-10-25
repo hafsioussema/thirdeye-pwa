@@ -3,15 +3,16 @@
 // fresh and must not outlive logout. The two offline pages are the exception: they hold no data (the offline
 // logistics page reads the copy the app keeps on the phone, removed at logout). Bump VERSION to drop old caches
 // (and to re-download the offline logistics page after a deploy).
-const VERSION = "v9";
+const VERSION = "v10";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const OFFLINE_URL = "/offline";
+const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
 
 /** The offline logistics page must work with no network at all: keep the scripts and styles it names too. */
-async function precacheLogistics(shell) {
-  const html = await (await shell.match(OFFLINE_LOGISTICS)).text();
+async function precacheLogistics(shell, path = OFFLINE_LOGISTICS) {
+  const html = await (await shell.match(path)).text();
   const assets = new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) ?? []);
   await (await caches.open(STATIC_CACHE)).addAll([...assets]);
 }
@@ -23,6 +24,7 @@ self.addEventListener("install", (event) => {
       .then(async (cache) => {
         await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
         // Never blocks the install: without it, logistics offline falls back to the plain offline page.
+        await cache.add(OFFLINE_PLANS).then(() => precacheLogistics(cache, OFFLINE_PLANS));
         await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
       })
       .then(() => self.skipWaiting()),
@@ -49,6 +51,9 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(async () => {
+        const plans = await caches.match(OFFLINE_PLANS);
+        if (plans && url.pathname === OFFLINE_PLANS) return plans;
+        if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
         const logistics = await caches.match(OFFLINE_LOGISTICS);
         if (logistics && url.pathname === OFFLINE_LOGISTICS) return logistics;
         if (logistics && url.pathname.startsWith("/app/logistique")) {

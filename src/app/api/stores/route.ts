@@ -1,17 +1,24 @@
-import { z } from 'zod';
 import { Role } from '@/lib/auth/roles';
+import { createStoreBody, storeResponse as catalogStoreResponse } from '@/lib/stores/schemas';
+import { createStore } from '@/lib/stores/service';
+import { z } from 'zod';
 import { created, route } from '@/lib/http/route';
-import { createStoreBody, storeResponse } from '@/lib/stores/schemas';
-import { createStore, listStores } from '@/lib/stores/service';
+import { storeResponse } from '@/lib/spaces/schemas';
+import { listStores } from '@/lib/spaces/service';
+
+const listStoresQuery = z.strictObject({
+  city: z.string().max(100).optional(),
+});
 
 export const GET = route(
   {
-    summary: 'The shared store catalog',
-    description: 'Every store any Project Manager added from the map, by name, with its 3D scan when there is one. Teams and visits are not part of it.',
-    access: [Role.PROJECT_MANAGER],
+    summary: 'List active stores / hypermarkets',
+    description: 'Returns all registered stores with optional city filtering.',
+    access: 'public',
+    query: listStoresQuery,
     response: z.array(storeResponse),
   },
-  async ({ user }) => listStores(user),
+  async ({ query }) => listStores(query),
 );
 
 export const POST = route(
@@ -20,7 +27,7 @@ export const POST = route(
     description: 'A store found on the map (name, pin, optional building outline and OpenStreetMap reference). 409 `STORE_EXISTS` if the same store (name and pin) is already there.',
     access: [Role.PROJECT_MANAGER],
     body: createStoreBody,
-    response: storeResponse,
+    response: catalogStoreResponse,
     status: 201,
   },
   async ({ user, body }) => created(await createStore(user, body)),

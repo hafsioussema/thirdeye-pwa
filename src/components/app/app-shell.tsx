@@ -1,5 +1,6 @@
 "use client";
 
+import { clearPlanStorage } from '@/lib/layouts/offline';
 import { Bell, LogOut, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -29,6 +30,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
+    await clearPlanStorage().catch(() => {});
     clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
     router.replace("/connexion");
   }
