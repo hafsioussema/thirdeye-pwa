@@ -15,8 +15,8 @@ import { formatDay, formatTnd } from "./format";
 const tone = { pending: "warning", negotiating: "info", accepted: "success", refused: "danger", cancelled: "neutral" } as const;
 const icon = { pending: <Clock />, negotiating: <Handshake />, accepted: <CircleCheck />, refused: <CircleX />, cancelled: <Ban /> };
 
-/** One stand booked for the campaign. Cancelling asks for a second tap. On sample data, the hypermarket's answer can be played. */
-export function SpaceItem({ campaignId, space: s, readOnly, sample }: { campaignId: string; space: SpaceView; readOnly: boolean; sample: boolean }) {
+/** One stand booked for the campaign. Cancelling asks for a second tap; a counter-offer is answered in the marketplace. */
+export function SpaceItem({ campaignId, space: s, readOnly }: { campaignId: string; space: SpaceView; readOnly: boolean }) {
   const t = useTranslations("Campaigns");
   const router = useRouter();
   const [confirming, setConfirming] = React.useState(false);
@@ -25,7 +25,6 @@ export function SpaceItem({ campaignId, space: s, readOnly, sample }: { campaign
   const [, startTransition] = React.useTransition();
   const base = `/api/campaigns/${campaignId}/spaces/${s.id}`;
   const open = OPEN_SPACE_STATUSES.includes(s.status);
-  const waiting = s.status === "pending" || s.status === "negotiating";
 
   async function run(path: string, body?: unknown) {
     setBusy(true);
@@ -68,16 +67,6 @@ export function SpaceItem({ campaignId, space: s, readOnly, sample }: { campaign
             <>
               {s.status === "negotiating" && (
                 <Button asChild size="sm"><Link href="/app/reservations"><Handshake />{t("spaces.answerCounter")}<span className="sr-only">: {s.stand.name}</span></Link></Button>
-              )}
-              {sample && waiting && (
-                <>
-                  <Button variant="outline" size="sm" onClick={() => run(`${base}/simulate`, { decision: "accepted" })} disabled={busy} aria-busy={busy}>
-                    {t("spaces.simulateAccept")}<span className="sr-only">: {s.stand.name}</span>
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => run(`${base}/simulate`, { decision: "refused" })} disabled={busy}>
-                    {t("spaces.simulateRefuse")}<span className="sr-only">: {s.stand.name}</span>
-                  </Button>
-                </>
               )}
               <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setConfirming(true)}>
                 {t("spaces.cancel")}<span className="sr-only">: {s.stand.name}</span>

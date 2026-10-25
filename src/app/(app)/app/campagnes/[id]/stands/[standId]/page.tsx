@@ -7,7 +7,6 @@ import { BookStandForm } from "@/components/campaigns/book-stand-form";
 import { formatTnd } from "@/components/campaigns/format";
 import { useStandFacts } from "@/components/campaigns/stand-card";
 import { View3dButton } from "@/components/campaigns/view-3d-button";
-import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
@@ -55,7 +54,6 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]/st
       </Link>
 
       <PageHeader className="mb-0" title={s.name} lead={`${s.storeName} · ${s.city}`} action={<View3dButton url={s.view3dUrl} standName={s.name} />} />
-      {detail.sample && <Badge tone="info" className="justify-self-start">{t("stands.sample")}</Badge>}
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="grid content-start gap-4 p-4 sm:p-6">

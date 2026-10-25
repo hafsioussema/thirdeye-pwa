@@ -3,12 +3,10 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { ContractCard } from "@/components/campaigns/contract-card";
-import { Badge } from "@/components/ui/badge";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { contractsConfigured } from "@/lib/campaigns/chain";
 import { type ContractFilter, listContracts } from "@/lib/campaigns/contracts";
-import { MARKETPLACE_IS_SAMPLE } from "@/lib/campaigns/marketplace";
 import { syncSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { cn } from "@/lib/utils";
@@ -33,9 +31,6 @@ export default async function Page({ searchParams }: PageProps<"/app/contrats">)
   return (
     <div className="grid max-w-6xl gap-6">
       <PageHeader className="mb-0" title={t("title")} lead={t("lead")} />
-      {MARKETPLACE_IS_SAMPLE && (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"><Badge tone="info">{t("sampleBadge")}</Badge>{t("sample")}</p>
-      )}
 
       <nav aria-label={t("filters.label")}>
         <ul className="flex flex-wrap gap-2">

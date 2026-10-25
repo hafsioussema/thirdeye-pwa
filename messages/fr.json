@@ -197,9 +197,6 @@
       "cancelQuestion": "Annuler cette réservation ?",
       "cancelConfirm": "Oui, annuler",
       "keep": "Garder",
-      "simulateAccept": "Simuler l'acceptation (exemple)",
-      "simulateRefuse": "Simuler le refus (exemple)",
-      "simulateHint": "Données d'exemple : ces boutons jouent la réponse de l'hypermarché en attendant la vraie marketplace.",
       "failedNotice": "{count, plural, one {Un stand n'a pas pu être demandé} other {# stands n'ont pas pu être demandés}} : déjà réservé ou indisponible. Réservez un autre stand ci-dessous.",
       "answerCounter": "Répondre à la contre-proposition"
     },
@@ -207,8 +204,6 @@
       "titleFor": "Réserver un stand : {name}",
       "lead": "Stands qui acceptent les campagnes de type {type}, libres du {from} au {to}.",
       "back": "Retour à la campagne",
-      "sample": "Données d'exemple",
-      "sampleNote": "Ces stands sont des exemples, en attendant la marketplace des hypermarchés.",
       "filters": "Filtres",
       "city": "Ville",
       "maxPrice": "Prix maximum par jour (TND)",
@@ -490,9 +485,7 @@
         "signed": "Signés",
         "all": "Tous"
       },
-      "empty": "Aucun contrat ici. Réservez un stand depuis une campagne : son contrat apparaîtra aussitôt.",
-      "sample": "Les hypermarchés et leurs signatures sont des exemples, en attendant la marketplace.",
-      "sampleBadge": "Données d'exemple"
+      "empty": "Aucun contrat ici. Réservez un stand depuis une campagne : son contrat apparaîtra aussitôt."
     }
   },
   "Common": {

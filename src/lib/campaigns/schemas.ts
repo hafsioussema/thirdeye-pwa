@@ -212,9 +212,6 @@ export const requestSpaceBody = z
   .strictObject({ standId, from: day, to: day })
   .refine((b) => b.to >= b.from, { path: ['to'], message: 'must be on or after from' });
 
-/** Sample marketplace only: the hypermarket's answer, played by the brand. */
-export const simulateBody = z.strictObject({ decision: z.enum(['accepted', 'refused']) });
-
 const period = z.object({ from: z.string(), to: z.string() }).nullable().describe("The campaign's remaining bookable period; null once archived or over");
 const nullablePrice = z.number().nullable();
 export const standResponse = z.object({
@@ -233,13 +230,11 @@ export const standResponse = z.object({
 });
 
 export const campaignStandsResponse = z.object({
-  sample: z.boolean().describe('true while the stands are sample data'),
   period,
   stands: z.array(standResponse.extend({ estimate: nullablePrice.describe('Cheapest price for the period, TND') })),
 });
 
 export const standDetailResponse = z.object({
-  sample: z.boolean(),
   stand: standResponse,
   period,
   typeAllowed: z.boolean(),

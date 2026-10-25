@@ -67,7 +67,7 @@ export function CampaignForm({ today, campaign, stands, items, rates, sample, ai
   stands: Stand[];
   items: LogisticsItem[];
   rates: Rates;
-  sample: { stands: boolean; promoters: boolean; logistics: boolean };
+  sample: { promoters: boolean; logistics: boolean };
   /** Shows the AI ideas on creation (a Groq key is configured). */
   aiEnabled: boolean;
 }) {
@@ -229,7 +229,7 @@ export function CampaignForm({ today, campaign, stands, items, rates, sample, ai
           )}
         </Section>
 
-        <Section id="s-stands" step={3} title={t("form.sectionStands")} lead={edit ? undefined : t("form.standsLead")} sample={sample.stands ? t("form.sample") : undefined}>
+        <Section id="s-stands" step={3} title={t("form.sectionStands")} lead={edit ? undefined : t("form.standsLead")}>
           {edit ? (
             <p className="text-muted-foreground">{t("form.standsEditNote")}</p>
           ) : (

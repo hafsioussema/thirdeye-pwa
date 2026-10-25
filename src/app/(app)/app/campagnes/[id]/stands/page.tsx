@@ -5,7 +5,6 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { formatDay } from "@/components/campaigns/format";
 import { StandCard } from "@/components/campaigns/stand-card";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
@@ -55,13 +54,6 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
         title={t("stands.titleFor", { name: campaign.name })}
         lead={result.period ? t("stands.lead", { type: t(`types.${campaign.type}`), from: formatDay(result.period.from), to: formatDay(result.period.to) }) : t("stands.lockedNote")}
       />
-
-      {result.sample && (
-        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-          <Badge tone="info">{t("stands.sample")}</Badge>
-          <span>{t("stands.sampleNote")}</span>
-        </div>
-      )}
 
       {result.period && (
         <>

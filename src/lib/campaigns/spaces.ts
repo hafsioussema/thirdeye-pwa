@@ -8,8 +8,7 @@ import { CampaignExpense } from '@/models/CampaignExpense';
 import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
 import { closeContract, openContract, prepareContract } from './contracts';
 import type { Booking, BookingEvents, StandSearch } from './emna-integrations';
-import { bookings, MARKETPLACE_IS_SAMPLE, standDirectory } from './marketplace';
-import { decideSampleBooking } from './sample-marketplace';
+import { bookings, standDirectory } from './marketplace';
 import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, RequestSpaceBody, SpaceView, StandDetailView, StandQuery } from './schemas';
 import { createCampaign, findOwn, scopeFor } from './service';
 import { statusOf } from './status';
@@ -46,7 +45,6 @@ export async function standsForCampaign(company: Principal, id: string, q: Stand
   const search: StandSearch = { ...q, type: c.type, ...(period && { from: period.from, to: period.to }) };
   const found = await standDirectory.search(search);
   return {
-    sample: MARKETPLACE_IS_SAMPLE,
     period,
     stands: found.map((s) => ({ ...s, estimate: period ? estimatePrice(s.prices, period.from, period.to) : null })),
   };
@@ -59,7 +57,6 @@ export async function standForCampaign(company: Principal, id: string, standId: 
   if (!stand) throw new HttpError(404, 'Not Found');
   const period = bookablePeriod(c);
   return {
-    sample: MARKETPLACE_IS_SAMPLE,
     stand,
     period,
     typeAllowed: stand.allowedTypes.includes(c.type),
@@ -140,16 +137,6 @@ export async function cancelSpace(company: Principal, id: string, spaceId: strin
   return toSpace(await findSpace(company, id, spaceId));
 }
 
-/** Sample marketplace only: plays the hypermarket's answer so the flow can be tried. 404 once the real one is bound. */
-export async function simulateDecision(company: Principal, id: string, spaceId: string, decision: 'accepted' | 'refused'): Promise<SpaceView> {
-  if (!MARKETPLACE_IS_SAMPLE) throw new HttpError(404, 'Not Found');
-  const space = await findSpace(company, id, spaceId);
-  const booking = await decideSampleBooking(company, space.bookingId, decision);
-  if (booking.status === 'accepted') await bookingEvents.accepted(booking);
-  else await bookingEvents.closed({ ...booking, status: 'refused' });
-  return toSpace(await findSpace(company, id, spaceId));
-}
-
 /** Inbound, called by the marketplace (étudiant 1) when one of its bookings changes. Both are idempotent. */
 export const bookingEvents: BookingEvents = {
   /** BF-12 and BF-18: the agreed price becomes an "espaces" expense, once, and the contract gets its PDF. */
@@ -209,5 +196,5 @@ export async function campaignFormOptions() {
     ...PROMOTER_LEVELS.map((l) => promoterRates.dailyRate(l)),
   ]);
   const rates = { any, ...Object.fromEntries(PROMOTER_LEVELS.map((l, i) => [l, byLevel[i]])) } as Record<PromoterLevel | 'any', number>;
-  return { stands, items, rates, sample: { stands: MARKETPLACE_IS_SAMPLE, promoters: PROMOTER_RATES_IS_SAMPLE, logistics: LOGISTICS_IS_SAMPLE } };
+  return { stands, items, rates, sample: { promoters: PROMOTER_RATES_IS_SAMPLE, logistics: LOGISTICS_IS_SAMPLE } };
 }

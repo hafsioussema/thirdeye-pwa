@@ -18,7 +18,6 @@ import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { contractsConfigured } from "@/lib/campaigns/chain";
 import { getBudget } from "@/lib/campaigns/expenses";
-import { MARKETPLACE_IS_SAMPLE } from "@/lib/campaigns/marketplace";
 import { listContracts } from "@/lib/campaigns/contracts";
 import { listSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
@@ -178,14 +177,11 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
           {open && <Button asChild variant="outline"><Link href={`/app/campagnes/${c.id}/stands`}><Store />{t("spaces.book")}</Link></Button>}
         </div>
         {!open && !archived && <p className="text-sm text-muted-foreground">{t("spaces.lockedNote")}</p>}
-        {MARKETPLACE_IS_SAMPLE && spaces.some((s) => s.status === "pending" || s.status === "negotiating") && (
-          <p className="text-sm text-muted-foreground">{t("spaces.simulateHint")}</p>
-        )}
         {spaces.length === 0 ? (
           <p className="text-muted-foreground">{t("spaces.empty")}</p>
         ) : (
           <ul className="divide-y divide-border">
-            {spaces.map((s) => <SpaceItem key={s.id} campaignId={c.id} space={s} readOnly={archived} sample={MARKETPLACE_IS_SAMPLE} />)}
+            {spaces.map((s) => <SpaceItem key={s.id} campaignId={c.id} space={s} readOnly={archived} />)}
           </ul>
         )}
       </Card>
