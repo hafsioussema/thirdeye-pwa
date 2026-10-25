@@ -9,6 +9,7 @@ import type { MapStore } from "@/lib/teams/map";
 import type { TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { formatDay, initials } from "../format";
+import { RemoveStore } from "./remove-store";
 
 /** "2 on duty" today, "2 working" on another day, "Needs cover": an icon and a word, never colour alone. */
 export function StoreCount({ store, live }: { store: MapStore; live: boolean }) {
@@ -144,6 +145,7 @@ export function StoreList({ stores, unpinned, selected, onSelect, onCover, onIns
                   )}
                   <DirectionsLink store={s} />
                 </div>
+                <RemoveStore store={s} />
               </li>
             ))}
           </ul>

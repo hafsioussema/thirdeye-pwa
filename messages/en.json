@@ -497,6 +497,17 @@
             "generic": "Something went wrong. Try again."
           }
         },
+        "remove": {
+          "button": "Remove this store",
+          "blocked": "{count, plural, one {# promoter works} other {# promoters work}} here on this day. Move or remove them first, then you can remove the store.",
+          "confirm": "Remove {store} for every project manager?",
+          "yes": "Yes, remove it",
+          "cancel": "Cancel",
+          "errors": {
+            "network": "No connection. Check your network and try again.",
+            "generic": "Something went wrong. Try again."
+          }
+        },
         "scan": {
           "title": "3D scan of the real store",
           "notInCatalog": "Add this store to the stores every project manager sees, then you can give it a 3D scan.",
@@ -508,10 +519,6 @@
           "remove": "Remove the scan",
           "uploading": "Uploading the scan",
           "progress": "Uploading… {pct}%",
-          "removeStore": "Remove this store from the map",
-          "confirmRemoveStore": "Remove it for every project manager?",
-          "removeStoreYes": "Yes, remove it",
-          "cancel": "Cancel",
           "guide": {
             "title": "How to scan a store",
             "permission": "Ask the store manager first, and scan when it is quiet: avoid filming people's faces and screens.",

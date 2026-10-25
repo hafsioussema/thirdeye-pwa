@@ -13,6 +13,7 @@ import { planVisits } from "@/lib/teams/visits";
 import { cn } from "@/lib/utils";
 import { formatKm, initials } from "../format";
 import { AddStoreDialog } from "./add-store-dialog";
+import { RemoveStore } from "./remove-store";
 import { CoverPanel, SAME_STORE_KM } from "./cover-panel";
 import type { PhotoAccess } from "./google-3d";
 import { lngLatOfSpot, placementAt, type Stand } from "./store-floor";
@@ -472,6 +473,7 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
                   <Button size="sm" onClick={() => seeInside(current.key)}><ScanEye />{t("plan.seeInside")}<span className="sr-only">: {current.name}</span></Button>
                   <DirectionsLink store={current} />
                 </div>
+                <RemoveStore store={current} onRemoved={() => setPicked(null)} />
               </div>
             )}
           </div>
