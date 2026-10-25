@@ -3,7 +3,7 @@
 // fresh and must not outlive logout. The offline pages are the exception: they hold no data (the offline logistics
 // page reads the copy the app keeps on the phone, removed at logout; the driver and reception pages read theirs with
 // their link). Bump VERSION to drop old caches (and to re-download these pages after a deploy).
-const VERSION = "v17";
+const VERSION = "v18";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 // Map tiles, styles, sprites and fonts already seen (OpenFreeMap, public data): kept across versions so the maps still
@@ -12,6 +12,7 @@ const TILE_CACHE = "thirdeye-tiles-v1";
 const TILE_ORIGIN = "https://tiles.openfreemap.org";
 const TILE_MAX = 4000;
 const OFFLINE_URL = "/offline";
+const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
 // Pages opened from a link without an account (lot 2/4): one copy each, told the link's token with ?t=.
 const LINK_PAGES = ["/livraison", "/reception"];
@@ -30,6 +31,7 @@ self.addEventListener("install", (event) => {
       .open(SHELL_CACHE)
       .then(async (cache) => {
         await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
+        await precachePage(cache, OFFLINE_PLANS);
         // Never blocks the install: without them, these pages fall back to the plain offline page.
         await Promise.all([OFFLINE_LOGISTICS, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
       })
@@ -79,6 +81,9 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request).catch(async () => {
+        const plans = await caches.match(OFFLINE_PLANS);
+        if (plans && url.pathname === OFFLINE_PLANS) return plans;
+        if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
         const logistics = await caches.match(OFFLINE_LOGISTICS);
         if (logistics && url.pathname === OFFLINE_LOGISTICS) return logistics;
         if (logistics && url.pathname.startsWith("/app/logistique")) {

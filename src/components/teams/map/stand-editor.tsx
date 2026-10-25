@@ -38,7 +38,7 @@ export async function inCatalog(store: MapStore): Promise<MapStore | null> {
   const r = await api<CatalogStore>("/api/stores", { method: "POST", body });
   let c: CatalogStore | null = r.ok ? r.data : null;
   if (!c && r.status === 409) {
-    const all = await api<CatalogStore[]>("/api/stores");
+    const all = await api<CatalogStore[]>("/api/stores/catalog");
     c = all.ok ? (all.data.find((x) => x.key === store.key) ?? null) : null;
   }
   return c && { ...store, catalog: { id: c.id, mine: c.mine, stands: c.stands, scan: c.scan } };

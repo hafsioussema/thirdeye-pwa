@@ -7,7 +7,7 @@ import { HttpError } from '../http/errors';
 import { standKey, storeKeyOf } from '../teams/map';
 import { renameStandPlace } from '../teams/service';
 import { centreOf, outlineFrom } from '../teams/outline';
-import { Store, type StoreDoc } from '@/models/Store';
+import { Store, type StoreDoc } from '@/models/CatalogStore';
 import type { CatalogStore, Place, ScanTransform, StandTemplate } from './schemas';
 
 /** The catalog, by name. Every PM sees every store (teams and visits stay private). */
