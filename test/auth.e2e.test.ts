@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import { SignJWT } from 'jose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as changePassword } from '@/app/api/auth/change-password/route';
 import { POST as login } from '@/app/api/auth/login/route';
 import { POST as logout } from '@/app/api/auth/logout/route';
@@ -143,6 +143,8 @@ describe('csrf and rate limiting', () => {
   });
 
   it('rate limits login per IP', async () => {
+    // All requests must fall in one fixed window, even when the real clock crosses a minute.
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now());
     process.env.RATE_LIMIT_DISABLED = 'false';
     try {
       const statuses = [];
@@ -150,6 +152,7 @@ describe('csrf and rate limiting', () => {
       expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
       expect(statuses[10]).toBe(429);
     } finally {
+      clock.mockRestore();
       process.env.RATE_LIMIT_DISABLED = 'true';
     }
   });

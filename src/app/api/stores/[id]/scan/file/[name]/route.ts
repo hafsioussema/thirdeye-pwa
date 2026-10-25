@@ -10,7 +10,7 @@ import { HttpError } from '@/lib/http/errors';
 import { route } from '@/lib/http/route';
 import { MAX_LOGO_BYTES, MAX_SCAN_BYTES } from '@/lib/stores/schemas';
 import { LOGO_FILE, SCAN_FILE, scanMode } from '@/lib/stores/service';
-import { Store } from '@/models/Store';
+import { Store } from '@/models/CatalogStore';
 
 // Development only: without a Vercel Blob token, scans and stand logos are kept on the local disk (.data/scans, git-ignored).
 const fileParams = z.strictObject({

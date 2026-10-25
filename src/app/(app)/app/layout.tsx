@@ -1,3 +1,4 @@
+import { PlanAccount } from '@/components/layouts/offline-account';
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
@@ -26,9 +27,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const locale = localeFor(principal.role);
   const loading = locale === "fr" ? undefined : (await getTranslations({ locale, namespace: "App" }))("loading");
   const shell = (
-    <AppShell items={items} user={{ name: profile.name, role: principal.role }}>
+    <PlanAccount accountId={principal.id}><AppShell items={items} user={{ name: profile.name, role: principal.role }}>
       <Suspense fallback={<PageSkeleton label={loading} />}>{children}</Suspense>
-    </AppShell>
+    </AppShell></PlanAccount>
   );
   if (locale === "fr") return shell;
   // English area (Project Manager): its own catalogue for client components, and `lang` so screen readers switch voice.

@@ -1,11 +1,13 @@
 "use client";
 
+import { clearPlanStorage } from '@/lib/layouts/offline';
 import { Bell, LogOut, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Logo } from "@/components/brand/logo";
+import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
@@ -18,10 +20,12 @@ import { cn } from "@/lib/utils";
 /**
  * Adaptive shell: sidebar from 1024px, top bar + bottom nav (max 5 destinations, icon AND label) below.
  * Icons come in as components through `icons` so the shell stays a plain client component.
+ * `currentPath` stands in for the URL on a page shown in place of another (the offline logistics page).
  */
-export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string }; children: React.ReactNode }) {
+export function AppShell({ items, user, currentPath, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string }; currentPath?: string; children: React.ReactNode }) {
   const t = useTranslations("App");
-  const pathname = usePathname();
+  const urlPath = usePathname();
+  const pathname = currentPath ?? urlPath;
   const router = useRouter();
   const matches = (href: string) => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
   const activeHref = items.map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
@@ -59,6 +63,8 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
     await clearOfflineData(); // saved offline pages hold this user's data
+    await clearPlanStorage().catch(() => {});
+    clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
     router.replace("/connexion");
   }
 

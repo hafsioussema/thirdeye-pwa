@@ -1,21 +1,38 @@
 // ThirdEye service worker: installability + offline mode + fast static assets.
-// It NEVER caches /api/*. Page HTML is kept only for the few read-only pages a field agent consults on the road
-// (OFFLINE_PAGES), and that copy is deleted at logout (message "clear-user-data"), so private data never outlives the
-// session on a shared phone. Bump VERSION to drop old caches.
-const VERSION = "v3";
+// It NEVER caches /api/*. Page HTML is kept only for:
+// - the offline pages, which hold no data (the offline plans and logistics pages read the copy the app keeps on the
+//   phone, removed at logout);
+// - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
+//   "clear-user-data"), so private data never outlives the session on a shared phone.
+// Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
+const VERSION = "v11";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const PAGES_CACHE = `thirdeye-pages-${VERSION}`;
 const OFFLINE_URL = "/offline";
+const OFFLINE_PLANS = "/offline/plans";
+const OFFLINE_LOGISTICS = "/offline/logistique";
 
 /** Agent pages readable offline: the last version seen online is shown, read-only, when the network is gone. */
 const OFFLINE_PAGES = ["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil"];
+
+/** The offline plans and logistics pages must work with no network at all: keep the scripts and styles they name too. */
+async function precacheLogistics(shell, path = OFFLINE_LOGISTICS) {
+  const html = await (await shell.match(path)).text();
+  const assets = new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) ?? []);
+  await (await caches.open(STATIC_CACHE)).addAll([...assets]);
+}
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
-      .then((cache) => cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]))
+      .then(async (cache) => {
+        await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
+        // Never blocks the install: without them, plans and logistics fall back to the plain offline page.
+        await cache.add(OFFLINE_PLANS).then(() => precacheLogistics(cache, OFFLINE_PLANS)).catch(() => {});
+        await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
+      })
       .then(() => self.skipWaiting()),
   );
 });
@@ -40,7 +57,8 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return; // always straight to the network
 
-  // Pages: network first. A saved agent page (OFFLINE_PAGES) is refreshed on every visit and shown when offline;
+  // Pages: network first. A saved agent page (OFFLINE_PAGES) is refreshed on every visit and shown when offline.
+  // Offline, a plans or logistics page goes to its offline page (logistics is told which page it replaces, ?from=);
   // any other page falls back to the offline screen.
   if (request.mode === "navigate") {
     const savable = OFFLINE_PAGES.includes(url.pathname);
@@ -50,12 +68,24 @@ self.addEventListener("fetch", (event) => {
           if (savable && res.ok && !res.redirected && res.type === "basic") event.waitUntil(savePage(url.pathname, res.clone()));
           return res;
         })
-        .catch(async () => (savable && (await caches.match(url.pathname, { cacheName: PAGES_CACHE }))) || caches.match(OFFLINE_URL)),
+        .catch(async () => {
+          const saved = savable && (await caches.match(url.pathname, { cacheName: PAGES_CACHE }));
+          if (saved) return saved;
+          const plans = await caches.match(OFFLINE_PLANS);
+          if (plans && url.pathname === OFFLINE_PLANS) return plans;
+          if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
+          const logistics = await caches.match(OFFLINE_LOGISTICS);
+          if (logistics && url.pathname === OFFLINE_LOGISTICS) return logistics;
+          if (logistics && url.pathname.startsWith("/app/logistique")) {
+            return Response.redirect(`${self.location.origin}${OFFLINE_LOGISTICS}?from=${encodeURIComponent(url.pathname)}`, 302);
+          }
+          return caches.match(OFFLINE_URL);
+        }),
     );
     return;
   }
 
-  // Build assets and icons never change for a given URL: cache first.
+  // Build assets, icons and vendored files (scanner, map worker) never change for a given URL: cache first.
   if (isImmutable(url.pathname)) {
     event.respondWith(
       caches.match(request).then(
@@ -89,6 +119,6 @@ async function savePage(path, res) {
  * URL across edits.
  */
 function isImmutable(path) {
-  if (path.startsWith("/icons/")) return true;
+  if (path.startsWith("/icons/") || path.startsWith("/vendor/")) return true;
   return path.startsWith("/_next/static/") && !path.includes("turbopack") && !path.includes("/development/");
 }

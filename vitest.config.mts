@@ -5,5 +5,8 @@ process.loadEnvFile('.env.test');
 
 export default defineConfig({
   resolve: { tsconfigPaths: true },
-  test: { include: ['src/**/*.test.ts', 'test/routes.test.ts', 'test/pwa.test.ts', 'test/design.test.ts', 'test/copy.test.ts'] },
+  test: {
+    include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
+    exclude: ['**/*.e2e.test.ts'],
+  },
 });

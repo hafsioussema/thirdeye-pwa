@@ -11,13 +11,14 @@ import { PATCH as scanSettings } from '@/app/api/stores/[id]/scan/settings/route
 import { POST as scanToken } from '@/app/api/stores/[id]/scan/token/route';
 import { DELETE as standDelete, PATCH as standPatch } from '@/app/api/stores/[id]/stands/[standId]/route';
 import { POST as standPost } from '@/app/api/stores/[id]/stands/route';
-import { GET as listRoute, POST as createRoute } from '@/app/api/stores/route';
+import { POST as createRoute } from '@/app/api/stores/route';
+import { GET as listRoute } from '@/app/api/stores/catalog/route';
 import { GET as searchRoute } from '@/app/api/stores/search/route';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
-import { Store } from '@/models/Store';
+import { Store } from '@/models/CatalogStore';
 import { TeamAssignment } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
@@ -29,7 +30,7 @@ async function loginAs(email: string) {
 }
 const pmUser = async (email = 'pm@test.dev') => loginAs((await makeUser(Role.PROJECT_MANAGER, { email, hired: true })).email);
 
-const list = (c: Client) => c.call(listRoute, 'GET', '/api/stores');
+const list = (c: Client) => c.call(listRoute, 'GET', '/api/stores/catalog');
 const create = (c: Client, body: Record<string, unknown>) => c.call(createRoute, 'POST', '/api/stores', { body });
 const search = (c: Client, qs: string) => c.call(searchRoute, 'GET', `/api/stores/search?${qs}`);
 const remove = (c: Client, id: string) => c.call(deleteRoute, 'DELETE', `/api/stores/${id}`, { params: { id } });

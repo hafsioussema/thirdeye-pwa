@@ -6,8 +6,13 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { api } from "@/lib/client/api";
+import { useToast } from "@/components/ui/toast";
+import { api, retryLater } from "@/lib/client/api";
 import { ASSET_CONDITIONS, ASSET_STATUSES, PLACE_FOR_STATUS, type AssetCondition, type AssetStatus, type PlaceKind } from "@/lib/logistics/schemas";
+import { cn } from "@/lib/utils";
+import { useMove } from "./use-move";
+import { queueAction } from "./use-offline";
+import { useGpsPreference } from "./use-stored";
 
 export type PlaceOption = { id: string; name: string; kind: PlaceKind };
 const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
@@ -30,7 +35,13 @@ export const placesFor = (status: AssetStatus, places: PlaceOption[]) => {
   return status === "transit" ? places : kind ? places.filter((p) => p.kind === kind) : [];
 };
 
-/** Destination picker shared by the passport and the batch scanner. */
+/** "Hypermarché Nord" for a place, "En maintenance" otherwise: how a destination reads in a toast. */
+export function useDestinationLabel(places: PlaceOption[]) {
+  const t = useTranslations("App.logistics");
+  return (to: { status: AssetStatus; placeId?: string }) => places.find((p) => p.id === to.placeId)?.name ?? t(`status.${to.status}`);
+}
+
+/** Destination picker shared by the passport, the multi-select list and the batch scanner. */
 export function DestinationFields({ status, placeId, places, onChange, idPrefix }: {
   status: AssetStatus;
   placeId: string;
@@ -67,77 +78,117 @@ export function DestinationFields({ status, placeId, places, onChange, idPrefix 
   );
 }
 
-/** "Move" and "Report condition" on a passport. Each saves one line in the history. */
-export function PassportActions({ code, status, condition, places }: { code: string; status: AssetStatus; condition: AssetCondition; places: PlaceOption[] }) {
+/**
+ * "Move" and "Report condition" on a passport, one at a time (two modes: the phone screen stays short). Both start from
+ * where the piece is and how it is now, and only save a real change: same place, or same condition without a note, is
+ * refused before sending. Each saves one line in the history; offline it waits on the phone (OfflineSync sends it).
+ */
+export function PassportActions({ code, status, placeId, condition, places }: {
+  code: string;
+  status: AssetStatus;
+  placeId: string | null;
+  condition: AssetCondition;
+  places: PlaceOption[];
+}) {
   const t = useTranslations("App.logistics.passport");
   const tl = useTranslations("App.logistics");
   const router = useRouter();
-  const nextStatus: AssetStatus = status === "depot" ? "site" : "depot";
-  const [to, setTo] = React.useState<{ status: AssetStatus; placeId: string }>({ status: nextStatus, placeId: placesFor(nextStatus, places)[0]?.id ?? "" });
-  const [newCondition, setNewCondition] = React.useState<AssetCondition>(condition === "good" ? "worn" : "good");
+  const toast = useToast();
+  const doMove = useMove();
+  const label = useDestinationLabel(places);
+  const [tab, setTab] = React.useState<"move" | "condition">("move");
+  const [to, setTo] = React.useState<{ status: AssetStatus; placeId: string }>({ status, placeId: placeId ?? "" });
+  const [newCondition, setNewCondition] = React.useState<AssetCondition>(condition);
   const [moveNote, setMoveNote] = React.useState("");
   const [conditionNote, setConditionNote] = React.useState("");
-  const [withGps, setWithGps] = React.useState(true);
-  const [state, setState] = React.useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [withGps, setWithGps] = useGpsPreference();
+  const [saving, setSaving] = React.useState(false);
 
-  const canMove = PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId);
+  const here = to.status === status && to.placeId === (placeId ?? "");
+  const canMove = !here && (PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId));
+  const sameCondition = newCondition === condition && !conditionNote.trim();
+  const current = label({ status, placeId: placeId ?? undefined });
 
   async function move(e: React.FormEvent) {
     e.preventDefault();
-    setState("saving");
+    if (!canMove) return;
+    setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
-    const r = await api(`/api/logistics/assets/moves`, {
-      method: "POST",
-      body: { codes: [code], to: { status: to.status, ...(to.placeId && { placeId: to.placeId }) }, ...(moveNote.trim() && { note: moveNote }), ...(gps && { gps }) },
-    });
-    setState(r.ok ? "saved" : "error");
-    if (r.ok) { setMoveNote(""); router.refresh(); }
+    const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
+    const r = await doMove({ codes: [code], to: dest, ...(moveNote.trim() && { note: moveNote }), ...(gps && { gps }) }, label(dest));
+    setSaving(false);
+    if (r) setMoveNote(""); // saved, or kept on the phone until the network is back
   }
 
   async function report(e: React.FormEvent) {
     e.preventDefault();
-    setState("saving");
+    if (sameCondition) return;
+    setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
-    const r = await api(`/api/logistics/assets/${code}/condition`, { method: "POST", body: { condition: newCondition, ...(conditionNote.trim() && { note: conditionNote }), ...(gps && { gps }) } });
-    setState(r.ok ? "saved" : "error");
+    const body = { batchId: crypto.randomUUID(), condition: newCondition, ...(conditionNote.trim() && { note: conditionNote }), ...(gps && { gps }) };
+    const r = await api(`/api/logistics/assets/${code}/condition`, { method: "POST", body });
+    setSaving(false);
+    if (retryLater(r)) {
+      queueAction({ kind: "condition", code, ...body, at: new Date().toISOString() }); // sent by OfflineSync, once
+      toast({ text: tl("toast.queued") });
+      return setConditionNote("");
+    }
+    toast(r.ok ? { text: t("conditionSaved", { condition: tl(`condition.${newCondition}`) }) } : { tone: "error", text: t("error") });
     if (r.ok) { setConditionNote(""); router.refresh(); }
   }
 
-  return (
-    <div className="grid gap-4">
-      <Card className="grid gap-3 p-4">
-        <form onSubmit={move} className="grid gap-3" aria-labelledby="move-title">
-          <h2 id="move-title" className="flex items-center gap-2 text-base font-semibold"><ArrowRightLeft className="size-5" aria-hidden="true" />{t("move")}</h2>
-          <DestinationFields idPrefix="move" status={to.status} placeId={to.placeId} places={places} onChange={(s, p) => setTo({ status: s, placeId: p })} />
-          <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={moveNote} onChange={(e) => setMoveNote(e.target.value)} maxLength={280} className="h-11 rounded-md border border-input bg-card px-3 text-base" /></label>
-          <Button type="submit" disabled={!canMove || state === "saving"}>{t("submitMove")}</Button>
-        </form>
-      </Card>
+  const gpsField = (
+    <label className="flex min-h-11 items-center gap-3 text-sm">
+      <input type="checkbox" checked={withGps} onChange={(e) => setWithGps(e.target.checked)} className="size-5 accent-[var(--color-primary)]" />
+      {t("gps")}
+    </label>
+  );
 
-      <Card className="grid gap-3 p-4">
-        <form onSubmit={report} className="grid gap-3" aria-labelledby="condition-title">
-          <h2 id="condition-title" className="flex items-center gap-2 text-base font-semibold"><ClipboardCheck className="size-5" aria-hidden="true" />{t("report")}</h2>
+  return (
+    <Card className="grid gap-4 p-4">
+      {/* Same segmented control as the scanner's mode: radios, so arrows and screen readers work as usual. */}
+      <fieldset className="grid min-w-0 grid-cols-2 gap-1 rounded-md bg-muted p-1">
+        <legend className="sr-only">{t("actions")}</legend>
+        {(["move", "condition"] as const).map((k) => (
+          <label key={k} className={cn(
+            "flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-2 text-center text-sm font-semibold transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring",
+            tab === k ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground hover:text-foreground",
+          )}>
+            <input type="radio" name="passport-action" value={k} checked={tab === k} onChange={() => setTab(k)} className="sr-only" />
+            {k === "move" ? <ArrowRightLeft className="size-4 shrink-0" aria-hidden="true" /> : <ClipboardCheck className="size-4 shrink-0" aria-hidden="true" />}
+            {k === "move" ? t("move") : t("report")}
+          </label>
+        ))}
+      </fieldset>
+
+      {tab === "move" ? (
+        <form aria-label={t("move")} onSubmit={move} className="grid gap-3">
+          <p className="text-sm text-muted-foreground">{t("current", { where: current })}</p>
+          <DestinationFields idPrefix="move" status={to.status} placeId={to.placeId} places={places}
+            onChange={(s, p) => setTo({ status: s, placeId: s === status && placeId && placesFor(s, places).some((x) => x.id === placeId) ? placeId : p })} />
+          <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={moveNote} onChange={(e) => setMoveNote(e.target.value)} maxLength={280} className="h-11 rounded-md border border-input bg-card px-3 text-base" /></label>
+          {gpsField}
+          {here && <p id="move-hint" className="text-sm text-muted-foreground">{t("sameDestination")}</p>}
+          <Button type="submit" disabled={!canMove || saving} aria-describedby={here ? "move-hint" : undefined}>{t("submitMove")}</Button>
+        </form>
+      ) : (
+        <form aria-label={t("report")} onSubmit={report} className="grid gap-3">
+          <p className="text-sm text-muted-foreground">{t("currentCondition", { condition: tl(`condition.${condition}`) })}</p>
           <fieldset className="grid min-w-0 grid-cols-3 gap-2">
             <legend className="sr-only">{t("condition")}</legend>
             {ASSET_CONDITIONS.map((c) => (
-              <label key={c} className="flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-input bg-card px-2 text-center text-sm font-medium has-[:checked]:border-primary has-[:checked]:bg-muted">
+              <label key={c} className="flex min-h-11 cursor-pointer items-center justify-center rounded-md border border-input bg-card px-2 text-center text-sm font-medium has-[:checked]:border-primary has-[:checked]:bg-muted has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring">
                 <input type="radio" name="condition" value={c} checked={newCondition === c} onChange={() => setNewCondition(c)} className="sr-only" />
                 {tl(`condition.${c}`)}
               </label>
             ))}
           </fieldset>
           <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={conditionNote} onChange={(e) => setConditionNote(e.target.value)} maxLength={280} className="h-11 rounded-md border border-input bg-card px-3 text-base" /></label>
-          <Button type="submit" variant="outline" disabled={state === "saving"}>{t("submitCondition")}</Button>
+          {gpsField}
+          {sameCondition && <p id="condition-hint" className="text-sm text-muted-foreground">{t("sameCondition")}</p>}
+          <Button type="submit" disabled={sameCondition || saving} aria-describedby={sameCondition ? "condition-hint" : undefined}>{t("submitCondition")}</Button>
         </form>
-      </Card>
-
-      <label className="flex min-h-11 items-center gap-3 text-sm">
-        <input type="checkbox" checked={withGps} onChange={(e) => setWithGps(e.target.checked)} className="size-5 accent-[var(--color-primary)]" />
-        {t("gps")}
-      </label>
-      <p role="status" className={state === "error" ? "text-sm font-medium text-danger" : "text-sm text-muted-foreground"}>
-        {state === "saved" ? t("saved") : state === "error" ? t("error") : ""}
-      </p>
-    </div>
+      )}
+    </Card>
   );
 }

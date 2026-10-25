@@ -28,7 +28,7 @@ npm run dev                # http://localhost:$PORT  (API docs: /api/docs)
 
 The phone opens the Mac by its **local name**, which does not change when the Wi-Fi gives the Mac a new IP:
 
-1. On the Mac: `npm run dev:phone`. The Mac's name is shown by `scutil --get LocalHostName`, e.g. `Chkilis-MacBook-Pro-3`, so the address is `http://chkilis-macbook-pro-3.local:3001`. `next.config.ts` already allows any `*.local` name (`allowedDevOrigins`), so there is no file to edit.
+1. On the Mac: `npm run dev:phone`. The Mac's name is shown by `scutil --get LocalHostName`, e.g. `Chkilis-MacBook-Pro-3`, so the address is `http://chkilis-macbook-pro-3.local:3001`. By default the dev server accepts any `*.local` name and any `192.168.x.x` address (`allowedDevOrigins` in `next.config.ts`). To allow something else (another network such as `10.0.0.x`, a fixed IP, a tunnel), set `DEV_ALLOWED_ORIGINS` in `.env`, e.g. `DEV_ALLOWED_ORIGINS=*.local,10.0.0.*,abc.trycloudflare.com`, then restart the dev server.
 2. **Android, once:** the camera (QR scan) and WebXR need a secure origin. In Chrome open `chrome://flags`, enable **Insecure origins treated as secure**, add `http://chkilis-macbook-pro-3.local:3001`, then relaunch. This is never needed again unless the Mac is renamed (System Settings, General, Sharing, Local hostname) or the port changes.
 3. **iPhone:** open the same address in Safari. Safari only gives the camera to HTTPS pages, so the in-app scanner does not start over this address. Scan QR labels with the iPhone's own Camera app instead: the label is a link and opens the page directly.
 4. The phone and the Mac must be on the same Wi-Fi.
@@ -40,6 +40,7 @@ The phone opens the Mac by its **local name**, which does not change when the Wi
 | Command | What it does |
 |---|---|
 | `npm test` | Unit tests, no database. Includes the check that every API route is guarded and documented |
+| `npm run test:offline` | Chrome production offline checks on port 3100 using isolated `thirdeye_browser_test` on local MongoDB port 27017 |
 | `npm run test:watch` | Unit tests in watch mode |
 | `npm run test:e2e` | End-to-end tests against the `thirdeye_test` MongoDB database (`docker compose up -d mongo` first). They **delete all users/sessions** in that database |
 | `npx vitest run --config ./vitest.config.e2e.mts -t "hires an applicant"` | Run e2e tests whose name matches |
@@ -160,3 +161,7 @@ lsof -iTCP:3000 -sTCP:LISTEN
 * [../README.md](../README.md): overview and quick start
 * [AUTH.md](AUTH.md): authentication, authorization, roles, how to add routes/roles
 * [../AGENTS.md](../AGENTS.md): rules for AI assistants and contributors
+
+## Digital twin browser verification
+
+See [DIGITAL_TWIN.md](DIGITAL_TWIN.md) for import scope, editor routes and isolated database setup. `npm run test:browser` uses installed Chrome, a separate test app on port 3100, and `thirdeye_browser_test` on local MongoDB port 27017. API E2E still defaults to Docker port 27018; an explicit ignored `.env.test.local` can select the dedicated `thirdeye_test` database. Never use the development database for either suite.

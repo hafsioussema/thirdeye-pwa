@@ -24,6 +24,9 @@ const text = (max: number) => z.string().trim().max(max);
 export const code = z.string().trim().toUpperCase().regex(CODE_PATTERN, 'must be a 6-character asset code');
 export const codeParams = z.strictObject({ code });
 
+/** A point on the map (WGS 84). */
+export const latLng = z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) });
+
 /** A scan position, only when the person agreed to share it. */
 export const gps = z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180), accuracy: z.number().min(0).max(100000).optional() });
 
@@ -34,10 +37,17 @@ export const createPlaceBody = z.strictObject({
   name: text(80).min(1),
   address: text(160).optional(),
   city: text(60).optional(),
+  location: latLng.nullable().optional().describe('The pin on the map'),
 });
 
 export const updatePlaceBody = z
-  .strictObject({ name: text(80).min(1).optional(), address: text(160).optional(), city: text(60).optional(), archived: z.boolean().optional() })
+  .strictObject({
+    name: text(80).min(1).optional(),
+    address: text(160).optional(),
+    city: text(60).optional(),
+    location: latLng.nullable().optional().describe('null removes the pin'),
+    archived: z.boolean().optional(),
+  })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nothing to change' });
 
 // ---- Assets ----
@@ -52,7 +62,19 @@ export const createAssetsBody = z.strictObject({
   note: text(280).optional(),
 });
 
+export const updateAssetBody = z
+  .strictObject({
+    name: text(80).min(1).optional(),
+    category: z.enum(ASSET_CATEGORIES).optional(),
+    valueCents: z.number().int().min(0).max(100_000_000).nullable().optional().describe('null clears it'),
+    note: text(280).optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nothing to change' });
+
+export const retireBody = z.strictObject({ note: text(280).optional().describe('Why: sold, scrapped, lost for good...') });
+
 export const listAssetsQuery = z.strictObject({
+  retired: z.enum(['1']).optional().describe('1: only pieces retired from the fleet'),
   status: z.enum(ASSET_STATUSES).optional(),
   category: z.enum(ASSET_CATEGORIES).optional(),
   placeId: objectId.optional(),
@@ -65,14 +87,42 @@ export const destination = z
   .refine((d) => !(d.placeId && (d.status === 'maintenance' || d.status === 'lost')), { path: ['placeId'], message: 'must be empty for this status' });
 
 /** One scan session ("these 8 pieces go to site X"). Codes from another brand come back as notFound. */
+export const batchId = z.string().uuid();
+
 export const moveAssetsBody = z.strictObject({
+  batchId: batchId.optional().describe('Chosen by the client (a scan session); sending the same one again changes nothing'),
   codes: z.array(code).min(1).max(100),
   to: destination,
   note: text(280).optional(),
   gps: gps.optional(),
 });
 
-export const conditionBody = z.strictObject({ condition: z.enum(ASSET_CONDITIONS), note: text(280).optional(), gps: gps.optional() });
+export const batchParams = z.strictObject({ batchId });
+
+export const conditionBody = z.strictObject({
+  condition: z.enum(ASSET_CONDITIONS),
+  note: text(280).optional(),
+  gps: gps.optional(),
+  batchId: batchId.optional().describe('Chosen by the client (a report made offline); sending the same one again changes nothing'),
+});
+
+// ---- Address search (OpenStreetMap Nominatim, through our server) ----
+
+export const geocodeQuery = z.strictObject({
+  q: text(120).min(3),
+  lat: z.coerce.number().min(-90).max(90).optional(),
+  lng: z.coerce.number().min(-180).max(180).optional(),
+}).refine((v) => (v.lat === undefined) === (v.lng === undefined), { message: 'lat and lng go together' });
+
+export const reverseQuery = z.strictObject({ lat: z.coerce.number().min(-90).max(90), lng: z.coerce.number().min(-180).max(180) });
+
+export const addressResponse = z.object({
+  label: z.string().describe('One line, as shown in the results list'),
+  address: z.string(),
+  city: z.string(),
+  location: z.object({ lat: z.number(), lng: z.number() }),
+});
+export type FoundAddress = z.infer<typeof addressResponse>;
 
 // ---- Responses (documentation only). Keep in sync with the mappers in assets.ts. ----
 
@@ -82,6 +132,7 @@ export const placeResponse = z.object({
   name: z.string(),
   address: z.string(),
   city: z.string(),
+  location: z.object({ lat: z.number(), lng: z.number() }).nullable(),
   archived: z.boolean(),
   assets: z.number().describe('Pieces currently there'),
 });
@@ -98,12 +149,13 @@ export const assetResponse = z.object({
   place: placeRef,
   valueCents: z.number().nullable(),
   note: z.string(),
+  retiredAt: z.string().nullable(),
   updatedAt: z.string(),
 });
 
 export const assetEventResponse = z.object({
   id: z.string(),
-  type: z.enum(['created', 'moved', 'condition']),
+  type: z.enum(['created', 'moved', 'condition', 'retired', 'undone']),
   from: z.object({ status: z.enum(ASSET_STATUSES), place: placeRef }).nullable(),
   to: z.object({ status: z.enum(ASSET_STATUSES), place: placeRef }).nullable(),
   condition: z.enum(ASSET_CONDITIONS).nullable(),
@@ -114,9 +166,24 @@ export const assetEventResponse = z.object({
 });
 
 export const passportResponse = z.object({ asset: assetResponse, events: z.array(assetEventResponse) });
-export const movesResponse = z.object({ moved: z.array(assetResponse), notFound: z.array(z.string()) });
+export const snapshotResponse = z.object({
+  at: z.string(),
+  user: z.object({ name: z.string() }),
+  assets: z.array(assetResponse).describe('Every piece, retired ones too'),
+  places: z.array(placeResponse).describe('Every place, archived ones too'),
+  history: z.record(z.string(), z.array(assetEventResponse)).describe("Each piece's history by code, newest first"),
+});
+export const movesResponse = z.object({
+  batchId: z.string(),
+  moved: z.array(assetResponse),
+  notFound: z.array(z.string()).describe("Codes that are not the caller's"),
+  retired: z.array(z.string()).describe('Codes of pieces retired from the fleet, left where they are'),
+  alreadyApplied: z.boolean().describe('This batchId was already saved: nothing was moved again'),
+});
+export const undoResponse = z.object({ reverted: z.array(assetResponse), skipped: z.array(z.string()).describe('Codes moved again since, left as they are') });
 
 export type Place = z.infer<typeof placeResponse>;
 export type Asset = z.infer<typeof assetResponse>;
 export type AssetEventView = z.infer<typeof assetEventResponse>;
 export type Passport = z.infer<typeof passportResponse>;
+export type Snapshot = z.infer<typeof snapshotResponse>;
