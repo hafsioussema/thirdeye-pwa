@@ -16,6 +16,8 @@ import { isProfileComplete } from "@/lib/profiles/service";
 async function Shell({ children }: { children: React.ReactNode }) {
   const principal = await requireUser({ allowRestricted: true, next: "/app" });
   if (principal.mustChangePassword) redirect("/changer-mot-de-passe");
+  // Project managers stay out of the app until an HR manager hires them: /profil shows them where their file stands.
+  if (!principal.isHired) redirect("/profil");
   await connectDb();
   // Field agents get in without HR, but only once their profile is filled in (CV import or by hand).
   if (principal.role === Role.SALES_PROMOTER && !(await isProfileComplete(principal.id))) redirect("/profil");

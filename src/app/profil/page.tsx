@@ -19,11 +19,14 @@ async function Content() {
   // then view and edit it inside their space.
   if (principal.isHired && principal.role !== Role.SALES_PROMOTER) redirect("/app");
   await connectDb();
-  if (principal.role === Role.SALES_PROMOTER && (await isProfileComplete(principal.id))) redirect("/app/profil");
+  const complete = await isProfileComplete(principal.id);
+  if (principal.role === Role.SALES_PROMOTER && complete) redirect("/app/profil");
   const [profile, skillOptions] = await Promise.all([getOwnProfile(principal), listActiveSkills()]);
   return (
     <ProfileWizard
       directAccess={principal.role === Role.SALES_PROMOTER}
+      // A project manager who already sent their file sees where it stands instead of starting over.
+      awaitingReview={principal.role !== Role.SALES_PROMOTER && complete}
       initial={{
         name: profile.name ?? "",
         phone: profile.phone ?? "",

@@ -66,6 +66,8 @@ const CATEGORIES = [
  * `canLeave`: the profile is already complete, so the agent may go back to their space without saving.
  * `onSaved` / `onCancel`: editing from the profile page; the wizard opens on the filled-in form and hands back
  * control instead of showing the confirmation screen.
+ * `awaitingReview`: a project manager whose file is complete but not yet accepted by HR; the wizard opens on the
+ * confirmation screen, which never offers the dashboard (the app stays closed until HR hires them).
  */
 export function ProfileWizard({
   initial,
@@ -73,17 +75,19 @@ export function ProfileWizard({
   canLeave = false,
   onSaved,
   onCancel,
+  awaitingReview = false,
 }: {
   initial: ProfileInitialData;
   directAccess?: boolean;
   canLeave?: boolean;
+  awaitingReview?: boolean;
   onSaved?: () => void;
   onCancel?: () => void;
 }) {
   const router = useRouter();
 
   // Navigation dans le wizard
-  const [step, setStep] = React.useState<WizardStep>(onSaved ? "form" : "choice");
+  const [step, setStep] = React.useState<WizardStep>(onSaved ? "form" : awaitingReview ? "submitted" : "choice");
 
   // États du formulaire
   const [name, setName] = React.useState(initial.name || "");
@@ -679,14 +683,26 @@ export function ProfileWizard({
 
         {/* Boutons d'actions */}
         <div className="grid gap-3 pt-2 sm:grid-cols-2">
-          <Button
-            type="button"
-            onClick={() => router.push("/app")}
-            className="min-h-11 w-full font-semibold shadow-sm sm:col-span-2"
-          >
-            <Briefcase className="size-4 mr-2" />
-            {directAccess ? "Accéder à mon espace" : "Voir mon tableau de bord"}
-          </Button>
+          {directAccess ? (
+            <Button
+              type="button"
+              onClick={() => router.push("/app")}
+              className="min-h-11 w-full font-semibold shadow-sm sm:col-span-2"
+            >
+              <Briefcase className="size-4 mr-2" />
+              Accéder à mon espace
+            </Button>
+          ) : (
+            // Waiting for HR: no way into the app yet. Reloading the page opens it as soon as HR has hired them.
+            <Button
+              type="button"
+              onClick={() => router.refresh()}
+              className="min-h-11 w-full font-semibold shadow-sm sm:col-span-2"
+            >
+              <RotateCcw className="size-4 mr-2" />
+              Actualiser mon statut
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"
