@@ -228,7 +228,7 @@ mobile and PWA behaviour, accessibility and English consistency.
 | S4-1 | P1 | As a PM, I want a dashboard with my team size, active today, week coverage and upcoming gaps instead of company sample data (D6) |
 | S4-2 | P1 | As a PM, I want permission and isolation verified end to end before the module is delivered |
 | S4-3 | P2 | As a PM, I want to see who checked in today, once attendance is stored (D8) |
-| S4-4 | P2 | As a PM, I want a report of assignment coverage (and attendance when available) per promoter and period (D7) |
+| S4-4 | P2 | As a PM, I want a report of assignment coverage (and attendance when available) per promoter and period (D7). **Started**: Reports shows the PM's store inspections (checks per stand from the round in the 3D store); coverage per promoter still to do |
 | S4-5 | P3 | As a PM, I want my team's missions of the day on `/app/missions` (D7, needs missions in the backend) |
 | S4-6 | P2 | As a PM, I want to tap a store on the map and see a 3D plan of it with each stand and the promoter on it. **Done** (MapLibre inside the real building, stands placed from their names until S4-7) |
 | S4-7 | P2 | As a PM, I want to place a stand on the 3D plan so my team knows exactly where to go. **Done** (pin in the middle of the map, shared by every promoter on the stand) |

@@ -5,7 +5,10 @@
 // * double-sided gondolas in rows running into the store (1.3 m deep, 2.7 m aisles), cut every ~14 m by a cross aisle,
 //   kept in 2 m blocks only where they fit inside the outline and leave room around every stand (promo zones);
 // * fridges along the back wall, checkouts across the front with a clear corridor from the entrance;
-// * hanging department signs over every other aisle, and ceiling light units over the aisles.
+// * departments by pairs of rows (fresh produce on market tables, freezers, a telecom corner, bread, drinks...), with a
+//   hanging sign over their aisle; a stand named after a department ("Beauty aisle", "Telecom corner") gets that
+//   department around it;
+// * ceiling light units over the aisles.
 // Everything is in plan metres: a across the store (to the right as you walk in), b into it, from the middle of the
 // facade (the entrance). No three.js here, so it is unit tested.
 import { inside } from "@/lib/teams/outline";
@@ -13,7 +16,7 @@ import type { AB, FloorFrame } from "../store-floor";
 
 /** A box on the floor: centre (a, b), `w` across (a), `d` deep (b), `h` high. */
 export type Box = { a: number; b: number; w: number; d: number; h: number };
-export type Gondola = Box & { dept: number };
+export type Gondola = Box & { dept: Department };
 export type WalkStand = FloorFrame["stands"][number] & {
   /** Unit direction the stand's front faces (towards the entrance). */
   face: AB;
@@ -28,8 +31,8 @@ export type Interior = {
   fridges: Box[];
   checkouts: Box[];
   stands: WalkStand[];
-  /** Hanging department signs: over an aisle, `dept` indexes the department names. */
-  signs: (AB & { dept: number })[];
+  /** Hanging department signs, over an aisle. */
+  signs: (AB & { dept: Department })[];
   /** Ceiling light units. */
   lights: AB[];
   /** Where the walk starts: just inside the entrance, looking into the store. */
@@ -39,6 +42,30 @@ export type Interior = {
 };
 
 export const GONDOLA = { depth: 1.3, height: 1.9, aisle: 2.7 } as const;
+
+/** The store's departments, in the order rows get them; names come from the messages (`walk.departments.<key>`). */
+export const DEPARTMENTS = ["fresh", "drinks", "bakery", "dairy", "snacks", "household", "beauty", "breakfast", "frozen", "baby", "pets", "telecom"] as const;
+export type Department = (typeof DEPARTMENTS)[number];
+/** Words in a stand's name that tie it to a department (stand names are typed by PMs, in English or French). */
+const KEYWORDS: Record<Department, string[]> = {
+  fresh: ["fresh", "fruit", "vegetable", "produce", "frais", "légume", "legume"],
+  drinks: ["drink", "beverage", "juice", "water", "boisson", "jus"],
+  bakery: ["bakery", "bread", "pastry", "boulangerie", "pain", "pâtisserie"],
+  dairy: ["dairy", "milk", "cheese", "yogurt", "yoghurt", "lait", "fromage", "laitier"],
+  snacks: ["snack", "chips", "biscuit", "candy", "confiserie"],
+  household: ["household", "cleaning", "detergent", "entretien", "ménage", "menage"],
+  beauty: ["beauty", "cosmetic", "perfume", "hygiene", "beauté", "beaute", "parfum"],
+  breakfast: ["breakfast", "cereal", "coffee", "tea", "café", "cafe", "céréale"],
+  frozen: ["frozen", "freezer", "ice cream", "surgelé", "surgele", "glace"],
+  baby: ["baby", "bébé", "bebe", "infant"],
+  pets: ["pet", "animal", "animaux"],
+  telecom: ["telecom", "phone", "mobile", "smartphone", "téléphon", "telephon"],
+};
+/** The department a stand's name points to, or null. */
+export function departmentOf(place: string | null): Department | null {
+  const p = (place ?? "").toLowerCase();
+  return (Object.keys(KEYWORDS) as Department[]).find((d) => KEYWORDS[d].some((k) => p.includes(k))) ?? null;
+}
 /** Room kept free around a stand (counter, promoter, people stopping by). */
 export const STAND_CLEAR = 2.4;
 /** The stand counter: across and deep, centred on the stand. */
@@ -76,12 +103,14 @@ export function buildInterior(frame: FloorFrame): Interior {
         const p = spots[i];
         const q = spots[j];
         const d = Math.hypot(q.a - p.a, q.b - p.b);
-        if (d >= STAND_GAP || (p.fixed && q.fixed)) continue;
+        // Two stands the PM placed stay put, unless they stand on each other (placed before the placement rules).
+        const both = p.fixed && q.fixed;
+        if (d >= STAND_GAP || (both && d >= STAND_GAP / 2)) continue;
         const [ua, ub] = d > 1e-6 ? [(q.a - p.a) / d, (q.b - p.b) / d] : [1, 0];
         const push = STAND_GAP - d;
-        const share = p.fixed || q.fixed ? 1 : 0.5;
+        const share = both || (!p.fixed && !q.fixed) ? 0.5 : 1;
         for (const [x, sign] of [[p, -1], [q, 1]] as const) {
-          if (x.fixed) continue;
+          if (x.fixed && !both) continue;
           const na = x.a + sign * ua * push * share;
           const nb = x.b + sign * ub * push * share;
           if (isIn(na, nb)) {
@@ -114,13 +143,26 @@ export function buildInterior(frame: FloorFrame): Interior {
   const firstA = (minA + maxA) / 2 - ((count - 1) * pitch) / 2;
   const rows = Array.from({ length: count }, (_, i) => firstA + i * pitch);
 
+  // Departments by pairs of rows; a stand named after a department pulls it to the pair of rows next to it.
+  const pairs = Math.ceil(rows.length / 2);
+  const deptOfPair: Department[] = Array.from({ length: pairs }, (_, i) => DEPARTMENTS[i % DEPARTMENTS.length]);
+  for (const st of stands) {
+    const d = departmentOf(st.place);
+    if (!d || !pairs) continue;
+    const near = rows.reduce((best, a, i) => (Math.abs(a - st.a) < Math.abs(rows[best] - st.a) ? i : best), 0);
+    const pair = Math.floor(near / 2);
+    const had = deptOfPair.indexOf(d);
+    if (had >= 0) deptOfPair[had] = deptOfPair[pair]; // swap, so a department stays in one place
+    deptOfPair[pair] = d;
+  }
+
   const gondolas: Gondola[] = [];
   const signs: Interior["signs"] = [];
   if (b1 - b0 >= BLOCK * 2) {
     const pieces = Math.max(1, Math.round((b1 - b0 + CROSS) / (SEGMENT + CROSS)));
     const len = (b1 - b0 - CROSS * (pieces - 1)) / pieces;
     rows.forEach((a, row) => {
-      const dept = Math.floor(row / 2);
+      const dept = deptOfPair[Math.floor(row / 2)];
       for (let p = 0; p < pieces; p++) {
         const start = b0 + p * (len + CROSS);
         // 2 m blocks: runs of blocks that fit and leave the stands free become one gondola each.

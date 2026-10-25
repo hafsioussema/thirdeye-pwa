@@ -9,7 +9,9 @@ export default function manifest(): MetadataRoute.Manifest {
     description: brand.description,
     lang: brand.lang,
     dir: "ltr",
-    start_url: "/?source=pwa",
+    // The app, not the public landing page: an expired access cookie is renewed there (login page with `next`), so the
+    // installed app opens signed in. Offline, the service worker shows the offline page instead.
+    start_url: "/app?source=pwa",
     scope: "/",
     display: "standalone",
     background_color: brand.backgroundColor,

@@ -2,7 +2,10 @@
 // the manager's round. Plan metres (a across, b into the store), no three.js, so it is unit tested.
 import { inside } from "@/lib/teams/outline";
 import type { AB } from "../store-floor";
-import { COUNTER, type Interior, type WalkStand } from "./interior";
+import type { Interior, WalkStand } from "./interior";
+import { promoterAt, standBlock } from "./stand-kit";
+
+export { promoterAt };
 
 export type Grid = { minA: number; minB: number; cell: number; cols: number; rows: number; blocked: Uint8Array };
 
@@ -35,8 +38,8 @@ export function walkGrid(interior: Interior, cell = 0.5): Grid {
   };
   for (const g of interior.gondolas) block({ ...g, d: g.d + 0.8 }); // with their end caps
   for (const x of [...interior.fridges, ...interior.checkouts]) block(x);
-  // A stand: its counter and the promoter behind it.
-  for (const s of interior.stands) block({ a: s.a - s.face.a * 0.3, b: s.b - s.face.b * 0.3, w: COUNTER.w + 0.6, d: COUNTER.w + 0.6 });
+  // A stand: what its template takes on the floor, with its promoters.
+  for (const s of interior.stands) block(standBlock(s));
   return { minA, minB, cell, cols, rows, blocked };
 }
 
@@ -177,8 +180,6 @@ export function findPath(g: Grid, from: AB, to: AB): AB[] | null {
 /** Length of a path, in metres. */
 export const pathLength = (path: AB[]) => path.slice(1).reduce((n, p, i) => n + Math.hypot(p.a - path[i].a, p.b - path[i].b), 0);
 
-/** Where the promoter of a stand stands: behind the counter. */
-export const promoterAt = (s: WalkStand): AB => ({ a: s.a - s.face.a * 0.75, b: s.b - s.face.b * 0.75 });
 
 /** Where the round stops for a stand: in front of the counter, facing its promoter. */
 export function standStop(g: Grid, s: WalkStand): { at: AB; look: AB } {

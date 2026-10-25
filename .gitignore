@@ -59,3 +59,4 @@ docs/design/references/
 /.browser-app/
 /test-results/
 /playwright-report/
+/.data

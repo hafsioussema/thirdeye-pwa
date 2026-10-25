@@ -1,5 +1,8 @@
+import { Role } from '@/lib/auth/roles';
+import { createStoreBody, storeResponse as catalogStoreResponse } from '@/lib/stores/schemas';
+import { createStore } from '@/lib/stores/service';
 import { z } from 'zod';
-import { route } from '@/lib/http/route';
+import { created, route } from '@/lib/http/route';
 import { storeResponse } from '@/lib/spaces/schemas';
 import { listStores } from '@/lib/spaces/service';
 
@@ -16,4 +19,16 @@ export const GET = route(
     response: z.array(storeResponse),
   },
   async ({ query }) => listStores(query),
+);
+
+export const POST = route(
+  {
+    summary: 'Add a real store to the catalog',
+    description: 'A store found on the map (name, pin, optional building outline and OpenStreetMap reference). 409 `STORE_EXISTS` if the same store (name and pin) is already there.',
+    access: [Role.PROJECT_MANAGER],
+    body: createStoreBody,
+    response: catalogStoreResponse,
+    status: 201,
+  },
+  async ({ user, body }) => created(await createStore(user, body)),
 );

@@ -279,7 +279,8 @@
       "applicants": "Candidatures",
       "staff": "Personnel",
       "users": "Utilisateurs",
-      "explore": "Explorer les magasins"
+      "explore": "Explorer les magasins",
+      "logistics": "Logistique"
     },
     "dash": {
       "title": "Tableau de bord",
@@ -428,6 +429,330 @@
       "confirmSuccess": "Réservation confirmée avec succès.",
       "refuseSuccess": "Réservation refusée.",
       "counterSuccess": "Contre-proposition transmise à l'entreprise."
+    },
+    "logistics": {
+      "title": "Logistique",
+      "lead": "Chaque équipement suivi du dépôt jusqu'au stand, puis au retour, grâce à son étiquette QR.",
+      "status": {
+        "depot": "Au dépôt",
+        "transit": "En transit",
+        "site": "Sur site",
+        "maintenance": "En maintenance",
+        "lost": "Perdu"
+      },
+      "category": {
+        "kiosk": "Kiosque",
+        "counter": "Comptoir",
+        "rollup": "Roll-up",
+        "totem": "Totem",
+        "tablet": "Tablette",
+        "screen": "Écran",
+        "fridge": "Vitrine réfrigérée",
+        "lighting": "Éclairage",
+        "furniture": "Mobilier",
+        "other": "Autre"
+      },
+      "condition": {
+        "good": "Bon état",
+        "worn": "Usé",
+        "damaged": "Endommagé"
+      },
+      "kind": {
+        "depot": "Dépôt",
+        "site": "Site"
+      },
+      "nav": {
+        "add": "Ajouter du matériel",
+        "places": "Lieux",
+        "labels": "Étiquettes QR",
+        "scan": "Scanner"
+      },
+      "summary": "Où est le matériel",
+      "filters": {
+        "label": "Filtrer le matériel",
+        "search": "Nom ou code",
+        "category": "Catégorie",
+        "all": "Toutes",
+        "apply": "Filtrer",
+        "clear": "Tout afficher",
+        "showing": "Filtre : {status}",
+        "retired": "Pièces retirées",
+        "searchHint": "Un code exact (ou l'adresse d'une étiquette) ouvre directement la fiche de la pièce."
+      },
+      "list": {
+        "title": "Matériel",
+        "count": "{count, plural, one {# pièce} other {# pièces}}",
+        "nowhere": "Aucun lieu",
+        "open": "Ouvrir la fiche de {name} ({code})",
+        "retired": "Retirée du parc",
+        "retiredTitle": "Pièces retirées",
+        "pending": "En attente d'envoi"
+      },
+      "empty": {
+        "title": "Aucun matériel pour l'instant",
+        "text": "Créez un dépôt dans Lieux, puis ajoutez vos roll-ups, kiosques ou tablettes. Chaque pièce reçoit un code et une étiquette QR.",
+        "filtered": "Aucune pièce ne correspond à ce filtre."
+      },
+      "add": {
+        "title": "Ajouter du matériel",
+        "name": "Nom",
+        "namePlaceholder": "Roll-up Été 2026",
+        "category": "Catégorie",
+        "quantity": "Nombre de pièces",
+        "quantityHint": "Chaque pièce aura son propre code et sa propre étiquette.",
+        "depot": "Dépôt",
+        "value": "Valeur d'une pièce (TND)",
+        "valueHint": "Facultatif, pour estimer les pertes.",
+        "note": "Note",
+        "submit": "Ajouter",
+        "cancel": "Annuler",
+        "noDepot": "Ajoutez d'abord un dépôt dans Lieux.",
+        "done": "{count, plural, one {# pièce ajoutée} other {# pièces ajoutées}}",
+        "printThem": "Imprimer leurs étiquettes",
+        "error": "Impossible d'ajouter le matériel. Vérifiez les champs et réessayez.",
+        "same": "Ajouter des pièces identiques"
+      },
+      "places": {
+        "title": "Lieux",
+        "lead": "Les dépôts où le matériel est rangé et les sites où il est envoyé (un stand dans un magasin).",
+        "depots": "Dépôts",
+        "sites": "Sites",
+        "none": "Aucun lieu de ce type.",
+        "count": "{count, plural, one {# pièce} other {# pièces}}",
+        "archive": "Archiver {name}",
+        "notEmpty": "Déplacez d'abord le matériel qui se trouve ici.",
+        "error": "Impossible d'enregistrer le lieu. Réessayez.",
+        "back": "Matériel",
+        "view": "Affichage",
+        "list": "Liste",
+        "map": "Carte",
+        "mapLabel": "Carte des dépôts et des sites",
+        "unpinned": "{count, plural, one {# lieu sans épingle n'apparaît pas : modifiez-le pour le placer.} other {# lieux sans épingle n'apparaissent pas : modifiez-les pour les placer.}}",
+        "noMap": "La carte n'est pas disponible sur cet appareil.",
+        "noPin": "sans épingle",
+        "confirmArchive": "Confirmer l'archivage",
+        "archiveShort": "Archiver",
+        "archived": "archivé"
+      },
+      "passport": {
+        "title": "Passeport",
+        "code": "Code",
+        "where": "Où",
+        "condition": "État",
+        "value": "Valeur",
+        "history": "Historique",
+        "back": "Matériel",
+        "created": "Ajouté à {place}",
+        "moved": "De {from} vers {to}",
+        "conditionSet": "État : {condition}",
+        "by": "par {name}",
+        "map": "Voir la position {n} sur la carte",
+        "move": "Déplacer",
+        "destination": "Destination",
+        "place": "Lieu",
+        "chooseplace": "Choisir un lieu",
+        "note": "Note",
+        "gps": "Joindre ma position",
+        "submitMove": "Déplacer",
+        "report": "Signaler un état",
+        "submitCondition": "Enregistrer l'état",
+        "saved": "Enregistré",
+        "error": "Impossible d'enregistrer. Réessayez.",
+        "noPlaceOfKind": "Aucun lieu de ce type : ajoutez-en un dans Lieux.",
+        "print": "Imprimer l'étiquette",
+        "undone": "Déplacement annulé : retour à {to}",
+        "retired": "Retiré du parc",
+        "retiredBanner": "Pièce retirée du parc le {date}. Son historique reste consultable.",
+        "scansMap": "Positions de scan sur la carte ({count})",
+        "conditionSaved": "État enregistré : {condition}",
+        "actions": "Agir sur la pièce",
+        "current": "Actuellement : {where}",
+        "currentCondition": "État actuel : {condition}",
+        "sameDestination": "La pièce y est déjà : choisissez une autre destination.",
+        "sameCondition": "C'est déjà son état : choisissez-en un autre, ou ajoutez une note pour un contrôle.",
+        "more": "Autres actions",
+        "category": "Catégorie"
+      },
+      "labels": {
+        "title": "Étiquettes QR",
+        "lead": "Imprimez la planche puis collez chaque étiquette sur sa pièce. Scanner une étiquette avec le téléphone ouvre sa fiche.",
+        "print": "Imprimer",
+        "target": "Les QR codes mènent à {origin}. Pour scanner avec un téléphone, ouvrez cette page depuis l'adresse que le téléphone peut joindre.",
+        "none": "Aucune pièce à imprimer.",
+        "back": "Matériel"
+      },
+      "scan": {
+        "title": "Scanner",
+        "lead": "Visez l'étiquette QR d'une pièce.",
+        "modeView": "Voir une fiche",
+        "modeBurst": "Déplacer en rafale",
+        "burstHint": "Choisissez la destination, puis scannez les pièces les unes après les autres.",
+        "start": "Activer la caméra",
+        "stop": "Arrêter la caméra",
+        "insecure": "Le navigateur ne donne la caméra qu'aux pages sécurisées (HTTPS). Scannez l'étiquette avec l'appareil photo du téléphone, ou saisissez le code ci-dessous.",
+        "denied": "La caméra est refusée ou indisponible. Autorisez-la dans le navigateur, ou saisissez le code ci-dessous.",
+        "loading": "Préparation du lecteur…",
+        "manual": "Code de la pièce",
+        "manualHint": "6 caractères, sur l'étiquette sous le QR code.",
+        "addCode": "Ajouter",
+        "openCode": "Ouvrir",
+        "badCode": "Ce code n'est pas valide.",
+        "unknown": "Code inconnu",
+        "scanned": "Pièces scannées",
+        "empty": "Aucune pièce scannée pour l'instant.",
+        "remove": "Retirer {code}",
+        "validate": "Déplacer : {count, plural, one {# pièce} other {# pièces}}",
+        "done": "{count, plural, one {# pièce déplacée} other {# pièces déplacées}}",
+        "notFound": "{count, plural, one {# code inconnu ignoré} other {# codes inconnus ignorés}}",
+        "error": "Impossible d'enregistrer le déplacement. Réessayez.",
+        "back": "Matériel",
+        "torch": "Lampe",
+        "sound": "Son",
+        "toCheck": "À vérifier"
+      },
+      "placeForm": {
+        "add": "Ajouter un lieu",
+        "edit": "Modifier le lieu",
+        "editNamed": "Modifier {name}",
+        "close": "Fermer",
+        "kind": "Type de lieu",
+        "kindHint": {
+          "depot": "Où le matériel est rangé",
+          "site": "Un stand dans un magasin"
+        },
+        "name": "Nom",
+        "nameError": "Indiquez un nom de 80 caractères au plus.",
+        "namePlaceholder": {
+          "depot": "Dépôt Ben Arous",
+          "site": "Carrefour La Marsa, allée 7"
+        },
+        "search": "Chercher une adresse ou un magasin",
+        "searchPlaceholder": "Carrefour La Marsa",
+        "searchButton": "Chercher",
+        "mapLabel": "Carte : touchez pour placer l'épingle du lieu",
+        "mapHint": "Touchez la carte pour placer le lieu, ou utilisez votre position.",
+        "pinSet": "Épingle placée. Faites-la glisser pour l'ajuster.",
+        "removePin": "Retirer l'épingle",
+        "myPosition": "Ma position",
+        "suggestion": "Adresse sous l'épingle : {address}",
+        "useSuggestion": "Utiliser",
+        "address": "Adresse",
+        "addressError": "160 caractères au plus.",
+        "city": "Ville",
+        "cityError": "60 caractères au plus.",
+        "cancel": "Annuler",
+        "save": "Enregistrer",
+        "create": "Ajouter le lieu",
+        "offline": "Pas de connexion. Réessayez une fois en ligne.",
+        "tooMany": "Trop de recherches d'un coup. Patientez une minute.",
+        "searchDown": "La recherche d'adresse ne répond pas. Saisissez l'adresse à la main.",
+        "lookingUp": "Recherche de l'adresse…",
+        "noAddress": "Aucune adresse à cet endroit. Saisissez-la à la main.",
+        "filled": "Adresse remplie depuis la carte. Vous pouvez la corriger.",
+        "tooShort": "Tapez au moins 3 caractères.",
+        "noResults": "Aucun résultat. Essayez le nom de la ville ou de la rue.",
+        "locating": "Recherche de votre position…",
+        "noPosition": "Position indisponible. Autorisez la localisation ou touchez la carte.",
+        "fixFields": "Corrigez les champs signalés.",
+        "saveError": "Impossible d'enregistrer le lieu. Réessayez."
+      },
+      "place": {
+        "scanTo": "Scanner vers ce lieu",
+        "labels": "Imprimer les étiquettes d'ici",
+        "mapLabel": "Carte : {name}",
+        "noPin": "Ce lieu n'a pas encore d'épingle. Modifiez-le pour le placer sur la carte.",
+        "empty": "Aucun matériel ici pour l'instant.",
+        "here": "Matériel sur place"
+      },
+      "errors": {
+        "name": "Indiquez un nom de 80 caractères au plus.",
+        "quantity": "Entre 1 et 50 pièces.",
+        "value": "Un montant en TND, par exemple 250 ou 249,90.",
+        "fix": "Corrigez les champs signalés."
+      },
+      "edit": {
+        "open": "Modifier",
+        "title": "Modifier {code}",
+        "save": "Enregistrer",
+        "saved": "Modifications enregistrées",
+        "error": "Impossible d'enregistrer. Réessayez."
+      },
+      "retire": {
+        "open": "Retirer du parc",
+        "warning": "La pièce quittera le parc pour de bon : elle ne pourra plus être déplacée, son historique restera.",
+        "reason": "Raison (facultatif)",
+        "reasonPlaceholder": "Vendue, cassée, perdue…",
+        "confirm": "Retirer définitivement",
+        "cancel": "Garder la pièce",
+        "done": "{code} retirée du parc",
+        "error": "Impossible de retirer la pièce. Réessayez."
+      },
+      "select": {
+        "all": "Tout sélectionner",
+        "none": "Tout désélectionner",
+        "one": "Sélectionner {name} ({code})",
+        "bar": "Actions sur la sélection",
+        "count": "{count, plural, one {# sélectionnée} other {# sélectionnées}}",
+        "move": "Déplacer",
+        "labels": "Étiquettes",
+        "moveTitle": "Déplacer : {count, plural, one {# pièce} other {# pièces}}"
+      },
+      "toast": {
+        "close": "Fermer le message",
+        "undo": "Annuler",
+        "moved": "{count, plural, one {# pièce déplacée} other {# pièces déplacées}} vers {place}",
+        "movedSome": "{count, plural, one {# pièce déplacée} other {# pièces déplacées}} vers {place}, {skipped, plural, one {# ignorée} other {# ignorées}}",
+        "undone": "Annulé : {count, plural, one {# pièce revenue} other {# pièces revenues}} à leur place",
+        "undonePartly": "Annulé pour {count, plural, one {# pièce} other {# pièces}}, {skipped, plural, one {# déjà redéplacée} other {# déjà redéplacées}}",
+        "undoExpired": "Trop tard pour annuler : déplacez les pièces à la main.",
+        "undoError": "Impossible d'annuler. Réessayez.",
+        "moveError": "Impossible de déplacer les pièces. Réessayez.",
+        "queued": "Enregistré sur le téléphone : envoi au retour du réseau.",
+        "queuedUndone": "Changement retiré du téléphone."
+      },
+      "start": {
+        "title": "Pour démarrer",
+        "left": "{count, plural, one {# étape restante} other {# étapes restantes}}",
+        "hide": "Masquer la liste de démarrage",
+        "done": "Fait :",
+        "todo": "À faire :",
+        "steps": {
+          "depot": {
+            "title": "Créer un dépôt",
+            "text": "Le lieu où votre matériel est rangé.",
+            "link": "Ouvrir les lieux"
+          },
+          "assets": {
+            "title": "Ajouter du matériel",
+            "text": "Avec le bouton « Ajouter du matériel » en haut de la page."
+          },
+          "labels": {
+            "title": "Imprimer les étiquettes",
+            "text": "Collez une étiquette QR sur chaque pièce.",
+            "link": "Ouvrir les étiquettes"
+          },
+          "scan": {
+            "title": "Scanner un premier envoi",
+            "text": "Scannez les pièces qui partent vers un site.",
+            "link": "Ouvrir le scanner"
+          }
+        }
+      },
+      "offline": {
+        "pending": "{count, plural, one {# changement en attente} other {# changements en attente}}",
+        "banner": "Vous êtes hors ligne",
+        "retry": "Envoyer maintenant",
+        "none": "Aucune donnée sur ce téléphone. Ouvrez la logistique une fois avec du réseau pour la garder ici.",
+        "needsNetwork": "Disponible avec le réseau : réessayez une fois connecté.",
+        "noMap": "La carte demande le réseau : voici la liste.",
+        "backAgain": "De retour en ligne",
+        "copyOf": "Copie du {date}",
+        "notInCopy": "La pièce {code} n'est pas dans la copie de ce téléphone.",
+        "sent": "{count, plural, one {# changement envoyé} other {# changements envoyés}}",
+        "sentSome": "{count, plural, one {# changement envoyé} other {# changements envoyés}}, refusés pour : {codes}",
+        "title": "Logistique hors ligne",
+        "placeNotInCopy": "Ce lieu n'est pas dans la copie de ce téléphone."
+      }
     }
   },
   "Twin": {

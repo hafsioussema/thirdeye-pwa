@@ -1,4 +1,4 @@
-import { BarChart3, CalendarCheck, ClipboardList, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, CalendarCheck, ClipboardList, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export type NavItem = { key: string; href: string; Icon: LucideIcon };
@@ -25,6 +25,7 @@ export const navFor: Record<Role, NavItem[]> = {
     dashboard,
     { key: "explore", href: "/app/explorer", Icon: LayoutGrid },
     { key: "campaigns", href: "/app/campagnes", Icon: Megaphone },
+    { key: "logistics", href: "/app/logistique", Icon: Boxes }, // module 5: equipment passport + QR
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
     { key: "contracts", href: "/app/contrats", Icon: FileSignature },
     { key: "payments", href: "/app/paiements", Icon: Wallet },

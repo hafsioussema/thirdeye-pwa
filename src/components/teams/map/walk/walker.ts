@@ -23,6 +23,8 @@ export class Walker {
   paused = false;
   /** Keys held down: forward, back, left, right (turn), strafe-left, strafe-right, fast. */
   keys = new Set<"fwd" | "back" | "turnL" | "turnR" | "left" | "right" | "fast">();
+  /** The phone's on-screen joystick: x to the right, y forwards, each -1 to 1. */
+  private stick = { x: 0, y: 0 };
   private path: AB[] | null = null;
   private next = 0;
   private speed = WALK_SPEED;
@@ -33,6 +35,12 @@ export class Walker {
     this.pos = { ...start };
     this.yaw = yaw;
   }
+
+  /** Walk on another grid (the scanned store, or the drawn one). */
+  setGrid(grid: Grid) {
+    this.grid = grid;
+  }
+
 
   /** Walk along `path` (its first point is where we are), then call `onArrive`. */
   walk(path: AB[], speed: number, onArrive?: () => void) {
@@ -72,6 +80,23 @@ export class Walker {
     this.path = null;
     this.arrive = null;
     this.aim = null;
+  }
+
+  /** Joystick input; (0, 0) when released. */
+  setStick(x: number, y: number) {
+    this.stick = { x, y };
+    if (x || y) {
+      this.path = null;
+      this.arrive = null;
+      this.aim = null;
+    }
+  }
+
+  /** Look where the phone points (gyroscope), in radians. */
+  setLook(yaw: number, pitch: number) {
+    this.aim = null;
+    this.yaw = wrap(yaw);
+    this.pitch = Math.max(-PITCH_MAX, Math.min(PITCH_MAX, pitch));
   }
 
   /** Drag to look around (pixels). */
@@ -129,12 +154,13 @@ export class Walker {
         done?.();
       }
     }
-    if (this.keys.size && !this.path) {
+    const stick = Math.hypot(this.stick.x, this.stick.y) > 0.12;
+    if ((this.keys.size || stick) && !this.path) {
       busy = true;
       const turn = (this.keys.has("turnR") ? 1 : 0) - (this.keys.has("turnL") ? 1 : 0);
       this.yaw = wrap(this.yaw + turn * 1.6 * dt);
-      const fwd = (this.keys.has("fwd") ? 1 : 0) - (this.keys.has("back") ? 1 : 0);
-      const side = (this.keys.has("right") ? 1 : 0) - (this.keys.has("left") ? 1 : 0);
+      const fwd = (this.keys.has("fwd") ? 1 : 0) - (this.keys.has("back") ? 1 : 0) + (stick ? this.stick.y : 0);
+      const side = (this.keys.has("right") ? 1 : 0) - (this.keys.has("left") ? 1 : 0) + (stick ? this.stick.x : 0);
       if (fwd || side) {
         const v = WALK_SPEED * (this.keys.has("fast") ? 2 : 1) * dt;
         const [s, c] = [Math.sin(this.yaw), Math.cos(this.yaw)];

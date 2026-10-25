@@ -71,3 +71,9 @@ The installed Next.js version emitted a security-upgrade advisory during verific
 - Production: `npm run build -- --webpack` passed, including static-page generation and standalone tracing. Default Turbopack build could not bind its internal CSS-worker port in this execution environment; the initial sandboxed attempt also could not download Google Fonts. Do not report the default Turbopack build as verified.
 - The host ran out of disk during initial verification and stopped MongoDB. Disposable npm download cache and the generated production-build cache were cleared; MongoDB was restarted using the existing macOS service. No development database records were deleted. Subsequent test runs used only the dedicated test databases.
 - No commit or deployment was performed. The original uncommitted 3D/reservation work is preserved and included in the working tree.
+
+### Store models after integrating the map catalog
+
+The owner-managed marketplace uses `Store` (`stores` collection), including its GeoJSON location, structured address and digital twin. The shared PM map catalog uses `CatalogStore` (`catalogstores` collection), with latitude/longitude, scans and stand templates. These are separate records with separate identifiers; no automatic data migration or linking is performed.
+
+`GET /api/stores` remains the public marketplace listing. `GET /api/stores/catalog` is restricted to hired project managers. `POST /api/stores` and the scan/stand endpoints operate on the PM catalog.

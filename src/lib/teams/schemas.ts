@@ -34,12 +34,46 @@ export const createAssignmentBody = z
     { path: ['footprint'], message: 'must be around the location' },
   );
 
+/**
+ * Changes an assignment of the caller's team: its days (the first day only before it starts) and its stand in the
+ * same store. The promoter, store and owner never change here (replace the promoter instead).
+ */
+export const updateAssignmentBody = z
+  .strictObject({
+    startsAt: day.optional().describe('Only while the assignment has not started'),
+    endsAt: day.optional().describe('Last working day, inclusive; today or later'),
+    place: z.string().trim().min(1).max(120).nullable().optional().describe('The stand in the store (null: no place given)'),
+  })
+  .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' })
+  .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' });
+
 /** A spot on the 3D store plan: x across the store as you walk in, y from the shop front to the back, 0 to 1. */
 export const floorSpot = z.strictObject({ x: z.number().min(0).max(1), y: z.number().min(0).max(1) });
 
 /** Places a stand on the store plan, or (null) goes back to placing it from its name. */
 export const setSpotBody = z.strictObject({
   spot: floorSpot.nullable().describe('null: the plan places the stand from its name again'),
+});
+
+/** One item of a stand check: fine, a problem, or not checked. */
+export const checkValue = z.enum(['ok', 'issue']).nullable();
+/** What the PM checks at each stand: set up, products in stock, signage (POS material) in place, promoter there and in uniform. */
+export const CHECK_ITEMS = ['stand', 'stock', 'signage', 'promoter'] as const;
+
+/** A store visit: the checks of its stands, today. The PM and the promoters on each stand come from the server. */
+export const saveInspectionBody = z.strictObject({
+  storeName: z.string().trim().min(1).max(80),
+  location,
+  stands: z
+    .array(
+      z.strictObject({
+        place: z.string().trim().min(1).max(120).nullable().describe('The stand as the assignments name it; null when no place is given'),
+        checks: z.strictObject({ stand: checkValue, stock: checkValue, signage: checkValue, promoter: checkValue }),
+        note: z.string().trim().max(280).optional(),
+      }),
+    )
+    .min(1)
+    .max(30),
 });
 
 /** Hands the rest of an assignment to another promoter, from `from` (today if left out) to its last day. */
@@ -83,9 +117,28 @@ export const replaceResponse = z.object({
 
 export const setSpotResponse = z.array(teamMemberResponse).describe('Every current assignment on that stand, now at the new spot');
 
+export const inspectionResponse = z.object({
+  id: z.string(),
+  day: z.string(),
+  visitedAt: z.string(),
+  storeName: z.string(),
+  location: z.object({ lat: z.number(), lng: z.number() }),
+  stands: z.array(
+    z.object({
+      place: z.string().nullable(),
+      checks: z.object({ stand: checkValue, stock: checkValue, signage: checkValue, promoter: checkValue }),
+      note: z.string().nullable(),
+      promoters: z.array(z.object({ id: z.string(), name: z.string() })),
+    }),
+  ),
+  issues: z.number().describe('Checks marked "issue", all stands together'),
+});
+
 export const availablePromoterResponse = z.object({ id: z.string(), name: z.string(), skills: z.array(z.string()) });
 
 // Shared with client components (this file has no server-only imports).
 export type TeamMember = z.infer<typeof teamMemberResponse>;
 export type FloorSpot = z.infer<typeof floorSpot>;
+export type Inspection = z.infer<typeof inspectionResponse>;
+export type StandChecks = Inspection['stands'][number]['checks'];
 export type AvailablePromoter = z.infer<typeof availablePromoterResponse>;

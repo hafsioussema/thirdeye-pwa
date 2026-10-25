@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
+import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
@@ -36,6 +37,7 @@ export function ProfileForm({ initial }: { initial: Initial }) {
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });
+    clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
     router.replace("/connexion");
   }
 

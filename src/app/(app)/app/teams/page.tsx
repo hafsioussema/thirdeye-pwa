@@ -10,6 +10,8 @@ import { localeFor } from "@/i18n/locale";
 import { connectDb } from "@/lib/db";
 import { dayString, today } from "@/lib/teams/days";
 import type { TeamMember } from "@/lib/teams/schemas";
+import { listStores } from "@/lib/stores/service";
+import { knownStores } from "@/lib/teams/map";
 import { listMyTeam } from "@/lib/teams/service";
 
 export const instant = false; // per-user page, see layout.tsx
@@ -21,7 +23,7 @@ export default async function Page() {
   const user = await requireRole([Role.PROJECT_MANAGER], { next: "/app/teams" });
   const t = await getTranslations({ locale: localeFor(user.role), namespace: "App.teams" });
   await connectDb();
-  const members = await listMyTeam(user); // read straight from the service, no API round trip
+  const [members, catalog] = await Promise.all([listMyTeam(user), listStores(user)]); // read straight from the services, no API round trip
 
   const active = members.filter((m) => m.status === "active");
   const planned = members.filter((m) => m.status === "planned");
@@ -35,7 +37,7 @@ export default async function Page() {
 
   return (
     <div className="grid max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<AddPromoterDialog today={dayString(today())} />} />
+      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<AddPromoterDialog today={dayString(today())} stores={knownStores(members, catalog)} />} />
 
       <section aria-label={t("summary.label")}>
         <dl className="grid grid-cols-3 gap-2 sm:gap-3">

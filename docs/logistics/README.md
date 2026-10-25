@@ -1,0 +1,99 @@
+# Module 5 : Logistique et matériel des stands
+
+**Promesse :** chaque équipement et chaque carton de produits est suivi du dépôt jusqu'au stand, puis au retour. On sait toujours où il est, dans quel état, qui l'a touché et combien il coûte.
+
+Le module est construit par lots courts, chacun montrable seul. Il est **indépendant des autres modules** jusqu'à l'intégration, et ne recrée rien de ce qu'ils font.
+
+## Ce qu'on ne refait pas (on s'y branchera)
+
+| Chez qui | Concept | Notre lien futur |
+|---|---|---|
+| Module 1, espaces (branche `rayen`) | Magasin, espace, réservation, `customization.accessories`, `equipmentProvided` | Une réservation acceptée crée une commande de matériel. Ce que le magasin fournit déjà n'est pas livré. |
+| Module 2, campagnes (branche `emna`) | Campagne, budget, dépenses `materiel` / `logistique`, factures | Le coût d'une livraison ou d'une casse devient une `CampaignExpense`. |
+| Module 4, chef de projet (Oussema, dans `main`) | Catalogue de magasins, `stands[]` (6 modèles de stand), inspections (`stock` = problème) | Un modèle de stand donne le kit de matériel à prévoir. Un contrôle « stock : problème » déclenche un réassort. |
+
+En attendant, nos lieux portent des références vides (`refs.bookingId`, `storeId`, `standId`, `campaignId`).
+
+## Lots (🎯 immersif, 🤖 IA)
+
+| Lot | Contenu | Immersif / IA | État |
+|---|---|---|---|
+| **1. Passeport matériel + QR** | Dépôts et sites, un code unique par pièce, étiquettes QR imprimables, scan caméra → passeport (où, état, historique), déplacements en rafale. Puis : lieux choisis sur une carte, carte des lieux, modification et retrait des pièces, sélection multiple, annulation, scanner pro (son, lampe, hors ligne complet) | 🎯 scan caméra, cartes, chronologie, position GPS du scan | **Fait** |
+| 2. Commandes & transport | Commande de matériel pour un lieu et une date, préparation au dépôt par scan, tournée optimisée, position du livreur en direct, heure d'arrivée | 🎯 carte en direct · 🤖 ordre de tournée | À faire |
+| 3. Plan de chargement 3D | Rangement de la commande dans un véhicule (Kangoo, Master, 20 m³), vue 3D couche par couche, taux de remplissage | 🎯 3D | À faire |
+| 4. Réception sur place | Scan du QR de la livraison, pièces cochées, photo et GPS, écarts signalés | 🎯 scan + photo · 🤖 lecture du bon de livraison | À faire |
+| 5. Consommables & inventaire | Stock de produits, échantillons et flyers par lieu, comptage hors ligne | 🤖 comptage assisté sur photo · 🤖 prévision de rupture | À faire |
+| 6. Retours, casse & maintenance | Retour de fin de campagne, état à l'arrivée, maintenance, pièce perdue | 🤖 détection de dégâts sur photo | À faire |
+| 7. Prestataires | Rôle `SUPPLIER` (transport, impression, montage), devis, commande, note | 🤖 score et résumé des devis | À faire |
+| 8. Tableau de bord & intégrations | Utilisation du matériel, pièces immobilisées, coût par campagne, branchements avec les modules 1, 2 et 4 | 🤖 alertes | À faire |
+
+**Principes IA :**
+* Gemini en offre gratuite, via un adaptateur unique (`src/lib/ai/`), donc Claude plus tard.
+* L'IA propose, l'humain confirme.
+* Aucune donnée personnelle n'est envoyée.
+* Sans clé, tout fonctionne à la main.
+
+## Lot 1 : Passeport matériel + QR
+
+### Démo en une minute
+1. Connexion avec un compte marque → **Logistique** → **Lieux**. Ajouter un dépôt (« Dépôt Ben Arous ») et un site (« Hypermarché Nord, allée 7 »).
+2. **Ajouter du matériel** : « Roll-up Été », catégorie Roll-up, 5 pièces → 5 codes sont créés → **Imprimer leurs étiquettes**.
+3. Scanner une étiquette avec l'appareil photo du téléphone : le passeport de la pièce s'ouvre.
+4. **Scanner** → **Déplacer en rafale** → destination « Sur site · Hypermarché Nord » → scanner les 5 étiquettes (une vibration par pièce) → **Déplacer : 5 pièces**.
+5. Ouvrir un passeport : la chronologie montre « De Dépôt Ben Arous vers Hypermarché Nord », l'heure, qui, et le lien vers la position du scan.
+
+### Ce qui existe
+| Partie | Fichier |
+|---|---|
+| Codes de 6 caractères sans 0/O/1/I, lecture d'un code ou de l'URL du QR | `src/lib/logistics/codes.ts` (+ test) |
+| Schémas, statuts, catégories, états, règles de destination | `src/lib/logistics/schemas.ts` |
+| Service (portée par marque, création en lot, rafale, état, lieux) | `src/lib/logistics/assets.ts` |
+| Données | `src/models/{LogisticsPlace,Asset,AssetEvent}.ts` |
+| API | `src/app/api/logistics/{places,assets}/**` |
+| Écrans : matériel, lieux, passeport, étiquettes, scanner | `src/app/(app)/app/logistique/**`, `src/components/logistics/*` |
+| Lecteur QR iPhone (zxing en WebAssembly), servi localement | `public/vendor/zxing-wasm-<version>/` (+ `vendor.test.ts`) |
+
+### API (rôle COMPANY)
+| Méthode | Chemin | Rôle |
+|---|---|---|
+| GET, POST | `/api/logistics/places` | Lister, ajouter un dépôt ou un site |
+| PATCH | `/api/logistics/places/{id}` | Renommer, archiver (409 `PLACE_NOT_EMPTY` s'il reste du matériel) |
+| GET, POST | `/api/logistics/assets` | Lister (filtres statut, catégorie, lieu, recherche) ; ajouter 1 à 50 pièces dans un dépôt |
+| GET | `/api/logistics/assets/{code}` | Passeport : la pièce et sa chronologie |
+| POST | `/api/logistics/assets/moves` | Session de scan : jusqu'à 100 codes vers une même destination, codes inconnus dans `notFound` |
+| POST | `/api/logistics/assets/{code}/condition` | Signaler un état (bon, usé, endommagé) |
+
+### Règles
+* **Portée :** une marque ne voit que ses lieux, son matériel et son historique (`companyId` = l'appelant, dans chaque requête). Un code d'une autre marque répond comme un code inexistant.
+* **Destinations :**
+  * « au dépôt » exige un dépôt, « sur site » exige un site ;
+  * « en transit » peut nommer la destination ;
+  * « maintenance » et « perdu » n'ont pas de lieu ;
+  * une nouvelle pièce commence toujours dans un dépôt.
+* **Historique :** chaque création, déplacement ou état ajoute une ligne qui n'est jamais modifiée. Il indique qui, quand, d'où vers où, et la position GPS si la personne l'a acceptée.
+* **Étiquettes :** le QR contient l'URL du passeport, construite avec l'adresse utilisée pour ouvrir la page. Pour tester avec un téléphone, imprimez depuis `http://<nom-du-mac>.local:3001` (voir « Test on a phone » dans `docs/COMMANDS.md`). Elles sont toujours noir sur blanc, et le menu de l'application est masqué à l'impression.
+* **Scanner :**
+  * Android Chrome utilise le `BarcodeDetector` du navigateur ;
+  * sur iPhone, le même lecteur passe par zxing en WebAssembly, chargé seulement à l'ouverture du scanner ;
+  * la caméra du navigateur exige HTTPS (sauf `localhost`) ; sans HTTPS, scannez avec l'appareil photo du téléphone ou tapez le code.
+
+### Améliorations de confort (après le lot 1)
+| Domaine | Ce qui existe |
+|---|---|
+| **Cartes** | Lieu choisi sur une carte : recherche d'adresse (OpenStreetMap via notre serveur, `GET /api/logistics/geocode`, sur validation uniquement), épingle à poser ou faire glisser, « Ma position », adresse remplie depuis l'épingle (`GET /api/logistics/geocode/reverse`). Carte des lieux (interrupteur Liste / Carte, mémorisé). Mini-carte des positions de scan sur le passeport, numérotées comme l'historique. |
+| **CRUD** | Modifier une pièce (`PATCH /api/logistics/assets/{code}`), la retirer du parc (`POST …/retire`, définitif, avec confirmation, filtre « Pièces retirées »). Page d'un lieu (`/app/logistique/lieux/{id}`) avec son matériel, « Scanner vers ce lieu », ses étiquettes. Sélection multiple dans les listes → déplacer ou imprimer d'un coup. « Ajouter des pièces identiques ». Un code exact dans la recherche ouvre la fiche (compatible douchette USB). |
+| **Retours** | Messages éphémères avec **Annuler** après un déplacement (`POST /api/logistics/assets/moves/{batchId}/undo`, 15 minutes, les pièces redéplacées depuis sont laissées). Liste de démarrage en 4 étapes cochées automatiquement. Confirmation en deux temps pour archiver et retirer. Erreurs affichées sous le bon champ. |
+| **Scanner** | Bip et vibration différents selon que la pièce est connue ou non (son désactivable), lampe torche si le téléphone la gère, les codes scannés hors ligne sont nommés depuis la copie gardée sur le téléphone. |
+| **Hors ligne** | **Automatique, comme une app sociale** : la connexion coupe, la page passe sur place en vue hors ligne (pastille « Vous êtes hors ligne ») ; elle revient, la pastille passe au vert « De retour en ligne », les changements partent et la vraie page revient seule, sans bouton (`LogisticsFrame`, `OfflineSync`). **Même interface, mêmes écrans** : chaque page est un composant partagé (`src/components/logistics/views/`) nourri par le serveur en ligne et par la copie du téléphone hors ligne (`/offline/logistique?from=<page>`, même habillage, navigation sans rechargement, retour arrière). **Copie** : `GET /api/logistics/snapshot` (pièces y compris retirées, lieux, historique de chaque pièce), rafraîchie à chaque page vue en ligne, effacée à la déconnexion. **File d'attente** : déplacements, états, modifications et retraits attendent sur le téléphone, s'affichent tout de suite (« En attente d'envoi » dans la liste et l'historique), peuvent être annulés tant qu'ils ne sont pas partis, et partent dans l'ordre au retour du réseau, une seule fois (`batchId`). Un seul message résume l'envoi. Ajouter du matériel ou un lieu demande le réseau (codes créés par le serveur, recherche d'adresse) et le dit. L'application installée ouvre directement la logistique hors ligne. |
+
+Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tuiles OpenFreeMap sans clé, fichiers dans `public/vendor`) avec des composants propres au module (`src/components/logistics/map/`).
+
+### Tests
+* `npm test` : `src/lib/logistics/{codes,geocode}.test.ts`, `src/lib/client/field-errors.test.ts`, `src/components/logistics/{vendor,offline-store}.test.ts`.
+* `npm run test:e2e` : `test/logistics.e2e.test.ts`. Il couvre :
+  * l'accès réservé aux marques, et le mot de passe temporaire bloqué ;
+  * l'isolation entre marques ;
+  * la création en lot ;
+  * la rafale avec GPS et l'ordre de l'historique ;
+  * les destinations, l'archivage refusé et les entrées invalides ;
+  * le géocodage (validé sans appel réseau), la position des lieux, la modification et le retrait d'une pièce, le `batchId` rejoué sans effet, l'annulation (pièce redéplacée ignorée, autre marque 404, délai dépassé 409).

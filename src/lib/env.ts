@@ -33,6 +33,9 @@ function load() {
     googleMapsKey: process.env.GOOGLE_MAPS_API_KEY || undefined,
     // Or a free Cesium ion token (limit it to the Google Photorealistic 3D Tiles asset and your domains in ion).
     cesiumIonToken: process.env.CESIUM_ION_TOKEN || undefined,
+    // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
+    // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
+    blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,
   };
 }
 
