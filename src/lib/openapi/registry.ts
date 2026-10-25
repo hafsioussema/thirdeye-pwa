@@ -22,6 +22,29 @@ import * as teamsAssignmentById from '@/app/api/teams/assignments/[id]/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
+import * as campaigns from '@/app/api/campaigns/route';
+import * as campaignIdeas from '@/app/api/campaigns/ideas/route';
+import * as campaign from '@/app/api/campaigns/[id]/route';
+import * as campaignLaunch from '@/app/api/campaigns/[id]/launch/route';
+import * as campaignArchive from '@/app/api/campaigns/[id]/archive/route';
+import * as campaignBudget from '@/app/api/campaigns/[id]/budget/route';
+import * as campaignExpenses from '@/app/api/campaigns/[id]/expenses/route';
+import * as campaignExpense from '@/app/api/campaigns/[id]/expenses/[expenseId]/route';
+import * as campaignExpenseReceipt from '@/app/api/campaigns/[id]/expenses/[expenseId]/receipt/route';
+import * as campaignStands from '@/app/api/campaigns/[id]/stands/route';
+import * as campaignStand from '@/app/api/campaigns/[id]/stands/[standId]/route';
+import * as campaignSpaces from '@/app/api/campaigns/[id]/spaces/route';
+import * as campaignSpaceCancel from '@/app/api/campaigns/[id]/spaces/[spaceId]/cancel/route';
+import * as campaignContracts from '@/app/api/campaigns/[id]/contracts/route';
+import * as campaignContract from '@/app/api/campaigns/[id]/contracts/[contractId]/route';
+import * as campaignContractPdf from '@/app/api/campaigns/[id]/contracts/[contractId]/pdf/route';
+import * as campaignContractSign from '@/app/api/campaigns/[id]/contracts/[contractId]/sign/route';
+import * as campaignContractVerify from '@/app/api/campaigns/[id]/contracts/[contractId]/verify/route';
+import * as campaignInvoices from '@/app/api/campaigns/[id]/invoices/route';
+import * as campaignInvoicePayments from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/route';
+import * as campaignInvoicePayment from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/route';
+import * as campaignInsight from '@/app/api/campaigns/[id]/forecast/insight/route';
+import * as teamsAssignmentEvaluation from '@/app/api/teams/assignments/[id]/evaluation/route';
 import * as storesMine from '@/app/api/stores/mine/route';
 import * as storesMineFloorPlan from '@/app/api/stores/mine/floor-plan/route';
 import * as stores from '@/app/api/stores/route';
@@ -49,6 +72,29 @@ import * as logisticsAssets from '@/app/api/logistics/assets/route';
 import * as logisticsAssetMoves from '@/app/api/logistics/assets/moves/route';
 import * as logisticsAsset from '@/app/api/logistics/assets/[code]/route';
 import * as logisticsAssetCondition from '@/app/api/logistics/assets/[code]/condition/route';
+import * as profiles from '@/app/api/profiles/route';
+import * as profilesMe from '@/app/api/profiles/me/route';
+import * as profilesById from '@/app/api/profiles/[id]/route';
+import * as profilesShare from '@/app/api/profiles/me/share/route';
+import * as profilesExtractCv from '@/app/api/profiles/extract-cv/route';
+import * as cv from '@/app/api/cv/[token]/route';
+import * as offers from '@/app/api/offers/route';
+import * as offerById from '@/app/api/offers/[id]/route';
+import * as offerPublish from '@/app/api/offers/[id]/publish/route';
+import * as offerClose from '@/app/api/offers/[id]/close/route';
+import * as openOffers from '@/app/api/offers/open/route';
+import * as offerApplications from '@/app/api/offers/[id]/applications/route';
+import * as offerApplicationsList from '@/app/api/offers/[id]/applications/list/route';
+import * as offerSuggestions from '@/app/api/offers/[id]/suggestions/route';
+import * as applications from '@/app/api/applications/[id]/route';
+import * as applicationsMe from '@/app/api/applications/me/route';
+import * as applicationShortlist from '@/app/api/applications/[id]/shortlist/route';
+import * as applicationAccept from '@/app/api/applications/[id]/accept/route';
+import * as applicationReject from '@/app/api/applications/[id]/reject/route';
+import * as applicationStatus from '@/app/api/applications/[id]/status/route';
+import * as skills from '@/app/api/skills/route';
+import * as notifications from '@/app/api/notifications/route';
+import * as notificationRead from '@/app/api/notifications/[id]/read/route';
 import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
 import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/route';
 import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
@@ -94,6 +140,29 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
+  { path: '/api/campaigns', module: campaigns },
+  { path: '/api/campaigns/ideas', module: campaignIdeas },
+  { path: '/api/campaigns/[id]', module: campaign },
+  { path: '/api/campaigns/[id]/launch', module: campaignLaunch },
+  { path: '/api/campaigns/[id]/archive', module: campaignArchive },
+  { path: '/api/campaigns/[id]/budget', module: campaignBudget },
+  { path: '/api/campaigns/[id]/expenses', module: campaignExpenses },
+  { path: '/api/campaigns/[id]/expenses/[expenseId]', module: campaignExpense },
+  { path: '/api/campaigns/[id]/expenses/[expenseId]/receipt', module: campaignExpenseReceipt },
+  { path: '/api/campaigns/[id]/stands', module: campaignStands },
+  { path: '/api/campaigns/[id]/stands/[standId]', module: campaignStand },
+  { path: '/api/campaigns/[id]/spaces', module: campaignSpaces },
+  { path: '/api/campaigns/[id]/spaces/[spaceId]/cancel', module: campaignSpaceCancel },
+  { path: '/api/campaigns/[id]/contracts', module: campaignContracts },
+  { path: '/api/campaigns/[id]/contracts/[contractId]', module: campaignContract },
+  { path: '/api/campaigns/[id]/contracts/[contractId]/pdf', module: campaignContractPdf },
+  { path: '/api/campaigns/[id]/contracts/[contractId]/sign', module: campaignContractSign },
+  { path: '/api/campaigns/[id]/contracts/[contractId]/verify', module: campaignContractVerify },
+  { path: '/api/campaigns/[id]/invoices', module: campaignInvoices },
+  { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments', module: campaignInvoicePayments },
+  { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]', module: campaignInvoicePayment },
+  { path: '/api/campaigns/[id]/forecast/insight', module: campaignInsight },
+  { path: '/api/teams/assignments/[id]/evaluation', module: teamsAssignmentEvaluation },
   { path: '/api/stores/mine', module: storesMine },
   { path: '/api/stores/mine/floor-plan', module: storesMineFloorPlan },
   { path: '/api/stores', module: stores },
@@ -122,6 +191,29 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/assets/moves', module: logisticsAssetMoves },
   { path: '/api/logistics/assets/[code]', module: logisticsAsset },
   { path: '/api/logistics/assets/[code]/condition', module: logisticsAssetCondition },
+  { path: '/api/profiles', module: profiles },
+  { path: '/api/profiles/me', module: profilesMe },
+  { path: '/api/profiles/[id]', module: profilesById },
+  { path: '/api/profiles/me/share', module: profilesShare },
+  { path: '/api/profiles/extract-cv', module: profilesExtractCv },
+  { path: '/api/cv/[token]', module: cv },
+  { path: '/api/offers', module: offers },
+  { path: '/api/offers/[id]', module: offerById },
+  { path: '/api/offers/[id]/publish', module: offerPublish },
+  { path: '/api/offers/[id]/close', module: offerClose },
+  { path: '/api/offers/open', module: openOffers },
+  { path: '/api/offers/[id]/applications', module: offerApplications },
+  { path: '/api/offers/[id]/applications/list', module: offerApplicationsList },
+  { path: '/api/offers/[id]/suggestions', module: offerSuggestions },
+  { path: '/api/applications/[id]', module: applications },
+  { path: '/api/applications/me', module: applicationsMe },
+  { path: '/api/applications/[id]/shortlist', module: applicationShortlist },
+  { path: '/api/applications/[id]/accept', module: applicationAccept },
+  { path: '/api/applications/[id]/reject', module: applicationReject },
+  { path: '/api/applications/[id]/status', module: applicationStatus },
+  { path: '/api/notifications', module: notifications },
+  { path: '/api/notifications/[id]/read', module: notificationRead },
+  { path: '/api/skills', module: skills },
   { path: '/api/logistics/assets/[code]/retire', module: logisticsAssetRetire },
   { path: '/api/logistics/assets/moves/[batchId]/undo', module: logisticsMovesUndo },
   { path: '/api/logistics/geocode', module: logisticsGeocode },

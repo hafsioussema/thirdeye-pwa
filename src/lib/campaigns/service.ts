@@ -1,0 +1,189 @@
+import { Types } from 'mongoose';
+import { audit } from '../auth/audit';
+import type { Principal } from '../auth/principal';
+import { HttpError } from '../http/errors';
+import { dayString, toDay, today } from '../teams/days';
+import { Campaign, type CampaignDoc } from '@/models/Campaign';
+import { CampaignExpense } from '@/models/CampaignExpense';
+import { logisticsCatalog } from './providers';
+import type { CampaignView, CreateCampaignBody, ListCampaignsQuery, NeedsInput, UpdateCampaignBody } from './schemas';
+import { removeReceipts } from './receipt-store';
+import { editableFilter, statusFilter, statusOf } from './status';
+import { type CampaignNeeds, isObjective, sumTnd } from './types';
+
+/**
+ * THE scope rule of this module: a brand only ever sees its own campaigns (and their expenses).
+ * Every query ANDs this in; the owner always comes from the principal, never from the request.
+ */
+export const scopeFor = (company: Principal) => ({ companyId: new Types.ObjectId(company.id) });
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Rounds a MongoDB sum back to millimes. */
+const toMillimes = (v: number) => Math.round(v * 1000) / 1000;
+
+export function toCampaign(c: CampaignDoc, spent = 0): CampaignView {
+  return {
+    id: String(c._id),
+    name: c.name,
+    client: c.client,
+    objective: isObjective(c.objective) ? c.objective : null,
+    type: c.type,
+    needs: c.needs ? { promoters: { count: c.needs.promoters.count, level: c.needs.promoters.level ?? null }, logistics: c.needs.logistics.map(({ itemId, label, unitPrice, quantity }) => ({ itemId, label, unitPrice, quantity })) } : null,
+    budget: c.budget,
+    allocations: (c.allocations ?? []).map(({ category, amount }) => ({ category, amount })),
+    spent,
+    startsAt: dayString(c.startsAt),
+    endsAt: dayString(c.endsAt),
+    status: statusOf(c),
+    launchedAt: c.launchedAt?.toISOString() ?? null,
+    archivedAt: c.archivedAt?.toISOString() ?? null,
+    createdAt: c.createdAt.toISOString(),
+    updatedAt: c.updatedAt.toISOString(),
+  };
+}
+
+/** The caller's campaign, or 404 (also for another brand's campaign, so its existence is not revealed). */
+export async function findOwn(company: Principal, id: string) {
+  const row = await Campaign.findOne({ $and: [{ _id: id }, scopeFor(company)] }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  return row;
+}
+
+/** After a conditional update matched nothing: 404 if the campaign isn't the caller's, else the given 409. */
+async function conflictOr404(company: Principal, id: string, message: string, code: string): Promise<never> {
+  await findOwn(company, id);
+  throw new HttpError(409, message, code);
+}
+
+/** Total spent per campaign id, in one query for the whole list. */
+export async function spentByCampaign(company: Principal, ids: Types.ObjectId[]): Promise<Map<string, number>> {
+  if (!ids.length) return new Map();
+  const rows = await CampaignExpense.aggregate<{ _id: Types.ObjectId; total: number }>([
+    { $match: { $and: [scopeFor(company), { campaignId: { $in: ids } }] } },
+    { $group: { _id: '$campaignId', total: { $sum: '$amount' } } },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), toMillimes(r.total)]));
+}
+
+const spentOn = async (company: Principal, id: Types.ObjectId) => (await spentByCampaign(company, [id])).get(String(id)) ?? 0;
+
+export async function listCampaigns(company: Principal, q: ListCampaignsQuery): Promise<CampaignView[]> {
+  const filters: Record<string, unknown>[] = [scopeFor(company)];
+  if (q.status) filters.push(statusFilter(q.status));
+  if (q.type) filters.push({ type: q.type });
+  if (q.q) {
+    const re = new RegExp(escapeRegex(q.q), 'i');
+    filters.push({ $or: [{ name: re }, { client: re }] });
+  }
+  const rows = await Campaign.find({ $and: filters }).sort({ startsAt: -1, _id: -1 }).limit(500).lean();
+  const spent = await spentByCampaign(company, rows.map((r) => r._id));
+  return rows.map((r) => toCampaign(r, spent.get(String(r._id)) ?? 0));
+}
+
+export async function getCampaign(company: Principal, id: string): Promise<CampaignView> {
+  const row = await findOwn(company, id);
+  return toCampaign(row, await spentOn(company, row._id));
+}
+
+/** Prices the logistics items from the catalogue (400 for an unknown item), so the campaign keeps what was chosen. */
+async function resolveNeeds(n: NeedsInput): Promise<CampaignNeeds> {
+  const catalogue = new Map((await logisticsCatalog.items()).map((i) => [i.id, i]));
+  const logistics = n.logistics.map(({ itemId, quantity }) => {
+    const item = catalogue.get(itemId);
+    if (!item) throw new HttpError(400, `needs.logistics: unknown item ${itemId}`);
+    return { itemId, label: item.label, unitPrice: item.unitPrice, quantity };
+  });
+  return { promoters: n.promoters, logistics };
+}
+
+/** Creates a draft, or a launched campaign with `launch`. It may not start in the past. Stands are booked by the caller. */
+export async function createCampaign(company: Principal, b: CreateCampaignBody): Promise<CampaignView> {
+  const startsAt = toDay(b.startsAt);
+  if (startsAt < today()) throw new HttpError(400, 'startsAt: must be today or later');
+  const row = await Campaign.create({
+    ...scopeFor(company),
+    name: b.name,
+    client: b.client,
+    objective: b.objective,
+    type: b.type,
+    needs: await resolveNeeds(b.needs),
+    ...(b.launch && { launchedAt: new Date() }),
+    budget: b.budget,
+    allocations: b.allocations,
+    startsAt,
+    endsAt: toDay(b.endsAt),
+    createdBy: company.id,
+  });
+  audit('campaign.created', { actorId: company.id, campaignId: String(row._id), launched: Boolean(b.launch) });
+  return toCampaign(row.toObject());
+}
+
+/**
+ * Edits a draft, or a launched campaign that is not over yet. Archived and finished campaigns are read-only (409).
+ * A new start day may not be in the past, and the period must stay valid once merged with the stored dates.
+ * The budget may not drop below what is already spent (409), and the split may not exceed the budget (400).
+ */
+export async function updateCampaign(company: Principal, id: string, b: UpdateCampaignBody): Promise<CampaignView> {
+  const current = await findOwn(company, id);
+  const startsAt = b.startsAt ? toDay(b.startsAt) : current.startsAt;
+  const endsAt = b.endsAt ? toDay(b.endsAt) : current.endsAt;
+  if (b.startsAt && startsAt.getTime() !== current.startsAt.getTime() && startsAt < today()) {
+    throw new HttpError(400, 'startsAt: must be today or later');
+  }
+  if (endsAt < startsAt) throw new HttpError(400, 'endsAt: must be on or after startsAt');
+
+  const budget = b.budget ?? current.budget;
+  const split = b.allocations === undefined ? current.allocations : b.allocations;
+  if (split && sumTnd(split.map((a) => a.amount)) > budget) throw new HttpError(400, 'allocations: total may not exceed the budget');
+  const spent = await spentOn(company, current._id);
+  if (b.budget !== undefined && budget < spent) {
+    throw new HttpError(409, `Budget may not be below what is already spent (${spent} TND)`, 'BUDGET_BELOW_SPENT');
+  }
+
+  const { name, client, type, objective, allocations } = b;
+  const needs = b.needs && (await resolveNeeds(b.needs));
+  const set = { name, client, type, objective, needs, budget: b.budget, startsAt, endsAt, ...(allocations && { allocations }) };
+  const unset = { ...(allocations === null && { allocations: 1 }) };
+  const update: Record<string, unknown> = { $set: Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined)) };
+  if (Object.keys(unset).length) update.$unset = unset;
+
+  const row = await Campaign.findOneAndUpdate({ $and: [{ _id: id }, scopeFor(company), editableFilter()] }, update, { new: true, runValidators: true }).lean();
+  if (!row) return conflictOr404(company, id, 'Campaign is archived or over and can no longer be edited', 'CAMPAIGN_LOCKED');
+  audit('campaign.updated', { actorId: company.id, campaignId: id, fields: Object.keys(b) });
+  return toCampaign(row, spent);
+}
+
+/** Draft -> launched. A campaign whose last day has passed can't be launched. */
+export async function launchCampaign(company: Principal, id: string): Promise<CampaignView> {
+  const row = await Campaign.findOneAndUpdate(
+    { $and: [{ _id: id }, scopeFor(company), { launchedAt: null, archivedAt: null, endsAt: { $gte: today() } }] },
+    { $set: { launchedAt: new Date() } },
+    { new: true },
+  ).lean();
+  if (!row) return conflictOr404(company, id, 'Only a draft that is not over can be launched', 'CAMPAIGN_NOT_LAUNCHABLE');
+  audit('campaign.launched', { actorId: company.id, campaignId: id });
+  return toCampaign(row, await spentOn(company, row._id));
+}
+
+export async function archiveCampaign(company: Principal, id: string): Promise<CampaignView> {
+  const row = await Campaign.findOneAndUpdate(
+    { $and: [{ _id: id }, scopeFor(company), { archivedAt: null }] },
+    { $set: { archivedAt: new Date() } },
+    { new: true },
+  ).lean();
+  if (!row) return conflictOr404(company, id, 'Campaign is already archived', 'CAMPAIGN_ARCHIVED');
+  audit('campaign.archived', { actorId: company.id, campaignId: id });
+  return toCampaign(row, await spentOn(company, row._id));
+}
+
+/** Only drafts can be deleted, together with their expenses; a launched campaign is archived instead, so its history is kept. */
+export async function deleteCampaign(company: Principal, id: string): Promise<void> {
+  const res = await Campaign.deleteOne({ $and: [{ _id: id }, scopeFor(company), { launchedAt: null, archivedAt: null }] });
+  if (res.deletedCount === 0) await conflictOr404(company, id, 'Only a draft can be deleted; archive a launched campaign', 'CAMPAIGN_NOT_DRAFT');
+  const expenses = { $and: [scopeFor(company), { campaignId: new Types.ObjectId(id) }] };
+  const receipts = await CampaignExpense.find({ $and: [expenses, { receipt: { $exists: true } }] }, { receipt: 1 }).lean();
+  const { deletedCount } = await CampaignExpense.deleteMany(expenses);
+  await removeReceipts(receipts.flatMap((e) => (e.receipt ? [e.receipt.fileId] : [])));
+  audit('campaign.deleted', { actorId: company.id, campaignId: id, expensesDeleted: deletedCount });
+}

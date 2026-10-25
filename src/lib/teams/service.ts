@@ -3,9 +3,16 @@ import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { Role } from '../auth/roles';
 import { HttpError } from '../http/errors';
+import { levelAfterEvaluation, statsFromEvaluations } from '@/lib/career/evaluations';
+import { createApplicationNotification } from '@/lib/notifications/service';
+import { Evaluation } from '@/models/Evaluation';
+import { NotificationType } from '@/models/Notification';
+import { ProfessionalProfile } from '@/models/ProfessionalProfile';
+import { Skill } from '@/models/Skill';
 import { TeamAssignment, type TeamAssignmentDoc } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { addDays, dayString, statusOf, toDay, today } from './days';
+import type { EvaluationBody } from './evaluation-schemas';
 import type { FloorSpot, TeamMember } from './schemas';
 
 /** How long finished assignments stay in "My team". */
@@ -18,16 +25,32 @@ const RECENT_DAYS = 14;
 export const scopeFor = (pm: Principal) => ({ projectManagerId: new Types.ObjectId(pm.id) });
 
 /** Only hired, active Sales Promoters can join a team. Hiring stays with HR. */
-const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true, hiredAt: { $ne: null } };
+const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true };
 
 /** Assignments that keep a promoter busy on at least one day of [from, to]. Cancelled ones never do. */
 const busyDuring = (from: Date, to: Date) => ({ cancelledAt: null, startsAt: { $lte: to }, endsAt: { $gte: from } });
 
-/** Rows + their promoters in two queries (no N+1). The phone is only shared while the assignment is current. */
+/**
+ * Skill names per promoter, from their professional profile (what /profil saves), falling back to the older
+ * `User.skills` list for accounts that never filled the profile in. Two queries whatever the number of people.
+ */
+async function skillsOf(people: { _id: Types.ObjectId; skills?: string[] }[]) {
+  const profiles = await ProfessionalProfile.find({ userId: { $in: people.map((p) => p._id) } }, { userId: 1, skills: 1 }).lean();
+  const ids = [...new Set(profiles.flatMap((p) => p.skills.map(String)))];
+  const names = new Map((await Skill.find({ _id: { $in: ids }, isActive: true }, { name: 1 }).lean()).map((s) => [String(s._id), s.name]));
+  const byUser = new Map(profiles.map((p) => [String(p.userId), p.skills.flatMap((id) => names.get(String(id)) ?? [])]));
+  return new Map(people.map((p) => [String(p._id), byUser.get(String(p._id))?.length ? byUser.get(String(p._id))! : (p.skills ?? [])]));
+}
+
+/** Rows + their promoters in a few queries (no N+1). The phone is only shared while the assignment is current. */
 async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
   const ids = [...new Set(rows.map((r) => String(r.promoterId)))];
   const people = await User.find({ _id: { $in: ids } }, { name: 1, skills: 1, phone: 1, isActive: 1 }).lean();
   const byId = new Map(people.map((p) => [String(p._id), p]));
+  const skills = await skillsOf(people);
+  const evaluations = new Map(
+    (await Evaluation.find({ assignmentId: { $in: rows.map((r) => r._id) } }, { assignmentId: 1, rating: 1, attended: 1 }).lean()).map((e) => [String(e.assignmentId), e]),
+  );
   const now = today();
   return rows.flatMap((r) => {
     const p = byId.get(String(r.promoterId));
@@ -45,7 +68,8 @@ async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
         footprint: r.footprint?.length ? r.footprint.map(([lng, lat]) => [lng, lat] as [number, number]) : null,
         place: r.place ?? null,
         floorSpot: r.floorSpot ? { x: r.floorSpot.x, y: r.floorSpot.y } : null,
-        promoter: { id: String(p._id), name: p.name, skills: p.skills ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
+        promoter: { id: String(p._id), name: p.name, skills: skills.get(String(p._id)) ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
+        evaluation: evaluations.has(String(r._id)) ? { rating: evaluations.get(String(r._id))!.rating, attended: evaluations.get(String(r._id))!.attended } : null,
       },
     ];
   });
@@ -62,7 +86,8 @@ export async function listMyTeam(pm: Principal) {
 export async function listAvailablePromoters(q: { from?: string; to?: string }) {
   const busy = q.from && q.to ? await TeamAssignment.distinct('promoterId', busyDuring(toDay(q.from), toDay(q.to))) : [];
   const people = await User.find({ $and: [ASSIGNABLE, { _id: { $nin: busy } }] }, { name: 1, skills: 1 }).sort({ name: 1 }).limit(100).lean();
-  return people.map((p) => ({ id: String(p._id), name: p.name, skills: p.skills ?? [] }));
+  const skills = await skillsOf(people);
+  return people.map((p) => ({ id: String(p._id), name: p.name, skills: skills.get(String(p._id)) ?? [] }));
 }
 
 async function assertFree(promoterId: string, from: Date, to: Date) {
@@ -251,4 +276,75 @@ export async function setSpot(pm: Principal, id: string, spot: FloorSpot | null)
   await TeamAssignment.updateMany({ $and: [{ _id: { $in: ids } }, scopeFor(pm)] }, spot ? { $set: { floorSpot: spot } } : { $unset: { floorSpot: 1 } });
   audit('team.stand_placed', { actorId: pm.id, assignmentId: id, assignments: ids.length, cleared: !spot });
   return toMembers(await TeamAssignment.find({ _id: { $in: ids } }).sort({ startsAt: 1 }).lean());
+}
+
+/**
+ * The PM evaluates a promoter once their assignment is over (finished, or ended early after at least one day): one
+ * evaluation per assignment. The promoter's stats are then recomputed from all their evaluations, and their level
+ * follows (CAREER_RULES): this is how a field agent moves from Beginner to Confirmed and Senior.
+ */
+export async function evaluateAssignment(pm: Principal, id: string, body: EvaluationBody) {
+  const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scopeFor(pm)] }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  const status = statusOf(row);
+  if (status !== 'finished' && status !== 'ended') throw new HttpError(409, 'Assignment is not over yet', 'NOT_OVER');
+
+  let created;
+  try {
+    created = await Evaluation.create({ ...body, assignmentId: row._id, projectManagerId: pm.id, promoterId: row.promoterId });
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) throw new HttpError(409, 'Assignment already evaluated', 'ALREADY_EVALUATED');
+    throw e;
+  }
+
+  const all = await Evaluation.find({ promoterId: row.promoterId }, { rating: 1, attended: 1, onTime: 1, incidents: 1, hours: 1 }).lean();
+  const stats = statsFromEvaluations(all);
+  const profile = (await ProfessionalProfile.findOne({ userId: row.promoterId }).lean()) ?? (await ProfessionalProfile.create({ userId: row.promoterId })).toObject();
+  const careerLevel = levelAfterEvaluation(stats, profile.careerLevel);
+  await ProfessionalProfile.updateOne(
+    { _id: profile._id },
+    { $set: { careerLevel, 'stats.missions': stats.missions, 'stats.hours': stats.hours, 'stats.ratingAvg': stats.ratingAvg, 'stats.ratingCount': stats.ratingCount, 'stats.reliability': stats.reliability } },
+  );
+  audit('team.evaluated', { actorId: pm.id, assignmentId: id, promoterId: String(row.promoterId), rating: body.rating, careerLevel });
+  if (careerLevel !== profile.careerLevel) audit('career.level_changed', { userId: String(row.promoterId), from: profile.careerLevel, to: careerLevel });
+  await notifyEvaluation(pm, row, created, profile.careerLevel, careerLevel);
+
+  return {
+    id: String(created._id),
+    assignmentId: id,
+    rating: created.rating,
+    attended: created.attended,
+    onTime: created.onTime,
+    incidents: created.incidents,
+    hours: created.hours,
+    comment: created.comment ?? null,
+    promoter: { id: String(row.promoterId), careerLevel, stats },
+  };
+}
+
+const LEVEL_NAMES: Record<string, string> = { BEGINNER: 'Débutant', CONFIRMED: 'Confirmé', SENIOR: 'Senior', PROJECT_MANAGER: 'Chef de projet' };
+
+/** Tells the promoter (in French, their area) that they were evaluated, and when their level changed. */
+async function notifyEvaluation(
+  pm: Principal,
+  row: TeamAssignmentDoc,
+  evaluation: { _id: Types.ObjectId; rating: number; attended: boolean },
+  before: string,
+  after: string,
+) {
+  const author = (await User.findById(pm.id, { name: 1 }).lean())?.name ?? 'Votre chef de projet';
+  const day = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const days = dayString(row.startsAt) === dayString(row.endsAt) ? `du ${day(row.startsAt)}` : `du ${day(row.startsAt)} au ${day(row.endsAt)}`;
+  const mission = `${row.storeName ? `chez ${row.storeName} ` : ''}${days}`;
+  const level = after !== before ? ` Votre niveau passe de ${LEVEL_NAMES[before] ?? before} à ${LEVEL_NAMES[after] ?? after}.` : '';
+  await createApplicationNotification({
+    userId: String(row.promoterId),
+    applicationId: String(evaluation._id),
+    type: NotificationType.EVALUATION_RECEIVED,
+    title: evaluation.attended ? `Nouvelle évaluation : ${evaluation.rating}/5` : 'Absence notée sur une mission',
+    message: (evaluation.attended
+      ? `${author} a donné la note de ${evaluation.rating}/5 à votre mission ${mission}.`
+      : `${author} a noté votre absence à la mission ${mission}.`) + level,
+    link: '/app/profil',
+  });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CalendarClock, CircleCheck, History, MapIcon, MapPin, Phone } from "lucide-react";
+import { Ban, CalendarClock, CircleCheck, History, MapIcon, MapPin, Phone, Star, UserX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/client/api";
 import type { TeamMember } from "@/lib/teams/schemas";
+import { EvaluateDialog } from "./evaluate-dialog";
 import { formatDay, initials } from "./format";
 
 const tone = { planned: "info", active: "success", finished: "neutral", ended: "neutral", cancelled: "neutral" } as const;
@@ -24,6 +25,8 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
   const [error, setError] = React.useState<string | null>(null);
   const [, startTransition] = React.useTransition();
   const canEnd = m.status === "planned" || m.status === "active";
+  // Over and not evaluated yet: the PM rates the promoter, which feeds their stats and career level.
+  const canEvaluate = (m.status === "finished" || m.status === "ended") && !m.evaluation;
 
   async function end() {
     setBusy(true);
@@ -52,6 +55,12 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
       <div className="flex flex-wrap gap-2">
         <Badge tone={tone[m.status]} icon={icon[m.status]}>{t(`status.${m.status}`)}</Badge>
         {!m.promoter.isActive && <Badge tone="danger" icon={<Ban />}>{t("status.inactive")}</Badge>}
+        {m.evaluation &&
+          (m.evaluation.attended ? (
+            <Badge tone="info" icon={<Star />}>{t("evaluate.rated", { rating: m.evaluation.rating })}</Badge>
+          ) : (
+            <Badge tone="warning" icon={<UserX />}>{t("evaluate.noShow")}</Badge>
+          ))}
       </div>
 
       {(m.storeName || m.place) && <p className="flex items-center gap-2 text-sm"><MapPin className="size-4 shrink-0 text-primary" aria-hidden="true" />{[m.storeName, m.place].filter(Boolean).join(", ")}</p>}
@@ -64,7 +73,7 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
 
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
 
-      {(m.promoter.phone || canEnd) && (
+      {(m.promoter.phone || canEnd || canEvaluate) && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
           {m.promoter.phone && (
             <Button asChild variant="outline" size="sm">
@@ -80,6 +89,7 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
               <Link href={`/app/map?focus=${m.id}`}><MapIcon />{t("showOnMap")}<span className="sr-only">: {m.promoter.name}</span></Link>
             </Button>
           )}
+          {canEvaluate && <EvaluateDialog member={m} />}
           {canEnd && !confirming && (
             <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setConfirming(true)}>{t(`end.${m.status}`)}</Button>
           )}

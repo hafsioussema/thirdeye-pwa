@@ -22,11 +22,13 @@ export async function sessionFetch(path: string, init: RequestInit = {}): Promis
 }
 
 export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown } = {}): Promise<ApiResult<T>> {
+  const json = init.body !== undefined && !(init.body instanceof FormData);
   try {
     const res = await sessionFetch(path, {
       method: init.method ?? "GET",
-      headers: init.body !== undefined ? { "content-type": "application/json" } : undefined,
-      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+      // A FormData body (file upload) is sent as is, so the browser sets the multipart boundary.
+      headers: json ? { "content-type": "application/json" } : undefined,
+      body: json ? JSON.stringify(init.body) : (init.body as FormData | undefined),
     });
     const text = await res.text();
     let data: unknown = null;
@@ -43,12 +45,9 @@ export const retryLater = (r: ApiResult) => Boolean(r.network) || r.status === 4
 export type SessionUser = { id: string; email: string; name: string; role: string; hiredAt: string | null; mustChangePassword: boolean };
 export type SessionBody = { expiresIn: number; user: SessionUser };
 
-const STAFF = ["PROJECT_MANAGER", "SALES_PROMOTER"];
-
 /** Where an account lands after login, mirroring the server's account-state rules. */
 export function homeFor(user: SessionUser): string {
   if (user.mustChangePassword) return "/changer-mot-de-passe";
-  if (STAFF.includes(user.role) && !user.hiredAt) return "/profil";
   return "/app";
 }
 

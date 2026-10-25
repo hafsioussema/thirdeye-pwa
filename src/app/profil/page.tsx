@@ -1,13 +1,13 @@
-import { Hourglass } from "lucide-react";
 import { redirect } from "next/navigation";
-import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { Logo } from "@/components/brand/logo";
-import { ProfileForm } from "@/components/app/profile-form";
+import { ProfileWizard } from "@/components/profile/profile-wizard";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
+import { Role } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
-import { me } from "@/lib/users/service";
+import { getOwnProfile, isProfileComplete } from "@/lib/profiles/service";
+import { listActiveSkills } from "@/lib/skills/service";
 
 export const metadata = { title: "Mon profil" };
 export const instant = false; // per-user page, see (app)/app/layout.tsx
@@ -15,26 +15,34 @@ export const instant = false; // per-user page, see (app)/app/layout.tsx
 async function Content() {
   const principal = await requireUser({ allowRestricted: true, next: "/profil" });
   if (principal.mustChangePassword) redirect("/changer-mot-de-passe");
-  if (principal.isHired) redirect("/app");
+  // Hired project managers manage nothing here. Field agents fill in their profile here once (onboarding),
+  // then view and edit it inside their space.
+  if (principal.isHired && principal.role !== Role.SALES_PROMOTER) redirect("/app");
   await connectDb();
-  const p = await me(principal);
-  const t = await getTranslations("Auth.pending");
+  const complete = await isProfileComplete(principal.id);
+  if (principal.role === Role.SALES_PROMOTER && complete) redirect("/app/profil");
+  const [profile, skillOptions] = await Promise.all([getOwnProfile(principal), listActiveSkills()]);
   return (
-    <div className="grid w-full max-w-xl gap-6 rounded-lg border border-border bg-card p-6 sm:p-9">
-      <span className="grid size-12 place-items-center rounded-pill bg-warning-soft text-warning"><Hourglass className="size-6" aria-hidden="true" /></span>
-      <div className="grid gap-2">
-        <h1 className="text-3xl font-bold leading-tight">{t("title")}</h1>
-        <p className="text-muted-foreground">{t("lead")}</p>
-      </div>
-      <ProfileForm initial={{ name: p.name, phone: p.phone ?? "", bio: p.bio ?? "", skills: p.skills }} />
-    </div>
+    <ProfileWizard
+      directAccess={principal.role === Role.SALES_PROMOTER}
+      // A project manager who already sent their file sees where it stands instead of starting over.
+      awaitingReview={principal.role !== Role.SALES_PROMOTER && complete}
+      initial={{
+        name: profile.name ?? "",
+        phone: profile.phone ?? "",
+        city: profile.city ?? "",
+        bio: profile.bio ?? "",
+        skills: profile.skills,
+        skillOptions,
+      }}
+    />
   );
 }
 
 export default function Page() {
   return (
     <div className="min-h-dvh p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-      <div className="mx-auto flex max-w-xl items-center justify-between py-2"><Logo /><ThemeToggle /></div>
+      <header className="mx-auto flex max-w-3xl items-center justify-between py-2"><Logo /><ThemeToggle /></header>
       <main id="main" className="grid place-items-center py-6">
         <Suspense fallback={null}><Content /></Suspense>
       </main>

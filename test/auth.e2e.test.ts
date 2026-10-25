@@ -20,6 +20,8 @@ import { connectDb } from '@/lib/db';
 import { route } from '@/lib/http/route';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
+import { Skill, SkillCategory } from '@/models/Skill';
+import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
 
@@ -40,11 +42,13 @@ const signup = (body: Record<string, unknown>) =>
 
 beforeAll(async () => {
   await connectDb();
-  await Promise.all([User.init(), Session.init()]); // unique indexes must exist before the tests rely on them
+  await Promise.all([User.init(), Session.init(), Skill.init(), ProfessionalProfile.init()]); // unique indexes must exist before the tests rely on them
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), ProfessionalProfile.deleteMany({}), Skill.deleteMany({})]);
+  await Skill.create({ name: 'Négociation', category: SkillCategory.VENTE });
+  await Skill.create({ name: 'Merchandising', category: SkillCategory.TERRAIN });
 });
 
 describe('authentication', () => {
@@ -259,15 +263,33 @@ describe('applicants and hiring', () => {
     expect(reg.body.user.hiredAt).toBeNull();
 
     const profile = await c.call(patchProfile, 'PATCH', '/api/users/me/profile', {
-      body: { skills: ['negotiation', 'merchandising'], phone: '+216 20 000 000', bio: 'Ten years in retail' },
+      body: { skills: ['Négociation', 'Merchandising'], phone: '+216 20 000 000', bio: 'Ten years in retail' },
     });
     expect(profile.status).toBe(200);
-    expect(profile.body.skills).toEqual(['negotiation', 'merchandising']);
+    expect(profile.body.skills).toEqual(['Négociation', 'Merchandising']);
 
     const blocked = await c.call(staffProbe, 'GET', '/api/probe');
     expect(blocked.status).toBe(403);
     expect(blocked.body.code).toBe('NOT_HIRED');
     expect((await c.call(listUsers, 'GET', '/api/users')).status).toBe(403);
+  });
+
+  it('a sales promoter gets business access as soon as they sign up, without HR', async () => {
+    const c = new Client();
+    const reg = await c.call(register, 'POST', '/api/auth/register', {
+      body: { email: 'sp@test.dev', name: 'Sam', password: PASSWORD, role: Role.SALES_PROMOTER },
+    });
+    expect(reg.body.user.hiredAt).toBeTruthy();
+    expect((await c.call(staffProbe, 'GET', '/api/probe')).status).toBe(200);
+  });
+
+  it('a promoter created before direct access (no hiredAt) is treated as hired, and HR cannot hire them', async () => {
+    const hr = (await loginAs((await makeUser(Role.HR_MANAGER)).email)).c;
+    const legacy = await makeUser(Role.SALES_PROMOTER);
+    const sp = (await loginAs(legacy.email)).c;
+    expect((await sp.call(staffProbe, 'GET', '/api/probe')).status).toBe(200);
+    const id = String(legacy._id);
+    expect((await hr.call(hireUser, 'PATCH', `/api/users/${id}/hire`, { params: { id } })).status).toBe(404);
   });
 
   it('profile edits accept only profile fields', async () => {
@@ -307,7 +329,7 @@ describe('applicants and hiring', () => {
   it('nobody but HR can hire; HR cannot hire non-staff; malformed ids are a 400', async () => {
     await makeUser(Role.HR_MANAGER);
     await makeUser(Role.ADMIN);
-    const applicant = await makeUser(Role.SALES_PROMOTER);
+    const applicant = await makeUser(Role.PROJECT_MANAGER);
     const company = await makeUser(Role.COMPANY);
     const hr = (await loginAs(email(Role.HR_MANAGER))).c;
     const admin = (await loginAs(email(Role.ADMIN))).c;
@@ -375,7 +397,8 @@ describe('authorization scope (RBAC + data layer)', () => {
     const list = await hr.call(listUsers, 'GET', '/api/users');
     expect(list.body.map((u: { role: string }) => u.role).sort()).toEqual([Role.PROJECT_MANAGER, Role.SALES_PROMOTER]);
     expect((await hr.call(listUsers, 'GET', `/api/users?role=${Role.ADMIN}`)).body).toEqual([]); // a filter must never widen the scope
-    expect((await hr.call(listUsers, 'GET', '/api/users?hired=false')).body).toHaveLength(2);
+    // Only project managers wait for HR: sales promoters are never applicants.
+    expect((await hr.call(listUsers, 'GET', '/api/users?hired=false')).body.map((u: { role: string }) => u.role)).toEqual([Role.PROJECT_MANAGER]);
     expect((await hr.call(listUsers, 'GET', '/api/users?role=NOPE')).status).toBe(400);
 
     for (const role of [Role.ADMIN, Role.HYPERMARKET, Role.COMPANY]) {

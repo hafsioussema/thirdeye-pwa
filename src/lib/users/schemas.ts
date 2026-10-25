@@ -35,7 +35,7 @@ export const userResponse = z.object({
   role: z.enum(ROLES),
   isActive: z.boolean(),
   mustChangePassword: z.boolean().describe('true until an admin-created user changes the temporary password'),
-  hiredAt: z.string().nullable().describe('PROJECT_MANAGER / SALES_PROMOTER: null = applicant'),
+  hiredAt: z.string().nullable().describe('PROJECT_MANAGER: null = applicant. SALES_PROMOTER: always set'),
   phone: z.string().nullable(),
   bio: z.string().nullable(),
   skills: z.array(z.string()),

@@ -1,0 +1,174 @@
+"use client";
+
+import { ArrowLeft, CloudOff, Plus, Wifi } from "lucide-react";
+import { useTranslations } from "next-intl";
+import * as React from "react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Field } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import { useOnline } from "@/components/logistics/use-offline";
+import { alertFor, EXPENSE_CATEGORIES, type ExpenseCategory, percentOf, sumTnd } from "@/lib/campaigns/types";
+import { cn } from "@/lib/utils";
+import { CampaignsOfflineSync } from "./campaigns-offline-sync";
+import { formatDay, formatTnd, parseTnd } from "./format";
+import type { OfflineCampaign } from "./offline-store";
+import { queueExpense, useOfflineCampaigns } from "./use-campaigns-offline";
+
+const fill = { ok: "bg-primary", warning: "bg-warning", over: "bg-danger" } as const;
+const when = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const todayStr = () => new Date().toISOString().slice(0, 10);
+
+function Meter({ c }: { c: OfflineCampaign }) {
+  const t = useTranslations("Campaigns");
+  const percent = percentOf(c.spent, c.budget);
+  return (
+    <div className="grid gap-1.5">
+      <span className="tabular-nums text-sm text-muted-foreground">{t("listBudget", { spent: formatTnd(c.spent), budget: formatTnd(c.budget), percent: percent.toLocaleString("fr-FR") })}</span>
+      <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-pill bg-muted">
+        <div className={cn("h-full rounded-pill", fill[alertFor(c.spent, c.budget)])} style={{ width: `${Math.min(percent, 100)}%` }} />
+      </div>
+    </div>
+  );
+}
+
+/** Adds an expense on the phone; it waits in the queue and is sent when the connection comes back. */
+function OfflineExpenseForm({ campaignId, onDone }: { campaignId: string; onDone: () => void }) {
+  const t = useTranslations("Campaigns");
+  const [error, setError] = React.useState<string | null>(null);
+  const today = todayStr();
+
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const text = (k: string) => String(f.get(k) ?? "").trim();
+    const label = text("label");
+    const amount = parseTnd(text("amount"));
+    const spentOn = text("spentOn");
+    if (!label) return setError(t("errors.label"));
+    if (amount === null) return setError(t("errors.amount"));
+    if (!spentOn || spentOn > today) return setError(t("errors.spentOn"));
+    queueExpense({ batchId: crypto.randomUUID(), campaignId, category: text("category") as ExpenseCategory, label, amount, spentOn, at: new Date().toISOString() });
+    onDone();
+  }
+
+  return (
+    <form onSubmit={onSubmit} noValidate className="grid gap-4 rounded-md border border-border p-4">
+      <h3 className="font-semibold">{t("offline.addTitle")}</h3>
+      <p className="text-sm text-muted-foreground">{t("offline.addHint")}</p>
+      {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+      <Field id="off-label" name="label" required maxLength={120} autoComplete="off" label={t("expenses.label")} />
+      <div className="grid gap-1.5">
+        <Label htmlFor="off-category">{t("expenses.category")}</Label>
+        <select id="off-category" name="category" defaultValue={EXPENSE_CATEGORIES[0]} className="min-h-12 rounded-sm border border-input bg-card px-3 text-base">
+          {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{t(`categories.${c}`)}</option>)}
+        </select>
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field id="off-amount" name="amount" required inputMode="decimal" autoComplete="off" label={t("expenses.amount")} className="min-w-0 grid-cols-[minmax(0,1fr)]" />
+        <Field id="off-date" name="spentOn" type="date" required max={today} defaultValue={today} label={t("expenses.spentOn")} className="min-w-0 grid-cols-[minmax(0,1fr)]" />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit"><Plus />{t("offline.addSave")}</Button>
+        <Button type="button" variant="ghost" onClick={onDone}>{t("expenses.keep")}</Button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The campaigns without a network: the copy kept on the phone (campaigns, budgets, recent expenses), and new expenses
+ * typed here wait on the phone until the connection comes back. Shown by the service worker instead of a campaign page.
+ */
+export function OfflineCampaigns() {
+  const t = useTranslations("Campaigns");
+  const data = useOfflineCampaigns();
+  const online = useOnline();
+  const [openId, setOpenId] = React.useState<string | null>(null);
+  const [adding, setAdding] = React.useState(false);
+  // A full reload on purpose: this cached page leaves for the live app, which must be fetched from the network again.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  const backToApp = React.useCallback(() => { window.location.href = "/app/campagnes"; }, []);
+  const open = data?.campaigns.find((c) => c.id === openId) ?? null;
+  const canAdd = open && (open.status === "draft" || open.status === "planned" || open.status === "active");
+
+  return (
+    <main className="mx-auto grid w-full max-w-3xl gap-5 px-4 py-6">
+      <header className="grid gap-1">
+        <h1 className="flex items-center gap-2 text-2xl font-bold"><CloudOff className="size-6" aria-hidden="true" />{t("offline.title")}</h1>
+        {data && <p className="text-sm text-muted-foreground">{t("offline.copyOf", { date: when.format(new Date(data.at)) })}</p>}
+      </header>
+
+      <CampaignsOfflineSync onBack={backToApp} />
+      {online && (
+        <Button variant="outline" className="justify-self-start" onClick={backToApp}><Wifi />{t("offline.backOnline")}</Button>
+      )}
+
+      {!data ? (
+        <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("offline.noCopy")}</p>
+      ) : !open ? (
+        data.campaigns.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("offline.noCampaign")}</p>
+        ) : (
+          <ul className="grid gap-3">
+            {data.campaigns.map((c) => (
+              <li key={c.id}>
+                <button type="button" onClick={() => { setOpenId(c.id); setAdding(false); }} className="grid w-full gap-2 rounded-lg border border-border bg-card p-4 text-start hover:bg-muted/40">
+                  <span className="flex items-start justify-between gap-2">
+                    <span className="font-semibold [overflow-wrap:anywhere]">{c.name}</span>
+                    <Badge tone="neutral" className="shrink-0">{t(`status.${c.status}`)}</Badge>
+                  </span>
+                  <span className="text-sm text-muted-foreground">{c.client} · {t(`types.${c.type}`)} · {t("period", { from: formatDay(c.startsAt), to: formatDay(c.endsAt) })}</span>
+                  <Meter c={c} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )
+      ) : (
+        <Card className="grid gap-4 p-4">
+          <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setOpenId(null)}><ArrowLeft className="rtl:rotate-180" />{t("offline.allCampaigns")}</Button>
+          <div className="grid gap-1">
+            <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{open.name}</h2>
+            <p className="text-sm text-muted-foreground">{open.client} · {t(`types.${open.type}`)} · {t("period", { from: formatDay(open.startsAt), to: formatDay(open.endsAt) })}</p>
+          </div>
+          <dl className="grid grid-cols-3 gap-3">
+            {[
+              { label: t("budgetView.planned"), value: formatTnd(open.budget) },
+              { label: t("budgetView.spent"), value: formatTnd(open.spent) },
+              { label: t("budgetView.remaining"), value: formatTnd(sumTnd([open.budget, -open.spent])) },
+            ].map((k) => (
+              <div key={k.label} className="grid gap-0.5"><dt className="text-sm text-muted-foreground">{k.label}</dt><dd className="font-bold tabular-nums">{k.value}</dd></div>
+            ))}
+          </dl>
+          <Meter c={open} />
+
+          {canAdd && (adding
+            ? <OfflineExpenseForm campaignId={open.id} onDone={() => setAdding(false)} />
+            : <Button className="justify-self-start" onClick={() => setAdding(true)}><Plus />{t("expenses.add")}</Button>)}
+
+          <div className="grid gap-2">
+            <h3 className="font-semibold">{t("expenses.title")}</h3>
+            {open.expenses.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t("expenses.empty")}</p>
+            ) : (
+              <ul className="divide-y divide-border">
+                {open.expenses.map((e) => (
+                  <li key={e.id} className="flex flex-wrap items-start justify-between gap-2 py-2.5">
+                    <span className="grid gap-0.5">
+                      <span className="font-medium [overflow-wrap:anywhere]">{e.label}</span>
+                      <span className="text-sm text-muted-foreground">{t(`categories.${e.category}`)} · {formatDay(e.spentOn)}</span>
+                      {e.pending && <Badge tone="warning" className="justify-self-start">{t("offline.pending")}</Badge>}
+                    </span>
+                    <span className="font-semibold tabular-nums">{formatTnd(e.amount)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </Card>
+      )}
+    </main>
+  );
+}

@@ -14,6 +14,7 @@ const member = (id: string, promoterId: string, over: Partial<TeamMember> = {}):
   place: null,
   floorSpot: null,
   promoter: { id: promoterId, name: `Promoter ${promoterId}`, skills: [], isActive: true, phone: null },
+  evaluation: null,
   ...over,
 });
 const tunisCity = { storeName: 'Géant Tunis City', location: { lat: 36.9004, lng: 10.1232 } };

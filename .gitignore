@@ -55,6 +55,12 @@ docs/design/references/
 # project-scoped third-party skills (reinstall, see docs/COMMANDS.md)
 /.claude/skills/
 
+# Hardhat project (blockchain/): dependencies and build output
+/blockchain/node_modules
+/blockchain/artifacts
+/blockchain/cache
+/blockchain/types
+/blockchain/ignition/deployments/chain-31337
 # Isolated browser-test app and artifacts
 /.browser-app/
 /test-results/

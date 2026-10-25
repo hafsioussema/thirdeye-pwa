@@ -43,13 +43,16 @@
       "missions": "Missions",
       "checkin": "Check-in",
       "reports": "Reports",
-      "profile": "Profile",
+      "profile": "My profile",
       "applicants": "Applicants",
       "staff": "Staff",
       "users": "Users",
       "map": "Team map",
       "explore": "Explore stores",
-      "logistics": "Logistics"
+      "logistics": "Logistics",
+      "offers": "Offers",
+      "available": "Available offers",
+      "myApplications": "My applications"
     },
     "dash": {
       "title": "Dashboard",
@@ -153,7 +156,9 @@
       "bookings": "Bookings",
       "payments": "Payments",
       "applicants": "Applicants",
-      "map": "Map"
+      "map": "Map",
+      "myApplications": "Applications",
+      "profile": "Profile"
     },
     "teams": {
       "title": "My team",
@@ -223,7 +228,26 @@
         "noStand": "No stand given",
         "otherStand": "Another place (type it)",
         "submitMany": "{count, plural, =0 {Add to team} one {Add # promoter} other {Add # promoters}}",
-        "storeName": "Store name"
+        "storeName": "Store name",
+        "profile": "Profile",
+        "viewProfile": "See the profile of {name}",
+        "back": "Back to the list",
+        "select": "Select",
+        "selected": "Selected",
+        "profileLoading": "Loading the profile…",
+        "profileError": "This profile could not be loaded.",
+        "level": "Level",
+        "city": "City",
+        "about": "About",
+        "noBio": "No presentation yet.",
+        "skillsTitle": "Skills",
+        "missions": "Missions",
+        "rating": "Rating",
+        "reliability": "Reliability",
+        "noRating": "Not rated yet",
+        "contactHidden": "Phone and email show once the promoter is on your team.",
+        "phone": "Phone",
+        "email": "Email"
       },
       "errors": {
         "summary": "Please check the form",
@@ -642,6 +666,31 @@
         "noPlace": "Stand not given",
         "notChecked": "Not checked",
         "note": "Note"
+      },
+      "evaluate": {
+        "open": "Evaluate",
+        "openFor": "Evaluate {name}",
+        "title": "Evaluate {name}",
+        "lead": "How did this assignment go? Your evaluation updates the promoter's stats and career level.",
+        "rating": "Rating",
+        "star": "{count, plural, one {# star} other {# stars}}",
+        "came": "Did they come?",
+        "yes": "Yes",
+        "no": "No",
+        "onTime": "Arrived on time",
+        "incidents": "Incidents",
+        "incidentsHint": "Problems reported during the assignment (0 if none).",
+        "hours": "Hours worked",
+        "hoursHint": "Prefilled with 8 hours a day.",
+        "comment": "Comment (optional)",
+        "submit": "Save evaluation",
+        "submitting": "Saving…",
+        "cancel": "Cancel",
+        "rated": "Rated {rating}/5",
+        "noShow": "No show",
+        "pickRating": "Choose a rating from 1 to 5.",
+        "error": "The evaluation could not be saved. Try again.",
+        "already": "This assignment is already evaluated."
       }
     },
     "spaces": {
@@ -1332,6 +1381,309 @@
         "phoneError": "The number must have exactly 8 digits.",
         "moneyError": "Invalid amount: a number with at most 2 decimals, for example 120.50."
       }
+    },
+    "notificationsEmpty": "No notifications.",
+    "markAsRead": "Mark as read",
+    "profile": {
+      "title": "My profile",
+      "lead": "What project managers see when they offer you a mission.",
+      "edit": "Edit my profile",
+      "saved": "Your profile is saved.",
+      "contact": "Contact details",
+      "email": "Email",
+      "phone": "Phone",
+      "city": "City",
+      "notSet": "Not set",
+      "about": "About",
+      "noBio": "Add a few sentences about your background to stand out.",
+      "skills": "Skills ({count})",
+      "noSkills": "No skills yet.",
+      "activity": "My activity",
+      "missions": "Missions",
+      "hours": "Hours",
+      "rating": "Average rating",
+      "reliability": "Reliability",
+      "noRating": "Not rated yet",
+      "level": "Level",
+      "levels": {
+        "BEGINNER": "Beginner",
+        "CONFIRMED": "Confirmed",
+        "SENIOR": "Senior",
+        "PROJECT_MANAGER": "Project manager"
+      },
+      "categories": {
+        "TERRAIN": "Field",
+        "VENTE": "Sales",
+        "ANIMATION": "Promotion",
+        "GESTION": "Management",
+        "LOGISTIQUE": "Logistics",
+        "LANGUES": "Languages"
+      },
+      "progress": "Next level: {level}",
+      "progressLead": "What you still need, from the project managers' evaluations after your missions.",
+      "progressDone": "Reached",
+      "progressTop": "You are Senior, the highest automatic level. Becoming a project manager is an HR decision.",
+      "criteria": {
+        "missions": "Missions done",
+        "hours": "Hours worked",
+        "ratingAvg": "Average rating",
+        "reliability": "Reliability",
+        "ratingCount": "Evaluations received"
+      }
+    }
+  },
+  "recruitment": {
+    "offers": {
+      "title": "My offers",
+      "titleAvailable": "Available offers",
+      "create": "New offer",
+      "edit": "Edit offer",
+      "empty": "No offers created yet.",
+      "emptyHint": "Create your first offer to start recruiting promoters.",
+      "emptyAvailable": "No offers available at the moment.",
+      "targetRole": {
+        "SALES_PROMOTER": "Offer for promoters",
+        "PROJECT_MANAGER": "Offer for project managers"
+      },
+      "form": {
+        "title": "Offer title",
+        "description": "Description",
+        "headcount": "Number of positions",
+        "city": "City",
+        "startDate": "Start date",
+        "endDate": "End date",
+        "days": "Working days",
+        "from": "Start time",
+        "to": "End time",
+        "payCents": "Pay",
+        "payUnit": "Unit",
+        "minLevel": "Minimum level",
+        "skills": "Required skills",
+        "submit": "Save",
+        "submitting": "Saving…",
+        "cancel": "Cancel",
+        "daysHint": "Every day in the period is ticked: untick the days with no work."
+      },
+      "payUnits": {
+        "HOUR": "Per hour",
+        "DAY": "Per day",
+        "MISSION": "Per mission"
+      },
+      "levels": {
+        "BEGINNER": "Beginner",
+        "CONFIRMED": "Intermediate",
+        "SENIOR": "Senior",
+        "PROJECT_MANAGER": "Project manager"
+      },
+      "status": {
+        "DRAFT": "Draft",
+        "OPEN": "Open",
+        "CLOSED": "Closed",
+        "FILLED": "Filled"
+      },
+      "actions": {
+        "publish": "Publish offer",
+        "publishing": "Publishing…",
+        "close": "Close offer",
+        "closing": "Closing…",
+        "edit": "Edit",
+        "view": "View details",
+        "viewApplications": "View applications",
+        "apply": "Apply",
+        "alreadyApplied": "Already applied",
+        "applying": "Sending…",
+        "delete": "Delete draft",
+        "deleting": "Deleting…"
+      },
+      "confirmPublish": "Do you want to publish this offer? It will become visible to applicants.",
+      "confirmClose": "Do you want to close this offer? It will no longer be visible to applicants.",
+      "editDisabled": "This offer can no longer be edited.",
+      "filters": {
+        "city": "City",
+        "skill": "Skill",
+        "minPay": "Minimum pay",
+        "search": "Search",
+        "reset": "Reset",
+        "all": "All"
+      },
+      "detail": {
+        "headcount": "{count, plural, one {# position} other {# positions}}",
+        "period": "Period",
+        "schedule": "Schedule",
+        "pay": "Pay",
+        "level": "Required level",
+        "skills": "Skills",
+        "noSkills": "No skills required"
+      },
+      "loadMore": "Load more",
+      "errors": {
+        "load": "Unable to load offers. Please refresh the page.",
+        "create": "Unable to create offer. Check the fields and try again.",
+        "update": "Unable to update offer. Check the fields and try again.",
+        "publish": "Unable to publish offer. Please try again.",
+        "close": "Unable to close offer. Please try again.",
+        "alreadyPublished": "This offer is already published.",
+        "alreadyClosed": "This offer is already closed.",
+        "notDraft": "This offer can no longer be edited.",
+        "validation": "Some fields are invalid. Please correct the highlighted fields.",
+        "invalidSkills": "One or more skills are invalid or inactive.",
+        "network": "Connection failed. Check your network and try again.",
+        "unauthorized": "You are not authorized to perform this action.",
+        "notHired": "You must be hired to access offers.",
+        "session": "Your session has expired. Please log in again.",
+        "apply": "Unable to apply for this offer. Please try again.",
+        "alreadyApplied": "You have already applied for this offer.",
+        "notEligible": "You do not meet the criteria for this offer.",
+        "offerNotFound": "Offer not found.",
+        "daysRequired": "Tick at least one working day.",
+        "endBeforeStart": "The end date must be on or after the start date.",
+        "toBeforeFrom": "The end time must be after the start time.",
+        "fieldInvalid": "Invalid value: check this field.",
+        "startRequired": "Choose the start date.",
+        "startPast": "The start date cannot be in the past.",
+        "startTooFar": "The start date must be within the next 12 months.",
+        "endRequired": "Choose the end date.",
+        "tooLong": "An offer lasts one year at most.",
+        "levelTooLow": "Application refused: this offer requires the {required} level and your current level is {current}.",
+        "roleMismatch": "Application refused: this offer is for another role.",
+        "delete": "This draft could not be deleted."
+      },
+      "success": {
+        "applied": "Your application was sent successfully."
+      },
+      "categories": {
+        "TERRAIN": "Field",
+        "VENTE": "Sales",
+        "ANIMATION": "Promotion",
+        "GESTION": "Management",
+        "LOGISTIQUE": "Logistics",
+        "LANGUES": "Languages"
+      },
+      "daysOfWeek": {
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday",
+        "saturday": "Saturday",
+        "sunday": "Sunday"
+      },
+      "loading": "Loading…",
+      "appliedFilter": {
+        "label": "Filter by application",
+        "all": "All ({count})",
+        "applied": "Applied ({count})",
+        "notApplied": "Not applied yet ({count})",
+        "emptyApplied": "You haven't applied to any of these offers yet.",
+        "emptyNotApplied": "You have already applied to all of these offers."
+      },
+      "levelBadge": {
+        "required": "Required level: {level}",
+        "tooLow": "Level too low"
+      },
+      "levelHint": "This offer requires the {required} level; your current level is {current}. Your level grows with your missions, hours and ratings.",
+      "confirmDelete": "Delete this draft for good?"
+    },
+    "applications": {
+      "myApplications": {
+        "title": "My applications",
+        "lead": "All your applications for mission offers.",
+        "empty": "You have not applied for any offers yet.",
+        "emptyHint": "Browse available offers to apply.",
+        "period": "Period",
+        "pay": "Pay",
+        "score": "Match score",
+        "appliedAt": "Applied on",
+        "decidedAt": "Decision on",
+        "withdraw": "Withdraw application",
+        "withdrawing": "Withdrawing…",
+        "confirmWithdraw": "Are you sure you want to withdraw your application? This action cannot be undone.",
+        "errors": {
+          "load": "Unable to load your applications. Please refresh the page.",
+          "withdraw": "Unable to withdraw application. Please try again.",
+          "cannotWithdraw": "This application can no longer be withdrawn (already processed).",
+          "notFound": "Application not found."
+        },
+        "success": {
+          "withdrawn": "Application withdrawn successfully."
+        },
+        "offline": "Offline: these are your applications as they were when you were last online."
+      },
+      "offerApplications": {
+        "title": "Offer applications",
+        "lead": "List of applicants ranked by match score.",
+        "empty": "No applications for this offer yet.",
+        "emptyHint": "Applications will appear here as soon as candidates apply.",
+        "filled": "Positions filled",
+        "level": "Level",
+        "email": "Email",
+        "phone": "Phone",
+        "city": "City",
+        "skills": "Skills",
+        "appliedAt": "Applied on",
+        "decidedAt": "Decision on",
+        "scoreBreakdown": "Score breakdown",
+        "actions": {
+          "shortlist": "Shortlist",
+          "accept": "Accept",
+          "reject": "Reject"
+        },
+        "confirmAccept": "Do you want to accept this application? The candidate will be hired.",
+        "confirmReject": "Do you want to reject this application? The candidate will be notified.",
+        "errors": {
+          "load": "Unable to load applications. Please refresh the page.",
+          "offerNotFound": "Offer not found.",
+          "notOwner": "You are not the owner of this offer.",
+          "applicationNotFound": "Application not found.",
+          "invalidTransition": "This action is not allowed for the current status.",
+          "offerFilled": "Cannot accept: all positions are already filled.",
+          "action": "Unable to perform this action. Please try again.",
+          "offerNotOpen": "This offer is no longer open.",
+          "conflict": "This promoter was just booked for these days by another assignment. Try again."
+        },
+        "success": {
+          "shortlisted": "Applicant shortlisted.",
+          "accepted": "Applicant accepted.",
+          "rejected": "Applicant rejected.",
+          "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, already booked: {busy}.",
+          "acceptedNoDays": "Applicant accepted. They are already booked on every remaining day ({busy}): add them to your team when they are free."
+        },
+        "back": "Back to my offers",
+        "ok": "OK",
+        "cancel": "Cancel"
+      },
+      "status": {
+        "APPLIED": "Applied",
+        "SHORTLISTED": "Shortlisted",
+        "ACCEPTED": "Accepted",
+        "REJECTED": "Rejected",
+        "WITHDRAWN": "Withdrawn"
+      },
+      "offerStatus": {
+        "DRAFT": "Draft",
+        "OPEN": "Open",
+        "CLOSED": "Closed",
+        "FILLED": "Filled"
+      },
+      "payUnits": {
+        "HOUR": "hour",
+        "DAY": "day",
+        "MISSION": "mission"
+      },
+      "levels": {
+        "BEGINNER": "Beginner",
+        "CONFIRMED": "Intermediate",
+        "SENIOR": "Senior"
+      },
+      "criteria": {
+        "skills": "Skills",
+        "rating": "Ratings",
+        "reliability": "Reliability",
+        "experience": "Experience",
+        "brandExperience": "Brand experience",
+        "proximity": "Proximity"
+      },
+      "loading": "Loading…"
     }
   },
   "Twin": {

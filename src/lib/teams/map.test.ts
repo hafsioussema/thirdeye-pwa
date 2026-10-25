@@ -13,6 +13,7 @@ const member = (id: string, over: Partial<TeamMember> = {}): TeamMember => ({
   place: null,
   floorSpot: null,
   promoter: { id: `p${id}`, name: `P ${id}`, skills: [], isActive: true, phone: null },
+  evaluation: null,
   ...over,
 });
 
@@ -118,7 +119,7 @@ describe('knownStores', () => {
     const cat = { id: 'c1', key: `monoprix|${loc.lat.toFixed(5)}|${loc.lng.toFixed(5)}`, name: 'Monoprix', location: loc, footprint: null, address: null, mine: true, scan: null,
       stands: [{ id: 's1', key: 'ooredoo', name: 'Ooredoo', template: 'telecom' as const, tagline: null, primary: '#E30613', accent: '#FFFFFF', logoUrl: null, spot: null }] };
     const m = (id: string, store: string, place: string | null, status: 'active' | 'planned' | 'cancelled' = 'active', at = loc) =>
-      ({ id, status, startsAt: '2026-10-19', endsAt: '2026-10-20', storeName: store, location: at, footprint: null, place, floorSpot: null, promoter: { id: `p${id}`, name: 'P', skills: [], isActive: true, phone: null } });
+      ({ id, status, startsAt: '2026-10-19', endsAt: '2026-10-20', storeName: store, location: at, footprint: null, place, floorSpot: null, promoter: { id: `p${id}`, name: 'P', skills: [], isActive: true, phone: null }, evaluation: null });
     const list = knownStores([m('1', 'Monoprix', 'ooredoo'), m('2', 'Monoprix', 'Aisle 7'), m('3', 'Monoprix', 'Old', 'cancelled'), m('4', 'Carrefour', null, 'planned', { lat: 36.8, lng: 10.2 })], [cat]);
     expect(list.map((s) => [s.name, s.stands])).toEqual([['Carrefour', []], ['Monoprix', ['Ooredoo', 'Aisle 7']]]);
   });

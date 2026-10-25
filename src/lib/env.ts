@@ -33,9 +33,23 @@ function load() {
     googleMapsKey: process.env.GOOGLE_MAPS_API_KEY || undefined,
     // Or a free Cesium ion token (limit it to the Google Photorealistic 3D Tiles asset and your domains in ion).
     cesiumIonToken: process.env.CESIUM_ION_TOKEN || undefined,
+    // Optional Groq key for the AI budget explanation on campaign pages; without it the feature is hidden.
+    groqApiKey: process.env.GROQ_API_KEY || undefined,
+    // A Groq model that supports structured outputs (json_schema).
+    groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+    // Optional: booking contracts on Sepolia (blockchain/). All three are needed, else contract generation is hidden.
+    // The owner key is the account that deployed BookingContract: the app registers contracts and relays signatures with it.
+    bookingContractAddress: process.env.BOOKING_CONTRACT_ADDRESS || undefined,
+    sepoliaRpcUrl: process.env.SEPOLIA_RPC_URL || undefined,
+    contractOwnerKey: process.env.CONTRACT_OWNER_PRIVATE_KEY || undefined,
+    // Sample marketplace only: a test wallet that signs for the sample hypermarkets. Never a real wallet.
+    sampleHypermarketKey: process.env.SAMPLE_HYPERMARKET_PRIVATE_KEY || undefined,
     // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
     // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,
+    // Optional OpenAI-compatible key (Groq by default) to write the CV bio; without it a rule-based bio is used.
+    aiApiKey: process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || undefined,
+    aiBaseUrl: process.env.GROQ_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
     // Google Gemini key for the AI helpers (reading a delivery note). Server only, never sent to the browser. Without it
     // the AI buttons are hidden and everything is done by hand.
     geminiApiKey: process.env.GEMINI_API_KEY || undefined,
