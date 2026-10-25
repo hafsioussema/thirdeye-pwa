@@ -97,3 +97,17 @@ export function needsCost(needs: CampaignNeeds, days: number, dailyRate: number)
     logistics: sumTnd(needs.logistics.map((l) => timesTnd(l.unitPrice, l.quantity))),
   };
 }
+
+/**
+ * A booking contract's state, derived (never stored, so it can't go stale): it exists from the stand request, gets its
+ * PDF when the hypermarket accepts, then each party signs. A refused or cancelled booking cancels an unsigned contract.
+ */
+export const CONTRACT_STATUSES = ['pending', 'to_sign', 'brand_signed', 'hypermarket_signed', 'signed', 'cancelled'] as const;
+export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
+export function contractStatusOf(c: { cancelledAt?: unknown; documentHash?: unknown; brandSignedAt?: unknown; hypermarketSignedAt?: unknown }): ContractStatus {
+  if (c.brandSignedAt && c.hypermarketSignedAt) return 'signed';
+  if (c.cancelledAt) return 'cancelled';
+  if (!c.documentHash) return 'pending';
+  if (c.brandSignedAt) return 'brand_signed';
+  return c.hypermarketSignedAt ? 'hypermarket_signed' : 'to_sign';
+}

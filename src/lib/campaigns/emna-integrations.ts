@@ -16,6 +16,8 @@
  *                    et le lien vers leur vue 3D (view3dUrl)
  *   Bookings         demander, annuler et suivre une réservation       étudiant 1 (Booking, BookingRequest)
  *                    depuis une campagne
+ *   HypermarketWallets  adresse du portefeuille de l'hypermarché, qui    étudiant 1 (profil de l'établissement)
+ *                    signe le contrat de location sur la blockchain
  *   PromoterRates    tarif journalier d'un promoteur selon son niveau  étudiant 3 (rémunération, niveaux de carrière)
  *                    (pour estimer le coût à la création)
  *   PromoterCosts    coût des promoteurs d'une campagne                étudiant 3 (rémunération) et étudiant 4 (heures pointées)
@@ -101,6 +103,11 @@ export interface Bookings {
   /** BF-16; null when it is not this brand's booking. */
   get(company: Principal, bookingId: string): Promise<Booking | null>;
   listForCampaign(company: Principal, campaignId: string): Promise<Booking[]>;
+}
+
+/** The wallet (0x address) a hypermarket signs booking contracts with; null until it has linked one. */
+export interface HypermarketWallets {
+  walletOf(hypermarketId: string): Promise<string | null>;
 }
 
 /** Inbound: the marketplace calls these when a booking changes, Campaigns implements them. */

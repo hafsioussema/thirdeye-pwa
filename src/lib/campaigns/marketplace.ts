@@ -1,4 +1,6 @@
-import type { Bookings, StandDirectory } from './emna-integrations';
+import { privateKeyToAccount } from 'viem/accounts';
+import { env } from '../env';
+import type { Bookings, HypermarketWallets, StandDirectory } from './emna-integrations';
 import { sampleBookings, sampleStandDirectory } from './sample-marketplace';
 
 // THE one place where Campaigns binds étudiant 1's marketplace. Today: the sample stand-in.
@@ -7,6 +9,14 @@ import { sampleBookings, sampleStandDirectory } from './sample-marketplace';
 
 export const standDirectory: StandDirectory = sampleStandDirectory;
 export const bookings: Bookings = sampleBookings;
+
+/** Sample: every sample hypermarket signs with the one test wallet from SAMPLE_HYPERMARKET_PRIVATE_KEY. */
+export const hypermarketWallets: HypermarketWallets = {
+  async walletOf() {
+    const key = env().sampleHypermarketKey;
+    return key ? privateKeyToAccount(key as `0x${string}`).address : null;
+  },
+};
 
 /** Shows the "exemple" notice and the simulate buttons while the stands are sample data. */
 export const MARKETPLACE_IS_SAMPLE = true;

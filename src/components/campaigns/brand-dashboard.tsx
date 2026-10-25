@@ -1,10 +1,11 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, FileSignature } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import type { Principal } from "@/lib/auth/principal";
+import { contractCounts } from "@/lib/campaigns/contracts";
 import { spendingOf } from "@/lib/campaigns/expenses";
 import { listCampaigns } from "@/lib/campaigns/service";
 import { isEngaged, sumTnd } from "@/lib/campaigns/types";
@@ -24,7 +25,8 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
   const engaged = (await listCampaigns(user, {})).filter(isEngaged);
   const budget = sumTnd(engaged.map((c) => c.budget));
   const spent = sumTnd(engaged.map((c) => c.spent));
-  const spending = await spendingOf(user, engaged.map((c) => c.id));
+  const [spending, counts] = await Promise.all([spendingOf(user, engaged.map((c) => c.id)), contractCounts(user)]);
+  const toSign = counts.to_sign + counts.hypermarket_signed;
   const todayStr = dayString(today());
 
   const kpis = [
@@ -37,6 +39,19 @@ export async function BrandDashboard({ user, name }: { user: Principal; name: st
   return (
     <div className="grid max-w-6xl gap-6">
       <PageHeader className="mb-0" title={`${hello} ${name.split(" ")[0]}`} lead={t("lead")} action={<NewCampaignButton />} />
+
+      {(toSign > 0 || counts.pending > 0) && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning bg-warning-soft px-4 py-3 text-warning">
+          <p className="flex items-start gap-2">
+            <FileSignature className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <span className="grid gap-0.5">
+              {toSign > 0 && <span className="font-semibold">{t("contractsToSign", { count: toSign })}</span>}
+              {counts.pending > 0 && <span className="text-sm">{t("contractsPending", { count: counts.pending })}</span>}
+            </span>
+          </p>
+          <Button asChild variant="outline" size="sm"><Link href="/app/contrats">{t("seeContracts")}</Link></Button>
+        </div>
+      )}
 
       <section aria-label={t("label")}>
         <dl className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4">

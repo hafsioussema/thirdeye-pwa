@@ -37,6 +37,13 @@ function load() {
     groqApiKey: process.env.GROQ_API_KEY || undefined,
     // A Groq model that supports structured outputs (json_schema).
     groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+    // Optional: booking contracts on Sepolia (blockchain/). All three are needed, else contract generation is hidden.
+    // The owner key is the account that deployed BookingContract: the app registers contracts and relays signatures with it.
+    bookingContractAddress: process.env.BOOKING_CONTRACT_ADDRESS || undefined,
+    sepoliaRpcUrl: process.env.SEPOLIA_RPC_URL || undefined,
+    contractOwnerKey: process.env.CONTRACT_OWNER_PRIVATE_KEY || undefined,
+    // Sample marketplace only: a test wallet that signs for the sample hypermarkets. Never a real wallet.
+    sampleHypermarketKey: process.env.SAMPLE_HYPERMARKET_PRIVATE_KEY || undefined,
   };
 }
 

@@ -2,9 +2,10 @@ import { Readable } from 'node:stream';
 import mongoose, { Types } from 'mongoose';
 import type { ReceiptType } from './types';
 
-// Receipt bytes live in MongoDB GridFS, next to the data: no extra service and no extra secret.
-// Only expenses.ts reads or writes here, after checking the caller's scope.
-const bucket = () => new mongoose.mongo.GridFSBucket(mongoose.connection.db!, { bucketName: 'campaignReceipts' });
+// Files (expense receipts, contract PDFs) live in MongoDB GridFS, next to the data: no extra service, no extra secret.
+// Only the services (expenses.ts, contracts.ts) read or write here, after checking the caller's scope.
+export type FileBucket = 'campaignReceipts' | 'campaignContracts';
+const bucket = (name: FileBucket) => new mongoose.mongo.GridFSBucket(mongoose.connection.db!, { bucketName: name });
 
 const startsWith = (bytes: Uint8Array, sig: number[], at = 0) => sig.every((b, i) => bytes[at + i] === b);
 const ascii = (s: string) => [...s].map((c) => c.charCodeAt(0));
@@ -25,20 +26,24 @@ export function cleanName(raw: string): string {
   return clean || 'justificatif';
 }
 
-export async function saveReceipt(bytes: Uint8Array, name: string, type: ReceiptType): Promise<Types.ObjectId> {
+export async function saveFile(bucketName: FileBucket, bytes: Uint8Array, name: string, type: string): Promise<Types.ObjectId> {
   const id = new Types.ObjectId();
   await new Promise<void>((resolve, reject) => {
     Readable.from([bytes])
-      .pipe(bucket().openUploadStreamWithId(id, name, { metadata: { type } }))
+      .pipe(bucket(bucketName).openUploadStreamWithId(id, name, { metadata: { type } }))
       .on('finish', () => resolve())
       .on('error', reject);
   });
   return id;
 }
 
-export const openReceipt = (id: Types.ObjectId) => bucket().openDownloadStream(id);
+export const openFile = (bucketName: FileBucket, id: Types.ObjectId) => bucket(bucketName).openDownloadStream(id);
 
-/** Deletes stored files; a file already gone is fine (the expense is the source of truth). */
-export async function removeReceipts(ids: Types.ObjectId[]): Promise<void> {
-  await Promise.all(ids.map((id) => bucket().delete(id).catch(() => undefined)));
+/** Deletes stored files; a file already gone is fine (the document pointing at it is the source of truth). */
+export async function removeFiles(bucketName: FileBucket, ids: Types.ObjectId[]): Promise<void> {
+  await Promise.all(ids.map((id) => bucket(bucketName).delete(id).catch(() => undefined)));
 }
+
+export const saveReceipt = (bytes: Uint8Array, name: string, type: ReceiptType) => saveFile('campaignReceipts', bytes, name, type);
+export const openReceipt = (id: Types.ObjectId) => openFile('campaignReceipts', id);
+export const removeReceipts = (ids: Types.ObjectId[]) => removeFiles('campaignReceipts', ids);

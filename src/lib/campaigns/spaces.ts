@@ -6,6 +6,7 @@ import { dayString, toDay, today } from '../teams/days';
 import type { CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
 import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
+import { closeContract, openContract, prepareContract } from './contracts';
 import type { Booking, BookingEvents, StandSearch } from './emna-integrations';
 import { bookings, MARKETPLACE_IS_SAMPLE, standDirectory } from './marketplace';
 import { decideSampleBooking } from './sample-marketplace';
@@ -97,6 +98,7 @@ export async function requestSpace(company: Principal, id: string, b: RequestSpa
     status: booking.status,
     estimatedPrice: estimatePrice(stand.prices, b.from, b.to),
   });
+  await openContract(row.toObject()); // the contract exists from the request, pending the hypermarket's answer
   audit('campaign.space_requested', { actorId: company.id, campaignId: id, spaceId: String(row._id), standId: stand.id });
   return toSpace(row.toObject());
 }
@@ -128,14 +130,16 @@ export async function simulateDecision(company: Principal, id: string, spaceId: 
 
 /** Inbound, called by the marketplace (étudiant 1) when one of its bookings changes. Both are idempotent. */
 export const bookingEvents: BookingEvents = {
-  /** BF-12: the agreed price becomes an "espaces" expense, once. */
+  /** BF-12 and BF-18: the agreed price becomes an "espaces" expense, once, and the contract gets its PDF. */
   async accepted(booking: Booking) {
     const space = await CampaignSpace.findOneAndUpdate(
       { bookingId: booking.id, status: { $ne: 'accepted' } },
       { $set: { status: 'accepted', agreedPrice: booking.agreedPrice } },
       { new: true },
     ).lean();
-    if (!space || space.expenseId || booking.agreedPrice === null || booking.agreedPrice <= 0) return;
+    if (!space || booking.agreedPrice === null || booking.agreedPrice <= 0) return;
+    await prepareContract(space, booking.agreedPrice);
+    if (space.expenseId) return;
     const expense = await CampaignExpense.create({
       campaignId: space.campaignId,
       companyId: space.companyId,
@@ -150,7 +154,8 @@ export const bookingEvents: BookingEvents = {
     audit('campaign.space_accepted', { campaignId: String(space.campaignId), spaceId: String(space._id), expenseId: String(expense._id), amount: booking.agreedPrice });
   },
   async closed(booking) {
-    await CampaignSpace.updateOne({ bookingId: booking.id }, { $set: { status: booking.status } });
+    const space = await CampaignSpace.findOneAndUpdate({ bookingId: booking.id }, { $set: { status: booking.status } }).lean();
+    if (space) await closeContract(space._id);
   },
 };
 

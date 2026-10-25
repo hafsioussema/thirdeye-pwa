@@ -1,0 +1,36 @@
+import { PDFDocument } from "pdf-lib";
+import { describe, expect, it } from "vitest";
+import { buildContractPdf } from "./contract-pdf";
+
+const data = {
+  reference: "6650f0c2a1b2c3d4e5f60718",
+  brandName: "Marque",
+  client: "Client",
+  campaignName: "Rentrée",
+  standName: "Allée centrale, entrée principale",
+  storeName: "Hypermarché Tunis City",
+  city: "Tunis",
+  from: "1 oct. 2026",
+  to: "7 oct. 2026",
+  days: 7,
+  price: "1 050 TND",
+  contractAddress: "0x4bBbBe7b956143836B0DB88557D86ce5BBFD25Ac",
+  network: "Sepolia",
+  generatedOn: "25 oct. 2026",
+};
+
+describe("buildContractPdf", () => {
+  it("writes a one-page PDF with every key, French accents included", async () => {
+    const used: string[] = [];
+    const t = (key: string, values?: Record<string, string | number>) => {
+      used.push(key);
+      return `${key} é à « ${Object.values(values ?? {}).join(" ")} »`;
+    };
+    const bytes = await buildContractPdf(t, data);
+    expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe("%PDF-");
+    expect((await PDFDocument.load(bytes)).getPageCount()).toBe(1);
+    for (const key of ["title", "brand", "hypermarket", "object", "period", "price", "signature", "contractAddress"]) {
+      expect(used).toContain(key);
+    }
+  });
+});

@@ -9,14 +9,17 @@ import { ExpenseItem } from "@/components/campaigns/expense-item";
 import { ForecastCard } from "@/components/campaigns/forecast-card";
 import { InsightPanel } from "@/components/campaigns/insight-panel";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
+import { ContractCard } from "@/components/campaigns/contract-card";
 import { SpaceItem } from "@/components/campaigns/space-item";
 import { SplitDialog } from "@/components/campaigns/split-dialog";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
+import { contractsConfigured } from "@/lib/campaigns/chain";
 import { getBudget } from "@/lib/campaigns/expenses";
 import { MARKETPLACE_IS_SAMPLE } from "@/lib/campaigns/marketplace";
+import { listContracts } from "@/lib/campaigns/contracts";
 import { listSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -45,9 +48,10 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const archived = c.status === "archived";
   // Not archived nor over: the budget can be split and stands booked.
   const open = c.status === "draft" || c.status === "planned" || c.status === "active";
-  const spaces = await listSpaces(user, id);
+  const [spaces, contracts] = await Promise.all([listSpaces(user, id), listContracts(user, "all", id)]);
   const todayStr = dayString(today());
   const aiEnabled = Boolean(env().groqApiKey);
+  const contractsEnabled = contractsConfigured();
   const pct = (v: number) => `${v.toLocaleString("fr-FR")} %`;
 
   return (
@@ -184,6 +188,20 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
           </ul>
         )}
       </Card>
+
+      <section aria-labelledby="contracts-title" className="grid gap-3">
+        <div className="grid gap-0.5">
+          <h2 id="contracts-title" className="text-xl font-semibold">{t("contract.title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("contract.lead")}</p>
+        </div>
+        {contracts.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-input bg-card p-4 text-muted-foreground">{t("contract.empty")}</p>
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {contracts.map((ct) => <li key={ct.id} className="grid"><ContractCard contract={ct} enabled={contractsEnabled} readOnly={archived} /></li>)}
+          </ul>
+        )}
+      </section>
 
       <Card className="grid gap-2 p-4 sm:p-6">
         <h2 className="text-xl font-semibold">{t("expenses.title")}</h2>

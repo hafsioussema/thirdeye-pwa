@@ -152,7 +152,10 @@
       "remaining": "Restant",
       "current": "Campagnes en cours",
       "seeAll": "Voir toutes les campagnes",
-      "empty": "Aucune campagne planifiée ou active. Lancez une campagne pour la suivre ici."
+      "empty": "Aucune campagne planifiée ou active. Lancez une campagne pour la suivre ici.",
+      "contractsToSign": "{count, plural, one {Un contrat attend votre signature} other {# contrats attendent votre signature}}",
+      "contractsPending": "{count, plural, =0 {} one {Un contrat attend la réponse d'un hypermarché.} other {# contrats attendent la réponse d'un hypermarché.}}",
+      "seeContracts": "Voir les contrats"
     },
     "progress": {
       "title": "Progression",
@@ -419,6 +422,68 @@
       "logistics": "Logistique",
       "costLabel": "Coût estimé",
       "costNote": "Sur {days} jours, hors stands"
+    },
+    "contract": {
+      "title": "Contrats",
+      "lead": "Un contrat par stand demandé. Il devient signable dès que l'hypermarché accepte.",
+      "empty": "Aucun contrat pour l'instant. Réservez un stand : son contrat apparaîtra ici.",
+      "period": "Du {from} au {to}",
+      "price": "Prix convenu : {price}",
+      "pricePending": "Prix fixé à l'acceptation",
+      "campaign": "Campagne : {name}",
+      "status": {
+        "pending": "En attente de l'hypermarché",
+        "to_sign": "À signer",
+        "brand_signed": "Signé par la marque",
+        "hypermarket_signed": "Signé par l'hypermarché",
+        "signed": "Signé par les deux parties",
+        "cancelled": "Annulé"
+      },
+      "steps": {
+        "label": "Avancement du contrat",
+        "requested": "Stand demandé",
+        "accepted": "Accepté par l'hypermarché",
+        "brand": "Signé par la marque",
+        "hypermarket": "Signé par l'hypermarché",
+        "done": "fait",
+        "todo": "à venir"
+      },
+      "sign": "Signer le contrat",
+      "signing": "Signature en cours…",
+      "signingHint": "Validez la signature dans MetaMask, puis patientez : le contrat est enregistré sur le réseau Sepolia.",
+      "signHint": "MetaMask vous demandera de signer. Aucun paiement n'est demandé.",
+      "download": "Télécharger le PDF",
+      "explorer": "Voir sur Etherscan",
+      "seeCampaign": "Voir la campagne",
+      "noWallet": "Installez l'extension MetaMask pour signer les contrats.",
+      "installWallet": "Installer MetaMask",
+      "rejected": "Signature annulée dans MetaMask.",
+      "wrongNetwork": "Passez MetaMask sur le réseau Sepolia, puis réessayez.",
+      "disabled": "La signature blockchain n'est pas configurée sur ce serveur.",
+      "cancelledNote": "La réservation a été refusée ou annulée.",
+      "errors": {
+        "notReady": "L'hypermarché n'a pas encore accepté.",
+        "cancelled": "Ce contrat a été annulé.",
+        "already": "Vous avez déjà signé ce contrat.",
+        "mismatch": "Ce contrat est lié à un autre portefeuille. Utilisez le même compte MetaMask.",
+        "hypermarketWallet": "L'hypermarché n'a pas encore de portefeuille pour signer.",
+        "signature": "La signature ne correspond pas à ce contrat. Réessayez.",
+        "chain": "L'enregistrement sur la blockchain a échoué. Réessayez dans un instant.",
+        "rate": "Trop de demandes. Patientez une minute puis réessayez."
+      }
+    },
+    "contracts": {
+      "title": "Contrats",
+      "lead": "Tous les contrats de vos stands, de la demande à la signature.",
+      "filters": {
+        "label": "Filtrer les contrats",
+        "open": "À traiter",
+        "signed": "Signés",
+        "all": "Tous"
+      },
+      "empty": "Aucun contrat ici. Réservez un stand depuis une campagne : son contrat apparaîtra aussitôt.",
+      "sample": "Les hypermarchés et leurs signatures sont des exemples, en attendant la marketplace.",
+      "sampleBadge": "Données d'exemple"
     }
   },
   "Common": {
@@ -805,5 +870,26 @@
       "payments": "Paiements",
       "applicants": "Candidats"
     }
+  },
+  "ContractPdf": {
+    "title": "Contrat de location de stand",
+    "reference": "Référence : {reference}",
+    "generatedOn": "Établi le {date}",
+    "partiesTitle": "Les parties",
+    "brand": "La marque : {brand}, pour le client {client}.",
+    "hypermarket": "L'hypermarché : {store}, {city}.",
+    "objectTitle": "Objet",
+    "object": "Location du stand « {stand} » de {store} ({city}), pour la campagne « {campaign} ».",
+    "periodTitle": "Période",
+    "period": "Du {from} au {to}, soit {days, plural, one {# jour} other {# jours}}.",
+    "priceTitle": "Prix",
+    "price": "Prix convenu pour la période : {price}, toutes taxes comprises.",
+    "termsTitle": "Conditions",
+    "terms1": "L'hypermarché met le stand à disposition de la marque pendant toute la période, aux horaires d'ouverture du magasin.",
+    "terms2": "La marque respecte le règlement intérieur du magasin et laisse le stand dans l'état où elle l'a trouvé.",
+    "terms3": "Le prix est facturé après la signature des deux parties ; la facture suit ce contrat.",
+    "signatureTitle": "Signature électronique",
+    "signature": "Ce contrat est signé électroniquement par les deux parties, chacune avec son portefeuille. À la signature, son empreinte SHA-256 et les deux portefeuilles sont enregistrés sur la blockchain Ethereum (réseau {network}) : toute modification du fichier serait détectée.",
+    "contractAddress": "Contrat intelligent : {address}"
   }
 }

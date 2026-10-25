@@ -31,6 +31,10 @@ import * as campaignStands from '@/app/api/campaigns/[id]/stands/route';
 import * as campaignStand from '@/app/api/campaigns/[id]/stands/[standId]/route';
 import * as campaignSpaces from '@/app/api/campaigns/[id]/spaces/route';
 import * as campaignSpaceCancel from '@/app/api/campaigns/[id]/spaces/[spaceId]/cancel/route';
+import * as campaignContracts from '@/app/api/campaigns/[id]/contracts/route';
+import * as campaignContract from '@/app/api/campaigns/[id]/contracts/[contractId]/route';
+import * as campaignContractPdf from '@/app/api/campaigns/[id]/contracts/[contractId]/pdf/route';
+import * as campaignContractSign from '@/app/api/campaigns/[id]/contracts/[contractId]/sign/route';
 import * as campaignInsight from '@/app/api/campaigns/[id]/forecast/insight/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
@@ -65,5 +69,9 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]/stands/[standId]', module: campaignStand },
   { path: '/api/campaigns/[id]/spaces', module: campaignSpaces },
   { path: '/api/campaigns/[id]/spaces/[spaceId]/cancel', module: campaignSpaceCancel },
+  { path: '/api/campaigns/[id]/contracts', module: campaignContracts },
+  { path: '/api/campaigns/[id]/contracts/[contractId]', module: campaignContract },
+  { path: '/api/campaigns/[id]/contracts/[contractId]/pdf', module: campaignContractPdf },
+  { path: '/api/campaigns/[id]/contracts/[contractId]/sign', module: campaignContractSign },
   { path: '/api/campaigns/[id]/forecast/insight', module: campaignInsight },
 ];

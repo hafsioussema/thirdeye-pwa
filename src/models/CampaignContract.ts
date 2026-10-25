@@ -1,0 +1,87 @@
+import mongoose, { Model, Schema, Types } from 'mongoose';
+
+/**
+ * The rental contract of a stand booked for a campaign. It exists from the booking request ("pending"); when the
+ * hypermarket accepts, the terms are fixed and the PDF is built (GridFS bucket `campaignContracts`); at the brand's
+ * signature it is registered on chain in BookingContract (blockchain/) under `agreementId`, with only the PDF's
+ * SHA-256 and the two wallets. The status is derived (`contractStatusOf` in src/lib/campaigns/types.ts).
+ */
+export interface CampaignContractDoc {
+  _id: Types.ObjectId;
+  campaignId: Types.ObjectId;
+  companyId: Types.ObjectId;
+  spaceId: Types.ObjectId;
+  bookingId: string;
+  stand: { id: string; name: string; storeName: string; city: string; hypermarketId: string };
+  from: Date;
+  to: Date;
+  /** 0x + keccak256 of this document's id: the key in BookingContract. */
+  agreementId: string;
+  /** Fixed at acceptance; absent while pending. */
+  terms?: { campaignName: string; client: string; brandName: string; price: number } | null;
+  pdf?: { fileId: Types.ObjectId; size: number } | null;
+  /** 0x + SHA-256 of the PDF bytes, as registered on chain. */
+  documentHash?: string | null;
+  /** Set when registered on chain, at the first signature. */
+  brandWallet?: string | null;
+  hypermarketWallet?: string | null;
+  chain?: { chainId: number; contractAddress: string; registerTx: string } | null;
+  brandSignedAt?: Date | null;
+  brandSignTx?: string | null;
+  hypermarketSignedAt?: Date | null;
+  hypermarketSignTx?: string | null;
+  /** The booking was refused or cancelled before both signed. */
+  cancelledAt?: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const optional = { type: String, default: null };
+
+const schema = new Schema<CampaignContractDoc>(
+  {
+    campaignId: { type: Schema.Types.ObjectId, ref: 'Campaign', required: true },
+    companyId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    spaceId: { type: Schema.Types.ObjectId, ref: 'CampaignSpace', required: true },
+    bookingId: { type: String, required: true },
+    stand: {
+      id: { type: String, required: true },
+      name: { type: String, required: true },
+      storeName: { type: String, required: true },
+      city: { type: String, required: true },
+      hypermarketId: { type: String, required: true },
+    },
+    from: { type: Date, required: true },
+    to: { type: Date, required: true },
+    agreementId: { type: String, required: true },
+    terms: {
+      type: new Schema(
+        { campaignName: { type: String, required: true }, client: { type: String, required: true }, brandName: { type: String, required: true }, price: { type: Number, required: true, min: 0 } },
+        { _id: false },
+      ),
+      default: null,
+    },
+    pdf: { type: new Schema({ fileId: { type: Schema.Types.ObjectId, required: true }, size: { type: Number, required: true } }, { _id: false }), default: null },
+    documentHash: optional,
+    brandWallet: optional,
+    hypermarketWallet: optional,
+    chain: {
+      type: new Schema({ chainId: { type: Number, required: true }, contractAddress: { type: String, required: true }, registerTx: { type: String, required: true } }, { _id: false }),
+      default: null,
+    },
+    brandSignedAt: { type: Date, default: null },
+    brandSignTx: optional,
+    hypermarketSignedAt: { type: Date, default: null },
+    hypermarketSignTx: optional,
+    cancelledAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+
+schema.index({ spaceId: 1 }, { unique: true }); // one contract per booked stand
+schema.index({ companyId: 1, createdAt: -1 }); // a brand's contracts, newest first
+schema.index({ companyId: 1, campaignId: 1 }); // a campaign's contracts
+
+// Re-register on every evaluation so `next dev` hot reload never keeps an old schema (see TeamAssignment).
+if (mongoose.models.CampaignContract) mongoose.deleteModel('CampaignContract');
+export const CampaignContract: Model<CampaignContractDoc> = mongoose.model<CampaignContractDoc>('CampaignContract', schema);

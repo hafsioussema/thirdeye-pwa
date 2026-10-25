@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRealDay } from '../teams/days';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, EXPENSE_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
+import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 
@@ -260,6 +260,39 @@ export const spaceResponse = z.object({
   createdAt: z.string(),
 });
 
+/** BF-19: the brand's EIP-712 signature, made in the browser with its wallet, checked by the server before relaying. */
+export const signContractBody = z.strictObject({
+  wallet: z.string().regex(/^0x[a-fA-F0-9]{40}$/, 'must be a 0x wallet address').describe("The brand's wallet address (MetaMask)"),
+  signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/, 'must be a 65-byte 0x signature').describe('EIP-712 SignAgreement signature'),
+});
+
+export const contractParams = z.strictObject({ id: objectId, contractId: objectId });
+
+export const contractResponse = z.object({
+  id: z.string(),
+  campaignId: z.string(),
+  campaignName: z.string(),
+  spaceId: z.string(),
+  status: z.enum(CONTRACT_STATUSES),
+  stand: z.object({ id: z.string(), name: z.string(), storeName: z.string(), city: z.string() }),
+  from: z.string(),
+  to: z.string(),
+  price: z.number().nullable().describe('Agreed price, fixed at acceptance'),
+  hasPdf: z.boolean().describe('The PDF exists once the hypermarket accepted'),
+  documentHash: z.string().nullable().describe('0x + SHA-256 of the PDF, what both parties sign'),
+  agreementId: z.string().describe('The key of this contract in BookingContract'),
+  contractAddress: z.string().nullable(),
+  registerTx: z.string().nullable().describe('Registration on chain, at the first signature'),
+  brandWallet: z.string().nullable(),
+  hypermarketWallet: z.string().nullable(),
+  brandSignedAt: z.string().nullable(),
+  brandSignTx: z.string().nullable(),
+  hypermarketSignedAt: z.string().nullable(),
+  hypermarketSignTx: z.string().nullable(),
+  cancelledAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+
 export const createCampaignResponse = z.object({
   campaign: campaignResponse,
   spaces: z.array(spaceResponse).describe('Stands requested from the marketplace'),
@@ -284,3 +317,4 @@ export type SpaceView = z.infer<typeof spaceResponse>;
 export type CreateCampaignView = z.infer<typeof createCampaignResponse>;
 export type NeedsInput = z.infer<typeof needs>;
 export type IdeasBody = z.infer<typeof ideasBody>;
+export type ContractView = z.infer<typeof contractResponse>;

@@ -1,0 +1,222 @@
+import { createHash } from 'node:crypto';
+import { Types } from 'mongoose';
+import { getTranslations } from 'next-intl/server';
+import { type Address, getAddress, type Hex, verifyTypedData } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { formatDay, formatTnd } from '@/components/campaigns/format';
+import { Campaign } from '@/models/Campaign';
+import { CampaignContract, type CampaignContractDoc } from '@/models/CampaignContract';
+import type { CampaignSpaceDoc } from '@/models/CampaignSpace';
+import { User } from '@/models/User';
+import { audit } from '../auth/audit';
+import type { Principal } from '../auth/principal';
+import { env } from '../env';
+import { HttpError } from '../http/errors';
+import { dayString } from '../teams/days';
+import { agreementIdOf, CONTRACT_CHAIN, signAgreementTypedData } from './agreement';
+import { contractAddress, registerAgreement, submitSignature } from './chain';
+import { buildContractPdf } from './contract-pdf';
+import { hypermarketWallets, MARKETPLACE_IS_SAMPLE } from './marketplace';
+import { openFile, saveFile } from './receipt-store';
+import type { ContractView } from './schemas';
+import { findOwn, scopeFor } from './service';
+import { CONTRACT_STATUSES, type ContractStatus, contractStatusOf, dayCount } from './types';
+
+const iso = (d?: Date | null) => d?.toISOString() ?? null;
+
+function toContract(c: CampaignContractDoc, campaignName: string): ContractView {
+  return {
+    id: String(c._id),
+    campaignId: String(c.campaignId),
+    campaignName: c.terms?.campaignName ?? campaignName,
+    spaceId: String(c.spaceId),
+    status: contractStatusOf(c),
+    stand: { id: c.stand.id, name: c.stand.name, storeName: c.stand.storeName, city: c.stand.city },
+    from: dayString(c.from),
+    to: dayString(c.to),
+    price: c.terms?.price ?? null,
+    hasPdf: Boolean(c.pdf),
+    documentHash: c.documentHash ?? null,
+    agreementId: c.agreementId,
+    contractAddress: c.chain?.contractAddress ?? env().bookingContractAddress ?? null,
+    registerTx: c.chain?.registerTx ?? null,
+    brandWallet: c.brandWallet ?? null,
+    hypermarketWallet: c.hypermarketWallet ?? null,
+    brandSignedAt: iso(c.brandSignedAt),
+    brandSignTx: c.brandSignTx ?? null,
+    hypermarketSignedAt: iso(c.hypermarketSignedAt),
+    hypermarketSignTx: c.hypermarketSignTx ?? null,
+    cancelledAt: iso(c.cancelledAt),
+    createdAt: c.createdAt.toISOString(),
+  };
+}
+
+/** Views with each campaign's current name (pending contracts have no terms yet), in one query. */
+async function toContracts(rows: CampaignContractDoc[]): Promise<ContractView[]> {
+  const names = new Map(
+    (await Campaign.find({ _id: { $in: [...new Set(rows.map((r) => String(r.campaignId)))] } }, { name: 1 }).lean()).map((c) => [String(c._id), c.name]),
+  );
+  return rows.map((r) => toContract(r, names.get(String(r.campaignId)) ?? ''));
+}
+
+/* ---------- lifecycle, driven by the booking (spaces.ts) ---------- */
+
+/** BF-15: a stand was requested, so its contract exists from now on, waiting for the hypermarket. Idempotent. */
+export async function openContract(space: CampaignSpaceDoc): Promise<void> {
+  const _id = new Types.ObjectId(); // used only if inserted: the on-chain key derives from it
+  await CampaignContract.updateOne(
+    { spaceId: space._id },
+    {
+      $setOnInsert: {
+        _id,
+        agreementId: agreementIdOf(String(_id)),
+        campaignId: space.campaignId,
+        companyId: space.companyId,
+        spaceId: space._id,
+        bookingId: space.bookingId,
+        stand: space.stand,
+        from: space.from,
+        to: space.to,
+      },
+    },
+    { upsert: true },
+  );
+}
+
+/**
+ * BF-18: the hypermarket accepted at `price`. The terms are fixed now (campaign, brand, price) and the PDF is built
+ * and stored with its SHA-256: that exact file is what both parties sign. Idempotent: an existing PDF is never rebuilt.
+ */
+export async function prepareContract(space: CampaignSpaceDoc, price: number): Promise<void> {
+  await openContract(space); // spaces requested before contracts existed
+  const contract = await CampaignContract.findOne({ spaceId: space._id }).lean();
+  if (!contract || contract.documentHash) return;
+  const [campaign, brand] = await Promise.all([Campaign.findById(space.campaignId).lean(), User.findById(space.companyId, { name: 1 }).lean()]);
+  if (!campaign) return;
+
+  const terms = { campaignName: campaign.name, client: campaign.client, brandName: brand?.name ?? '', price };
+  const from = dayString(space.from);
+  const to = dayString(space.to);
+  const t = await getTranslations({ locale: 'fr', namespace: 'ContractPdf' });
+  const pdf = await buildContractPdf((key, values) => t(key, values), {
+    reference: String(contract._id),
+    brandName: terms.brandName,
+    client: terms.client,
+    campaignName: terms.campaignName,
+    standName: space.stand.name,
+    storeName: space.stand.storeName,
+    city: space.stand.city,
+    from: formatDay(from),
+    to: formatDay(to),
+    days: dayCount(from, to),
+    price: formatTnd(price),
+    contractAddress: env().bookingContractAddress ?? null,
+    network: CONTRACT_CHAIN.name,
+    generatedOn: formatDay(dayString(new Date())),
+  });
+  const documentHash = `0x${createHash('sha256').update(pdf).digest('hex')}`;
+  const fileId = await saveFile('campaignContracts', pdf, `contrat-${contract._id}.pdf`, 'application/pdf');
+  await CampaignContract.updateOne({ _id: contract._id, documentHash: null }, { $set: { terms, pdf: { fileId, size: pdf.byteLength }, documentHash } });
+  audit('campaign.contract_ready', { campaignId: String(space.campaignId), contractId: String(contract._id) });
+}
+
+/** The booking was refused or cancelled: an unsigned contract is cancelled; a fully signed one stays as it is. */
+export async function closeContract(spaceId: Types.ObjectId): Promise<void> {
+  await CampaignContract.updateOne(
+    { spaceId, cancelledAt: null, $or: [{ brandSignedAt: null }, { hypermarketSignedAt: null }] },
+    { $set: { cancelledAt: new Date() } },
+  );
+}
+
+/* ---------- reading ---------- */
+
+export type ContractFilter = 'open' | 'signed' | 'all';
+
+/** The brand's contracts, newest first: all of them, or still to act on ("open"), or signed. */
+export async function listContracts(company: Principal, filter: ContractFilter = 'all', campaignId?: string): Promise<ContractView[]> {
+  const rows = await CampaignContract.find({ $and: [scopeFor(company), ...(campaignId ? [{ campaignId: new Types.ObjectId(campaignId) }] : [])] })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(500)
+    .lean();
+  const views = await toContracts(rows);
+  if (filter === 'all') return views;
+  return views.filter((c) => (filter === 'signed' ? c.status === 'signed' : c.status !== 'signed' && c.status !== 'cancelled'));
+}
+
+/** How many contracts are in each state, for the dashboard. */
+export async function contractCounts(company: Principal): Promise<Record<ContractStatus, number>> {
+  const counts = Object.fromEntries(CONTRACT_STATUSES.map((s) => [s, 0])) as Record<ContractStatus, number>;
+  const rows = await CampaignContract.find(scopeFor(company), { documentHash: 1, brandSignedAt: 1, hypermarketSignedAt: 1, cancelledAt: 1 }).lean();
+  for (const r of rows) counts[contractStatusOf(r)]++;
+  return counts;
+}
+
+async function findOwnContract(company: Principal, id: string, contractId: string) {
+  const campaign = await findOwn(company, id);
+  const row = await CampaignContract.findOne({ $and: [{ _id: contractId, campaignId: campaign._id }, scopeFor(company)] }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  return { campaign, row };
+}
+
+export async function getContract(company: Principal, id: string, contractId: string): Promise<ContractView> {
+  const { campaign, row } = await findOwnContract(company, id, contractId);
+  return toContract(row, campaign.name);
+}
+
+/** The stored PDF, exactly the bytes whose hash is signed. 404 while the contract is pending. */
+export async function contractPdf(company: Principal, id: string, contractId: string) {
+  const { row } = await findOwnContract(company, id, contractId);
+  if (!row.pdf) throw new HttpError(404, 'Not Found');
+  return { name: `contrat-${row._id}.pdf`, size: row.pdf.size, stream: openFile('campaignContracts', row.pdf.fileId) };
+}
+
+/* ---------- signing (BF-19) ---------- */
+
+/** Sample marketplace only: the demo hypermarket signs with its test wallet, as soon as the brand has. */
+async function signAsSampleHypermarket(row: CampaignContractDoc, address: Address) {
+  const key = env().sampleHypermarketKey;
+  if (!MARKETPLACE_IS_SAMPLE || !key || row.hypermarketSignedAt) return;
+  const signature = await privateKeyToAccount(key as Hex).signTypedData(signAgreementTypedData(address, row.agreementId as Hex, row.documentHash as Hex));
+  const tx = await submitSignature(row.agreementId as Hex, signature);
+  await CampaignContract.updateOne({ _id: row._id }, { $set: { hypermarketSignedAt: new Date(), hypermarketSignTx: tx } });
+}
+
+/**
+ * The brand signs with its wallet. The signature (EIP-712, made in the browser) is checked here before any gas is
+ * spent. At the first signature the contract is registered on chain with both wallets, then the signature is relayed.
+ * 409 `CONTRACT_NOT_READY` while pending, `CONTRACT_CANCELLED`, `ALREADY_SIGNED`, `WALLET_MISMATCH` (registered with
+ * another wallet), `HYPERMARKET_NO_WALLET`; 400 for a signature that isn't this wallet's for this document.
+ */
+export async function signContract(company: Principal, id: string, contractId: string, wallet: string, signature: Hex): Promise<ContractView> {
+  const { campaign, row } = await findOwnContract(company, id, contractId);
+  const status = contractStatusOf(row);
+  if (status === 'cancelled') throw new HttpError(409, 'This contract was cancelled', 'CONTRACT_CANCELLED');
+  if (status === 'pending' || !row.documentHash) throw new HttpError(409, 'The hypermarket has not accepted yet', 'CONTRACT_NOT_READY');
+  if (row.brandSignedAt) throw new HttpError(409, 'The brand has already signed', 'ALREADY_SIGNED');
+
+  const brand = getAddress(wallet);
+  if (row.brandWallet && getAddress(row.brandWallet) !== brand) throw new HttpError(409, 'The contract is registered with another wallet', 'WALLET_MISMATCH');
+  const address = contractAddress();
+  const typed = signAgreementTypedData(address, row.agreementId as Hex, row.documentHash as Hex);
+  if (!(await verifyTypedData({ ...typed, address: brand, signature }))) throw new HttpError(400, "signature: not this wallet's signature for this contract");
+
+  if (!row.chain) {
+    const hmWallet = await hypermarketWallets.walletOf(row.stand.hypermarketId);
+    if (!hmWallet) throw new HttpError(409, 'The hypermarket has no wallet to sign with yet', 'HYPERMARKET_NO_WALLET');
+    const hypermarket = getAddress(hmWallet);
+    if (hypermarket === brand) throw new HttpError(400, "wallet: must differ from the hypermarket's wallet");
+    const registerTx = await registerAgreement(row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket);
+    await CampaignContract.updateOne(
+      { _id: row._id },
+      { $set: { brandWallet: brand, hypermarketWallet: hypermarket, chain: { chainId: CONTRACT_CHAIN.id, contractAddress: address, registerTx } } },
+    );
+  }
+
+  const brandSignTx = await submitSignature(row.agreementId as Hex, signature);
+  await CampaignContract.updateOne({ _id: row._id }, { $set: { brandSignedAt: new Date(), brandSignTx } });
+  audit('campaign.contract_signed', { actorId: company.id, campaignId: id, contractId, tx: brandSignTx });
+
+  const fresh = (await CampaignContract.findById(row._id).lean())!;
+  await signAsSampleHypermarket(fresh, address);
+  return toContract((await CampaignContract.findById(row._id).lean())!, campaign.name);
+}
