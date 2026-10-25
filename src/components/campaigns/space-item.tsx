@@ -46,7 +46,7 @@ export function SpaceItem({ campaignId, space: s, readOnly, sample }: { campaign
         <div className="grid min-w-0 gap-0.5">
           <p className="font-medium [overflow-wrap:anywhere]">{s.stand.name}</p>
           <p className="text-sm text-muted-foreground">{s.stand.storeName} · {s.stand.city}</p>
-          <p className="text-sm">{t("spaces.period", { from: formatDay(s.from), to: formatDay(s.to) })} · <span className="tabular">{price}</span></p>
+          <p className="text-sm">{t("spaces.period", { from: formatDay(s.from), to: formatDay(s.to) })} · <span className="tabular-nums">{price}</span></p>
           {s.expenseId && (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Receipt className="size-4 shrink-0" aria-hidden="true" />{t("spaces.expenseAdded")}</p>
           )}

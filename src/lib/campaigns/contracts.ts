@@ -6,7 +6,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { formatDay, formatTnd } from '@/components/campaigns/format';
 import { Campaign } from '@/models/Campaign';
 import { CampaignContract, type CampaignContractDoc } from '@/models/CampaignContract';
-import type { CampaignSpaceDoc } from '@/models/CampaignSpace';
+import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
 import { User } from '@/models/User';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
@@ -132,8 +132,27 @@ export async function closeContract(spaceId: Types.ObjectId): Promise<void> {
 
 export type ContractFilter = 'open' | 'signed' | 'all';
 
+/**
+ * Catches up stands booked before contracts existed (or whose event was missed): each gets its contract, with its PDF
+ * when already accepted. Cheap when nothing is missing: one query each way.
+ */
+async function backfillContracts(company: Principal, campaignId?: string): Promise<void> {
+  const scope = { $and: [scopeFor(company), ...(campaignId ? [{ campaignId: new Types.ObjectId(campaignId) }] : [])] };
+  const [spaces, ready] = await Promise.all([
+    CampaignSpace.find(scope).lean(),
+    CampaignContract.find(scope, { spaceId: 1, documentHash: 1 }).lean(),
+  ]);
+  const bySpace = new Map(ready.map((c) => [String(c.spaceId), c]));
+  for (const space of spaces) {
+    const contract = bySpace.get(String(space._id));
+    if (space.status === 'accepted' && space.agreedPrice && !contract?.documentHash) await prepareContract(space, space.agreedPrice);
+    else if (!contract) await openContract(space);
+  }
+}
+
 /** The brand's contracts, newest first: all of them, or still to act on ("open"), or signed. */
 export async function listContracts(company: Principal, filter: ContractFilter = 'all', campaignId?: string): Promise<ContractView[]> {
+  await backfillContracts(company, campaignId);
   const rows = await CampaignContract.find({ $and: [scopeFor(company), ...(campaignId ? [{ campaignId: new Types.ObjectId(campaignId) }] : [])] })
     .sort({ createdAt: -1, _id: -1 })
     .limit(500)
