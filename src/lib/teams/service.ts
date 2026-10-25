@@ -3,11 +3,14 @@ import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { Role } from '../auth/roles';
 import { HttpError } from '../http/errors';
+import { levelAfterEvaluation, statsFromEvaluations } from '@/lib/career/evaluations';
+import { Evaluation } from '@/models/Evaluation';
 import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { Skill } from '@/models/Skill';
 import { TeamAssignment, type TeamAssignmentDoc } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
 import { addDays, dayString, statusOf, toDay, today } from './days';
+import type { EvaluationBody } from './evaluation-schemas';
 import type { FloorSpot, TeamMember } from './schemas';
 
 /** How long finished assignments stay in "My team". */
@@ -43,6 +46,9 @@ async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
   const people = await User.find({ _id: { $in: ids } }, { name: 1, skills: 1, phone: 1, isActive: 1 }).lean();
   const byId = new Map(people.map((p) => [String(p._id), p]));
   const skills = await skillsOf(people);
+  const evaluations = new Map(
+    (await Evaluation.find({ assignmentId: { $in: rows.map((r) => r._id) } }, { assignmentId: 1, rating: 1, attended: 1 }).lean()).map((e) => [String(e.assignmentId), e]),
+  );
   const now = today();
   return rows.flatMap((r) => {
     const p = byId.get(String(r.promoterId));
@@ -61,6 +67,7 @@ async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
         place: r.place ?? null,
         floorSpot: r.floorSpot ? { x: r.floorSpot.x, y: r.floorSpot.y } : null,
         promoter: { id: String(p._id), name: p.name, skills: skills.get(String(p._id)) ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
+        evaluation: evaluations.has(String(r._id)) ? { rating: evaluations.get(String(r._id))!.rating, attended: evaluations.get(String(r._id))!.attended } : null,
       },
     ];
   });
@@ -267,4 +274,47 @@ export async function setSpot(pm: Principal, id: string, spot: FloorSpot | null)
   await TeamAssignment.updateMany({ $and: [{ _id: { $in: ids } }, scopeFor(pm)] }, spot ? { $set: { floorSpot: spot } } : { $unset: { floorSpot: 1 } });
   audit('team.stand_placed', { actorId: pm.id, assignmentId: id, assignments: ids.length, cleared: !spot });
   return toMembers(await TeamAssignment.find({ _id: { $in: ids } }).sort({ startsAt: 1 }).lean());
+}
+
+/**
+ * The PM evaluates a promoter once their assignment is over (finished, or ended early after at least one day): one
+ * evaluation per assignment. The promoter's stats are then recomputed from all their evaluations, and their level
+ * follows (CAREER_RULES): this is how a field agent moves from Beginner to Confirmed and Senior.
+ */
+export async function evaluateAssignment(pm: Principal, id: string, body: EvaluationBody) {
+  const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scopeFor(pm)] }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  const status = statusOf(row);
+  if (status !== 'finished' && status !== 'ended') throw new HttpError(409, 'Assignment is not over yet', 'NOT_OVER');
+
+  let created;
+  try {
+    created = await Evaluation.create({ ...body, assignmentId: row._id, projectManagerId: pm.id, promoterId: row.promoterId });
+  } catch (e) {
+    if ((e as { code?: number }).code === 11000) throw new HttpError(409, 'Assignment already evaluated', 'ALREADY_EVALUATED');
+    throw e;
+  }
+
+  const all = await Evaluation.find({ promoterId: row.promoterId }, { rating: 1, attended: 1, onTime: 1, incidents: 1, hours: 1 }).lean();
+  const stats = statsFromEvaluations(all);
+  const profile = (await ProfessionalProfile.findOne({ userId: row.promoterId }).lean()) ?? (await ProfessionalProfile.create({ userId: row.promoterId })).toObject();
+  const careerLevel = levelAfterEvaluation(stats, profile.careerLevel);
+  await ProfessionalProfile.updateOne(
+    { _id: profile._id },
+    { $set: { careerLevel, 'stats.missions': stats.missions, 'stats.hours': stats.hours, 'stats.ratingAvg': stats.ratingAvg, 'stats.ratingCount': stats.ratingCount, 'stats.reliability': stats.reliability } },
+  );
+  audit('team.evaluated', { actorId: pm.id, assignmentId: id, promoterId: String(row.promoterId), rating: body.rating, careerLevel });
+  if (careerLevel !== profile.careerLevel) audit('career.level_changed', { userId: String(row.promoterId), from: profile.careerLevel, to: careerLevel });
+
+  return {
+    id: String(created._id),
+    assignmentId: id,
+    rating: created.rating,
+    attended: created.attended,
+    onTime: created.onTime,
+    incidents: created.incidents,
+    hours: created.hours,
+    comment: created.comment ?? null,
+    promoter: { id: String(row.promoterId), careerLevel, stats },
+  };
 }

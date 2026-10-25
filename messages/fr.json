@@ -602,6 +602,17 @@
         "GESTION": "Gestion",
         "LOGISTIQUE": "Logistique",
         "LANGUES": "Langues"
+      },
+      "progress": "Prochain niveau : {level}",
+      "progressLead": "Ce qu'il vous faut encore, d'après les évaluations des chefs de projet après vos missions.",
+      "progressDone": "Atteint",
+      "progressTop": "Vous êtes au niveau Senior, le plus haut niveau automatique. Le passage à Chef de projet est une décision des RH.",
+      "criteria": {
+        "missions": "Missions réalisées",
+        "hours": "Heures travaillées",
+        "ratingAvg": "Note moyenne",
+        "reliability": "Fiabilité",
+        "ratingCount": "Évaluations reçues"
       }
     }
   },

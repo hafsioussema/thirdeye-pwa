@@ -3,11 +3,12 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { CheckCircle2, Clock, Mail, MapPin, Pencil, Phone, ShieldCheck, Star, Target } from "lucide-react";
+import { Circle, CheckCircle2, Clock, Mail, MapPin, Pencil, Phone, ShieldCheck, Star, Target, TrendingUp } from "lucide-react";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { computeLevel } from "@/lib/career/compute";
 import { ProfileWizard, type SkillOption } from "./profile-wizard";
 
 export type AgentProfileData = {
@@ -145,6 +146,8 @@ export function AgentProfile({ profile, skillOptions }: { profile: AgentProfileD
               <Stat icon={<ShieldCheck />} label={t("reliability")} value={`${Math.round(stats.reliability)} %`} />
             </dl>
           </Card>
+
+          <LevelProgress stats={stats} />
         </div>
       </div>
     </div>
@@ -172,5 +175,44 @@ function Stat({ icon, label, value, muted = false }: { icon: React.ReactNode; la
       </dt>
       <dd className={muted ? "text-sm text-muted-foreground" : "text-lg font-semibold"}>{value}</dd>
     </div>
+  );
+}
+
+/** What the agent still needs for the next level (same rules as the server, src/lib/career/levels.ts). */
+function LevelProgress({ stats }: { stats: AgentProfileData["stats"] }) {
+  const t = useTranslations("App.profile");
+  const result = computeLevel(stats);
+  const next = result.nextLevel;
+  const format = (criterion: string, n: number) =>
+    criterion === "ratingAvg" ? n.toFixed(1) : criterion === "reliability" ? `${Math.round(n)} %` : String(Math.round(n * 10) / 10);
+
+  return (
+    <Card className="grid gap-4">
+      <h2 className="flex items-center gap-2 text-lg font-semibold">
+        <TrendingUp className="size-5 text-primary" aria-hidden="true" />
+        {next && next !== "PROJECT_MANAGER" ? t("progress", { level: t(`levels.${next}`) }) : t(`levels.${result.level}`)}
+      </h2>
+      {!next || next === "PROJECT_MANAGER" ? (
+        <p className="text-muted-foreground">{t("progressTop")}</p>
+      ) : (
+        <>
+          <p className="text-sm text-muted-foreground">{t("progressLead")}</p>
+          <ul className="grid gap-2">
+            {[...result.missing, ...result.met].map(({ criterion, required, actual }) => {
+              const done = actual >= required;
+              return (
+                <li key={criterion} className="flex items-center gap-3 rounded-md bg-muted px-3 py-2 text-sm">
+                  {done ? <CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" /> : <Circle className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                  <span className="flex-1">{t(`criteria.${criterion}`)}</span>
+                  <span className={done ? "font-medium text-success" : "font-medium"}>
+                    {done ? t("progressDone") : `${format(criterion, actual)} / ${format(criterion, required)}`}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </Card>
   );
 }

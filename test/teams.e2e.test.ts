@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
 import { PATCH as endRoute } from '@/app/api/teams/assignments/[id]/end/route';
+import { POST as evaluateRoute } from '@/app/api/teams/assignments/[id]/evaluation/route';
 import { PATCH as updateRoute } from '@/app/api/teams/assignments/[id]/route';
 import { POST as replaceRoute } from '@/app/api/teams/assignments/[id]/replace/route';
 import { PATCH as spotRoute } from '@/app/api/teams/assignments/[id]/spot/route';
@@ -12,6 +13,8 @@ import { GET as myTeamRoute } from '@/app/api/teams/me/route';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { addDays, dayString, today } from '@/lib/teams/days';
+import { Evaluation } from '@/models/Evaluation';
+import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
 import { StoreInspection } from '@/models/StoreInspection';
@@ -21,6 +24,8 @@ import { Client, makeUser, PASSWORD } from './helpers';
 
 /** A day relative to today, as the API expects it. */
 const day = (offset: number) => dayString(addDays(today(), offset));
+/** Default email of makeUser(role). */
+const email = (role: Role) => `${role.toLowerCase()}@test.dev`;
 
 async function loginAs(email: string) {
   const c = new Client();
@@ -40,6 +45,8 @@ const setSpot = (c: Client, id: string, body: Record<string, unknown>) =>
 const inspections = (c: Client) => c.call(listInspectionsRoute, 'GET', '/api/teams/inspections');
 const inspect = (c: Client, body: Record<string, unknown>) => c.call(saveInspectionRoute, 'POST', '/api/teams/inspections', { body });
 const allOk = { stand: 'ok', stock: 'ok', signage: 'ok', promoter: 'ok' };
+const evaluate = (c: Client, id: string, body: Record<string, unknown>) => c.call(evaluateRoute, 'POST', `/api/teams/assignments/${id}/evaluation`, { params: { id }, body });
+const goodDay = { rating: 4, attended: true, onTime: true, incidents: 0, hours: 8 };
 
 /** A hired PM (logged in) and a hired promoter. */
 async function team() {
@@ -50,11 +57,11 @@ async function team() {
 
 beforeAll(async () => {
   await connectDb();
-  await Promise.all([User.init(), Session.init(), TeamAssignment.init(), StoreInspection.init()]);
+  await Promise.all([User.init(), Session.init(), TeamAssignment.init(), StoreInspection.init(), Evaluation.init(), ProfessionalProfile.init()]);
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({}), StoreInspection.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({}), StoreInspection.deleteMany({}), Evaluation.deleteMany({}), ProfessionalProfile.deleteMany({})]);
 });
 
 describe('teams: access', () => {
@@ -464,5 +471,58 @@ describe('teams: available promoters', () => {
     const { pm } = await team();
     expect((await available(pm, `?from=${day(1)}`)).status).toBe(400);
     expect((await available(pm, `?from=${day(3)}&to=${day(1)}`)).status).toBe(400);
+  });
+});
+
+describe('teams: evaluations', () => {
+  /** An assignment of the PM's promoter from `from` to `to` days from today (negative = in the past). */
+  async function assignment(pmEmail: string, spId: string, from: number, to: number) {
+    const pmUser = (await User.findOne({ email: pmEmail }).lean())!;
+    const row = await TeamAssignment.create({ projectManagerId: pmUser._id, promoterId: spId, startsAt: addDays(today(), from), endsAt: addDays(today(), to), createdBy: pmUser._id });
+    return String(row._id);
+  }
+
+  it("lets the PM evaluate a finished assignment once, updating the promoter's stats", async () => {
+    const { pm, spId } = await team();
+    const id = await assignment(email(Role.PROJECT_MANAGER), spId, -3, -1);
+    const res = await evaluate(pm, id, { ...goodDay, hours: 24, comment: 'Très bon stand' });
+    expect(res.status).toBe(201);
+    expect(res.body.promoter).toMatchObject({ id: spId, careerLevel: 'BEGINNER', stats: { missions: 1, hours: 24, ratingAvg: 4, ratingCount: 1 } });
+    expect((await ProfessionalProfile.findOne({ userId: spId }).lean())!.stats.missions).toBe(1);
+    expect((await evaluate(pm, id, goodDay)).body.code).toBe('ALREADY_EVALUATED');
+    const listed = (await myTeam(pm)).body.find((m: { id: string }) => m.id === id);
+    expect(listed.evaluation).toEqual({ rating: 4, attended: true });
+  });
+
+  it('refuses an assignment that is not over, someone else\'s, other roles and bad input', async () => {
+    const { pm, spId } = await team();
+    const running = await assignment(email(Role.PROJECT_MANAGER), spId, -1, 2);
+    expect((await evaluate(pm, running, goodDay)).body.code).toBe('NOT_OVER');
+
+    const other = await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true });
+    const theirs = await assignment(other.email, spId, -5, -4);
+    expect((await evaluate(pm, theirs, goodDay)).status).toBe(404);
+
+    const finished = await assignment(email(Role.PROJECT_MANAGER), spId, -9, -8);
+    for (const bad of [{ ...goodDay, rating: 6 }, { ...goodDay, rating: 0 }, { ...goodDay, incidents: -1 }, { ...goodDay, extra: 1 }]) {
+      expect((await evaluate(pm, finished, bad)).status).toBe(400);
+    }
+    const sp = await loginAs(email(Role.SALES_PROMOTER));
+    expect((await evaluate(sp, finished, goodDay)).status).toBe(403);
+  });
+
+  it('counts a no-show for the rating but not as a mission, and moves the promoter to Confirmed after 5 good missions', async () => {
+    const { pm, spId } = await team();
+    const noShow = await assignment(email(Role.PROJECT_MANAGER), spId, -30, -30);
+    const r = await evaluate(pm, noShow, { rating: 1, attended: false, onTime: true, incidents: 0, hours: 8 });
+    expect(r.body).toMatchObject({ onTime: false, hours: 0, promoter: { stats: { missions: 0, hours: 0, ratingCount: 1 } } });
+
+    let level = 'BEGINNER';
+    for (let i = 0; i < 5; i++) {
+      const id = await assignment(email(Role.PROJECT_MANAGER), spId, -20 + i * 2, -19 + i * 2);
+      level = (await evaluate(pm, id, { ...goodDay, rating: 5 })).body.promoter.careerLevel;
+    }
+    expect(level).toBe('CONFIRMED');
+    expect((await ProfessionalProfile.findOne({ userId: spId }).lean())!.careerLevel).toBe('CONFIRMED');
   });
 });

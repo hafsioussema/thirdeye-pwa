@@ -19,6 +19,7 @@ import * as teamsAssignmentById from '@/app/api/teams/assignments/[id]/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
+import * as teamsAssignmentEvaluation from '@/app/api/teams/assignments/[id]/evaluation/route';
 import * as teamsInspections from '@/app/api/teams/inspections/route';
 import * as stores from '@/app/api/stores/route';
 import * as storesSearch from '@/app/api/stores/search/route';
@@ -79,6 +80,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
+  { path: '/api/teams/assignments/[id]/evaluation', module: teamsAssignmentEvaluation },
   { path: '/api/teams/inspections', module: teamsInspections },
   { path: '/api/stores', module: stores },
   { path: '/api/stores/search', module: storesSearch },

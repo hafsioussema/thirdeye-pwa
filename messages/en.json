@@ -665,6 +665,31 @@
         "noPlace": "Stand not given",
         "notChecked": "Not checked",
         "note": "Note"
+      },
+      "evaluate": {
+        "open": "Evaluate",
+        "openFor": "Evaluate {name}",
+        "title": "Evaluate {name}",
+        "lead": "How did this assignment go? Your evaluation updates the promoter's stats and career level.",
+        "rating": "Rating",
+        "star": "{count, plural, one {# star} other {# stars}}",
+        "came": "Did they come?",
+        "yes": "Yes",
+        "no": "No",
+        "onTime": "Arrived on time",
+        "incidents": "Incidents",
+        "incidentsHint": "Problems reported during the assignment (0 if none).",
+        "hours": "Hours worked",
+        "hoursHint": "Prefilled with 8 hours a day.",
+        "comment": "Comment (optional)",
+        "submit": "Save evaluation",
+        "submitting": "Saving…",
+        "cancel": "Cancel",
+        "rated": "Rated {rating}/5",
+        "noShow": "No show",
+        "pickRating": "Choose a rating from 1 to 5.",
+        "error": "The evaluation could not be saved. Try again.",
+        "already": "This assignment is already evaluated."
       }
     },
     "logistics": {
@@ -859,6 +884,17 @@
         "GESTION": "Management",
         "LOGISTIQUE": "Logistics",
         "LANGUES": "Languages"
+      },
+      "progress": "Next level: {level}",
+      "progressLead": "What you still need, from the project managers' evaluations after your missions.",
+      "progressDone": "Reached",
+      "progressTop": "You are Senior, the highest automatic level. Becoming a project manager is an HR decision.",
+      "criteria": {
+        "missions": "Missions done",
+        "hours": "Hours worked",
+        "ratingAvg": "Average rating",
+        "reliability": "Reliability",
+        "ratingCount": "Evaluations received"
       }
     }
   },
