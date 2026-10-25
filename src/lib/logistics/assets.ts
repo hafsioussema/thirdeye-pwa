@@ -25,8 +25,8 @@ import {
  * THE scope rule of this module: a brand only ever sees its own places, equipment and history.
  * Every query ANDs this in; the owner always comes from the principal, never from the request.
  */
-const scopeFor = (company: Principal) => ({ companyId: new Types.ObjectId(company.id) });
-const NOT_FOUND = () => new HttpError(404, 'Not Found');
+export const scopeFor = (company: Principal) => ({ companyId: new Types.ObjectId(company.id) });
+export const NOT_FOUND = () => new HttpError(404, 'Not Found');
 
 type Gps = { lat: number; lng: number; accuracy?: number };
 type PlaceRef = { id: string; name: string; kind: PlaceKind } | null;
@@ -36,7 +36,7 @@ type PlaceRef = { id: string; name: string; kind: PlaceKind } | null;
 const ref = (p: Pick<LogisticsPlaceDoc, '_id' | 'name' | 'kind'> | undefined): PlaceRef => (p ? { id: String(p._id), name: p.name, kind: p.kind } : null);
 
 /** Assets + their places in two queries (no N+1). */
-async function toAssets(rows: AssetDoc[]): Promise<Asset[]> {
+export async function toAssets(rows: AssetDoc[]): Promise<Asset[]> {
   const ids = [...new Set(rows.flatMap((r) => (r.placeId ? [String(r.placeId)] : [])))];
   const places = ids.length ? await LogisticsPlace.find({ _id: { $in: ids } }, { name: 1, kind: 1 }).lean() : [];
   const byId = new Map(places.map((p) => [String(p._id), p]));

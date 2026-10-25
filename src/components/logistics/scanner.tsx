@@ -1,70 +1,23 @@
 "use client";
 
-import { Camera, CameraOff, CircleAlert, CircleCheck, CircleHelp, Flashlight, FlashlightOff, LoaderCircle, Trash2, Volume2, VolumeX } from "lucide-react";
+import { CircleAlert, CircleCheck, CircleHelp, LoaderCircle, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/client/api";
-import { codeFrom } from "@/lib/logistics/codes";
 import { PLACE_FOR_STATUS, type AssetStatus, type Passport } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { currentGps, DestinationFields, placesFor, useDestinationLabel, type PlaceOption } from "./passport-actions";
 import { useLogisticsNav } from "./nav";
 import { loadSnapshot } from "./offline-store";
+import { QrScanBox, type Beep } from "./qr-camera";
 import { useMove } from "./use-move";
 import { storage } from "./use-offline";
-import { useGpsPreference, useStored } from "./use-stored";
+import { useGpsPreference } from "./use-stored";
 
-type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 /** `pending`: scanned offline, checked by the server when the session is sent. */
 type Item = { code: string; name: string | null; state: "checking" | "ok" | "unknown" | "pending" };
-type CameraState = "off" | "starting" | "on" | "denied" | "insecure";
-
-const SOUND = ["on", "off"] as const;
-
-/**
- * The browser's own BarcodeDetector where it reads QR codes (Chrome on Android), otherwise the same API from
- * barcode-detector (zxing in WebAssembly, iPhone), loaded only now and served from public/vendor, not a CDN.
- */
-async function makeDetector(): Promise<Detector> {
-  const Native = (window as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): Detector; getSupportedFormats(): Promise<string[]> } }).BarcodeDetector;
-  if (Native && (await Native.getSupportedFormats().catch((): string[] => [])).includes("qr_code")) return new Native({ formats: ["qr_code"] });
-  const m = await import("barcode-detector/ponyfill");
-  m.prepareZXingModule({
-    overrides: { locateFile: (path: string, prefix: string) => (path.endsWith(".wasm") ? `/vendor/zxing-wasm-${m.ZXING_WASM_VERSION}/${path}` : prefix + path) },
-  });
-  return new m.BarcodeDetector({ formats: ["qr_code"] });
-}
-
-/** A short beep made on the fly (no sound file): high for a known piece, low for an unknown code, mid for "to check". */
-function useBeep(enabled: boolean) {
-  const ctx = React.useRef<AudioContext | null>(null);
-  /** Browsers only allow sound after a tap: called from the "turn on the camera" and "add" taps. */
-  const unlock = React.useCallback(() => {
-    try {
-      ctx.current ??= new AudioContext();
-      void ctx.current.resume();
-    } catch {
-      /* no Web Audio: silent */
-    }
-  }, []);
-  const beep = React.useCallback((kind: "ok" | "unknown" | "pending") => {
-    navigator.vibrate?.(kind === "unknown" ? [80, 60, 80] : 40);
-    const c = ctx.current;
-    if (!enabled || !c) return;
-    const osc = c.createOscillator();
-    const gain = c.createGain();
-    osc.frequency.value = kind === "ok" ? 880 : kind === "pending" ? 600 : 220;
-    gain.gain.setValueAtTime(0.15, c.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, c.currentTime + (kind === "unknown" ? 0.25 : 0.1));
-    osc.connect(gain).connect(c.destination);
-    osc.start();
-    osc.stop(c.currentTime + 0.3);
-  }, [enabled]);
-  return { beep, unlock };
-}
-
 /**
  * Scan QR labels with the camera. "Open a passport": the first label opens its page. "Move in a batch": pick where the
  * pieces go, scan them one after the other (a beep and a short vibration each), then move them all at once.
@@ -78,8 +31,6 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
   const go = useLogisticsNav();
   const doMove = useMove();
   const label = useDestinationLabel(places);
-  const [sound, setSound] = useStored("logistics.scan.sound", "on", SOUND);
-  const { beep, unlock } = useBeep(sound === "on");
 
   const preset = places.find((p) => p.id === initialPlaceId);
   const [mode, setMode] = React.useState<"view" | "burst">("burst");
@@ -87,32 +38,13 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
     preset ? { status: preset.kind, placeId: preset.id } : { status: "site", placeId: placesFor("site", places)[0]?.id ?? "" },
   );
   const [withGps, setWithGps] = useGpsPreference();
-  const [camera, setCamera] = React.useState<CameraState>("off");
-  const [torch, setTorch] = React.useState<"none" | "off" | "on">("none");
   const [items, setItems] = React.useState<Item[]>([]);
-  const [manual, setManual] = React.useState("");
-  const [message, setMessage] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
-
-  const video = React.useRef<HTMLVideoElement>(null);
-  const stream = React.useRef<MediaStream | null>(null);
-  const timer = React.useRef<number | null>(null);
-  const lastSeen = React.useRef<{ code: string; at: number } | null>(null);
   const modeRef = React.useRef(mode);
   const itemsRef = React.useRef(items);
   React.useEffect(() => { modeRef.current = mode; itemsRef.current = items; }, [mode, items]);
 
-  const stop = React.useCallback(() => {
-    if (timer.current !== null) window.clearInterval(timer.current);
-    timer.current = null;
-    stream.current?.getTracks().forEach((track) => track.stop());
-    stream.current = null;
-    setTorch("none");
-    setCamera((c) => (c === "on" || c === "starting" ? "off" : c));
-  }, []);
-  React.useEffect(() => stop, [stop]);
-
-  const handleCode = React.useCallback(async (code: string) => {
+  const handleCode = React.useCallback(async (code: string, { beep, stop }: { beep: Beep; stop: () => void }) => {
     if (modeRef.current === "view") {
       beep("ok");
       stop();
@@ -120,69 +52,13 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
       return;
     }
     if (itemsRef.current.some((i) => i.code === code)) return;
-    setMessage(null);
     setItems((list) => [{ code, name: null, state: "checking" }, ...list]);
     const r = await api<Passport>(`/api/logistics/assets/${code}`);
     const state = r.ok ? "ok" : r.network ? "pending" : "unknown";
     const name = r.ok ? r.data.asset.name : r.network ? (loadSnapshot(storage())?.assets.find((a) => a.code === code)?.name ?? null) : null;
     beep(state);
     setItems((list) => list.map((i) => (i.code === code ? { code, name, state } : i)));
-  }, [beep, go, stop]);
-
-  async function start() {
-    setMessage(null);
-    unlock();
-    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return setCamera("insecure");
-    setCamera("starting");
-    try {
-      stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
-      const v = video.current!;
-      v.srcObject = stream.current;
-      await v.play();
-      const track = stream.current.getVideoTracks()[0];
-      const caps = (track?.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { torch?: boolean };
-      setTorch(caps.torch ? "off" : "none");
-      const detector = await makeDetector();
-      setCamera("on");
-      timer.current = window.setInterval(async () => {
-        if (v.readyState < 2) return;
-        const found = await detector.detect(v).catch(() => []);
-        for (const { rawValue } of found) {
-          const code = codeFrom(rawValue);
-          if (!code) continue;
-          const now = Date.now();
-          if (lastSeen.current?.code === code && now - lastSeen.current.at < 2500) continue; // the same label stays in view
-          lastSeen.current = { code, at: now };
-          handleCode(code);
-        }
-      }, 250);
-    } catch {
-      stop();
-      setCamera("denied");
-    }
-  }
-
-  /** Android cameras that have a flash can light the label (not iPhone browsers). */
-  async function toggleTorch() {
-    const track = stream.current?.getVideoTracks()[0];
-    if (!track) return;
-    const next = torch !== "on";
-    try {
-      await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
-      setTorch(next ? "on" : "off");
-    } catch {
-      setTorch("none");
-    }
-  }
-
-  function submitManual(e: React.FormEvent) {
-    e.preventDefault();
-    const code = codeFrom(manual);
-    if (!code) return setMessage(t("badCode"));
-    unlock();
-    setManual("");
-    handleCode(code);
-  }
+  }, [go]);
 
   const sendable = items.filter((i) => i.state === "ok" || i.state === "pending");
   const canSave = sendable.length > 0 && (PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId)) && !saving;
@@ -197,8 +73,6 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
     if (r) setItems([]);
   }
 
-  const help = camera === "insecure" ? t("insecure") : camera === "denied" ? t("denied") : null;
-
   return (
     <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_24rem]">
       <div className="grid w-full max-w-2xl content-start gap-4">
@@ -212,47 +86,7 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
           ))}
         </fieldset>
 
-        <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-border bg-muted">
-          <video ref={video} playsInline muted className={cn("size-full object-cover", camera !== "on" && "invisible")} />
-          {camera === "on" && <div aria-hidden="true" className="pointer-events-none absolute inset-[18%] rounded-lg border-4 border-primary-foreground/90 shadow-[0_0_0_9999px_rgb(0_0_0/0.25)]" />}
-          {camera !== "on" && (
-            <div className="absolute inset-0 grid place-items-center p-6 text-center">
-              {camera === "starting" ? (
-                <p className="flex items-center gap-2 text-muted-foreground"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("loading")}</p>
-              ) : help ? (
-                <p className="max-w-[44ch] text-sm text-muted-foreground">{help}</p>
-              ) : (
-                <Camera className="size-10 text-muted-foreground" aria-hidden="true" />
-              )}
-            </div>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {camera === "on" ? (
-            <Button variant="outline" onClick={stop} className="flex-1"><CameraOff aria-hidden="true" />{t("stop")}</Button>
-          ) : (
-            <Button onClick={start} disabled={camera === "starting"} className="flex-1"><Camera aria-hidden="true" />{t("start")}</Button>
-          )}
-          {torch !== "none" && (
-            <Button variant="outline" onClick={toggleTorch} aria-pressed={torch === "on"}>
-              {torch === "on" ? <FlashlightOff aria-hidden="true" /> : <Flashlight aria-hidden="true" />}{t("torch")}
-            </Button>
-          )}
-          <Button variant="outline" onClick={() => setSound(sound === "on" ? "off" : "on")} aria-pressed={sound === "on"}>
-            {sound === "on" ? <Volume2 aria-hidden="true" /> : <VolumeX aria-hidden="true" />}{t("sound")}
-          </Button>
-        </div>
-
-        <form onSubmit={submitManual} className="flex items-end gap-2">
-          <label className="grid min-w-0 flex-1 gap-1.5 text-sm font-medium" htmlFor="manual-code">
-            {t("manual")}
-            <input id="manual-code" value={manual} onChange={(e) => setManual(e.target.value)} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={120}
-              aria-describedby="manual-hint" className="h-11 rounded-md border border-input bg-card px-3 font-mono text-base uppercase tracking-[0.2em]" />
-          </label>
-          <Button type="submit" variant="outline">{mode === "burst" ? t("addCode") : t("openCode")}</Button>
-        </form>
-        <p id="manual-hint" className="-mt-2 text-sm text-muted-foreground">{t("manualHint")}</p>
-        {message && <p role="alert" className="text-sm font-medium text-danger">{message}</p>}
+        <QrScanBox onCode={handleCode} addLabel={mode === "burst" ? t("addCode") : t("openCode")} />
       </div>
 
       {mode === "burst" && (

@@ -1,17 +1,20 @@
 // ThirdEye service worker: installability + offline fallback + fast static assets.
 // Deliberately small. It NEVER caches /api/* or HTML pages: those hold private, per-user data that must be
-// fresh and must not outlive logout. The two offline pages are the exception: they hold no data (the offline
-// logistics page reads the copy the app keeps on the phone, removed at logout). Bump VERSION to drop old caches
-// (and to re-download the offline logistics page after a deploy).
-const VERSION = "v9";
+// fresh and must not outlive logout. The offline pages are the exception: they hold no data (the offline logistics
+// page reads the copy the app keeps on the phone, removed at logout; the driver and reception pages read theirs with
+// their link). Bump VERSION to drop old caches (and to re-download these pages after a deploy).
+const VERSION = "v11";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const OFFLINE_URL = "/offline";
 const OFFLINE_LOGISTICS = "/offline/logistique";
+// Pages opened from a link without an account (lot 2/4): one copy each, told the link's token with ?t=.
+const LINK_PAGES = ["/livraison", "/reception"];
 
-/** The offline logistics page must work with no network at all: keep the scripts and styles it names too. */
-async function precacheLogistics(shell) {
-  const html = await (await shell.match(OFFLINE_LOGISTICS)).text();
+/** An offline page must work with no network at all: keep it, and the scripts and styles it names. */
+async function precachePage(shell, path) {
+  await shell.add(path);
+  const html = await (await shell.match(path)).text();
   const assets = new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) ?? []);
   await (await caches.open(STATIC_CACHE)).addAll([...assets]);
 }
@@ -22,8 +25,8 @@ self.addEventListener("install", (event) => {
       .open(SHELL_CACHE)
       .then(async (cache) => {
         await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
-        // Never blocks the install: without it, logistics offline falls back to the plain offline page.
-        await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
+        // Never blocks the install: without them, these pages fall back to the plain offline page.
+        await Promise.all([OFFLINE_LOGISTICS, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
       })
       .then(() => self.skipWaiting()),
   );
@@ -54,6 +57,10 @@ self.addEventListener("fetch", (event) => {
         if (logistics && url.pathname.startsWith("/app/logistique")) {
           return Response.redirect(`${self.location.origin}${OFFLINE_LOGISTICS}?from=${encodeURIComponent(url.pathname)}`, 302);
         }
+        const link = LINK_PAGES.find((p) => url.pathname.startsWith(`${p}/`));
+        const copy = link && (await caches.match(`${link}/offline`));
+        if (copy && url.pathname === `${link}/offline`) return copy;
+        if (copy) return Response.redirect(`${self.location.origin}${link}/offline?t=${encodeURIComponent(url.pathname.slice(link.length + 1))}`, 302);
         return caches.match(OFFLINE_URL);
       }),
     );

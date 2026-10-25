@@ -36,6 +36,16 @@ function load() {
     // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
     // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,
+    // Google Gemini key for the AI helpers (reading a delivery note). Server only, never sent to the browser. Without it
+    // the AI buttons are hidden and everything is done by hand.
+    geminiApiKey: process.env.GEMINI_API_KEY || undefined,
+    // Models tried in order: the next one takes over on a quota or server error ("high demand" happens on the free tier).
+    // Free-tier defaults: the two Flash Lite (500 requests a day each), then the strongest (20 a day). Gemma is left out
+    // (it thinks for over 20 s). Set GEMINI_MODELS for a paid plan.
+    geminiModels: (process.env.GEMINI_MODELS || 'gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.8-flash')
+      .split(',')
+      .map((m) => m.trim())
+      .filter(Boolean),
   };
 }
 

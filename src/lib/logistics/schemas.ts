@@ -18,8 +18,8 @@ export type AssetStatus = (typeof ASSET_STATUSES)[number];
 /** Which place kind a status needs (null: no place, or optional for transit). */
 export const PLACE_FOR_STATUS: Record<AssetStatus, PlaceKind | null> = { depot: 'depot', transit: null, site: 'site', maintenance: null, lost: null };
 
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
-const text = (max: number) => z.string().trim().max(max);
+export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
+export const text = (max: number) => z.string().trim().max(max);
 
 export const code = z.string().trim().toUpperCase().regex(CODE_PATTERN, 'must be a 6-character asset code');
 export const codeParams = z.strictObject({ code });

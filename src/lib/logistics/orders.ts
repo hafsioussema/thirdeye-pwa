@@ -1,0 +1,236 @@
+import { Types } from 'mongoose';
+import { audit } from '../auth/audit';
+import type { Principal } from '../auth/principal';
+import { HttpError } from '../http/errors';
+import { Asset as AssetModel } from '@/models/Asset';
+import { LogisticsOrder, type LogisticsOrderDoc } from '@/models/LogisticsOrder';
+import { LogisticsPlace, type LogisticsPlaceDoc } from '@/models/LogisticsPlace';
+import { LogisticsTour } from '@/models/LogisticsTour';
+import { NOT_FOUND, scopeFor, toAssets } from './assets';
+import { newCode } from './codes';
+import { ACTIVE_ORDER, PICK_REFUSALS, type Order, type OrderStatus } from './delivery-schemas';
+import type { AssetCategory, PlaceKind } from './schemas';
+import { linkToken } from './tokens';
+
+/**
+ * Lot 2: equipment orders. A brand asks for quantities per category for a site and a period; the pieces are chosen by
+ * scanning them in the depot (pick), travel with a tour (tours.ts) and are checked on arrival (reception.ts).
+ */
+
+export type PlaceBrief = { id: string; name: string; kind: PlaceKind; address: string; city: string; location: { lat: number; lng: number } | null };
+export const placeBrief = (p: Pick<LogisticsPlaceDoc, '_id' | 'name' | 'kind' | 'address' | 'city' | 'location'>): PlaceBrief => ({
+  id: String(p._id),
+  name: p.name,
+  kind: p.kind,
+  address: p.address ?? '',
+  city: p.city ?? '',
+  location: p.location ? { lat: p.location.lat, lng: p.location.lng } : null,
+});
+
+const day = (d: Date) => d.toISOString().slice(0, 10);
+const fromDay = (s: string) => new Date(`${s}T00:00:00.000Z`);
+/** Once ready, an order has a delivery note whose QR opens its reception (no account needed). */
+const RECEIVABLE: readonly OrderStatus[] = ['ready', 'in_transit', 'delivered', 'delivered_issues'];
+
+/** Orders + their places, pieces and tour in a handful of queries (no N+1). */
+export async function toOrders(rows: LogisticsOrderDoc[]): Promise<Order[]> {
+  const placeIds = [...new Set(rows.flatMap((o) => [String(o.siteId), String(o.depotId)]))];
+  const assetIds = rows.flatMap((o) => o.picked);
+  const tourIds = [...new Set(rows.flatMap((o) => (o.tourId ? [String(o.tourId)] : [])))];
+  const [places, assets, tours] = await Promise.all([
+    LogisticsPlace.find({ _id: { $in: placeIds } }).lean(),
+    assetIds.length ? AssetModel.find({ _id: { $in: assetIds } }).lean().then(toAssets) : [],
+    tourIds.length ? LogisticsTour.find({ _id: { $in: tourIds } }, { date: 1, status: 1 }).lean() : [],
+  ]);
+  const place = new Map(places.map((p) => [String(p._id), placeBrief(p)]));
+  const asset = new Map(assets.map((a) => [a.id, a]));
+  const tour = new Map(tours.map((t) => [String(t._id), { id: String(t._id), date: day(t.date), status: t.status }]));
+  const missingPlace: PlaceBrief = { id: '', name: '', kind: 'site', address: '', city: '', location: null };
+  return rows.map((o) => {
+    const picked = o.picked.flatMap((id) => asset.get(String(id)) ?? []);
+    return {
+      id: String(o._id),
+      number: o.number,
+      status: o.status,
+      site: place.get(String(o.siteId)) ?? missingPlace,
+      depot: place.get(String(o.depotId)) ?? missingPlace,
+      from: day(o.from),
+      to: day(o.to),
+      note: o.note ?? '',
+      lines: o.lines.map((l) => ({ category: l.category, quantity: l.quantity, picked: picked.filter((a) => a.category === l.category).length })),
+      picked,
+      tour: o.tourId ? (tour.get(String(o.tourId)) ?? null) : null,
+      receptionPath: RECEIVABLE.includes(o.status) ? `/reception/${linkToken('reception', String(o._id))}` : null,
+      reception: o.reception
+        ? {
+            at: o.reception.at.toISOString(),
+            by: o.reception.by ?? '',
+            checked: o.reception.checked ?? [],
+            missing: o.reception.missing ?? [],
+            extra: o.reception.extra ?? [],
+            damaged: o.reception.damaged ?? [],
+            photoIds: (o.reception.photoIds ?? []).map(String),
+            gps: o.reception.gps ? { lat: o.reception.gps.lat, lng: o.reception.gps.lng, accuracy: o.reception.gps.accuracy ?? null } : null,
+            note: o.reception.note ?? '',
+          }
+        : null,
+      incidents: (o.incidents ?? []).map((i) => ({ type: i.type, code: i.code, name: i.name, note: i.note, photoId: i.photoId ? String(i.photoId) : null, at: i.at.toISOString() })),
+      costCents: o.costCents ?? null,
+      createdAt: o.createdAt.toISOString(),
+    };
+  });
+}
+
+export async function findOrder(company: Principal, id: string) {
+  const order = await LogisticsOrder.findOne({ $and: [scopeFor(company), { _id: id }] }).lean();
+  if (!order) throw NOT_FOUND();
+  return order;
+}
+
+export const getOrder = async (company: Principal, id: string) => (await toOrders([await findOrder(company, id)]))[0];
+
+export async function listOrders(company: Principal, q: { status?: OrderStatus } = {}) {
+  // ponytail: latest 200; add paging when a brand runs more orders than fit a screen.
+  const rows = await LogisticsOrder.find({ $and: [scopeFor(company), q.status ? { status: q.status } : {}] }).sort({ from: 1, createdAt: -1 }).limit(200).lean();
+  return toOrders(rows);
+}
+
+/** A place of the caller's of the given kind, not archived, or a 400 naming the field. */
+async function placeOf(company: Principal, id: string, kind: PlaceKind, field: string) {
+  const p = await LogisticsPlace.findOne({ $and: [scopeFor(company), { _id: id, kind, archivedAt: null }] }).lean();
+  if (!p) throw new HttpError(400, `${field}: must be one of your ${kind === 'site' ? 'sites' : 'depots'}`);
+  return p;
+}
+
+/** confirmed -> preparing -> ready as pieces are picked (and back when some are put back or lines grow). */
+function progressOf(lines: LogisticsOrderDoc['lines'], pickedCategories: AssetCategory[]): OrderStatus {
+  if (!pickedCategories.length) return 'confirmed';
+  const full = lines.every((l) => pickedCategories.filter((c) => c === l.category).length >= l.quantity);
+  return full ? 'ready' : 'preparing';
+}
+
+export async function createOrder(company: Principal, b: { siteId: string; depotId: string; from: string; to: string; lines: { category: AssetCategory; quantity: number }[]; note?: string }) {
+  await Promise.all([placeOf(company, b.siteId, 'site', 'siteId'), placeOf(company, b.depotId, 'depot', 'depotId')]);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const order = await LogisticsOrder.create({
+        ...scopeFor(company), number: newCode(), siteId: b.siteId, depotId: b.depotId, from: fromDay(b.from), to: fromDay(b.to), lines: b.lines, note: b.note ?? '',
+      });
+      audit('logistics.order_created', { actorId: company.id, orderId: String(order._id) });
+      return getOrder(company, String(order._id));
+    } catch (e) {
+      // A number already used (about 1 in a billion): draw another.
+      if ((e as { code?: number }).code !== 11000 || attempt >= 4) throw e;
+    }
+  }
+}
+
+const EDITABLE: readonly OrderStatus[] = ['draft', 'confirmed', 'preparing', 'ready'];
+
+export async function updateOrder(
+  company: Principal,
+  id: string,
+  b: { siteId?: string; depotId?: string; from?: string; to?: string; lines?: { category: AssetCategory; quantity: number }[]; note?: string; status?: 'confirmed' | 'cancelled' },
+) {
+  const order = await findOrder(company, id);
+  const $set: Record<string, unknown> = {};
+
+  if (b.status === 'cancelled') {
+    if (!EDITABLE.includes(order.status)) throw new HttpError(409, 'This order has left the depot', 'ORDER_LEFT');
+    // The picked pieces stay in the depot and are free again; a planned tour loses this stop.
+    if (order.tourId) await LogisticsTour.updateOne({ $and: [scopeFor(company), { _id: order.tourId, status: 'planned' }] }, { $pull: { stops: { orderId: order._id } } });
+    await LogisticsOrder.updateOne({ _id: order._id }, { $set: { status: 'cancelled', picked: [], tourId: null } });
+    audit('logistics.order_cancelled', { actorId: company.id, orderId: id });
+    return getOrder(company, id);
+  }
+
+  const changes = b.siteId || b.depotId || b.from || b.to || b.lines || b.note !== undefined;
+  if (changes && !EDITABLE.includes(order.status)) throw new HttpError(409, 'This order has left the depot', 'ORDER_LEFT');
+  if (b.siteId) { await placeOf(company, b.siteId, 'site', 'siteId'); $set.siteId = b.siteId; }
+  if (b.depotId && b.depotId !== String(order.depotId)) {
+    if (order.picked.length) throw new HttpError(409, 'Put the picked pieces back before changing the depot', 'ORDER_HAS_PIECES');
+    await placeOf(company, b.depotId, 'depot', 'depotId');
+    $set.depotId = b.depotId;
+  }
+  const from = b.from ?? day(order.from);
+  const to = b.to ?? day(order.to);
+  if (from > to) throw new HttpError(400, 'to: must not be before from');
+  if (b.from) $set.from = fromDay(b.from);
+  if (b.to) $set.to = fromDay(b.to);
+  if (b.note !== undefined) $set.note = b.note;
+
+  const pickedCategories = (await AssetModel.find({ _id: { $in: order.picked } }, { category: 1 }).lean()).map((a) => a.category);
+  const lines = b.lines ?? order.lines;
+  if (b.lines) {
+    for (const c of new Set(pickedCategories)) {
+      const wanted = lines.find((l) => l.category === c)?.quantity ?? 0;
+      if (pickedCategories.filter((x) => x === c).length > wanted) throw new HttpError(409, 'More pieces are picked than this asks for: put some back first', 'ORDER_HAS_PIECES');
+    }
+    $set.lines = lines;
+  }
+
+  let status = order.status;
+  if (b.status === 'confirmed') {
+    if (order.status !== 'draft') throw new HttpError(409, 'Only a draft can be confirmed', 'ORDER_NOT_DRAFT');
+    status = 'confirmed';
+  }
+  if (status !== 'draft') status = progressOf(lines, pickedCategories);
+  $set.status = status;
+
+  await LogisticsOrder.updateOne({ _id: order._id }, { $set });
+  return getOrder(company, id);
+}
+
+/**
+ * Picking by scan: each code must be one of the caller's pieces, in the order's depot, not retired, not held by another
+ * active order, and of a category the order still needs. `remove` puts pieces back. A scan session (batchId) sent twice
+ * changes nothing. Refusals come back with their reason, the rest is applied.
+ */
+export async function pickAssets(company: Principal, id: string, b: { codes: string[]; batchId: string; remove?: boolean }) {
+  const order = await findOrder(company, id);
+  if (order.pickBatches.includes(b.batchId)) return { order: await getOrder(company, id), picked: [], removed: [], refused: [], alreadyApplied: true };
+  if (!['confirmed', 'preparing', 'ready'].includes(order.status)) throw new HttpError(409, 'This order is not being prepared', 'ORDER_NOT_PREPARING');
+
+  const codes = [...new Set(b.codes)];
+  const assets = await AssetModel.find({ $and: [scopeFor(company), { code: { $in: codes } }] }).lean();
+  const byCode = new Map(assets.map((a) => [a.code, a]));
+  const pickedNow = new Set(order.picked.map(String));
+  const refused: { code: string; reason: (typeof PICK_REFUSALS)[number] }[] = [];
+  const picked: string[] = [];
+  const removed: string[] = [];
+
+  if (b.remove) {
+    for (const code of codes) {
+      const a = byCode.get(code);
+      if (a && pickedNow.delete(String(a._id))) removed.push(code);
+    }
+  } else {
+    const held = new Set(
+      (await LogisticsOrder.find({ $and: [scopeFor(company), { _id: { $ne: order._id }, status: { $in: ACTIVE_ORDER }, picked: { $in: assets.map((a) => a._id) } }] }, { picked: 1 }).lean())
+        .flatMap((o) => o.picked.map(String)),
+    );
+    const current = await AssetModel.find({ _id: { $in: order.picked } }, { category: 1 }).lean();
+    const count = new Map<string, number>();
+    for (const a of current) count.set(a.category, (count.get(a.category) ?? 0) + 1);
+    for (const code of codes) {
+      const a = byCode.get(code);
+      if (!a) { refused.push({ code, reason: 'not_found' }); continue; }
+      if (pickedNow.has(String(a._id))) continue; // already in this order: nothing to do
+      if (a.retiredAt) { refused.push({ code, reason: 'retired' }); continue; }
+      if (a.status !== 'depot' || String(a.placeId) !== String(order.depotId)) { refused.push({ code, reason: 'wrong_place' }); continue; }
+      if (held.has(String(a._id))) { refused.push({ code, reason: 'taken' }); continue; }
+      const wanted = order.lines.find((l) => l.category === a.category)?.quantity ?? 0;
+      if ((count.get(a.category) ?? 0) >= wanted) { refused.push({ code, reason: 'not_needed' }); continue; }
+      count.set(a.category, (count.get(a.category) ?? 0) + 1);
+      pickedNow.add(String(a._id));
+      picked.push(code);
+    }
+  }
+
+  const ids = [...pickedNow].map((x) => new Types.ObjectId(x));
+  const categories = (await AssetModel.find({ _id: { $in: ids } }, { category: 1 }).lean()).map((a) => a.category);
+  // ponytail: last write wins if two people pick the same order at the same second; a per-order lock if that happens.
+  await LogisticsOrder.updateOne({ _id: order._id }, { $set: { picked: ids, status: progressOf(order.lines, categories) }, $push: { pickBatches: { $each: [b.batchId], $slice: -200 } } });
+  if (picked.length || removed.length) audit('logistics.order_picked', { actorId: company.id, orderId: id, picked: picked.length, removed: removed.length });
+  return { order: await getOrder(company, id), picked, removed, refused, alreadyApplied: false };
+}

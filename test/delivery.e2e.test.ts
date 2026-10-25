@@ -1,0 +1,296 @@
+import mongoose from 'mongoose';
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { POST as login } from '@/app/api/auth/login/route';
+import { GET as passportRoute } from '@/app/api/logistics/assets/[code]/route';
+import { POST as retireRoute } from '@/app/api/logistics/assets/[code]/retire/route';
+import { POST as createAssetsRoute } from '@/app/api/logistics/assets/route';
+import { POST as arriveRoute } from '@/app/api/logistics/driver/[token]/stops/[orderId]/arrive/route';
+import { POST as positionRoute } from '@/app/api/logistics/driver/[token]/position/route';
+import { GET as driverRoute } from '@/app/api/logistics/driver/[token]/route';
+import { POST as driverStartRoute } from '@/app/api/logistics/driver/[token]/start/route';
+import { POST as pickRoute } from '@/app/api/logistics/orders/[id]/pick/route';
+import { GET as orderRoute, PATCH as editOrderRoute } from '@/app/api/logistics/orders/[id]/route';
+import { GET as ordersRoute, POST as createOrderRoute } from '@/app/api/logistics/orders/route';
+import { GET as photoRoute } from '@/app/api/logistics/photos/[id]/route';
+import { POST as createPlaceRoute } from '@/app/api/logistics/places/route';
+import { POST as confirmRoute } from '@/app/api/logistics/reception/[token]/confirm/route';
+import { POST as noteRoute } from '@/app/api/logistics/reception/[token]/delivery-note/route';
+import { POST as photosRoute } from '@/app/api/logistics/reception/[token]/photos/route';
+import { GET as receptionRoute } from '@/app/api/logistics/reception/[token]/route';
+import { POST as linkRoute } from '@/app/api/logistics/tours/[id]/link/route';
+import { GET as tourRoute, PATCH as editTourRoute } from '@/app/api/logistics/tours/[id]/route';
+import { GET as toursRoute, POST as createTourRoute } from '@/app/api/logistics/tours/route';
+import { Role } from '@/lib/auth/roles';
+import { connectDb } from '@/lib/db';
+import { Asset } from '@/models/Asset';
+import { AssetEvent } from '@/models/AssetEvent';
+import { LogisticsOrder } from '@/models/LogisticsOrder';
+import { LogisticsPhoto } from '@/models/LogisticsPhoto';
+import { LogisticsPlace } from '@/models/LogisticsPlace';
+import { LogisticsTour } from '@/models/LogisticsTour';
+import { RateLimit } from '@/models/RateLimit';
+import { Session } from '@/models/Session';
+import { User } from '@/models/User';
+import { Client, makeUser, PASSWORD } from './helpers';
+
+async function loginAs(email: string) {
+  const c = new Client();
+  expect((await c.call(login, 'POST', '/api/auth/login', { body: { email, password: PASSWORD } })).status).toBe(200);
+  return c;
+}
+const brand = async (email = 'company@test.dev') => loginAs((await makeUser(Role.COMPANY, { email })).email);
+const anon = () => new Client();
+
+const addPlace = (c: Client, body: Record<string, unknown>) => c.call(createPlaceRoute, 'POST', '/api/logistics/places', { body });
+const addAssets = (c: Client, body: Record<string, unknown>) => c.call(createAssetsRoute, 'POST', '/api/logistics/assets', { body });
+const passport = (c: Client, code: string) => c.call(passportRoute, 'GET', `/api/logistics/assets/${code}`, { params: { code } });
+const retire = (c: Client, code: string) => c.call(retireRoute, 'POST', `/api/logistics/assets/${code}/retire`, { params: { code }, body: {} });
+const orders = (c: Client, qs = '') => c.call(ordersRoute, 'GET', `/api/logistics/orders${qs}`);
+const addOrder = (c: Client, body: Record<string, unknown>) => c.call(createOrderRoute, 'POST', '/api/logistics/orders', { body });
+const order = (c: Client, id: string) => c.call(orderRoute, 'GET', `/api/logistics/orders/${id}`, { params: { id } });
+const editOrder = (c: Client, id: string, body: Record<string, unknown>) => c.call(editOrderRoute, 'PATCH', `/api/logistics/orders/${id}`, { params: { id }, body });
+const pick = (c: Client, id: string, body: Record<string, unknown>) => c.call(pickRoute, 'POST', `/api/logistics/orders/${id}/pick`, { params: { id }, body });
+const tours = (c: Client) => c.call(toursRoute, 'GET', '/api/logistics/tours');
+const addTour = (c: Client, body: Record<string, unknown>) => c.call(createTourRoute, 'POST', '/api/logistics/tours', { body });
+const tour = (c: Client, id: string) => c.call(tourRoute, 'GET', `/api/logistics/tours/${id}`, { params: { id } });
+const editTour = (c: Client, id: string, body: Record<string, unknown>) => c.call(editTourRoute, 'PATCH', `/api/logistics/tours/${id}`, { params: { id }, body });
+const link = (c: Client, id: string) => c.call(linkRoute, 'POST', `/api/logistics/tours/${id}/link`, { params: { id } });
+const photo = (c: Client, id: string) => c.call(photoRoute, 'GET', `/api/logistics/photos/${id}`, { params: { id } });
+const tokenOf = (path: string) => path.split('/').pop()!;
+const driver = (token: string) => anon().call(driverRoute, 'GET', `/api/logistics/driver/${token}`, { params: { token } });
+const driverStart = (token: string) => anon().call(driverStartRoute, 'POST', `/api/logistics/driver/${token}/start`, { params: { token } });
+const position = (token: string, body: Record<string, unknown>) => anon().call(positionRoute, 'POST', `/api/logistics/driver/${token}/position`, { params: { token }, body });
+const arrive = (token: string, orderId: string) => anon().call(arriveRoute, 'POST', `/api/logistics/driver/${token}/stops/${orderId}/arrive`, { params: { token, orderId } });
+const reception = (token: string) => anon().call(receptionRoute, 'GET', `/api/logistics/reception/${token}`, { params: { token } });
+const sendPhoto = (token: string, body: Record<string, unknown>) => anon().call(photosRoute, 'POST', `/api/logistics/reception/${token}/photos`, { params: { token }, body });
+const readNote = (token: string, photoId: string) => anon().call(noteRoute, 'POST', `/api/logistics/reception/${token}/delivery-note`, { params: { token }, body: { photoId } });
+const confirm = (token: string, body: Record<string, unknown>) => anon().call(confirmRoute, 'POST', `/api/logistics/reception/${token}/confirm`, { params: { token }, body });
+
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01, 0xff, 0xd9]).toString('base64');
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const today = new Date().toISOString().slice(0, 10);
+
+/** A brand with a depot (Ben Arous), two sites north of it, 3 roll-ups and 1 counter in the depot. */
+async function stocked(c?: Client) {
+  const b = c ?? (await brand());
+  const depot = (await addPlace(b, { kind: 'depot', name: 'Dépôt Ben Arous', location: { lat: 36.75, lng: 10.23 } })).body;
+  const far = (await addPlace(b, { kind: 'site', name: 'Carrefour La Marsa', location: { lat: 36.88, lng: 10.32 } })).body;
+  const near = (await addPlace(b, { kind: 'site', name: 'Géant Tunis', location: { lat: 36.8, lng: 10.18 } })).body;
+  const rollups = (await addAssets(b, { name: 'Roll-up Été', category: 'rollup', quantity: 3, placeId: depot.id })).body.map((a: { code: string }) => a.code) as string[];
+  const [counter] = (await addAssets(b, { name: 'Comptoir', category: 'counter', quantity: 1, placeId: depot.id })).body.map((a: { code: string }) => a.code) as string[];
+  return { b, depot, far, near, rollups, counter };
+}
+
+/** An order for 2 roll-ups + 1 counter, confirmed and fully picked (ready). */
+async function readyOrder() {
+  const s = await stocked();
+  const o = (await addOrder(s.b, { siteId: s.far.id, depotId: s.depot.id, from: today, to: today, lines: [{ category: 'rollup', quantity: 2 }, { category: 'counter', quantity: 1 }] })).body;
+  await editOrder(s.b, o.id, { status: 'confirmed' });
+  const picked = await pick(s.b, o.id, { codes: [s.rollups[0], s.rollups[1], s.counter], batchId: uuid(1) });
+  expect(picked.body.order.status).toBe('ready');
+  return { ...s, order: picked.body.order };
+}
+
+beforeAll(async () => {
+  await connectDb();
+  await Promise.all([User.init(), Session.init(), LogisticsPlace.init(), Asset.init(), AssetEvent.init(), LogisticsOrder.init(), LogisticsTour.init(), LogisticsPhoto.init()]);
+});
+afterAll(() => mongoose.disconnect());
+beforeEach(async () => {
+  await Promise.all([
+    User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), LogisticsPlace.deleteMany({}), Asset.deleteMany({}), AssetEvent.deleteMany({}),
+    LogisticsOrder.deleteMany({}), LogisticsTour.deleteMany({}), LogisticsPhoto.deleteMany({}),
+  ]);
+});
+
+describe('delivery: access', () => {
+  it('only a brand can manage orders, runs and photos', async () => {
+    const id = String(new mongoose.Types.ObjectId());
+    for (const role of [Role.ADMIN, Role.HYPERMARKET, Role.HR_MANAGER, Role.PROJECT_MANAGER, Role.SALES_PROMOTER]) {
+      const c = await loginAs((await makeUser(role, { hired: true })).email);
+      for (const res of [
+        await orders(c), await addOrder(c, { siteId: id, depotId: id, from: today, to: today, lines: [{ category: 'rollup', quantity: 1 }] }),
+        await order(c, id), await editOrder(c, id, { note: 'x' }), await pick(c, id, { codes: ['K7QX3M'], batchId: uuid(9) }),
+        await tours(c), await addTour(c, { date: today, depotId: id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [id] }),
+        await tour(c, id), await editTour(c, id, { action: 'optimize' }), await link(c, id), await photo(c, id),
+      ]) expect(res.status).toBe(403);
+    }
+  });
+
+  it('keeps unhired field staff out', async () => {
+    for (const role of [Role.PROJECT_MANAGER, Role.SALES_PROMOTER]) {
+      const c = await loginAs((await makeUser(role, { email: `${role}@unhired.dev` })).email);
+      expect((await orders(c)).status).toBe(403);
+      expect((await tours(c)).status).toBe(403);
+    }
+  });
+
+  it("a brand never sees another brand's orders, runs or photos", async () => {
+    const { b, order: o, depot } = await readyOrder();
+    const t = (await addTour(b, { date: today, depotId: depot.id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [o.id] })).body;
+    const p = (await sendPhoto(tokenOf(o.receptionPath), { kind: 'stand', contentType: 'image/jpeg', data: JPEG })).body;
+    const other = await brand('other@test.dev');
+    expect((await orders(other)).body).toEqual([]);
+    expect((await tours(other)).body).toEqual([]);
+    expect((await order(other, o.id)).status).toBe(404);
+    expect((await tour(other, t.id)).status).toBe(404);
+    expect((await link(other, t.id)).status).toBe(404);
+    expect((await photo(other, p.id)).status).toBe(404);
+    expect((await pick(other, o.id, { codes: ['K7QX3M'], batchId: uuid(5) })).status).toBe(404);
+  });
+});
+
+describe('delivery: orders and picking', () => {
+  it('creates a draft, refuses bad places and dates, confirms', async () => {
+    const { b, depot, far } = await stocked();
+    expect((await addOrder(b, { siteId: depot.id, depotId: depot.id, from: today, to: today, lines: [{ category: 'rollup', quantity: 1 }] })).status).toBe(400);
+    expect((await addOrder(b, { siteId: far.id, depotId: depot.id, from: '2026-11-10', to: '2026-11-01', lines: [{ category: 'rollup', quantity: 1 }] })).status).toBe(400);
+    const o = await addOrder(b, { siteId: far.id, depotId: depot.id, from: today, to: today, lines: [{ category: 'rollup', quantity: 2 }] });
+    expect(o.status).toBe(201);
+    expect(o.body).toMatchObject({ status: 'draft', site: { id: far.id }, lines: [{ category: 'rollup', quantity: 2, picked: 0 }], receptionPath: null });
+    expect((await pick(b, o.body.id, { codes: ['K7QX3M'], batchId: uuid(1) })).status).toBe(409); // a draft is not prepared yet
+    expect((await editOrder(b, o.body.id, { status: 'confirmed' })).body.status).toBe('confirmed');
+  });
+
+  it('picks by scan: right depot, needed category, free, not retired; a session counts once; pieces can go back', async () => {
+    const s = await stocked();
+    const o = (await addOrder(s.b, { siteId: s.far.id, depotId: s.depot.id, from: today, to: today, lines: [{ category: 'rollup', quantity: 2 }] })).body;
+    await editOrder(s.b, o.id, { status: 'confirmed' });
+    await retire(s.b, s.rollups[2]);
+    const first = await pick(s.b, o.id, { codes: [s.rollups[0], s.counter, s.rollups[2], 'ZZZZZZ'], batchId: uuid(1) });
+    expect(first.body).toMatchObject({ picked: [s.rollups[0]], alreadyApplied: false });
+    expect(first.body.refused).toEqual([
+      { code: s.counter, reason: 'not_needed' }, { code: s.rollups[2], reason: 'retired' }, { code: 'ZZZZZZ', reason: 'not_found' },
+    ]);
+    expect(first.body.order.status).toBe('preparing');
+    expect((await pick(s.b, o.id, { codes: [s.rollups[1]], batchId: uuid(1) })).body.alreadyApplied).toBe(true);
+
+    // Another order cannot take a piece this one holds.
+    const other = (await addOrder(s.b, { siteId: s.near.id, depotId: s.depot.id, from: today, to: today, lines: [{ category: 'rollup', quantity: 1 }] })).body;
+    await editOrder(s.b, other.id, { status: 'confirmed' });
+    expect((await pick(s.b, other.id, { codes: [s.rollups[0]], batchId: uuid(2) })).body.refused).toEqual([{ code: s.rollups[0], reason: 'taken' }]);
+
+    expect((await pick(s.b, o.id, { codes: [s.rollups[1]], batchId: uuid(3) })).body.order.status).toBe('ready');
+    const back = await pick(s.b, o.id, { codes: [s.rollups[1]], batchId: uuid(4), remove: true });
+    expect(back.body).toMatchObject({ removed: [s.rollups[1]], order: { status: 'preparing' } });
+    // Lines cannot shrink below what is picked; cancelling frees the pieces.
+    expect((await editOrder(s.b, o.id, { lines: [{ category: 'counter', quantity: 1 }] })).status).toBe(409);
+    expect((await editOrder(s.b, o.id, { status: 'cancelled' })).body).toMatchObject({ status: 'cancelled', picked: [] });
+    expect((await pick(s.b, other.id, { codes: [s.rollups[0]], batchId: uuid(5) })).body.picked).toEqual([s.rollups[0]]);
+  });
+});
+
+describe('delivery: runs and the driver link', () => {
+  it('orders the stops to drive the least, starts from the driver link, follows the driver', async () => {
+    const r = await readyOrder();
+    const second = (await addOrder(r.b, { siteId: r.near.id, depotId: r.depot.id, from: today, to: today, lines: [{ category: 'rollup', quantity: 1 }] })).body;
+    await editOrder(r.b, second.id, { status: 'confirmed' });
+    await pick(r.b, second.id, { codes: [r.rollups[2]], batchId: uuid(2) });
+    expect((await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [r.order.id, String(new mongoose.Types.ObjectId())] })).status).toBe(400);
+
+    const t = await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [r.order.id, second.id] });
+    expect(t.status).toBe(201);
+    expect(t.body.stops.map((s: { orderId: string }) => s.orderId)).toEqual([second.id, r.order.id]); // Tunis before La Marsa
+    expect(t.body.distanceKm).toBeGreaterThan(0);
+    expect((await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Master', driverName: 'Sami', orderIds: [second.id] })).status).toBe(409); // already on a run
+
+    const old = tokenOf((await link(r.b, t.body.id)).body.path);
+    const token = tokenOf((await link(r.b, t.body.id)).body.path);
+    expect((await driver(old)).status).toBe(404); // a new link stops the previous one
+    expect((await driver(`${t.body.id}.${'x'.repeat(32)}`)).status).toBe(404);
+    const view = await driver(token);
+    expect(view.status).toBe(200);
+    expect(view.body).not.toHaveProperty('costCents');
+    expect(view.body.stops[0].receptionPath).toMatch(/^\/reception\//);
+
+    expect((await position(token, { lat: 36.76, lng: 10.22 })).status).toBe(409); // not started yet
+    expect((await driverStart(token)).body.status).toBe('started');
+    expect((await passport(r.b, r.rollups[0])).body.asset).toMatchObject({ status: 'transit', place: { id: r.far.id } });
+    expect((await order(r.b, r.order.id)).body.status).toBe('in_transit');
+    expect((await position(token, { lat: 36.78, lng: 10.2, accuracy: 12 })).body).toEqual({ ok: true });
+    const followed = (await tour(r.b, t.body.id)).body;
+    expect(followed.position).toMatchObject({ lat: 36.78, lng: 10.2, accuracy: 12 });
+    expect(followed.stops.every((s: { eta: string | null }) => s.eta)).toBe(true);
+    expect((await arrive(token, second.id)).body.stops[0].arrivedAt).not.toBeNull();
+
+    expect((await editTour(r.b, t.body.id, { costCents: 6000 })).body.costCents).toBe(6000);
+    expect((await order(r.b, second.id)).body.costCents).toBe(3000);
+    expect((await editTour(r.b, t.body.id, { action: 'finish' })).body.status).toBe('done');
+  });
+
+  it('refuses a link once the day after the run is over', async () => {
+    const r = await readyOrder();
+    const t = (await addTour(r.b, { date: '2020-01-01', depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [r.order.id] })).body;
+    const token = tokenOf((await link(r.b, t.id)).body.path);
+    expect((await driver(token)).status).toBe(410);
+  });
+});
+
+describe('delivery: reception on site', () => {
+  it('opens only a ready delivery, with what should arrive', async () => {
+    const r = await readyOrder();
+    const token = tokenOf(r.order.receptionPath);
+    expect((await reception(`${r.order.id}.${'y'.repeat(32)}`)).status).toBe(404);
+    const v = await reception(token);
+    expect(v.body).toMatchObject({ number: r.order.number, status: 'ready', ai: false });
+    expect(v.body.expected.map((e: { code: string }) => e.code).sort()).toEqual([r.rollups[0], r.rollups[1], r.counter].sort());
+    expect((await readNote(token, String(new mongoose.Types.ObjectId()))).status).toBe(404);
+    await editOrder(r.b, r.order.id, { status: 'cancelled' });
+    expect((await reception(token)).status).toBe(404);
+  });
+
+  it('takes real images only, small ones', async () => {
+    const r = await readyOrder();
+    const token = tokenOf(r.order.receptionPath);
+    expect((await sendPhoto(token, { kind: 'stand', contentType: 'image/jpeg', data: Buffer.from('<svg/>').toString('base64') })).status).toBe(400);
+    expect((await sendPhoto(token, { kind: 'stand', contentType: 'image/png', data: JPEG })).status).toBe(400);
+    const p = await sendPhoto(token, { kind: 'delivery_note', contentType: 'image/jpeg', data: JPEG });
+    expect(p.status).toBe(201);
+    const got = await photo(r.b, p.body.id);
+    expect(got.status).toBe(200);
+    expect(got.headers.get('content-type')).toBe('image/jpeg');
+    // The very bytes that were sent come back (read from MongoDB as a BSON Binary, not a Buffer).
+    const raw = await photoRoute(new NextRequest(`http://localhost:3000/api/logistics/photos/${p.body.id}`, { headers: { cookie: Object.entries(r.b.jar).map(([k, v]) => `${k}=${v}`).join('; ') } }), { params: Promise.resolve({ id: p.body.id }) });
+    expect(Buffer.from(await raw.arrayBuffer()).toString('base64')).toBe(JPEG);
+    // Without a Gemini key the AI says it is unavailable; everything else works by hand.
+    expect((await readNote(token, p.body.id)).body.code).toBe('AI_UNAVAILABLE');
+  });
+
+  it('confirms: checked pieces on site, missing, extra and damaged become incidents; sent twice, saved once', async () => {
+    const r = await readyOrder();
+    const t = (await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [r.order.id] })).body;
+    await editTour(r.b, t.id, { action: 'start' });
+    const token = tokenOf(r.order.receptionPath);
+    const dmg = (await sendPhoto(token, { kind: 'damage', contentType: 'image/jpeg', data: JPEG })).body;
+    const body = {
+      batchId: uuid(7), checked: [r.rollups[0], r.counter], extra: [r.rollups[2]], damaged: [{ code: r.counter, note: 'Coin cassé', photoId: dmg.id }],
+      photoIds: [dmg.id], gps: { lat: 36.88, lng: 10.32 }, by: 'Mme Ben Salah',
+    };
+    const done = await confirm(token, body);
+    expect(done.status).toBe(200);
+    expect(done.body.status).toBe('delivered_issues');
+    expect(done.body.reception).toMatchObject({ by: 'Mme Ben Salah', missing: [r.rollups[1]], extra: [r.rollups[2]], damaged: [r.counter] });
+
+    expect((await passport(r.b, r.rollups[0])).body.asset).toMatchObject({ status: 'site', place: { id: r.far.id } });
+    expect((await passport(r.b, r.counter)).body.asset).toMatchObject({ status: 'site', condition: 'damaged' });
+    expect((await passport(r.b, r.rollups[1])).body.asset.status).toBe('transit'); // missing: still on the road
+
+    const full = (await order(r.b, r.order.id)).body;
+    expect(full.incidents.map((i: { type: string; code: string }) => [i.type, i.code])).toEqual([['missing', r.rollups[1]], ['extra', r.rollups[2]], ['damaged', r.counter]]);
+    expect(full.incidents[2]).toMatchObject({ note: 'Coin cassé', photoId: dmg.id });
+    expect((await tour(r.b, t.id)).body.stops[0].arrivedAt).not.toBeNull();
+
+    const events = await AssetEvent.countDocuments({});
+    expect((await confirm(token, body)).status).toBe(200);
+    expect(await AssetEvent.countDocuments({})).toBe(events);
+    expect((await confirm(token, { ...body, batchId: uuid(8) })).status).toBe(409);
+  });
+
+  it('a clean reception is "delivered"', async () => {
+    const r = await readyOrder();
+    const res = await confirm(tokenOf(r.order.receptionPath), { batchId: uuid(7), checked: [r.rollups[0], r.rollups[1], r.counter] });
+    expect(res.body.status).toBe('delivered');
+    expect((await order(r.b, r.order.id)).body.incidents).toEqual([]);
+  });
+});

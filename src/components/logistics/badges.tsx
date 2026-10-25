@@ -1,5 +1,6 @@
-import { Archive, CircleAlert, CircleCheck, CircleHelp, MapPin, Package, Truck, Wrench } from "lucide-react";
+import { Archive, Ban, CircleAlert, CircleCheck, CircleDashed, CircleHelp, ClipboardList, MapPin, Package, PackageCheck, PackageOpen, Route, Truck, Wrench } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import type { OrderStatus, TourStatus } from "@/lib/logistics/delivery-schemas";
 import type { AssetCondition, AssetStatus } from "@/lib/logistics/schemas";
 
 // Status and condition always show an icon and a word, never colour alone. Labels come translated from the caller.
@@ -27,5 +28,32 @@ export function StatusBadge({ status, label }: { status: AssetStatus; label: str
 
 export function ConditionBadge({ condition, label }: { condition: AssetCondition; label: string }) {
   const { tone, Icon } = CONDITION[condition];
+  return <Badge tone={tone} icon={<Icon />}>{label}</Badge>;
+}
+
+const ORDER = {
+  draft: { tone: "neutral", Icon: CircleDashed },
+  confirmed: { tone: "info", Icon: ClipboardList },
+  preparing: { tone: "warning", Icon: PackageOpen },
+  ready: { tone: "success", Icon: PackageCheck },
+  in_transit: { tone: "info", Icon: Truck },
+  delivered: { tone: "success", Icon: CircleCheck },
+  delivered_issues: { tone: "danger", Icon: CircleAlert },
+  cancelled: { tone: "neutral", Icon: Ban },
+} as const satisfies Record<OrderStatus, { tone: string; Icon: unknown }>;
+
+const TOUR = {
+  planned: { tone: "neutral", Icon: Route },
+  started: { tone: "info", Icon: Truck },
+  done: { tone: "success", Icon: CircleCheck },
+} as const satisfies Record<TourStatus, { tone: string; Icon: unknown }>;
+
+export function OrderBadge({ status, label }: { status: OrderStatus; label: string }) {
+  const { tone, Icon } = ORDER[status];
+  return <Badge tone={tone} icon={<Icon />}>{label}</Badge>;
+}
+
+export function TourBadge({ status, label }: { status: TourStatus; label: string }) {
+  const { tone, Icon } = TOUR[status];
   return <Badge tone={tone} icon={<Icon />}>{label}</Badge>;
 }

@@ -1,0 +1,281 @@
+"use client";
+
+import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Flag, Link2, MapPin, Play, Plus, Route, Truck, X } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import * as React from "react";
+import { PageHeader } from "@/components/app/page-header";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { useToast } from "@/components/ui/toast";
+import { api } from "@/lib/client/api";
+import type { Order, Tour } from "@/lib/logistics/delivery-schemas";
+import { cn } from "@/lib/utils";
+import { OrderBadge, TourBadge } from "../badges";
+import { LLink, useLogisticsNav } from "../nav";
+import type { PlaceOption } from "../passport-actions";
+import { useOnline, useOnlineOnly } from "../use-offline";
+import { shortDay } from "./orders-views";
+
+const TourMap = dynamic(() => import("../map/tour-map"), { ssr: false, loading: () => <div className="absolute inset-0 animate-pulse bg-muted" /> });
+const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
+const inputClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
+
+/** Lot 2: delivery runs, latest first. */
+export function ToursView({ tours, readyOrders, depots }: { tours: Tour[]; readyOrders: Order[]; depots: PlaceOption[] }) {
+  const t = useTranslations("App.logistics");
+  return (
+    <div className="grid max-w-5xl gap-6">
+      <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href="/app/logistique"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("title")}</LLink></Button>
+      <PageHeader className="mb-0" title={t("tours.title")} lead={t("tours.lead")} action={<NewTourDialog readyOrders={readyOrders} depots={depots} />} />
+      {tours.length === 0 ? (
+        <div className="grid justify-items-start gap-2 rounded-lg border border-dashed border-input bg-card p-6">
+          <h2 className="text-xl font-semibold">{t("tours.empty")}</h2>
+          <p className="max-w-[56ch] text-muted-foreground">{t("tours.emptyText")}</p>
+          <Button variant="outline" asChild><LLink href="/app/logistique/commandes">{t("orders.title")}</LLink></Button>
+        </div>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {tours.map((tour) => (
+            <li key={tour.id}>
+              <Card className="relative grid gap-2 p-4 transition-colors hover:bg-muted/40">
+                <h2 className="pe-6 font-semibold">
+                  <LLink href={`/app/logistique/tournees/${tour.id}`} className="rounded-sm after:absolute after:inset-0 after:content-['']" aria-label={t("tours.open", { date: shortDay(tour.date) })}>
+                    {shortDay(tour.date)} · {tour.driverName}
+                  </LLink>
+                </h2>
+                <p className="text-sm text-muted-foreground">{tour.vehicle} · {t("tours.stops", { count: tour.stops.length })} · <span className="tabular-nums">{t("tours.km", { km: tour.distanceKm })}</span></p>
+                <div><TourBadge status={tour.status} label={t(`tours.status.${tour.status}`)} /></div>
+                <ChevronRight className="absolute end-3 top-4 size-5 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
+              </Card>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+/** "New run": a date, the depot, the vehicle and driver, and the ready orders of that depot. */
+function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: PlaceOption[] }) {
+  const t = useTranslations("App.logistics");
+  const go = useLogisticsNav();
+  const ifOnline = useOnlineOnly();
+  const dialog = React.useRef<HTMLDialogElement>(null);
+  const [round, setRound] = React.useState(0);
+  const [depotId, setDepotId] = React.useState(depots[0]?.id ?? "");
+  const [chosen, setChosen] = React.useState<Set<string>>(new Set());
+  const [error, setError] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState(false);
+  const here = readyOrders.filter((o) => o.depot.id === depotId && !o.tour);
+
+  function open() {
+    setDepotId(depots[0]?.id ?? "");
+    setChosen(new Set(readyOrders.filter((o) => o.depot.id === depots[0]?.id && !o.tour).map((o) => o.id)));
+    setError(null);
+    setRound((n) => n + 1);
+    dialog.current?.showModal();
+  }
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setPending(true);
+    const phone = String(f.get("driverPhone") ?? "").trim();
+    const r = await api<Tour>("/api/logistics/tours", {
+      method: "POST",
+      body: { date: f.get("date"), depotId, vehicle: String(f.get("vehicle") ?? "").trim(), driverName: String(f.get("driverName") ?? "").trim(), ...(phone && { driverPhone: phone }), orderIds: [...chosen] },
+    });
+    setPending(false);
+    if (!r.ok) return setError(t("tours.form.error"));
+    dialog.current?.close();
+    go(`/app/logistique/tournees/${r.data.id}`);
+  }
+
+  return (
+    <>
+      <Button onClick={() => ifOnline(open)}><Plus aria-hidden="true" />{t("tours.new")}</Button>
+      <dialog ref={dialog} aria-labelledby="new-tour-title" className="m-0 h-dvh max-h-none w-full max-w-none bg-background p-0 text-foreground backdrop:bg-foreground/40 sm:m-auto sm:h-auto sm:max-w-lg sm:rounded-lg sm:border sm:border-border">
+        <form key={round} onSubmit={submit} className="grid gap-4 p-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
+          <div className="flex items-center justify-between gap-3">
+            <h2 id="new-tour-title" className="text-xl font-semibold">{t("tours.form.title")}</h2>
+            <Button type="button" variant="ghost" size="icon" aria-label={t("tours.form.close")} onClick={() => dialog.current?.close()}><X /></Button>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.date")}<input type="date" name="date" required defaultValue={new Date().toISOString().slice(0, 10)} className={inputClass} /></label>
+            <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.depot")}
+              <select value={depotId} onChange={(e) => { setDepotId(e.target.value); setChosen(new Set(readyOrders.filter((o) => o.depot.id === e.target.value && !o.tour).map((o) => o.id))); }} className={inputClass}>
+                {depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            </label>
+          </div>
+          <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.vehicle")}<input name="vehicle" required maxLength={60} aria-describedby="vehicle-hint" className={inputClass} /><span id="vehicle-hint" className="font-normal text-muted-foreground">{t("tours.form.vehicleHint")}</span></label>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.driver")}<input name="driverName" required maxLength={80} autoComplete="off" className={inputClass} /></label>
+            <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.phone")}<input name="driverPhone" type="tel" maxLength={30} autoComplete="off" className={inputClass} /></label>
+          </div>
+          <fieldset className="grid min-w-0 gap-2">
+            <legend className="mb-1.5 text-sm font-medium">{t("tours.form.orders")}</legend>
+            {here.length === 0 ? <p className="text-sm text-muted-foreground">{t("tours.form.noOrders")}</p> : here.map((o) => (
+              <label key={o.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input bg-card px-3 has-[:checked]:border-primary">
+                <input type="checkbox" checked={chosen.has(o.id)} onChange={() => setChosen((s) => { const n = new Set(s); if (n.has(o.id)) n.delete(o.id); else n.add(o.id); return n; })} className="size-5 accent-[var(--color-primary)]" />
+                <span className="min-w-0 flex-1 truncate">{o.site.name}</span>
+                <span className="font-mono text-sm tracking-wider text-muted-foreground">{o.number}</span>
+              </label>
+            ))}
+          </fieldset>
+          {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="ghost" onClick={() => dialog.current?.close()}>{t("tours.form.cancel")}</Button>
+            <Button type="submit" disabled={pending || chosen.size === 0}>{t("tours.form.create")}</Button>
+          </div>
+        </form>
+      </dialog>
+    </>
+  );
+}
+
+/**
+ * One run: the map with the depot, the stops in driving order and the driver's live position (refreshed every 15 s while
+ * the run is on), the arrival estimates, the driver link, the cost, and starting or finishing the run.
+ */
+export function TourView({ tour: initial }: { tour: Tour }) {
+  const t = useTranslations("App.logistics");
+  const router = useRouter();
+  const toast = useToast();
+  const online = useOnline();
+  const ifOnline = useOnlineOnly();
+  const [tour, setTour] = React.useState(initial);
+  const [noMap, setNoMap] = React.useState(false);
+  const [link, setLink] = React.useState<string | null>(null);
+  const [busy, setBusy] = React.useState(false);
+  const [cost, setCost] = React.useState(initial.costCents === null ? "" : String(initial.costCents / 100));
+
+  React.useEffect(() => {
+    if (tour.status !== "started") return;
+    const id = window.setInterval(async () => {
+      if (document.hidden || !navigator.onLine) return;
+      const r = await api<Tour>(`/api/logistics/tours/${tour.id}`);
+      if (r.ok) setTour(r.data);
+    }, 15_000);
+    return () => window.clearInterval(id);
+  }, [tour.id, tour.status]);
+
+  async function patch(body: Record<string, unknown>, ok?: string) {
+    setBusy(true);
+    const r = await api<Tour>(`/api/logistics/tours/${tour.id}`, { method: "PATCH", body });
+    setBusy(false);
+    if (!r.ok) return toast({ tone: "error", text: t("tours.detail.error") });
+    setTour(r.data);
+    if (ok) toast({ text: ok });
+    router.refresh();
+  }
+
+  async function makeLink() {
+    const r = await api<{ path: string }>(`/api/logistics/tours/${tour.id}/link`, { method: "POST" });
+    if (!r.ok) return toast({ tone: "error", text: t("tours.detail.error") });
+    setLink(`${window.location.origin}${r.data.path}`);
+  }
+
+  async function copy() {
+    if (!link) return;
+    try { await navigator.clipboard.writeText(link); toast({ text: t("tours.detail.copied") }); } catch { /* the link stays visible to copy by hand */ }
+  }
+
+  function move(i: number, by: -1 | 1) {
+    const ids = tour.stops.map((s) => s.orderId);
+    [ids[i], ids[i + by]] = [ids[i + by], ids[i]];
+    void patch({ orderIds: ids });
+  }
+
+  const planned = tour.status === "planned";
+  const done = (s: Tour["stops"][number]) => Boolean(s.arrivedAt) || s.status === "delivered" || s.status === "delivered_issues";
+  const pinned = tour.stops.flatMap((s, i) => (s.site.location ? [{ ...s.site.location, label: String(i + 1), done: done(s) }] : []));
+  const ago = tour.position ? timeFmt.format(new Date(tour.position.at)) : null;
+
+  return (
+    <div className="grid max-w-6xl gap-6">
+      <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href="/app/logistique/tournees"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("tours.detail.back")}</LLink></Button>
+      <header className="grid gap-3">
+        <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight">{t("driver.title", { date: shortDay(tour.date) })}</h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <TourBadge status={tour.status} label={t(`tours.status.${tour.status}`)} />
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Truck className="size-4" aria-hidden="true" />{t("tours.detail.driver", { name: tour.driverName, vehicle: tour.vehicle })}</span>
+          <span className="tabular-nums text-muted-foreground">· {t("tours.detail.distance", { km: tour.distanceKm })}</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {planned && <Button disabled={busy} onClick={() => ifOnline(() => patch({ action: "start" }, t("tours.detail.started")))}><Play aria-hidden="true" />{t("tours.detail.start")}</Button>}
+          {planned && tour.stops.length > 1 && <Button variant="outline" disabled={busy} onClick={() => ifOnline(() => patch({ action: "optimize" }))}><Route aria-hidden="true" />{t("tours.detail.optimize")}</Button>}
+          {tour.status === "started" && <Button variant="outline" disabled={busy} onClick={() => ifOnline(() => patch({ action: "finish" }, t("tours.detail.finished")))}><Flag aria-hidden="true" />{t("tours.detail.finish")}</Button>}
+        </div>
+      </header>
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+        <div className="grid gap-3">
+          {online && !noMap && (pinned.length > 0 || tour.depot.location) && (
+            <div className="relative h-[50dvh] min-h-72 overflow-hidden rounded-lg border border-border">
+              <TourMap depot={tour.depot.location} stops={pinned} driver={tour.position} label={t("tours.detail.mapLabel")} onUnavailable={() => setNoMap(true)} />
+            </div>
+          )}
+          <p className="text-sm text-muted-foreground" aria-live="polite">{ago ? t("tours.detail.position", { time: ago }) : t("tours.detail.noPosition")}</p>
+
+          <section aria-labelledby="stops-title" className="grid gap-2">
+            <h2 id="stops-title" className="text-lg font-semibold">{t("tours.detail.stopsTitle")}</h2>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground"><span className="grid size-6 place-items-center rounded-pill bg-foreground text-xs font-bold text-background">D</span>{t("tours.detail.from", { name: tour.depot.name })}</p>
+            <ol className="grid gap-2">
+              {tour.stops.map((s, i) => (
+                <li key={s.orderId} className="flex items-start gap-3 rounded-lg border border-border bg-card p-3">
+                  <span className={cn("grid size-8 shrink-0 place-items-center rounded-pill text-sm font-bold", done(s) ? "bg-success text-background" : "bg-primary text-primary-foreground")}>{i + 1}</span>
+                  <div className="grid min-w-0 flex-1 gap-1">
+                    <LLink href={`/app/logistique/commandes/${s.orderId}`} className="truncate font-semibold underline-offset-4 hover:underline">{s.site.name}</LLink>
+                    <p className="text-sm text-muted-foreground">
+                      <span className="font-mono tracking-wider">{s.number}</span>
+                      {(s.site.address || s.site.city) && ` · ${[s.site.address, s.site.city].filter(Boolean).join(", ")}`}
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <OrderBadge status={s.status} label={t(`orders.status.${s.status}`)} />
+                      {s.arrivedAt ? <span>{t("tours.detail.arrived", { time: timeFmt.format(new Date(s.arrivedAt)) })}</span> : s.eta && <span className="tabular-nums">{t("tours.detail.eta", { time: timeFmt.format(new Date(s.eta)) })}</span>}
+                    </div>
+                    {!s.site.location && <p className="flex items-center gap-1 text-sm text-warning"><MapPin className="size-4" aria-hidden="true" />{t("tours.detail.unpinned")}</p>}
+                  </div>
+                  {planned && (
+                    <div className="flex shrink-0 flex-col">
+                      <Button variant="ghost" size="icon" disabled={i === 0 || busy} aria-label={t("tours.detail.up", { number: s.number })} onClick={() => ifOnline(() => move(i, -1))}><ArrowUp /></Button>
+                      <Button variant="ghost" size="icon" disabled={i === tour.stops.length - 1 || busy} aria-label={t("tours.detail.down", { number: s.number })} onClick={() => ifOnline(() => move(i, 1))}><ArrowDown /></Button>
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </section>
+        </div>
+
+        <aside className="grid content-start gap-4">
+          <Card className="grid gap-3 p-4">
+            <h2 className="flex items-center gap-2 text-base font-semibold"><Link2 className="size-5" aria-hidden="true" />{t("tours.detail.driverLink")}</h2>
+            <p className="text-sm text-muted-foreground">{t("tours.detail.linkHint")}</p>
+            {link ? (
+              <>
+                <input readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label={t("tours.detail.driverLink")} className={cn(inputClass, "font-mono text-sm")} />
+                <Button onClick={copy}><Copy aria-hidden="true" />{t("tours.detail.copy")}</Button>
+              </>
+            ) : (
+              <Button variant="outline" disabled={tour.status === "done"} onClick={() => ifOnline(() => void makeLink())}><Link2 aria-hidden="true" />{t("tours.detail.newLink")}</Button>
+            )}
+          </Card>
+          <Card className="grid gap-3 p-4">
+            <form onSubmit={(e) => { e.preventDefault(); const v = cost.replace(",", ".").trim(); ifOnline(() => void patch({ costCents: v ? Math.round(Number(v) * 100) : null }, t("tours.detail.saved"))); }} className="grid gap-2">
+              <label className="grid gap-1.5 text-sm font-medium" htmlFor="tour-cost">{t("tours.detail.cost")}</label>
+              <div className="flex gap-2">
+                <input id="tour-cost" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} pattern="[0-9]+([.,][0-9]{1,2})?" aria-describedby="cost-hint" className={cn(inputClass, "tabular-nums")} />
+                <Button type="submit" variant="outline" disabled={busy}>{t("tours.detail.saveCost")}</Button>
+              </div>
+              <p id="cost-hint" className="text-sm text-muted-foreground">{t("tours.detail.costHint")}</p>
+            </form>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}

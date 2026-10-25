@@ -1,0 +1,209 @@
+import { z } from 'zod';
+import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, objectId, text } from './schemas';
+
+// Lot 2 (orders and delivery runs) and lot 4 (reception on site). No server-only imports: client components read these.
+
+export const ORDER_STATUSES = ['draft', 'confirmed', 'preparing', 'ready', 'in_transit', 'delivered', 'delivered_issues', 'cancelled'] as const;
+export type OrderStatus = (typeof ORDER_STATUSES)[number];
+/** An order in one of these holds its picked pieces: no other order can take them. */
+export const ACTIVE_ORDER: readonly OrderStatus[] = ['confirmed', 'preparing', 'ready', 'in_transit'];
+export const TOUR_STATUSES = ['planned', 'started', 'done'] as const;
+export type TourStatus = (typeof TOUR_STATUSES)[number];
+export const PHOTO_KINDS = ['stand', 'delivery_note', 'damage'] as const;
+export type PhotoKind = (typeof PHOTO_KINDS)[number];
+export const INCIDENT_TYPES = ['missing', 'extra', 'damaged'] as const;
+export type IncidentType = (typeof INCIDENT_TYPES)[number];
+export const PICK_REFUSALS = ['not_found', 'retired', 'wrong_place', 'taken', 'not_needed'] as const;
+
+const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a date (YYYY-MM-DD)');
+const lines = z
+  .array(z.strictObject({ category: z.enum(ASSET_CATEGORIES), quantity: z.number().int().min(1).max(200) }))
+  .min(1)
+  .max(ASSET_CATEGORIES.length)
+  .refine((l) => new Set(l.map((x) => x.category)).size === l.length, { message: 'one line per category' });
+
+// ---- Orders ----
+
+export const createOrderBody = z
+  .strictObject({
+    siteId: objectId.describe('The site the equipment goes to'),
+    depotId: objectId.describe('The depot it is prepared in'),
+    from: day.describe('First day on site'),
+    to: day.describe('Last day on site'),
+    lines: lines.describe('What is needed: a quantity per category, the pieces are chosen by scanning them'),
+    note: text(280).optional(),
+  })
+  .refine((b) => b.from <= b.to, { message: 'to: must not be before from', path: ['to'] });
+
+export const updateOrderBody = z
+  .strictObject({
+    siteId: objectId.optional(),
+    depotId: objectId.optional(),
+    from: day.optional(),
+    to: day.optional(),
+    lines: lines.optional(),
+    note: text(280).optional(),
+    status: z.enum(['confirmed', 'cancelled']).optional().describe('confirmed: a draft goes to preparation; cancelled: releases the picked pieces'),
+  })
+  .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' });
+
+export const listOrdersQuery = z.strictObject({ status: z.enum(ORDER_STATUSES).optional() });
+
+export const pickBody = z.strictObject({
+  codes: z.array(code).min(1).max(200),
+  batchId: batchId.describe('Chosen by the scanner; sending the same one again changes nothing'),
+  remove: z.boolean().optional().describe('true: put these pieces back (not part of the order any more)'),
+});
+
+// ---- Tours ----
+
+export const createTourBody = z.strictObject({
+  date: day,
+  depotId: objectId,
+  vehicle: text(60).min(1),
+  driverName: text(80).min(1),
+  driverPhone: text(30).optional(),
+  orderIds: z.array(objectId).min(1).max(30).describe('Ready orders prepared in this depot; their stops are ordered to drive the least'),
+});
+
+export const updateTourBody = z
+  .strictObject({
+    vehicle: text(60).min(1).optional(),
+    driverName: text(80).min(1).optional(),
+    driverPhone: text(30).optional(),
+    costCents: z.number().int().min(0).max(100_000_000).nullable().optional().describe('Transport cost in TND cents, shared between its orders'),
+    orderIds: z.array(objectId).min(1).max(30).optional().describe('The stops in a new order (the same orders)'),
+    action: z.enum(['optimize', 'start', 'finish']).optional(),
+  })
+  .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' });
+
+// ---- Links without an account (driver, reception) ----
+
+/** `<24-hex id>.<signature>`: see tokens.ts. */
+export const tokenParams = z.strictObject({ token: z.string().regex(/^[a-f\d]{24}\.[\w-]{32}$/i, 'not a valid link') });
+export const driverStopParams = z.strictObject({ token: tokenParams.shape.token, orderId: objectId });
+
+export const positionBody = gps;
+
+export const photoBody = z.strictObject({
+  kind: z.enum(PHOTO_KINDS),
+  contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
+  data: z.string().max(820_000).describe('Base64, at most 600 KB once decoded (the phone shrinks the photo first)'),
+});
+
+export const deliveryNoteBody = z.strictObject({ photoId: objectId.describe('A delivery_note photo sent to this reception') });
+
+export const confirmReceptionBody = z.strictObject({
+  batchId: batchId.describe('Chosen by the phone; a reception sent again (offline queue) is saved once'),
+  checked: z.array(code).max(200).describe('Expected pieces scanned on arrival'),
+  extra: z.array(code).max(50).default([]).describe('Codes scanned that were not expected'),
+  damaged: z.array(z.strictObject({ code, note: text(280).optional(), photoId: objectId.optional() })).max(200).default([]),
+  photoIds: z.array(objectId).max(20).default([]),
+  gps: gps.optional(),
+  by: text(80).optional().describe('Who received it (name)'),
+  note: text(280).optional(),
+});
+
+// ---- Responses (documentation only) ----
+
+const placeBrief = z.object({ id: z.string(), name: z.string(), kind: z.enum(PLACE_KINDS), address: z.string(), city: z.string(), location: z.object({ lat: z.number(), lng: z.number() }).nullable() });
+
+export const incidentResponse = z.object({ type: z.enum(INCIDENT_TYPES), code: z.string(), name: z.string(), note: z.string(), photoId: z.string().nullable(), at: z.string() });
+
+export const receptionResponse = z.object({
+  at: z.string(),
+  by: z.string(),
+  checked: z.array(z.string()),
+  missing: z.array(z.string()),
+  extra: z.array(z.string()),
+  damaged: z.array(z.string()),
+  photoIds: z.array(z.string()),
+  gps: z.object({ lat: z.number(), lng: z.number(), accuracy: z.number().nullable() }).nullable(),
+  note: z.string(),
+});
+
+export const orderResponse = z.object({
+  id: z.string(),
+  number: z.string().describe('Printed on the delivery note'),
+  status: z.enum(ORDER_STATUSES),
+  site: placeBrief,
+  depot: placeBrief,
+  from: z.string(),
+  to: z.string(),
+  note: z.string(),
+  lines: z.array(z.object({ category: z.enum(ASSET_CATEGORIES), quantity: z.number(), picked: z.number() })),
+  picked: z.array(assetResponse),
+  tour: z.object({ id: z.string(), date: z.string(), status: z.enum(TOUR_STATUSES) }).nullable(),
+  receptionPath: z.string().nullable().describe('The link of the QR on the delivery note (once the order is ready)'),
+  reception: receptionResponse.nullable(),
+  incidents: z.array(incidentResponse),
+  costCents: z.number().nullable(),
+  createdAt: z.string(),
+});
+
+export const pickResponse = z.object({
+  order: orderResponse,
+  picked: z.array(z.string()),
+  removed: z.array(z.string()),
+  refused: z.array(z.object({ code: z.string(), reason: z.enum(PICK_REFUSALS) })),
+  alreadyApplied: z.boolean(),
+});
+
+const stopResponse = z.object({
+  orderId: z.string(),
+  number: z.string(),
+  seq: z.number(),
+  status: z.enum(ORDER_STATUSES),
+  site: placeBrief,
+  pieces: z.number(),
+  arrivedAt: z.string().nullable(),
+  eta: z.string().nullable().describe('Estimated arrival, from the last driver position'),
+});
+
+export const tourResponse = z.object({
+  id: z.string(),
+  date: z.string(),
+  status: z.enum(TOUR_STATUSES),
+  depot: placeBrief,
+  vehicle: z.string(),
+  driverName: z.string(),
+  driverPhone: z.string(),
+  stops: z.array(stopResponse),
+  unpinned: z.array(z.string()).describe('Stops without a pin on the map: placed last'),
+  distanceKm: z.number(),
+  position: z.object({ lat: z.number(), lng: z.number(), accuracy: z.number().nullable(), at: z.string() }).nullable(),
+  costCents: z.number().nullable(),
+});
+
+export const linkResponse = z.object({ path: z.string().describe('Give this to the driver; a new link stops the previous one') });
+
+export const driverTourResponse = tourResponse.omit({ costCents: true, driverPhone: true }).extend({
+  stops: z.array(stopResponse.extend({ receptionPath: z.string().nullable() })),
+});
+
+export const receptionViewResponse = z.object({
+  number: z.string(),
+  status: z.enum(ORDER_STATUSES),
+  site: placeBrief,
+  from: z.string(),
+  to: z.string(),
+  expected: z.array(z.object({ code: z.string(), name: z.string(), category: z.enum(ASSET_CATEGORIES), condition: z.enum(ASSET_CONDITIONS), status: z.enum(ASSET_STATUSES) })),
+  reception: receptionResponse.nullable(),
+  ai: z.boolean().describe('Whether "read the delivery note" is available'),
+});
+
+export const photoResponse = z.object({ id: z.string() });
+
+export const deliveryNoteResponse = z.object({
+  number: z.string(),
+  date: z.string(),
+  supplier: z.string(),
+  lines: z.array(z.object({ designation: z.string(), quantity: z.number(), reference: z.string(), category: z.enum(ASSET_CATEGORIES).nullable(), expected: z.number() })),
+  model: z.string().describe('The model that read it'),
+});
+
+export type Order = z.infer<typeof orderResponse>;
+export type Tour = z.infer<typeof tourResponse>;
+export type DriverTour = z.infer<typeof driverTourResponse>;
+export type ReceptionView = z.infer<typeof receptionViewResponse>;
+export type DeliveryNote = z.infer<typeof deliveryNoteResponse>;
