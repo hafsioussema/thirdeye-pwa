@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import type { Snapshot } from "@/lib/logistics/schemas";
+import type { FullSnapshot as Snapshot } from "@/lib/logistics/delivery-schemas";
 import { clearSnapshot, enqueue, parseQueue, parseSnapshot, QUEUE_KEY, removeBatch, saveSnapshot, SNAPSHOT_KEY, withQueue, type QueuedAction } from "./offline-store";
 
 export const storage = () => {

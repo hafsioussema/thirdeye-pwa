@@ -1,17 +1,25 @@
 // ThirdEye service worker: installability + offline fallback + fast static assets.
 // Deliberately small. It NEVER caches /api/* or HTML pages: those hold private, per-user data that must be
-// fresh and must not outlive logout. The two offline pages are the exception: they hold no data (the offline
-// logistics page reads the copy the app keeps on the phone, removed at logout). Bump VERSION to drop old caches
-// (and to re-download the offline logistics page after a deploy).
-const VERSION = "v10";
+// fresh and must not outlive logout. The offline pages are the exception: they hold no data (the offline logistics
+// page reads the copy the app keeps on the phone, removed at logout; the driver and reception pages read theirs with
+// their link). Bump VERSION to drop old caches (and to re-download these pages after a deploy).
+const VERSION = "v18";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
+// Map tiles, styles, sprites and fonts already seen (OpenFreeMap, public data): kept across versions so the maps still
+// show offline where the phone has been. Capped; the oldest go first.
+const TILE_CACHE = "thirdeye-tiles-v1";
+const TILE_ORIGIN = "https://tiles.openfreemap.org";
+const TILE_MAX = 4000;
 const OFFLINE_URL = "/offline";
 const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
+// Pages opened from a link without an account (lot 2/4): one copy each, told the link's token with ?t=.
+const LINK_PAGES = ["/livraison", "/reception"];
 
-/** The offline logistics page must work with no network at all: keep the scripts and styles it names too. */
-async function precacheLogistics(shell, path = OFFLINE_LOGISTICS) {
+/** An offline page must work with no network at all: keep it, and the scripts and styles it names. */
+async function precachePage(shell, path) {
+  await shell.add(path);
   const html = await (await shell.match(path)).text();
   const assets = new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) ?? []);
   await (await caches.open(STATIC_CACHE)).addAll([...assets]);
@@ -23,9 +31,9 @@ self.addEventListener("install", (event) => {
       .open(SHELL_CACHE)
       .then(async (cache) => {
         await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
-        // Never blocks the install: without it, logistics offline falls back to the plain offline page.
-        await cache.add(OFFLINE_PLANS).then(() => precacheLogistics(cache, OFFLINE_PLANS));
-        await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
+        await precachePage(cache, OFFLINE_PLANS);
+        // Never blocks the install: without them, these pages fall back to the plain offline page.
+        await Promise.all([OFFLINE_LOGISTICS, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
       })
       .then(() => self.skipWaiting()),
   );
@@ -35,15 +43,37 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => ![SHELL_CACHE, STATIC_CACHE].includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => ![SHELL_CACHE, STATIC_CACHE, TILE_CACHE].includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
+/** Drops the oldest map files once the cache is over its cap (keys come back oldest first). */
+async function trimTiles() {
+  const cache = await caches.open(TILE_CACHE);
+  const keys = await cache.keys();
+  await Promise.all(keys.slice(0, Math.max(0, keys.length - TILE_MAX)).map((k) => cache.delete(k)));
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (request.method !== "GET") return;
+
+  // Map files: styles and tile indexes (JSON) network first so they stay current; tiles, sprites and fonts cache first.
+  if (url.origin === TILE_ORIGIN) {
+    const fresh = () => fetch(request).then((res) => {
+      if (res.ok) {
+        const copy = res.clone();
+        caches.open(TILE_CACHE).then((c) => c.put(request, copy)).then(() => { if (Math.random() < 0.02) trimTiles(); });
+      }
+      return res;
+    });
+    const isJson = !/\.(pbf|png|webp|jpg)$/.test(url.pathname);
+    event.respondWith(isJson ? fresh().catch(() => caches.match(request)) : caches.match(request).then((hit) => hit || fresh()));
+    return;
+  }
+  if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return; // always straight to the network
 
   // Pages: network first; when offline show the cached offline page. Page HTML is never stored. A logistics page
@@ -59,6 +89,10 @@ self.addEventListener("fetch", (event) => {
         if (logistics && url.pathname.startsWith("/app/logistique")) {
           return Response.redirect(`${self.location.origin}${OFFLINE_LOGISTICS}?from=${encodeURIComponent(url.pathname)}`, 302);
         }
+        const link = LINK_PAGES.find((p) => url.pathname.startsWith(`${p}/`));
+        const copy = link && (await caches.match(`${link}/offline`));
+        if (copy && url.pathname === `${link}/offline`) return copy;
+        if (copy) return Response.redirect(`${self.location.origin}${link}/offline?t=${encodeURIComponent(url.pathname.slice(link.length + 1))}`, 302);
         return caches.match(OFFLINE_URL);
       }),
     );

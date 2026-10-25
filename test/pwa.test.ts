@@ -34,6 +34,7 @@ describe("PWA", () => {
     expect(existsSync(join(process.cwd(), "src/app/offline/page.tsx"))).toBe(true);
     expect(existsSync(join(process.cwd(), "src/app/offline/logistique/page.tsx"))).toBe(true);
     expect(sw).toContain('const OFFLINE_LOGISTICS = "/offline/logistique"');
+    expect(sw).toContain('const LINK_PAGES = ["/livraison", "/reception"]');
   });
   it("reopens saved plans through the cached shell without caching business APIs", async () => {
     const listeners: Record<string, (event: { request: Request; respondWith: (response: Promise<Response>) => void }) => void> = {};

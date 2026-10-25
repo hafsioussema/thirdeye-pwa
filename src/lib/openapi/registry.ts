@@ -54,6 +54,23 @@ import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/
 import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
 import * as logisticsGeocodeReverse from '@/app/api/logistics/geocode/reverse/route';
 import * as logisticsSnapshot from '@/app/api/logistics/snapshot/route';
+import * as logisticsOrders from '@/app/api/logistics/orders/route';
+import * as logisticsOrder from '@/app/api/logistics/orders/[id]/route';
+import * as logisticsOrderPick from '@/app/api/logistics/orders/[id]/pick/route';
+import * as logisticsTours from '@/app/api/logistics/tours/route';
+import * as logisticsTour from '@/app/api/logistics/tours/[id]/route';
+import * as logisticsTourLink from '@/app/api/logistics/tours/[id]/link/route';
+import * as logisticsPhoto from '@/app/api/logistics/photos/[id]/route';
+import * as logisticsDriver from '@/app/api/logistics/driver/[token]/route';
+import * as logisticsDriverStart from '@/app/api/logistics/driver/[token]/start/route';
+import * as logisticsDriverPosition from '@/app/api/logistics/driver/[token]/position/route';
+import * as logisticsDriverArrive from '@/app/api/logistics/driver/[token]/stops/[orderId]/arrive/route';
+import * as logisticsReception from '@/app/api/logistics/reception/[token]/route';
+import * as logisticsReceptionPhotos from '@/app/api/logistics/reception/[token]/photos/route';
+import * as logisticsReceptionNote from '@/app/api/logistics/reception/[token]/delivery-note/route';
+import * as logisticsReceptionConfirm from '@/app/api/logistics/reception/[token]/confirm/route';
+import * as logisticsDriverPath from '@/app/api/logistics/driver/[token]/path/route';
+import * as logisticsTourPath from '@/app/api/logistics/tours/[id]/path/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/stores/mine/layout', module: storeLayout },
@@ -110,4 +127,21 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/geocode', module: logisticsGeocode },
   { path: '/api/logistics/geocode/reverse', module: logisticsGeocodeReverse },
   { path: '/api/logistics/snapshot', module: logisticsSnapshot },
+  { path: '/api/logistics/orders', module: logisticsOrders },
+  { path: '/api/logistics/orders/[id]', module: logisticsOrder },
+  { path: '/api/logistics/orders/[id]/pick', module: logisticsOrderPick },
+  { path: '/api/logistics/tours', module: logisticsTours },
+  { path: '/api/logistics/tours/[id]', module: logisticsTour },
+  { path: '/api/logistics/tours/[id]/link', module: logisticsTourLink },
+  { path: '/api/logistics/photos/[id]', module: logisticsPhoto },
+  { path: '/api/logistics/driver/[token]', module: logisticsDriver },
+  { path: '/api/logistics/driver/[token]/start', module: logisticsDriverStart },
+  { path: '/api/logistics/driver/[token]/position', module: logisticsDriverPosition },
+  { path: '/api/logistics/driver/[token]/stops/[orderId]/arrive', module: logisticsDriverArrive },
+  { path: '/api/logistics/reception/[token]', module: logisticsReception },
+  { path: '/api/logistics/reception/[token]/photos', module: logisticsReceptionPhotos },
+  { path: '/api/logistics/reception/[token]/delivery-note', module: logisticsReceptionNote },
+  { path: '/api/logistics/reception/[token]/confirm', module: logisticsReceptionConfirm },
+  { path: '/api/logistics/driver/[token]/path', module: logisticsDriverPath },
+  { path: '/api/logistics/tours/[id]/path', module: logisticsTourPath },
 ];

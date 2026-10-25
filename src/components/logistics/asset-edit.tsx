@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/toast";
 import { api, retryLater } from "@/lib/client/api";
 import { fieldErrors } from "@/lib/client/field-errors";
 import { ASSET_CATEGORIES, type Asset, type AssetCategory } from "@/lib/logistics/schemas";
+import { MoneyField, toCents } from "./inputs";
 import { queueAction } from "./use-offline";
 
 const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
@@ -38,14 +39,15 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const value = String(f.get("value") ?? "").replace(",", ".").trim();
-    const changes = { name: String(f.get("name") ?? "").trim(), category: String(f.get("category")) as AssetCategory, valueCents: value ? Math.round(Number(value) * 100) : null, note: String(f.get("note") ?? "") };
+    const valueCents = toCents(String(f.get("value") ?? ""));
+    if (Number.isNaN(valueCents)) { setInvalid(new Set(["valueCents"])); return setError(true); }
+    const changes = { name: String(f.get("name") ?? "").trim(), category: String(f.get("category")) as AssetCategory, valueCents, note: String(f.get("note") ?? "") };
     setPending(true);
     const r = await api(`/api/logistics/assets/${asset.code}`, { method: "PATCH", body: changes });
     setPending(false);
     if (retryLater(r)) {
       // Checked here as the server would, so a bad edit is not kept for later only to be refused then.
-      const bad = new Set([...(changes.name ? [] : ["name"]), ...(changes.valueCents === null || Number.isFinite(changes.valueCents) ? [] : ["valueCents"])]);
+      const bad = new Set(changes.name ? [] : ["name"]);
       if (bad.size) { setInvalid(bad); return setError(true); }
       queueAction({ kind: "edit", batchId: crypto.randomUUID(), code: asset.code, changes, at: new Date().toISOString() });
       dialog.current?.close();
@@ -80,8 +82,8 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
               {ASSET_CATEGORIES.map((c) => <option key={c} value={c}>{t(`category.${c}`)}</option>)}
             </select>
           </label>
-          <Field id="edit-value" name="value" label={t("add.value")} hint={t("add.valueHint")} inputMode="decimal"
-            defaultValue={asset.valueCents != null ? String(asset.valueCents / 100) : ""} error={invalid.has("valueCents") ? t("errors.value") : undefined} />
+          <MoneyField id="edit-value" name="value" label={t("add.value")} hint={t("add.valueHint")}
+            defaultValue={asset.valueCents != null ? String(asset.valueCents / 100).replace(".", ",") : ""} error={invalid.has("valueCents") ? t("inputs.moneyError") : undefined} />
           <Field id="edit-note" name="note" label={t("add.note")} defaultValue={asset.note} maxLength={280} />
           {error && <p role="alert" className="text-sm font-medium text-danger">{invalid.size ? t("errors.fix") : t("edit.error")}</p>}
           <div className="flex justify-end gap-2">
