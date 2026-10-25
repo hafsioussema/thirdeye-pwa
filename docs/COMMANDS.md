@@ -40,6 +40,7 @@ The phone opens the Mac by its **local name**, which does not change when the Wi
 | Command | What it does |
 |---|---|
 | `npm test` | Unit tests, no database. Includes the check that every API route is guarded and documented |
+| `npm run test:offline` | Chrome production offline checks on port 3100 using isolated `thirdeye_browser_test` on local MongoDB port 27017 |
 | `npm run test:watch` | Unit tests in watch mode |
 | `npm run test:e2e` | End-to-end tests against the `thirdeye_test` MongoDB database (`docker compose up -d mongo` first). They **delete all users/sessions** in that database |
 | `npx vitest run --config ./vitest.config.e2e.mts -t "hires an applicant"` | Run e2e tests whose name matches |

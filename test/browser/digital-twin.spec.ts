@@ -34,12 +34,13 @@ test('owner can build, publish, reopen and company can reserve', async ({ page }
   await page.getByLabel('Espace commercial associé', { exact: true }).selectOption({ label: 'Stand réel' });
   await page.getByLabel('Je confirme les dimensions réelles').check();
   await page.getByRole('button', { name: 'Enregistrer le brouillon', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Enregistré' }).first()).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^Enregistré$/ }).first()).toBeVisible();
   page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Publier', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plan publié.' })).toBeVisible();
   await page.getByLabel('Nom', { exact: true }).fill('Brouillon privé');
   await page.getByRole('button', { name: 'Enregistrer le brouillon', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: /^Enregistré$/ })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Brouillon privé', exact: true })).toBeVisible();
   const publicPlan = await page.request.get(`/api/marketplace/stores/${storeId}/layout`);
@@ -83,7 +84,7 @@ test('PDF page is rendered as a retained private calibration underlay', async ({
   await expect(page.locator('svg image')).toHaveCount(1, { timeout: 30_000 });
   await expect(page.getByLabel('Je confirme les dimensions réelles')).not.toBeChecked();
   await page.getByRole('button', { name: 'Enregistrer le brouillon', exact: true }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Enregistré' }).first()).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^Enregistré$/ }).first()).toBeVisible();
   const own = await page.request.get('/api/stores/mine/layout');
   expect((await own.json()).draft.blueprint.sourceFormat).toBe('pdf');
   const published = await page.request.get(`/api/marketplace/stores/${storeId}/layout`);

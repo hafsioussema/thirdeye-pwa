@@ -1164,6 +1164,33 @@
       "m": "Mètres",
       "cm": "Centimètres",
       "ft": "Pieds"
+    },
+    "offline": {
+      "title": "Plans on this device",
+      "download": "Available offline",
+      "downloaded": "Plan downloaded. Open Plans on this device, even without a connection.",
+      "storageError": "Could not save on this device. Check available storage and storage permissions.",
+      "banner": "Offline.",
+      "connected": "Connection available. Return to the app or sync a draft.",
+      "limits": "This copy contains the plan and space details. Prices, availability, reservations and publishing require a connection.",
+      "return": "Return to the app",
+      "empty": "No saved plans. Open a store online and choose Available offline. Workshop drafts are saved automatically.",
+      "savedAt": "Saved on {date}",
+      "remove": "Remove local copy",
+      "removeConfirm": "Remove this copy from this device? Unsynced local changes will be lost.",
+      "published": "Published plan",
+      "draft": "Private draft",
+      "capacity": "Capacity: {count} promoters",
+      "localSaved": "Changes saved on this device.",
+      "localPending": "Local save pending.",
+      "sync": "Sync",
+      "signIn": "Sign in with the account that saved this plan before syncing.",
+      "conflict": "The server has a different revision. Your local draft is preserved. Export it to compare before loading the server version.",
+      "export": "Export draft",
+      "replaceConfirm": "Load the server version and replace this local draft? Export any changes you want to keep first.",
+      "loadServer": "Load server version",
+      "tools": "Tools and objects",
+      "properties": "Properties and layers"
     }
   }
 }

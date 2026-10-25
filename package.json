@@ -18,7 +18,8 @@
     "icons": "node scripts/design/make-icons.mjs",
     "tokens": "node scripts/design/make-tokens.mjs",
     "check:contrast": "node scripts/design/check-contrast.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:offline": "playwright test --config playwright.offline.config.ts"
   },
   "dependencies": {
     "@deck.gl/core": "9.4.0",

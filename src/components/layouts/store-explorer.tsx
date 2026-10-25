@@ -1,5 +1,8 @@
 'use client';
 import Link from 'next/link';
+import { saveSnapshot, snapshotKey } from '@/lib/layouts/offline';
+import { usePlanAccount, useConnection } from './offline-account';
+import { PlanDrawing } from './plan-drawing';
 import { useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
@@ -17,6 +20,8 @@ interface Published { name: string; layout: StoreLayout; spaces: LinkedSpace[]; 
 interface CalendarSlot { spaceId: string; startsAt: string; endsAt: string }
 export function StoreExplorer({ stores }: { stores: Array<{ id: string; name: string }> }) {
   const t = useTranslations('Twin');
+  const accountId = usePlanAccount();
+  const online = useConnection();
   const loadErrorText = t('loadError'), noPublishedText = t('noPublished'), availabilityErrorText = t('availabilityError');
   const [storeId, setStoreId] = useState(stores[0]?.id ?? '');
   const [data, setData] = useState<Published | null>(null);
@@ -71,8 +76,17 @@ export function StoreExplorer({ stores }: { stores: Array<{ id: string; name: st
   const pending = (id: string) => myRequests.some(b => b.spaceId === id && b.startsAt.slice(0, 10) <= endsAt && b.endsAt.slice(0, 10) >= startsAt);
   const available = (id: string) => calendar !== null && validDates && !calendar.some(b => b.spaceId === id && b.startsAt.slice(0, 10) <= endsAt && b.endsAt.slice(0, 10) >= startsAt);
   function select(id: string) { setSelected(id); setOfferId(''); setActivity(''); setMessage(''); }
+  async function download() {
+    if (!data || !accountId) return;
+    setBusy(true);
+    try {
+      await saveSnapshot({ key: snapshotKey(accountId, storeId, 'published'), accountId, storeId, name: data.name, kind: 'published', at: new Date().toISOString(), layout: data.layout, spaces: data.spaces, zones: [], revision: 0, saved: '' });
+      setMessage(t('offline.downloaded'));
+    } catch { setMessage(t('offline.storageError')); }
+    finally { setBusy(false); }
+  }
   async function reserve(e: React.FormEvent) {
-    e.preventDefault(); if (!space || !offer || busy) return;
+    e.preventDefault(); if (!space || !offer || busy || !online) return;
     setBusy(true); setMessage('');
     try {
       const res = await fetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spaceId: space.id, offerId: offer.id, startsAt, endsAt, proposedDailyRate: offer.pricePerDay, activityType: activity, notes: notes.trim() || undefined }) });
@@ -89,9 +103,11 @@ export function StoreExplorer({ stores }: { stores: Array<{ id: string; name: st
       <div><Label htmlFor="explore-start">{t('startsAt')}</Label><Input id="explore-start" type="date" min={new Date().toISOString().slice(0, 10)} value={startsAt} onChange={e => setStartsAt(e.target.value)} /></div>
       <div><Label htmlFor="explore-end">{t('endsAt')}</Label><Input id="explore-end" type="date" min={startsAt} value={endsAt} onChange={e => setEndsAt(e.target.value)} /></div>
     </Card>
+    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!data || !accountId || busy || !online} onClick={() => void download()}>{t('offline.download')}</Button><Button asChild variant="outline"><a href="/offline/plans">{t('offline.title')}</a></Button></div>
+    {!online && <p role="status" className="rounded-md bg-muted p-3">{t('offline.limits')}</p>}
     {message && <p role="status" className="bg-muted p-3 rounded-md">{message}</p>}
     {data && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-      <Card className="p-3"><div className="flex flex-wrap gap-2 mb-3"><Button variant="outline" onClick={() => setView(view === '2d' ? '3d' : '2d')}>{t(view === '2d' ? '3d' : '2d')}</Button>{(['iso', 'top', 'front'] as const).map(p => <Button key={p} variant="outline" onClick={() => setPreset(p)}>{t(p)}</Button>)}</div><div className="relative h-[540px] rounded-md overflow-hidden">{view === '2d' ? <svg role="img" aria-label={t('plan')} viewBox={`${-data.layout.width / 2 - 1} ${-data.layout.depth / 2 - 1} ${data.layout.width + 2} ${data.layout.depth + 2}`} className="w-full h-full bg-background">{data.layout.objects.map(o => <g key={o.id} transform={`translate(${o.x} ${o.z}) rotate(${-o.rotation * 180 / Math.PI})`} onClick={() => select(o.id)}><rect x={-o.width / 2} y={-o.depth / 2} width={o.width} height={o.depth} className={selected === o.id ? 'fill-primary/40 stroke-primary' : 'fill-muted stroke-foreground'} strokeWidth="0.05" />{o.linkedSpaceId && <text textAnchor="middle" fontSize="0.4" className="fill-foreground">{o.name}</text>}</g>)}</svg> : <Canvas spaceStates={Object.fromEntries(data.spaces.map(s => [s.id, calendar === null || !validDates || s.status !== 'ACTIVE' || !data.offers.some(o => o.spaceId === s.id) ? 'unavailable' : !available(s.id) ? 'reserved' : pending(s.id) ? 'pending' : 'available']))} plan={toFloorPlan(data.layout)} layout={data.layout} stands={[]} selectedStandId={selected} onSelectStand={select} drawMode={false} onPlaceStand={() => {}} cameraPreset={preset} />}</div><p className="text-sm text-muted-foreground mt-3">{t('availabilityHint')}</p></Card>
+      <Card className="p-3"><div className="flex flex-wrap gap-2 mb-3"><Button variant="outline" onClick={() => setView(view === '2d' ? '3d' : '2d')}>{t(view === '2d' ? '3d' : '2d')}</Button>{(['iso', 'top', 'front'] as const).map(p => <Button key={p} variant="outline" onClick={() => setPreset(p)}>{t(p)}</Button>)}</div><div className="relative h-[min(60dvh,540px)] min-h-72 rounded-md overflow-hidden">{view === '2d' ? <PlanDrawing layout={data.layout} selected={selected} onSelect={select} /> : <Canvas spaceStates={Object.fromEntries(data.spaces.map(s => [s.id, calendar === null || !validDates || s.status !== 'ACTIVE' || !data.offers.some(o => o.spaceId === s.id) ? 'unavailable' : !available(s.id) ? 'reserved' : pending(s.id) ? 'pending' : 'available']))} plan={toFloorPlan(data.layout)} layout={data.layout} stands={[]} selectedStandId={selected} onSelectStand={select} drawMode={false} onPlaceStand={() => {}} cameraPreset={preset} />}</div><p className="text-sm text-muted-foreground mt-3">{t('availabilityHint')}</p></Card>
       <Card className="p-4 space-y-4"><h2 className="font-semibold">{data.name}</h2>
         {data.layout.objects.filter(o => o.linkedSpaceId).map(o => { const s = data.spaces.find(s => s.id === o.linkedSpaceId); const status = !s || calendar === null || !validDates || s.status !== 'ACTIVE' || !data.offers.some(f => f.spaceId === s.id) ? 'unavailable' : !available(s.id) ? 'reserved' : pending(s.id) ? 'pending' : 'available'; return <Button key={o.id} variant={selected === o.id ? 'default' : 'outline'} className="w-full h-auto min-h-11 flex justify-between gap-3 text-wrap" onClick={() => select(o.id)}><span>{o.name}</span><span className="text-xs">{t(status)}</span></Button>; })}
         {space && selectedObject && <form onSubmit={reserve} className="space-y-3 border-t border-border pt-3"><h3 className="font-semibold">{space.name}</h3><p>{selectedObject.width.toFixed(2)} × {selectedObject.depth.toFixed(2)} m · {space.surfaceArea} m²</p><p>{t('capacity', { count: space.agentCapacity })}</p><p>{space.equipmentProvided.join(', ')}</p>
@@ -99,7 +115,7 @@ export function StoreExplorer({ stores }: { stores: Array<{ id: string; name: st
           {offer && <><p className="text-sm">{t('offerDuration', { min: offer.minDurationDays, max: offer.maxDurationDays ?? t('unbounded') })}</p><p className="text-sm">{offer.restrictions.join(', ')}</p><p className="font-semibold">{t('total', { days, price: (days * offer.pricePerDay).toFixed(3) })}</p></>}
           <Label htmlFor="explore-activity">{t('activity')}</Label><select id="explore-activity" className="min-h-11 w-full border border-input rounded-sm bg-card" required value={activity} onChange={e => setActivity(e.target.value)}><option value="">{t('select')}</option>{space.allowedActivities.map(a => <option key={a} value={a}>{t(`activities.${a}`)}</option>)}</select>
           <Label htmlFor="explore-notes">{t('notes')}</Label><Input id="explore-notes" value={notes} maxLength={500} onChange={e => setNotes(e.target.value)} />
-          <Button type="submit" disabled={busy || !offer || !activity || !days || !available(space.id) || pending(space.id) || space.status !== 'ACTIVE' || days < (offer?.minDurationDays ?? 1) || !!offer?.maxDurationDays && days > offer.maxDurationDays} className="w-full">{t('request')}</Button>
+          <Button type="submit" disabled={!online || busy || !offer || !activity || !days || !available(space.id) || pending(space.id) || space.status !== 'ACTIVE' || days < (offer?.minDurationDays ?? 1) || !!offer?.maxDurationDays && days > offer.maxDurationDays} className="w-full">{t('request')}</Button>
         </form>}
       </Card>
     </div>}
