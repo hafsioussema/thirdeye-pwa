@@ -160,6 +160,15 @@ export const offlineCache = {
   },
 };
 
+/**
+ * Asks the service worker to download the agent pages readable offline (it does so at most every 30 seconds), so they
+ * are ready even when the agent only moved between them through the menu. No-op without a worker (dev, old browser).
+ */
+export function saveOfflinePages(): void {
+  if (typeof window === "undefined" || !("serviceWorker" in navigator) || !navigator.onLine) return;
+  // `ready` waits for the worker on the very first visit (it never resolves in dev, where no worker is registered).
+  void navigator.serviceWorker.ready.then((r) => r.active?.postMessage({ type: "save-offline-pages" })).catch(() => {});
+}
 
 /**
  * Logout on this device: forgets everything kept for offline use (the agent pages the service worker saved, and this

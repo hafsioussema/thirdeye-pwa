@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
-import { clearOfflineData } from "@/lib/offline/cache";
+import { clearOfflineData, saveOfflinePages } from "@/lib/offline/cache";
 import { cn } from "@/lib/utils";
 
 
@@ -59,6 +59,11 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
       window.clearInterval(interval);
     };
   }, [loadNotifications]);
+
+  // A field agent may lose the network on the road: keep their offers, applications and profile readable offline.
+  React.useEffect(() => {
+    if (user.role === "SALES_PROMOTER") saveOfflinePages();
+  }, [user.role, pathname]);
 
   async function logout() {
     await api("/api/auth/logout", { method: "POST" });

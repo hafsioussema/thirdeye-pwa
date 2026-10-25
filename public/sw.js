@@ -5,7 +5,7 @@
 // - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
 //   "clear-user-data"), so private data never outlives the session on a shared phone.
 // Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
-const VERSION = "v11";
+const VERSION = "v12";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const PAGES_CACHE = `thirdeye-pages-${VERSION}`;
@@ -46,10 +46,35 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// Logout: the saved agent pages hold that user's data.
+// Bumped at logout: a save still in flight when the user logs out must not put their page back.
+let generation = 0;
+let lastRefresh = 0;
+
 self.addEventListener("message", (event) => {
-  if (event.data && event.data.type === "clear-user-data") event.waitUntil(caches.delete(PAGES_CACHE));
+  const type = event.data && event.data.type;
+  // Logout: the saved agent pages hold that user's data.
+  if (type === "clear-user-data") {
+    generation++;
+    lastRefresh = 0;
+    event.waitUntil(caches.delete(PAGES_CACHE));
+  }
+  // An agent's page is open: download the agent pages. In-app links fetch data only (no page navigation goes through
+  // the fetch handler below), so without this a page the agent only reached through the menu would not be saved.
+  if (type === "save-offline-pages" && Date.now() - lastRefresh > 30_000) {
+    lastRefresh = Date.now();
+    event.waitUntil(refreshOfflinePages());
+  }
 });
+
+async function refreshOfflinePages() {
+  await Promise.all(
+    OFFLINE_PAGES.map(async (path) => {
+      const res = await fetch(path, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+      // A redirect means signed out or another role (e.g. to /connexion): nothing to keep.
+      if (res && res.ok && !res.redirected) await savePage(path, res);
+    }),
+  );
+}
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
@@ -105,7 +130,9 @@ self.addEventListener("fetch", (event) => {
 
 /** Keeps the page and the build files it needs (scripts, styles, fonts), so it also renders offline the first time. */
 async function savePage(path, res) {
+  const startedAt = generation;
   const html = await res.clone().text();
+  if (startedAt !== generation) return; // logged out meanwhile
   const pages = await caches.open(PAGES_CACHE);
   await pages.put(path, res);
   const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])].filter(isImmutable);
