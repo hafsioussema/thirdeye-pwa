@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
@@ -83,20 +83,28 @@ function ApplicationCard({ application, onShortlist, onAccept, onReject, process
     await onShortlist(application.id);
   }
 
-  async function handleAccept() {
-    if (window.confirm(t("offerApplications.confirmAccept"))) {
-      await onAccept(application.id);
-    }
-  }
+  // Accept and reject ask first, in the middle of the screen (not the browser's own confirm box at the top).
+  const [confirming, setConfirming] = React.useState<"accept" | "reject" | null>(null);
 
-  async function handleReject() {
-    if (window.confirm(t("offerApplications.confirmReject"))) {
-      await onReject(application.id);
-    }
+  async function confirmAction() {
+    const action = confirming;
+    setConfirming(null);
+    if (action === "accept") await onAccept(application.id);
+    if (action === "reject") await onReject(application.id);
   }
 
   return (
     <div className="rounded-lg border border-border bg-card">
+      {confirming && (
+        <CenteredNotice
+          tone={confirming === "accept" ? "success" : "danger"}
+          message={t(confirming === "accept" ? "offerApplications.confirmAccept" : "offerApplications.confirmReject")}
+          okLabel={t(`offerApplications.actions.${confirming}`)}
+          onClose={confirmAction}
+          cancelLabel={t("offerApplications.cancel")}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
       <button type="button" onClick={() => setExpanded(!expanded)} className="w-full p-5 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring">
         <div className="mb-2 flex flex-wrap items-start justify-between gap-3">
           <div className="flex-1">
@@ -177,12 +185,12 @@ function ApplicationCard({ application, onShortlist, onAccept, onReject, process
               </Button>
             )}
             {canAccept && (
-              <Button onClick={handleAccept} disabled={processing} className="bg-success hover:bg-success/90">
+              <Button onClick={() => setConfirming("accept")} disabled={processing} className="bg-success hover:bg-success/90">
                 {t("offerApplications.actions.accept")}
               </Button>
             )}
             {canReject && (
-              <Button onClick={handleReject} disabled={processing} variant="outline" className="text-danger hover:bg-danger-soft">
+              <Button onClick={() => setConfirming("reject")} disabled={processing} variant="outline" className="text-danger hover:bg-danger-soft">
                 {t("offerApplications.actions.reject")}
               </Button>
             )}
@@ -355,17 +363,8 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
         </div>
       )}
 
-      {successMessage && (
-        <div className="mb-4 rounded-lg border border-success bg-success-soft p-4 text-success">
-          <p>{successMessage}</p>
-        </div>
-      )}
-
-      {error && (
-        <div className="mb-4 rounded-lg border border-danger bg-danger-soft p-4 text-danger">
-          <p>{error}</p>
-        </div>
-      )}
+      {successMessage && <CenteredNotice tone="success" message={successMessage} okLabel={t("offerApplications.ok")} onClose={() => setSuccessMessage(null)} />}
+      {error && <CenteredNotice tone="danger" message={error} okLabel={t("offerApplications.ok")} onClose={() => setError(null)} />}
 
       {applications.length === 0 ? (
         <div className="rounded-lg border border-border bg-card p-8 text-center">
@@ -388,6 +387,59 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Message in the middle of the screen, where the PM is looking, instead of above a list they may have scrolled past.
+ * Without `onCancel` it reports a result (OK, Esc or a click outside closes it). With `onCancel` it asks a question:
+ * the main button confirms, Cancel, Esc or a click outside cancel.
+ */
+function CenteredNotice({ tone, message, okLabel, onClose, cancelLabel, onCancel }: {
+  tone: "success" | "danger";
+  message: string;
+  okLabel: string;
+  onClose: () => void;
+  cancelLabel?: string;
+  onCancel?: () => void;
+}) {
+  const ok = React.useRef<HTMLButtonElement>(null);
+  const dismiss = onCancel ?? onClose;
+  React.useEffect(() => {
+    ok.current?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && dismiss();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [dismiss]);
+  const Icon = tone === "success" ? CheckCircle2 : CircleAlert;
+  const asking = Boolean(onCancel);
+  return (
+    <div className="fixed inset-0 z-40 grid place-items-center bg-background/60 p-4 motion-safe:animate-in motion-safe:fade-in-0" onClick={dismiss}>
+      <div
+        role={asking ? "alertdialog" : tone === "danger" ? "alert" : "status"}
+        aria-modal={asking || undefined}
+        aria-live={asking ? undefined : tone === "danger" ? "assertive" : "polite"}
+        aria-label={asking ? message : undefined}
+        onClick={(e) => e.stopPropagation()}
+        className={`grid w-full max-w-md justify-items-center gap-4 rounded-lg border bg-card p-6 text-center shadow-[var(--shadow-float)] ${tone === "success" ? "border-success" : "border-danger"}`}
+      >
+        <Icon className={`size-10 ${tone === "success" ? "text-success" : "text-danger"}`} aria-hidden="true" />
+        <p className="text-base">{message}</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          {asking && (
+            <Button onClick={onCancel} variant="outline" className="min-w-28">{cancelLabel}</Button>
+          )}
+          <Button
+            ref={ok}
+            onClick={onClose}
+            variant={asking && tone === "danger" ? "destructive" : "default"}
+            className={`min-w-28 ${asking && tone === "success" ? "bg-success hover:bg-success/90" : ""}`}
+          >
+            {okLabel}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

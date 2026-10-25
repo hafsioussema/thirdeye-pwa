@@ -1114,7 +1114,9 @@
           "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, already booked: {busy}.",
           "acceptedNoDays": "Applicant accepted. They are already booked on every remaining day ({busy}): add them to your team when they are free."
         },
-        "back": "Back to my offers"
+        "back": "Back to my offers",
+        "ok": "OK",
+        "cancel": "Cancel"
       },
       "status": {
         "APPLIED": "Applied",
