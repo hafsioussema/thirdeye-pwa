@@ -341,27 +341,48 @@ export function OrderView({ order }: { order: Order }) {
   );
 }
 
-type PickResult = { order: Order; picked: string[]; removed: string[]; refused: { code: string; reason: string }[]; alreadyApplied: boolean };
+type Refusal = { code: string; reason: string; status?: string; place?: string };
+type PickResult = { order: Order; picked: string[]; removed: string[]; refused: Refusal[]; alreadyApplied: boolean };
+type LogEntry = { code: string; ok: boolean; text: string; at: number; here?: boolean };
 
-/** Picking in the depot: scan the pieces; the screen says at once whether each one was taken, and what is left. */
+/**
+ * Picking in the depot: scan the pieces; the screen says at once whether each one was taken, and what is left. A piece
+ * recorded elsewhere (its arrival was never scanned) can be taken anyway: "it is here" puts it back in the depot first.
+ * One line per code: a label kept in front of the camera does not fill the list.
+ */
 export function PickView({ order: initial }: { order: Order }) {
   const t = useTranslations("App.logistics");
   const toast = useToast();
   const [order, setOrder] = React.useState(initial);
-  const [log, setLog] = React.useState<{ code: string; ok: boolean; text: string }[]>([]);
+  const [log, setLog] = React.useState<LogEntry[]>([]);
+  const logRef = React.useRef(log);
+  React.useEffect(() => { logRef.current = log; }, [log]);
 
-  const onCode = React.useCallback(async (code: string, { beep }: { beep: Beep }) => {
-    const r = await api<PickResult>(`/api/logistics/orders/${initial.id}/pick`, { method: "POST", body: { codes: [code], batchId: crypto.randomUUID() } });
+  const say = React.useCallback((e: Omit<LogEntry, "at">) => setLog((l) => [{ ...e, at: Date.now() }, ...l.filter((x) => x.code !== e.code)].slice(0, 30)), []);
+  const why = React.useCallback((r: Refusal) => (r.reason === "wrong_place" && r.status
+    ? t("orders.pick.recorded", { where: [t(`status.${r.status}`), r.place].filter(Boolean).join(" · ") })
+    : t(`orders.pick.refused.${r.reason}`)), [t]);
+
+  const send = React.useCallback(async (code: string, here: boolean, beep?: Beep) => {
+    const r = await api<PickResult>(`/api/logistics/orders/${initial.id}/pick`, { method: "POST", body: { codes: [code], batchId: crypto.randomUUID(), ...(here && { here: true }) } });
     if (!r.ok) {
-      beep("unknown");
+      beep?.("unknown");
       return toast({ tone: "error", text: t("orders.pick.error") });
     }
     const refused = r.data.refused[0];
-    beep(refused ? "unknown" : "ok");
+    beep?.(refused ? "unknown" : "ok");
     setOrder(r.data.order);
-    setLog((l) => [{ code, ok: !refused, text: refused ? t(`orders.pick.refused.${refused.reason}`) : t("orders.pick.added", { code }) }, ...l].slice(0, 30));
+    say(refused
+      ? { code, ok: false, text: why(refused), here: refused.reason === "wrong_place" }
+      : { code, ok: true, text: here ? t("orders.pick.movedHere", { code }) : t("orders.pick.added", { code }) });
     if (!refused && r.data.order.status === "ready") toast({ text: t("orders.pick.ready") });
-  }, [initial.id, t, toast]);
+  }, [initial.id, say, t, toast, why]);
+
+  const onCode = React.useCallback((code: string, { beep }: { beep: Beep }) => {
+    const last = logRef.current.find((e) => e.code === code);
+    if (last && (last.ok || Date.now() - last.at < 8000)) return; // already done, or just refused: no need to ask again
+    void send(code, false, beep);
+  }, [send]);
 
   const left = order.lines.filter((l) => l.picked < l.quantity);
   return (
@@ -388,9 +409,10 @@ export function PickView({ order: initial }: { order: Order }) {
           )}
           {log.length > 0 && (
             <ul className="grid gap-1.5" aria-live="polite">
-              {log.map((e, i) => (
-                <li key={`${e.code}-${i}`} className={cn("flex items-center gap-2 rounded-md px-3 py-1.5 text-sm", e.ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
-                  <span className="font-mono tracking-wider">{e.code}</span><span>{e.text}</span>
+              {log.map((e) => (
+                <li key={e.code} className={cn("grid gap-2 rounded-md px-3 py-2 text-sm", e.ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
+                  <span className="flex flex-wrap items-baseline gap-x-2"><span className="font-mono tracking-wider">{e.code}</span><span>{e.text}</span></span>
+                  {e.here && <Button size="sm" variant="outline" className="justify-self-start bg-card text-foreground" onClick={() => void send(e.code, true)}>{t("orders.pick.here")}</Button>}
                 </li>
               ))}
             </ul>

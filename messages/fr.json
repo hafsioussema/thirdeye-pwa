@@ -802,7 +802,10 @@
             "taken": "Déjà prise par une autre commande",
             "not_needed": "Pas demandée, ou déjà en nombre"
           },
-          "error": "Impossible d'enregistrer ce scan. Réessayez."
+          "error": "Impossible d'enregistrer ce scan. Réessayez.",
+          "recorded": "Enregistrée ailleurs : {where}",
+          "here": "Elle est ici : l'ajouter",
+          "movedHere": "{code} remise au dépôt et ajoutée"
         }
       },
       "tours": {

@@ -6,10 +6,10 @@ import { Asset as AssetModel } from '@/models/Asset';
 import { LogisticsOrder, type LogisticsOrderDoc } from '@/models/LogisticsOrder';
 import { LogisticsPlace, type LogisticsPlaceDoc } from '@/models/LogisticsPlace';
 import { LogisticsTour } from '@/models/LogisticsTour';
-import { NOT_FOUND, scopeFor, toAssets } from './assets';
+import { moveAssets, NOT_FOUND, scopeFor, toAssets } from './assets';
 import { newCode } from './codes';
 import { ACTIVE_ORDER, PICK_REFUSALS, type Order, type OrderStatus } from './delivery-schemas';
-import type { AssetCategory, PlaceKind } from './schemas';
+import type { AssetCategory, AssetStatus, PlaceKind } from './schemas';
 import { linkToken } from './tokens';
 
 /**
@@ -184,18 +184,28 @@ export async function updateOrder(
 /**
  * Picking by scan: each code must be one of the caller's pieces, in the order's depot, not retired, not held by another
  * active order, and of a category the order still needs. `remove` puts pieces back. A scan session (batchId) sent twice
- * changes nothing. Refusals come back with their reason, the rest is applied.
+ * changes nothing. Refusals come back with their reason (and, for a piece recorded elsewhere, where), the rest is applied.
+ * `here`: the person has the piece in hand in the depot although it is recorded elsewhere (its arrival was never
+ * scanned): it is moved to the depot first, with a history line saying so, then picked.
  */
-export async function pickAssets(company: Principal, id: string, b: { codes: string[]; batchId: string; remove?: boolean }) {
+export async function pickAssets(company: Principal, id: string, b: { codes: string[]; batchId: string; remove?: boolean; here?: boolean }) {
   const order = await findOrder(company, id);
   if (order.pickBatches.includes(b.batchId)) return { order: await getOrder(company, id), picked: [], removed: [], refused: [], alreadyApplied: true };
   if (!['confirmed', 'preparing', 'ready'].includes(order.status)) throw new HttpError(409, 'This order is not being prepared', 'ORDER_NOT_PREPARING');
 
   const codes = [...new Set(b.codes)];
+  if (b.here && !b.remove) {
+    const found = await AssetModel.find({ $and: [scopeFor(company), { code: { $in: codes }, retiredAt: null, $or: [{ status: { $ne: 'depot' } }, { placeId: { $ne: order.depotId } }] }] }, { code: 1 }).lean();
+    // Never one that another order holds (on its way to another store): that one stays refused as "taken".
+    const busy = new Set((await LogisticsOrder.find({ $and: [scopeFor(company), { _id: { $ne: order._id }, status: { $in: ACTIVE_ORDER }, picked: { $in: found.map((a) => a._id) } }] }, { picked: 1 }).lean()).flatMap((o) => o.picked.map(String)));
+    const away = found.filter((a) => !busy.has(String(a._id)));
+    if (away.length) await moveAssets(company, { batchId: `${b.batchId}:here`, codes: away.map((a) => a.code), to: { status: 'depot', placeId: String(order.depotId) }, note: `Trouvée au dépôt en préparant ${order.number}` });
+  }
   const assets = await AssetModel.find({ $and: [scopeFor(company), { code: { $in: codes } }] }).lean();
   const byCode = new Map(assets.map((a) => [a.code, a]));
   const pickedNow = new Set(order.picked.map(String));
-  const refused: { code: string; reason: (typeof PICK_REFUSALS)[number] }[] = [];
+  const refused: { code: string; reason: (typeof PICK_REFUSALS)[number]; status?: AssetStatus; place?: string }[] = [];
+  const placeNames = new Map((await LogisticsPlace.find({ _id: { $in: assets.flatMap((a) => a.placeId ?? []) } }, { name: 1 }).lean()).map((p) => [String(p._id), p.name]));
   const picked: string[] = [];
   const removed: string[] = [];
 
@@ -217,8 +227,11 @@ export async function pickAssets(company: Principal, id: string, b: { codes: str
       if (!a) { refused.push({ code, reason: 'not_found' }); continue; }
       if (pickedNow.has(String(a._id))) continue; // already in this order: nothing to do
       if (a.retiredAt) { refused.push({ code, reason: 'retired' }); continue; }
-      if (a.status !== 'depot' || String(a.placeId) !== String(order.depotId)) { refused.push({ code, reason: 'wrong_place' }); continue; }
       if (held.has(String(a._id))) { refused.push({ code, reason: 'taken' }); continue; }
+      if (a.status !== 'depot' || String(a.placeId) !== String(order.depotId)) {
+        refused.push({ code, reason: 'wrong_place', status: a.status, ...(a.placeId && placeNames.has(String(a.placeId)) && { place: placeNames.get(String(a.placeId)) }) });
+        continue;
+      }
       const wanted = order.lines.find((l) => l.category === a.category)?.quantity ?? 0;
       if ((count.get(a.category) ?? 0) >= wanted) { refused.push({ code, reason: 'not_needed' }); continue; }
       count.set(a.category, (count.get(a.category) ?? 0) + 1);

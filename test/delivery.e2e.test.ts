@@ -181,6 +181,29 @@ describe('delivery: orders and picking', () => {
   });
 });
 
+describe('delivery: a piece recorded elsewhere', () => {
+  it('says where it is recorded, and "it is here" moves it to the depot then picks it, never one another order holds', async () => {
+    const s = await stocked();
+    const o = (await addOrder(s.b, { siteId: s.far.id, depotId: s.depot.id, from: today, to: today, lines: [{ category: 'rollup', quantity: 2 }] })).body;
+    await editOrder(s.b, o.id, { status: 'confirmed' });
+    // A roll-up left at the site (its return was never scanned).
+    const other = (await addOrder(s.b, { siteId: s.near.id, depotId: s.depot.id, from: today, to: today, lines: [{ category: 'rollup', quantity: 1 }] })).body;
+    await editOrder(s.b, other.id, { status: 'confirmed' });
+    await pick(s.b, other.id, { codes: [s.rollups[1]], batchId: uuid(20) });
+    await AssetEvent.deleteMany({}); // history does not matter here
+    await Asset.updateMany({ code: { $in: [s.rollups[0], s.rollups[1]] } }, { $set: { status: 'site', placeId: new mongoose.Types.ObjectId(s.near.id) } });
+
+    const refused = await pick(s.b, o.id, { codes: [s.rollups[0]], batchId: uuid(21) });
+    expect(refused.body.refused).toEqual([{ code: s.rollups[0], reason: 'wrong_place', status: 'site', place: 'Géant Tunis' }]);
+
+    const here = await pick(s.b, o.id, { codes: [s.rollups[0], s.rollups[1]], batchId: uuid(22), here: true });
+    expect(here.body.picked).toEqual([s.rollups[0]]);
+    expect(here.body.refused).toEqual([{ code: s.rollups[1], reason: 'taken' }]);
+    expect((await passport(s.b, s.rollups[0])).body.asset).toMatchObject({ status: 'depot', place: { id: s.depot.id } });
+    expect((await passport(s.b, s.rollups[1])).body.asset.status).toBe('site'); // held by the other order: untouched
+  });
+});
+
 describe('delivery: runs and the driver link', () => {
   it('orders the stops to drive the least, starts from the driver link, follows the driver', async () => {
     const r = await readyOrder();

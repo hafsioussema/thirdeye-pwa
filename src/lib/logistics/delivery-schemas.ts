@@ -53,6 +53,7 @@ export const pickBody = z.strictObject({
   codes: z.array(code).min(1).max(200),
   batchId: batchId.describe('Chosen by the scanner; sending the same one again changes nothing'),
   remove: z.boolean().optional().describe('true: put these pieces back (not part of the order any more)'),
+  here: z.boolean().optional().describe('true: the pieces are physically in the depot although recorded elsewhere: move them there first, then pick them'),
 });
 
 // ---- Tours ----
@@ -145,7 +146,12 @@ export const pickResponse = z.object({
   order: orderResponse,
   picked: z.array(z.string()),
   removed: z.array(z.string()),
-  refused: z.array(z.object({ code: z.string(), reason: z.enum(PICK_REFUSALS) })),
+  refused: z.array(z.object({
+    code: z.string(),
+    reason: z.enum(PICK_REFUSALS),
+    status: z.enum(ASSET_STATUSES).optional().describe('wrong_place: where the piece is recorded'),
+    place: z.string().optional().describe('wrong_place: the name of that place, if any'),
+  })),
   alreadyApplied: z.boolean(),
 });
 

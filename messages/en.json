@@ -1061,7 +1061,10 @@
             "taken": "Already taken by another order",
             "not_needed": "Not asked for, or already enough"
           },
-          "error": "Could not save this scan. Try again."
+          "error": "Could not save this scan. Try again.",
+          "recorded": "Recorded elsewhere: {where}",
+          "here": "It is here: add it",
+          "movedHere": "{code} put back in the depot and added"
         }
       },
       "tours": {
