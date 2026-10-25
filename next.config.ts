@@ -17,6 +17,9 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   allowedDevOrigins: devOrigins,
+  experimental: {
+    agentUpgrade: "security", // dev overlay nudges only for security releases (`next upgrade --agent=security`)
+  },
   async headers() {
     return [
       {
