@@ -11,6 +11,7 @@ export interface Reply {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   body: any;
   setCookies: string[];
+  headers: Headers;
 }
 
 /** A browser stand-in: keeps a cookie jar and calls route handlers directly (no HTTP server needed). */
@@ -47,7 +48,7 @@ export class Client {
       else this.jar[name] = value;
     }
     const text = await res.text();
-    return { status: res.status, body: text ? tryJson(text) : null, setCookies };
+    return { status: res.status, body: text ? tryJson(text) : null, setCookies, headers: res.headers };
   }
 }
 

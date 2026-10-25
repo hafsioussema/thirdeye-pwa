@@ -44,6 +44,9 @@ function load() {
     contractOwnerKey: process.env.CONTRACT_OWNER_PRIVATE_KEY || undefined,
     // Sample marketplace only: a test wallet that signs for the sample hypermarkets. Never a real wallet.
     sampleHypermarketKey: process.env.SAMPLE_HYPERMARKET_PRIVATE_KEY || undefined,
+    // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
+    // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
+    blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,
   };
 }
 

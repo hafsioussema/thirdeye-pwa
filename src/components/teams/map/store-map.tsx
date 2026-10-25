@@ -14,8 +14,7 @@ import { initials } from "../format";
 import { currentStyle, foldAttribution, hasWebGL, prepareMapLibre } from "./maplibre";
 import type { Google3D, PhotoAccess, PhotoStore } from "./google-3d";
 import { type SignLayer, signLayer } from "./sign-layer";
-import type { FloorSpot } from "@/lib/teams/schemas";
-import { type Stand, type StorePlan, spotAt, storePlan } from "./store-floor";
+import { type Stand, type StorePlan, storePlan } from "./store-floor";
 import { storeShape } from "./store-kit";
 
 export type MapLayer = "map" | "satellite" | "photo";
@@ -72,8 +71,10 @@ export type StoreMapProps = {
   standText: (s: Stand) => string;
   /** Placing a stand: a pin stays in the middle of the map, the PM moves the map under it. */
   placing: boolean;
-  /** Where that pin is on the plan after each move; null when it is outside the store. */
-  onAim: (spot: FloorSpot | null) => void;
+  /** Where that pin is after each move, [lng, lat]. */
+  onAim: (at: [number, number]) => void;
+  /** Where the stand will go instead, when the pin is on a spot a stand can't take (placement.ts): a dashed ring. */
+  snap?: [number, number] | null;
   /** Walking in: the camera dives to the shop entrance, then `onEntered` opens the walk-through. */
   entering: boolean;
   onEntered: () => void;
@@ -212,7 +213,10 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
     source: "te-stores",
     paint: {
       "fill-extrusion-color": [
-        "match", ["get", "part"],
+        "case",
+        // A stand made from a model: its brand's colour.
+        ["all", ["match", ["get", "part"], ["stand", "empty"], true, false], ["!=", ["coalesce", ["get", "colour"], ""], ""]], ["to-color", ["get", "colour"]],
+        ["match", ["get", "part"],
         ["sign", "panel", "stand"], brand,
         "floor", c.floor,
         ["wall", "cap"], c.cap,
@@ -224,7 +228,7 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
         "parking", c.parking,
         "bay", c.bay,
         "pole", c.pole,
-        c.hall,
+        c.hall],
       ],
       "fill-extrusion-base": ["get", "base"],
       "fill-extrusion-height": ["get", "height"],
@@ -237,6 +241,10 @@ function addLayers(map: MapLibreMap, stores: MapStore[], selected: string | null
 /** Lucide's "triangle-alert" (ISC licence), for markers built outside React. */
 const WARNING_ICON =
   '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>';
+
+/** Lucide's "store" (ISC licence): a catalog store nobody works at that day. */
+const STORE_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4"/><path d="M2 7h20"/><path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7"/></svg>';
 
 /** A small pin for the guide: where a cover candidate works, or "You". Not focusable: the panel lists the same. */
 function guidePin(pin: MapGuide["pins"][number]) {
@@ -355,11 +363,11 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
     faces.append(more);
   }
   if (!s.members.length) {
-    // Nobody there that day: a warning sign instead of faces (the caption and the label say it in words).
+    // Nobody there that day: a warning sign for a gap, a store sign for a catalog store (the caption says it in words).
     const sign = document.createElement("span");
     sign.setAttribute("aria-hidden", "true");
-    sign.className = "grid size-8 place-items-center rounded-pill bg-card text-warning";
-    sign.innerHTML = WARNING_ICON;
+    sign.className = cn("grid size-8 place-items-center rounded-pill bg-card", s.uncovered ? "text-warning" : "text-muted-foreground");
+    sign.innerHTML = s.uncovered ? WARNING_ICON : STORE_ICON;
     faces.append(sign);
   }
   button.append(faces);
@@ -370,7 +378,7 @@ function markerElement(s: MapStore, index: number, label: string, text: string, 
     badge.textContent = String(stop);
     button.append(badge);
   }
-  if (live && !s.uncovered) {
+  if (live && !s.uncovered && s.members.length) {
     // "Live" dot: the ping is transform/opacity only and stops with reduced motion.
     const dot = document.createElement("span");
     dot.setAttribute("aria-hidden", "true");
@@ -442,7 +450,7 @@ function standElement(s: Stand, index: number, label: string, text: string, live
 }
 
 /** The real 3D map (MapLibre + OpenFreeMap). Loaded only on the Team map screen. */
-export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText, placing, onAim, entering, onEntered }: StoreMapProps) {
+export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, live, layer, photo, onCredits, onPhotoFailed, label, stopTourLabel, guide, markerLabel, markerText, inside, stand, onStand, standLabel, standText, placing, onAim, snap = null, entering, onEntered }: StoreMapProps) {
   const satellite = layer === "satellite";
   const container = React.useRef<HTMLDivElement>(null);
   const map = React.useRef<MapLibreMap | null>(null);
@@ -816,27 +824,44 @@ export function StoreMap({ stores, selected, onSelect, onUnavailable, fitNonce, 
     const tag = stands.current.get(latest.current.stand ?? "")?.getElement(); // the stand being placed: the pin shows it
     if (tag) tag.hidden = true;
     const follow = () => pin.setLngLat(m.getCenter());
-    const aim = () => latest.current.onAim(spotAt(current, m.getCenter().toArray() as [number, number]));
+    const aim = () => latest.current.onAim(m.getCenter().toArray() as [number, number]);
     const tap = (e: { lngLat: { lng: number; lat: number } }) => m.easeTo({ center: [e.lngLat.lng, e.lngLat.lat], duration: reducedMotion() ? 0 : 300 });
     m.getCanvasContainer().classList.add("te-placing");
     // Start on the stand, close up; the pin is the middle of the part of the map the phone sheet leaves visible.
     const sheet = hasSheet() ? Math.round(m.getContainer().clientHeight * 0.45) : 0;
     const from = latest.current.plan?.stands.find((x) => x.key === latest.current.stand)?.at ?? m.getCenter();
     m.easeTo({ center: from, zoom: Math.max(m.getZoom(), 19), padding: { ...NO_PADDING, bottom: sheet }, duration: reducedMotion() ? 0 : 800 });
+    // A phone turned or a window resized while placing: keep the pin above the sheet, where the PM can see it.
+    const resize = () => m.easeTo({ padding: { ...NO_PADDING, bottom: hasSheet() ? Math.round(m.getContainer().clientHeight * 0.45) : 0 }, duration: 0 });
     follow();
     aim();
     m.on("move", follow);
     m.on("moveend", aim);
     m.on("click", tap);
+    m.on("resize", resize);
     return () => {
       m.off("move", follow);
       m.off("moveend", aim);
       m.off("click", tap);
+      m.off("resize", resize);
       m.getCanvasContainer().classList.remove("te-placing");
       if (tag) tag.hidden = false;
       pin.remove();
     };
   }, [placing, ready, current]);
+
+  // The free spot the stand goes to when the pin is somewhere it can't stand: a dashed ring, so the PM sees it first.
+  React.useEffect(() => {
+    const m = map.current;
+    if (!m || !ready || !placing || !snap) return;
+    const el = document.createElement("div");
+    el.setAttribute("aria-hidden", "true");
+    el.className = "pointer-events-none size-10 rounded-full border-[3px] border-dashed border-primary bg-primary/15";
+    const ring = new Marker({ element: el, anchor: "center" }).setLngLat(snap).addTo(m);
+    return () => {
+      ring.remove();
+    };
+  }, [placing, ready, snap]);
 
   return (
     // MapLibre's CSS makes its container `position: relative`, so the container fills a positioned wrapper instead.

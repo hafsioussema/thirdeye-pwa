@@ -61,3 +61,8 @@ docs/design/references/
 /blockchain/cache
 /blockchain/types
 /blockchain/ignition/deployments/chain-31337
+# Isolated browser-test app and artifacts
+/.browser-app/
+/test-results/
+/playwright-report/
+/.data

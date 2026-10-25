@@ -1,4 +1,4 @@
-import { BarChart3, CalendarCheck, ClipboardList, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, CalendarCheck, ClipboardList, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export type NavItem = { key: string; href: string; Icon: LucideIcon };
@@ -7,7 +7,10 @@ const dashboard: NavItem = { key: "dashboard", href: "/app", Icon: Gauge };
 
 /** Navigation per role. Keys map to `App.nav.*` in messages. Sections without a page yet render a "coming soon" screen. */
 export const navFor: Record<Role, NavItem[]> = {
-  ADMIN: [{ key: "users", href: "/app/utilisateurs", Icon: Users }],
+  ADMIN: [
+    { key: "users", href: "/app/utilisateurs", Icon: Users },
+    { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
+  ],
   HR_MANAGER: [
     { key: "applicants", href: "/app/candidatures", Icon: UserCheck },
     { key: "staff", href: "/app/personnel", Icon: Users },
@@ -20,7 +23,9 @@ export const navFor: Record<Role, NavItem[]> = {
   ],
   COMPANY: [
     dashboard,
+    { key: "explore", href: "/app/explorer", Icon: LayoutGrid },
     { key: "campaigns", href: "/app/campagnes", Icon: Megaphone },
+    { key: "logistics", href: "/app/logistique", Icon: Boxes }, // module 5: equipment passport + QR
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
     { key: "contracts", href: "/app/contrats", Icon: FileSignature },
     { key: "payments", href: "/app/paiements", Icon: Wallet },
