@@ -47,3 +47,10 @@ export async function removeFiles(bucketName: FileBucket, ids: Types.ObjectId[])
 export const saveReceipt = (bytes: Uint8Array, name: string, type: ReceiptType) => saveFile('campaignReceipts', bytes, name, type);
 export const openReceipt = (id: Types.ObjectId) => openFile('campaignReceipts', id);
 export const removeReceipts = (ids: Types.ObjectId[]) => removeFiles('campaignReceipts', ids);
+
+/** A stored file's bytes, e.g. to hash a contract PDF again. */
+export async function readFile(bucketName: FileBucket, id: Types.ObjectId): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of openFile(bucketName, id)) chunks.push(chunk as Buffer);
+  return Buffer.concat(chunks);
+}

@@ -13,6 +13,7 @@ import { CONTRACT_CHAIN, explorerTx, signAgreementTypedData } from "@/lib/campai
 import type { ContractView } from "@/lib/campaigns/schemas";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
+import { ContractVerification } from "./contract-verification";
 import { formatDay, formatTnd } from "./format";
 
 const tone = { pending: "neutral", to_sign: "warning", brand_signed: "info", hypermarket_signed: "info", signed: "success", cancelled: "danger" } as const;
@@ -143,6 +144,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
       </div>
       {canSign && enabled && <p className="text-sm text-muted-foreground" aria-live="polite">{busy ? t("signingHint") : t("signHint")}</p>}
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+      {c.registerTx && <ContractVerification campaignId={c.campaignId} contractId={c.id} />}
     </Card>
   );
 }

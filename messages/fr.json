@@ -470,6 +470,22 @@
         "chain": "L'enregistrement sur la blockchain a échoué. Réessayez dans un instant.",
         "rate": "Trop de demandes. Patientez une minute puis réessayez.",
         "misconfigured": "La configuration blockchain du serveur est incorrecte. Vérifiez les clés du fichier .env."
+      },
+      "verify": {
+        "button": "Vérifier l'authenticité",
+        "again": "Vérifier à nouveau",
+        "checking": "Vérification sur la blockchain…",
+        "certified": "Contrat certifié",
+        "certifiedText": "Le PDF est identique à celui signé par la marque et l'hypermarché, enregistré sur la blockchain Ethereum (Sepolia). Dernière signature : {date}.",
+        "hash": "Empreinte SHA-256 : {hash}",
+        "seeOnChain": "Voir le contrat sur Etherscan",
+        "notCertified": "Contrat non certifié",
+        "notRegistered": "Le contrat n'est pas encore enregistré sur la blockchain.",
+        "fileChanged": "Le fichier PDF ne correspond plus à celui qui a été signé.",
+        "notSignedByBoth": "Les deux parties n'ont pas encore signé.",
+        "partiesChanged": "Les portefeuilles enregistrés ne correspondent pas à ceux des signataires.",
+        "rate": "Trop de vérifications. Patientez une minute puis réessayez.",
+        "chain": "La blockchain n'a pas pu être consultée. Réessayez dans un instant."
       }
     },
     "contracts": {

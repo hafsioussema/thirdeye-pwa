@@ -294,6 +294,22 @@ export const createCampaignResponse = z.object({
   failedStands: z.array(z.object({ standId: z.string(), code: z.string() })).describe('Stands that could not be requested, with the reason'),
 });
 
+/** BF-20: the result of checking a contract against the blockchain; each check is reported. */
+export const contractVerificationResponse = z.object({
+  certified: z.boolean().describe('All checks pass'),
+  registered: z.boolean(),
+  fileMatches: z.boolean().describe('The stored PDF hashes to the registered document hash'),
+  signedByBoth: z.boolean(),
+  partiesMatch: z.boolean().describe('The wallets on chain are the ones the app recorded'),
+  pdfHash: z.string().describe('SHA-256 of the stored PDF, recomputed now'),
+  onChainHash: z.string().nullable(),
+  registeredAt: z.string().nullable(),
+  brandSignedAt: z.string().nullable(),
+  hypermarketSignedAt: z.string().nullable(),
+  contractAddress: z.string(),
+  checkedAt: z.string(),
+});
+
 // Shared with client components (this file has no server-only imports).
 export type CampaignView = z.infer<typeof campaignResponse>;
 export type ExpenseView = z.infer<typeof expenseResponse>;
@@ -313,3 +329,4 @@ export type CreateCampaignView = z.infer<typeof createCampaignResponse>;
 export type NeedsInput = z.infer<typeof needs>;
 export type IdeasBody = z.infer<typeof ideasBody>;
 export type ContractView = z.infer<typeof contractResponse>;
+export type ContractVerification = z.infer<typeof contractVerificationResponse>;

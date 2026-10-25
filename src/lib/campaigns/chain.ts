@@ -60,3 +60,23 @@ export const registerAgreement = (agreementId: Hex, documentHash: Hex, brand: Ad
 export const submitSignature = (agreementId: Hex, signature: Hex) => send('sign', [agreementId, signature]);
 
 export const contractAddress = () => clients().address;
+
+export type OnChainAgreement = {
+  documentHash: Hex;
+  brand: Address;
+  hypermarket: Address;
+  registeredAt: bigint;
+  brandSignedAt: bigint;
+  hypermarketSignedAt: bigint;
+};
+
+/** What BookingContract holds for an agreement (all zeros when unknown). Read-only: no gas. 502 `CHAIN_FAILED`. */
+export async function readAgreement(agreementId: Hex): Promise<OnChainAgreement> {
+  const { address, publicClient } = clients();
+  try {
+    return (await publicClient.readContract({ address, abi: bookingContractAbi, functionName: 'getAgreement', args: [agreementId] })) as OnChainAgreement;
+  } catch (e) {
+    console.error('BookingContract.getAgreement failed', e instanceof Error ? e.name : 'unknown');
+    throw new HttpError(502, 'The blockchain could not be read, try again', 'CHAIN_FAILED');
+  }
+}

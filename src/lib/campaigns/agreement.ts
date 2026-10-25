@@ -30,3 +30,34 @@ export function signAgreementTypedData(contractAddress: Address, agreementId: He
 const explorer = CONTRACT_CHAIN.blockExplorers.default.url;
 export const explorerTx = (hash: string) => `${explorer}/tx/${hash}`;
 export const explorerAddress = (address: string) => `${explorer}/address/${address}`;
+
+/** What the app stored, and what BookingContract holds, for one contract. */
+type Stored = { documentHash: string; brandWallet: string | null; hypermarketWallet: string | null };
+type OnChain = { documentHash: string; brand: string; hypermarket: string; registeredAt: bigint; brandSignedAt: bigint; hypermarketSignedAt: bigint };
+
+const ZERO = BigInt(0);
+const sameAddress = (a: string | null, b: string) => Boolean(a) && a!.toLowerCase() === b.toLowerCase();
+const at = (seconds: bigint) => (seconds > ZERO ? new Date(Number(seconds) * 1000).toISOString() : null);
+
+/**
+ * BF-20: a contract is certified when the PDF's SHA-256, recomputed now, is the one registered on chain, both parties
+ * signed it there, and the wallets on chain are the ones the app recorded. Each check is reported, so a failure says why.
+ */
+export function judgeAgreement(pdfHash: string, stored: Stored, chain: OnChain) {
+  const registered = chain.registeredAt > ZERO;
+  const fileMatches = registered && pdfHash.toLowerCase() === chain.documentHash.toLowerCase() && pdfHash.toLowerCase() === stored.documentHash.toLowerCase();
+  const signedByBoth = chain.brandSignedAt > ZERO && chain.hypermarketSignedAt > ZERO;
+  const partiesMatch = registered && sameAddress(stored.brandWallet, chain.brand) && sameAddress(stored.hypermarketWallet, chain.hypermarket);
+  return {
+    certified: registered && fileMatches && signedByBoth && partiesMatch,
+    registered,
+    fileMatches,
+    signedByBoth,
+    partiesMatch,
+    pdfHash,
+    onChainHash: registered ? chain.documentHash : null,
+    registeredAt: at(chain.registeredAt),
+    brandSignedAt: at(chain.brandSignedAt),
+    hypermarketSignedAt: at(chain.hypermarketSignedAt),
+  };
+}

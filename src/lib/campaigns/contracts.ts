@@ -13,12 +13,12 @@ import type { Principal } from '../auth/principal';
 import { env } from '../env';
 import { HttpError } from '../http/errors';
 import { dayString } from '../teams/days';
-import { agreementIdOf, CONTRACT_CHAIN, signAgreementTypedData } from './agreement';
-import { contractAddress, registerAgreement, submitSignature, toPrivateKey } from './chain';
+import { agreementIdOf, CONTRACT_CHAIN, judgeAgreement, signAgreementTypedData } from './agreement';
+import { contractAddress, readAgreement, registerAgreement, submitSignature, toPrivateKey } from './chain';
 import { buildContractPdf } from './contract-pdf';
 import { HYPERMARKET_WALLETS_ARE_SAMPLE, hypermarketWallets } from './marketplace';
-import { openFile, saveFile } from './receipt-store';
-import type { ContractView } from './schemas';
+import { openFile, readFile, saveFile } from './receipt-store';
+import type { ContractVerification, ContractView } from './schemas';
 import { findOwn, scopeFor } from './service';
 import { CONTRACT_STATUSES, type ContractStatus, contractStatusOf, dayCount } from './types';
 
@@ -238,4 +238,19 @@ export async function signContract(company: Principal, id: string, contractId: s
   const fresh = (await CampaignContract.findById(row._id).lean())!;
   await signAsSampleHypermarket(fresh, address);
   return toContract((await CampaignContract.findById(row._id).lean())!, campaign.name);
+}
+
+/**
+ * BF-20: hashes the stored PDF again and checks it against BookingContract on Sepolia (read-only, no gas).
+ * 409 `CONTRACT_NOT_REGISTERED` before the first signature.
+ */
+export async function verifyContract(company: Principal, id: string, contractId: string): Promise<ContractVerification> {
+  const { row } = await findOwnContract(company, id, contractId);
+  if (!row.chain || !row.pdf || !row.documentHash) throw new HttpError(409, 'The contract is not on chain yet: it is registered at the first signature', 'CONTRACT_NOT_REGISTERED');
+  const pdf = await readFile('campaignContracts', row.pdf.fileId);
+  const pdfHash = `0x${createHash('sha256').update(pdf).digest('hex')}`;
+  const chain = await readAgreement(row.agreementId as Hex);
+  const verdict = judgeAgreement(pdfHash, { documentHash: row.documentHash, brandWallet: row.brandWallet ?? null, hypermarketWallet: row.hypermarketWallet ?? null }, chain);
+  audit('campaign.contract_verified', { actorId: company.id, campaignId: id, contractId, certified: verdict.certified });
+  return { ...verdict, contractAddress: row.chain.contractAddress, checkedAt: new Date().toISOString() };
 }
