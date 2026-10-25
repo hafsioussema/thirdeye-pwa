@@ -100,7 +100,7 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   if (path === "/app/logistique/commandes") {
     const parsed = listOrdersQuery.safeParse({ status: sp.get("status") || undefined });
     const status = parsed.success ? parsed.data.status : undefined;
-    return <OrdersView orders={data.orders.filter((o) => !status || o.status === status)} places={options} status={status} />;
+    return <OrdersView orders={data.orders} places={options} status={status} />;
   }
   const order = path.match(/^\/app\/logistique\/commandes\/([a-f\d]{24})(\/preparer)?$/i);
   if (order) {
@@ -129,5 +129,5 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
     assets: data.assets.length > 0,
     moved: Object.values(data.history).some((events) => events.some((e) => e.type === "moved")),
   };
-  return <HomeView assets={filterAssets(data.assets, filters)} counts={counts} places={options} done={done} filters={filters} pending={data.pending} />;
+  return <HomeView assets={data.assets} counts={counts} places={options} done={done} filters={filters} pending={data.pending} />;
 }

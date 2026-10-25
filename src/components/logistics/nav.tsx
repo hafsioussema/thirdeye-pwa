@@ -37,5 +37,10 @@ export function useLogisticsNav() {
   return React.useCallback((href: string) => (go ? go(href) : router.push(href)), [go, router]);
 }
 
+/** Writes a filter in the address bar without loading anything (filters run on the list already on the phone). */
+export function keepInUrl(href: string) {
+  window.history.replaceState(null, "", window.location.pathname.startsWith("/offline/") ? offlineHref(href) : href);
+}
+
 /** True on the offline page: the views hide what needs the network (maps, adding pieces or places). */
 export const useOfflinePage = () => React.useContext(OfflineNav) !== null;

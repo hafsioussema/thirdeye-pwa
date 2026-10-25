@@ -155,11 +155,12 @@ const SORTS: Record<AssetSort, (a: Asset, b: Asset) => number> = {
 
 /** The list the server would return for these filters (listAssets in lib/logistics/assets.ts), from the copy. */
 export function filterAssets(assets: Asset[], f: { retired?: "1"; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string; sort?: AssetSort }) {
-  const q = f.q?.toLowerCase();
+  const plain = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const q = f.q ? plain(f.q.trim()) : "";
   return assets
     .filter((a) => (f.retired ? a.retiredAt !== null : a.retiredAt === null))
     .filter((a) => (!f.status || a.status === f.status) && (!f.category || a.category === f.category) && (!f.placeId || a.place?.id === f.placeId))
-    .filter((a) => !q || a.name.toLowerCase().includes(q) || a.code === q.toUpperCase())
+    .filter((a) => !q || plain(a.name).includes(q) || a.code === q.toUpperCase())
     .sort(SORTS[f.sort ?? "recent"]);
 }
 

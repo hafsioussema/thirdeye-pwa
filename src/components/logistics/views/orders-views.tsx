@@ -14,7 +14,7 @@ import { ORDER_STATUSES, type Order, type OrderStatus } from "@/lib/logistics/de
 import { ASSET_CATEGORIES, type AssetCategory } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { OrderBadge } from "../badges";
-import { LLink, useLogisticsNav } from "../nav";
+import { keepInUrl, LLink, useLogisticsNav } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { PrintButton } from "../print-button";
 import { QrScanBox, type Beep, type ScanFeedback } from "../qr-camera";
@@ -30,7 +30,7 @@ const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 tex
 const inputClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
 const totalOf = (o: Order) => o.lines.reduce((n, l) => n + l.quantity, 0);
 
-/** Lot 2: the orders, newest period first, filtered by status from the URL. */
+/** Lot 2: the orders, searched, filtered by status and sorted on the phone (the status is kept in the URL). */
 type OrderSort = "period" | "recent" | "site" | "status";
 const ORDER_SORT: Record<OrderSort, (a: Order, b: Order) => number> = {
   period: (a, b) => a.from.localeCompare(b.from) || a.site.name.localeCompare(b.site.name, "fr"),
@@ -39,9 +39,10 @@ const ORDER_SORT: Record<OrderSort, (a: Order, b: Order) => number> = {
   status: (a, b) => ORDER_STATUSES.indexOf(a.status) - ORDER_STATUSES.indexOf(b.status) || a.from.localeCompare(b.from),
 };
 
-export function OrdersView({ orders: all, places, status }: { orders: Order[]; places: PlaceOption[]; status?: OrderStatus }) {
+export function OrdersView({ orders: every, places, status: initialStatus }: { orders: Order[]; places: PlaceOption[]; status?: OrderStatus }) {
   const t = useTranslations("App.logistics");
-  const go = useLogisticsNav();
+  const [status, setStatus] = React.useState(initialStatus);
+  const all = status ? every.filter((o) => o.status === status) : every;
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<OrderSort>("period");
   const q = plain(query.trim());
@@ -55,7 +56,11 @@ export function OrdersView({ orders: all, places, status }: { orders: Order[]; p
         sorts={(["period", "recent", "site", "status"] as const).map((v) => ({ value: v, label: t(`orders.sorts.${v}`) }))}>
         <label className="grid gap-1.5 text-sm font-medium">
           {t("orders.filter")}
-          <select value={status ?? ""} onChange={(e) => go(e.target.value ? `/app/logistique/commandes?status=${e.target.value}` : "/app/logistique/commandes")} className={selectClass}>
+          <select value={status ?? ""} onChange={(e) => {
+            const next = (e.target.value || undefined) as OrderStatus | undefined;
+            setStatus(next);
+            keepInUrl(next ? `/app/logistique/commandes?status=${next}` : "/app/logistique/commandes");
+          }} className={selectClass}>
             <option value="">{t("orders.all")}</option>
             {ORDER_STATUSES.map((s) => <option key={s} value={s}>{t(`orders.status.${s}`)}</option>)}
           </select>

@@ -10,12 +10,12 @@ export const instant = false; // per-user page, see layout.tsx
 
 export const metadata = { title: "Commandes" };
 
-/** Lot 2: equipment orders, filtered by status (`?status=`). */
+/** Lot 2: equipment orders; `?status=` is the filter the page opens with (the view filters in place). */
 export default async function Page({ searchParams }: PageProps<"/app/logistique/commandes">) {
   const user = await requireRole([Role.COMPANY], { next: "/app/logistique/commandes" });
   const parsed = listOrdersQuery.safeParse({ status: (await searchParams).status || undefined });
   const status = parsed.success ? parsed.data.status : undefined;
   await connectDb();
-  const [orders, places] = await Promise.all([listOrders(user, { status }), listPlaces(user)]);
+  const [orders, places] = await Promise.all([listOrders(user, {}), listPlaces(user)]);
   return <OrdersView orders={orders} places={places.map((p) => ({ id: p.id, name: p.name, kind: p.kind }))} status={status} />;
 }
