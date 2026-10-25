@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
+import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
 import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -102,6 +103,7 @@ export function ProfileForm({ initial }: { initial: Initial }) {
     await api("/api/auth/logout", { method: "POST" });
     await clearOfflineData(); // saved offline pages hold this user's data
     clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
+    clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
     router.replace("/connexion");
   }
 

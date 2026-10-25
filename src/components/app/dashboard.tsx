@@ -12,7 +12,7 @@ const fmt = new Intl.NumberFormat("fr-FR");
 const statusTone = { live: "success", pending: "warning", done: "neutral" } as const;
 const statusIcon = { live: <Radio key="l" />, pending: <Clock key="p" />, done: <CircleCheck key="d" /> };
 
-/** Business dashboard (company, hypermarket, project manager). Numbers are illustrative until campaigns exist in the backend. */
+/** Hypermarket dashboard. Numbers are illustrative until bookings exist in the backend; brands get BrandDashboard. */
 export async function Dashboard({ name }: { name: string }) {
   const t = await getTranslations("App.dash");
   const sample = (await getTranslations("App"))("sample");

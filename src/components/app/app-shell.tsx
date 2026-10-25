@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Logo } from "@/components/brand/logo";
+import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
 import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -70,6 +71,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
     await clearOfflineData(); // saved offline pages hold this user's data
     await clearPlanStorage().catch(() => {});
     clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
+    clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
     router.replace("/connexion");
   }
 

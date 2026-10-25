@@ -17,6 +17,7 @@ const TILE_MAX = 4000;
 const OFFLINE_URL = "/offline";
 const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
+const OFFLINE_CAMPAIGNS = "/offline/campagnes";
 // Pages opened from a link without an account (lot 2/4): one copy each, told the link's token with ?t=.
 const LINK_PAGES = ["/livraison", "/reception"];
 
@@ -37,6 +38,10 @@ self.addEventListener("install", (event) => {
       .open(SHELL_CACHE)
       .then(async (cache) => {
         await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
+        // Never blocks the install: without it, logistics offline falls back to the plain offline page.
+        await cache.add(OFFLINE_PLANS).then(() => precacheLogistics(cache, OFFLINE_PLANS));
+        await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
+        await cache.add(OFFLINE_CAMPAIGNS).then(() => precacheLogistics(cache, OFFLINE_CAMPAIGNS)).catch(() => {});
         await precachePage(cache, OFFLINE_PLANS);
         // Never blocks the install: without them, these pages fall back to the plain offline page.
         await Promise.all([OFFLINE_LOGISTICS, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
@@ -118,28 +123,21 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     const savable = OFFLINE_PAGES.includes(url.pathname);
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          if (savable && res.ok && !res.redirected && res.type === "basic") event.waitUntil(savePage(url.pathname, res.clone()));
-          return res;
-        })
-        .catch(async () => {
-          const saved = savable && (await caches.match(url.pathname, { cacheName: PAGES_CACHE }));
-          if (saved) return saved;
-          const plans = await caches.match(OFFLINE_PLANS);
-          if (plans && url.pathname === OFFLINE_PLANS) return plans;
-          if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
-          const logistics = await caches.match(OFFLINE_LOGISTICS);
-          if (logistics && url.pathname === OFFLINE_LOGISTICS) return logistics;
-          if (logistics && url.pathname.startsWith("/app/logistique")) {
-            return Response.redirect(`${self.location.origin}${OFFLINE_LOGISTICS}?from=${encodeURIComponent(url.pathname)}`, 302);
-          }
-          const link = LINK_PAGES.find((p) => url.pathname.startsWith(`${p}/`));
-          const copy = link && (await caches.match(`${link}/offline`));
-          if (copy && url.pathname === `${link}/offline`) return copy;
-          if (copy) return Response.redirect(`${self.location.origin}${link}/offline?t=${encodeURIComponent(url.pathname.slice(link.length + 1))}`, 302);
-          return caches.match(OFFLINE_URL);
-        }),
+      fetch(request).catch(async () => {
+        const plans = await caches.match(OFFLINE_PLANS);
+        if (plans && url.pathname === OFFLINE_PLANS) return plans;
+        if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
+        const logistics = await caches.match(OFFLINE_LOGISTICS);
+        if (logistics && url.pathname === OFFLINE_LOGISTICS) return logistics;
+        if (logistics && url.pathname.startsWith("/app/logistique")) {
+          return Response.redirect(`${self.location.origin}${OFFLINE_LOGISTICS}?from=${encodeURIComponent(url.pathname)}`, 302);
+        }
+        // A campaign page (list, campaign, contracts, payments) goes to the offline campaigns page.
+        const campaigns = await caches.match(OFFLINE_CAMPAIGNS);
+        if (campaigns && url.pathname === OFFLINE_CAMPAIGNS) return campaigns;
+        if (campaigns && /^\/app\/(campagnes|contrats|paiements)(\/|$)/.test(url.pathname)) return Response.redirect(`${self.location.origin}${OFFLINE_CAMPAIGNS}`, 302);
+        return caches.match(OFFLINE_URL);
+      }),
     );
     return;
   }
