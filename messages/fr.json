@@ -821,12 +821,16 @@
           "applicationNotFound": "Candidature introuvable.",
           "invalidTransition": "Cette action n'est pas autorisée pour le statut actuel.",
           "offerFilled": "Impossible d'accepter : tous les postes sont déjà pourvus.",
-          "action": "Impossible d'effectuer cette action. Réessayez."
+          "action": "Impossible d'effectuer cette action. Réessayez.",
+          "offerNotOpen": "Cette offre n'est plus ouverte.",
+          "conflict": "Ce promoteur vient d'être réservé sur ces jours par une autre affectation. Réessayez."
         },
         "success": {
           "shortlisted": "Candidat présélectionné.",
           "accepted": "Candidat accepté.",
-          "rejected": "Candidat refusé."
+          "rejected": "Candidat refusé.",
+          "acceptedPartly": "Candidat accepté et ajouté à votre équipe ({periods}). Jours sautés, déjà réservé : {busy}.",
+          "acceptedNoDays": "Candidat accepté. Il est déjà réservé sur tous les jours restants ({busy}) : ajoutez-le à votre équipe quand il sera libre."
         },
         "back": "Retour à mes offres"
       },

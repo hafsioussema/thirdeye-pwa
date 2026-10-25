@@ -11,6 +11,7 @@ import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { Skill } from '@/models/Skill';
 import { User } from '@/models/User';
 import { Role } from '@/lib/auth/roles';
+import { dayString, freeRanges, toDay } from '@/lib/teams/days';
 import { assign } from '@/lib/teams/service';
 import { TeamAssignment } from '@/models/TeamAssignment';
 import { createApplicationNotification } from '@/lib/notifications/service';
@@ -327,23 +328,24 @@ export async function acceptApplication(actor: Principal, applicationId: string)
   const applicant = await User.findById(application.applicantId).lean();
   if (!applicant) throw new HttpError(404, 'Applicant not found');
 
-  let assignmentId: Types.ObjectId | null = null;
+  // A promoter joins the PM's team for the offer's days, except the days they are already booked elsewhere (and days
+  // already past): accepting never fails on a partial clash, the free days are assigned and the rest is reported.
+  const assignmentIds: Types.ObjectId[] = [];
+  const periods: { startsAt: string; endsAt: string }[] = [];
+  let busy: { startsAt: string; endsAt: string }[] = [];
   if (applicant.role === Role.SALES_PROMOTER) {
-    const startsAt = new Date(offer.startDate);
-    const endsAt = new Date(offer.endDate);
-    const clash = await TeamAssignment.findOne({
-      promoterId: applicant._id,
-      cancelledAt: null,
-      startsAt: { $lte: endsAt },
-      endsAt: { $gte: startsAt },
-    }).lean();
-    if (clash) throw new HttpError(409, 'Promoter is already assigned during this offer', 'ASSIGNMENT_CONFLICT');
-    const assignment = await assign(actor, {
-      promoterId: String(applicant._id),
-      startsAt: startsAt.toISOString().slice(0, 10),
-      endsAt: endsAt.toISOString().slice(0, 10),
-    });
-    assignmentId = new Types.ObjectId(assignment.id);
+    const from = toDay(dayString(new Date(offer.startDate)));
+    const to = toDay(dayString(new Date(offer.endDate)));
+    const clashes = await TeamAssignment.find(
+      { promoterId: applicant._id, cancelledAt: null, startsAt: { $lte: to }, endsAt: { $gte: from } },
+      { startsAt: 1, endsAt: 1 },
+    ).lean();
+    busy = clashes.map((c) => ({ startsAt: dayString(c.startsAt < from ? from : c.startsAt), endsAt: dayString(c.endsAt > to ? to : c.endsAt) }));
+    for (const range of freeRanges(from, to, clashes)) {
+      const assignment = await assign(actor, { promoterId: String(applicant._id), startsAt: dayString(range.startsAt), endsAt: dayString(range.endsAt) });
+      assignmentIds.push(new Types.ObjectId(assignment.id));
+      periods.push({ startsAt: assignment.startsAt, endsAt: assignment.endsAt });
+    }
   }
 
   // (a) Incrémenter filledCount atomiquement (seulement si status = OPEN ET filledCount < headcount)
@@ -354,15 +356,16 @@ export async function acceptApplication(actor: Principal, applicationId: string)
   ).lean();
 
   if (!offerUpdated) {
-    if (assignmentId) await TeamAssignment.deleteOne({ _id: assignmentId });
+    if (assignmentIds.length) await TeamAssignment.deleteMany({ _id: { $in: assignmentIds } });
     // L'offre n'est pas OPEN ou déjà pleine
     const currentOffer = await JobOffer.findById(offer._id).lean();
     if (!currentOffer) throw new HttpError(404, 'Offer not found');
+    // Full first: the last position taken turns the offer FILLED, and later accepts must say "full", not "closed".
+    if (currentOffer.status === OfferStatus.FILLED || currentOffer.filledCount >= currentOffer.headcount) {
+      throw new HttpError(409, 'All positions are filled', 'OFFER_FILLED');
+    }
     if (currentOffer.status !== OfferStatus.OPEN) {
       throw new HttpError(403, 'Offer is not open', 'OFFER_NOT_OPEN');
-    }
-    if (currentOffer.filledCount >= currentOffer.headcount) {
-      throw new HttpError(409, 'All positions are filled', 'OFFER_FILLED');
     }
     throw new HttpError(409, 'Could not reserve position');
   }
@@ -375,7 +378,7 @@ export async function acceptApplication(actor: Principal, applicationId: string)
   ).lean();
 
   if (!updated) {
-    if (assignmentId) await TeamAssignment.deleteOne({ _id: assignmentId });
+    if (assignmentIds.length) await TeamAssignment.deleteMany({ _id: { $in: assignmentIds } });
     // (c) Compensation : décrémenter filledCount car la transition a échoué
     await JobOffer.updateOne({ _id: offer._id }, { $inc: { filledCount: -1 } });
 
@@ -412,7 +415,8 @@ export async function acceptApplication(actor: Principal, applicationId: string)
     type: 'OFFER_ACCEPTED',
   });
 
-  return toPublicApplication(updated);
+  // `assignment`: the team days created, and the days skipped because the promoter was already booked.
+  return { ...toPublicApplication(updated), assignment: { periods, busy } };
 }
 
 /**

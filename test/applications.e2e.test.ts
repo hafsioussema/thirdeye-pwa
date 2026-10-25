@@ -23,6 +23,7 @@ import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { JobOffer } from '@/models/JobOffer';
 import { Application } from '@/models/Application';
 import { Skill, SkillCategory } from '@/models/Skill';
+import { TeamAssignment } from '@/models/TeamAssignment';
 import { Client, makeUser, PASSWORD } from './helpers';
 
 /** "yyyy-mm-dd" n days from today: offer dates must be in the next 12 months (src/lib/offers/dates.ts). */
@@ -57,7 +58,8 @@ describe('Applications E2E', () => {
       ProfessionalProfile.deleteMany({}),
       JobOffer.deleteMany({}),
       Application.deleteMany({}),
-      Skill.deleteMany({})
+      Skill.deleteMany({}),
+      TeamAssignment.deleteMany({})
     ]);
     // Seed a skill
     await Skill.create({ name: 'Négociation', category: SkillCategory.VENTE });
@@ -113,7 +115,7 @@ describe('Applications E2E', () => {
         body: { message: 'I want this job' }
       });
       
-      expect(appRes.status).toBe(200);
+      expect(appRes.status).toBe(201);
       expect(appRes.body.status).toBe('APPLIED');
       expect(appRes.body.score).toBeGreaterThan(0);
     });
@@ -364,8 +366,8 @@ describe('Applications E2E', () => {
       );
       const results = await Promise.all(acceptPromises);
 
-      // Count successes
-      const accepted = results.filter(r => r.status === 201).length;
+      // Count successes (accepting updates an application: 200)
+      const accepted = results.filter(r => r.status === 200).length;
       const conflicts = results.filter(r => r.status === 409).length;
 
       expect(accepted).toBe(headcount);
@@ -375,6 +377,35 @@ describe('Applications E2E', () => {
       const offer = await JobOffer.findById(offerId);
       expect(offer!.filledCount).toBe(headcount);
       expect(offer!.status).toBe('FILLED');
+    });
+  });
+
+  describe('Accepting a promoter already booked on part of the offer', () => {
+    it('accepts them and adds them to the team on the free days only', async () => {
+      const pm = await makeUser(Role.PROJECT_MANAGER, { hired: true });
+      const sp = await makeUser(Role.SALES_PROMOTER, { hired: true, email: 'busy@test.dev' });
+      await ProfessionalProfile.create({ userId: sp._id, careerLevel: 'BEGINNER', city: 'Tunis', skills: [] });
+      const pmClient = await loginAs(pm.email);
+      const offerId = (
+        await pmClient.call(createOffer, 'POST', '/api/offers', {
+          body: { title: 'Busy promoter', description: 'Partial clash', headcount: 2, city: 'Tunis', startDate: inDays(10), endDate: inDays(16), schedule: { days: ['monday'], from: '09:00', to: '17:00' }, payCents: 10000, payUnit: 'DAY', minLevel: 'BEGINNER', requiredSkills: [] },
+        })
+      ).body.id;
+      await pmClient.call(publishOffer, 'POST', `/api/offers/${offerId}/publish`, { params: { id: offerId } });
+      // Already booked on the offer's first day, in another store
+      await TeamAssignment.create({ projectManagerId: pm._id, promoterId: sp._id, startsAt: new Date(`${inDays(10)}T00:00:00Z`), endsAt: new Date(`${inDays(10)}T00:00:00Z`), storeName: 'Carrefour Soukra', createdBy: pm._id });
+
+      const spClient = await loginAs('busy@test.dev');
+      const applied = await spClient.call(createApplication, 'POST', `/api/offers/${offerId}/applications`, { params: { id: offerId }, body: { message: 'Apply' } });
+      expect(applied.status).toBe(201);
+      const id = applied.body.id;
+
+      const res = await pmClient.call(acceptApplication, 'PATCH', `/api/applications/${id}/accept`, { params: { id } });
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('ACCEPTED');
+      expect(res.body.assignment).toEqual({ periods: [{ startsAt: inDays(11), endsAt: inDays(16) }], busy: [{ startsAt: inDays(10), endsAt: inDays(10) }] });
+      expect((await JobOffer.findById(offerId).lean())!.filledCount).toBe(1);
+      expect(await TeamAssignment.countDocuments({ promoterId: sp._id, cancelledAt: null })).toBe(2);
     });
   });
 });

@@ -1103,12 +1103,16 @@
           "applicationNotFound": "Application not found.",
           "invalidTransition": "This action is not allowed for the current status.",
           "offerFilled": "Cannot accept: all positions are already filled.",
-          "action": "Unable to perform this action. Please try again."
+          "action": "Unable to perform this action. Please try again.",
+          "offerNotOpen": "This offer is no longer open.",
+          "conflict": "This promoter was just booked for these days by another assignment. Try again."
         },
         "success": {
           "shortlisted": "Applicant shortlisted.",
           "accepted": "Applicant accepted.",
-          "rejected": "Applicant rejected."
+          "rejected": "Applicant rejected.",
+          "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, already booked: {busy}.",
+          "acceptedNoDays": "Applicant accepted. They are already booked on every remaining day ({busy}): add them to your team when they are free."
         },
         "back": "Back to my offers"
       },

@@ -31,3 +31,19 @@ export function statusOf(a: { startsAt: Date; endsAt: Date; endedAt?: Date | nul
 /** Two inclusive day ranges share at least one day. */
 export const overlaps = (a: { startsAt: Date; endsAt: Date }, b: { startsAt: Date; endsAt: Date }): boolean =>
   a.startsAt <= b.endsAt && a.endsAt >= b.startsAt;
+
+/**
+ * The runs of free days in [from, to], from `now` on (assignments never start in the past), around the `busy` ranges
+ * of other assignments. Used when accepting an applicant who is already booked on part of an offer's period.
+ */
+export function freeRanges(from: Day, to: Day, busy: { startsAt: Day; endsAt: Day }[], now: Day = today()): { startsAt: Day; endsAt: Day }[] {
+  const out: { startsAt: Day; endsAt: Day }[] = [];
+  let run: { startsAt: Day; endsAt: Day } | null = null;
+  for (let d = from < now ? now : from; d <= to; d = addDays(d, 1)) {
+    const taken = busy.some((b) => b.startsAt <= d && d <= b.endsAt);
+    if (taken) run = null;
+    else if (run) run.endsAt = d;
+    else out.push((run = { startsAt: d, endsAt: d }));
+  }
+  return out;
+}

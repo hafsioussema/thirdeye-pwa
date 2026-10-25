@@ -1,5 +1,5 @@
 import { Role } from '@/lib/auth/roles';
-import { route } from '@/lib/http/route';
+import { created, route } from '@/lib/http/route';
 import { idParams } from '@/lib/users/schemas';
 import { applicationCreateBody, applicationResponse } from '@/lib/applications/schemas';
 import { createApplication } from '@/lib/applications/service';
@@ -13,6 +13,7 @@ export const POST = route(
     params: idParams,
     body: applicationCreateBody,
     response: applicationResponse,
+    status: 201,
   },
-  async ({ user, params, body }) => createApplication(user, params.id, body),
+  async ({ user, params, body }) => created(await createApplication(user, params.id, body)),
 );

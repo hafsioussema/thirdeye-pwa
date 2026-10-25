@@ -244,7 +244,7 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
       await loadApplications();
       setTimeout(() => setSuccessMessage(null), 3000);
     } else {
-      handleError(result.status);
+      handleError(result.status, (result.data as { code?: string } | null)?.code);
     }
   }
 
@@ -253,7 +253,8 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
     setError(null);
     setSuccessMessage(null);
 
-    const result = await api(`/api/applications/${id}/status`, {
+    type Period = { startsAt: string; endsAt: string };
+    const result = await api<{ assignment?: { periods: Period[]; busy: Period[] } }>(`/api/applications/${id}/status`, {
       method: "PATCH",
       body: { status: "ACCEPTED" },
     });
@@ -261,11 +262,21 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
     setProcessing(false);
 
     if (result.ok) {
-      setSuccessMessage(t("offerApplications.success.accepted"));
+      // A promoter already booked on some of the offer's days is added to the team on the free days only.
+      const { periods = [], busy = [] } = result.data?.assignment ?? {};
+      const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(locale === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+      const list = (ranges: Period[]) => ranges.map((r) => (r.startsAt === r.endsAt ? day(r.startsAt) : `${day(r.startsAt)} - ${day(r.endsAt)}`)).join(", ");
+      setSuccessMessage(
+        !busy.length
+          ? t("offerApplications.success.accepted")
+          : periods.length
+            ? t("offerApplications.success.acceptedPartly", { periods: list(periods), busy: list(busy) })
+            : t("offerApplications.success.acceptedNoDays", { busy: list(busy) }),
+      );
       await loadApplications();
-      setTimeout(() => setSuccessMessage(null), 3000);
+      setTimeout(() => setSuccessMessage(null), busy.length ? 8000 : 3000);
     } else {
-      handleError(result.status);
+      handleError(result.status, (result.data as { code?: string } | null)?.code);
     }
   }
 
@@ -286,17 +297,22 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
       await loadApplications();
       setTimeout(() => setSuccessMessage(null), 3000);
     } else {
-      handleError(result.status);
+      handleError(result.status, (result.data as { code?: string } | null)?.code);
     }
   }
 
-  function handleError(status: number) {
+  /** One message per server reason (src/lib/applications/service.ts), not one for every 409. */
+  function handleError(status: number, code?: string) {
     if (status === 404) {
       setError(t("offerApplications.errors.applicationNotFound"));
-    } else if (status === 403) {
-      setError(t("offerApplications.errors.invalidTransition"));
-    } else if (status === 409) {
+    } else if (code === "OFFER_FILLED") {
       setError(t("offerApplications.errors.offerFilled"));
+    } else if (code === "OFFER_NOT_OPEN") {
+      setError(t("offerApplications.errors.offerNotOpen"));
+    } else if (code === "ASSIGNMENT_CONFLICT") {
+      setError(t("offerApplications.errors.conflict"));
+    } else if (code === "INVALID_STATUS" || status === 403) {
+      setError(t("offerApplications.errors.invalidTransition"));
     } else {
       setError(t("offerApplications.errors.action"));
     }
