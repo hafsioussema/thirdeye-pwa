@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Flag, Link2, MapPin, Play, Plus, Route, Truck, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Crosshair, Flag, Link2, Map as MapIcon, MapPin, Play, Plus, Radio, Route, Truck, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import type { Order, Tour } from "@/lib/logistics/delivery-schemas";
+import type { Order, Tour, TourPath } from "@/lib/logistics/delivery-schemas";
 import { cn } from "@/lib/utils";
 import { OrderBadge, TourBadge } from "../badges";
 import { LLink, useLogisticsNav } from "../nav";
@@ -18,7 +18,8 @@ import type { PlaceOption } from "../passport-actions";
 import { useOnline, useOnlineOnly } from "../use-offline";
 import { shortDay } from "./orders-views";
 
-const TourMap = dynamic(() => import("../map/tour-map"), { ssr: false, loading: () => <div className="absolute inset-0 animate-pulse bg-muted" /> });
+const LiveMap = dynamic(() => import("../map/live-map"), { ssr: false, loading: () => <div className="absolute inset-0 animate-pulse bg-muted" /> });
+const POLL_MS = 5_000;
 const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
 const inputClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
 
@@ -137,7 +138,7 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
 }
 
 /**
- * One run: the map with the depot, the stops in driving order and the driver's live position (refreshed every 15 s while
+ * One run: the live 3D map with the depot, the stops along the roads and the driver's truck (refreshed every 5 s while
  * the run is on), the arrival estimates, the driver link, the cost, and starting or finishing the run.
  */
 export function TourView({ tour: initial }: { tour: Tour }) {
@@ -148,17 +149,24 @@ export function TourView({ tour: initial }: { tour: Tour }) {
   const ifOnline = useOnlineOnly();
   const [tour, setTour] = React.useState(initial);
   const [noMap, setNoMap] = React.useState(false);
+  const [path, setPath] = React.useState<TourPath | null>(null);
+  const [follow, setFollow] = React.useState(initial.status === "started");
   const [link, setLink] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [cost, setCost] = React.useState(initial.costCents === null ? "" : String(initial.costCents / 100));
 
+  // While the run is on: the truck every 5 s (it glides over those 5 s), the way along the roads every 30 s.
   React.useEffect(() => {
+    let ticks = 0;
+    const loadPath = async () => { const r = await api<TourPath>(`/api/logistics/tours/${tour.id}/path`); if (r.ok) setPath(r.data); };
+    queueMicrotask(() => void loadPath());
     if (tour.status !== "started") return;
     const id = window.setInterval(async () => {
       if (document.hidden || !navigator.onLine) return;
       const r = await api<Tour>(`/api/logistics/tours/${tour.id}`);
       if (r.ok) setTour(r.data);
-    }, 15_000);
+      if (++ticks % 6 === 0) void loadPath();
+    }, POLL_MS);
     return () => window.clearInterval(id);
   }, [tour.id, tour.status]);
 
@@ -193,6 +201,7 @@ export function TourView({ tour: initial }: { tour: Tour }) {
   const done = (s: Tour["stops"][number]) => Boolean(s.arrivedAt) || s.status === "delivered" || s.status === "delivered_issues";
   const pinned = tour.stops.flatMap((s, i) => (s.site.location ? [{ ...s.site.location, label: String(i + 1), done: done(s) }] : []));
   const ago = tour.position ? timeFmt.format(new Date(tour.position.at)) : null;
+  const next = tour.stops.find((s) => !done(s));
 
   return (
     <div className="grid max-w-6xl gap-6">
@@ -214,8 +223,27 @@ export function TourView({ tour: initial }: { tour: Tour }) {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
         <div className="grid gap-3">
           {online && !noMap && (pinned.length > 0 || tour.depot.location) && (
-            <div className="relative h-[50dvh] min-h-72 overflow-hidden rounded-lg border border-border">
-              <TourMap depot={tour.depot.location} stops={pinned} driver={tour.position} label={t("tours.detail.mapLabel")} onUnavailable={() => setNoMap(true)} />
+            <div className="relative h-[60dvh] min-h-80 overflow-hidden rounded-lg border border-border">
+              <LiveMap
+                depot={tour.depot.location} stops={pinned} label={t("tours.detail.mapLabel")} onUnavailable={() => setNoMap(true)}
+                truck={tour.status === "started" && tour.position ? { lat: tour.position.lat, lng: tour.position.lng, heading: tour.position.heading } : null}
+                path={path?.full?.coordinates ?? null} remaining={path?.remaining?.coordinates ?? null}
+                follow={follow && tour.status === "started"} mode="overview" moveMs={POLL_MS}
+              />
+              {tour.status === "started" && (
+                <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap items-start justify-between gap-2">
+                  <p className="pointer-events-auto flex items-center gap-2 rounded-pill border border-border bg-card px-3 py-1.5 text-sm font-medium shadow-lg">
+                    <Radio className="size-4 text-pop-strong motion-safe:animate-pulse" aria-hidden="true" />{t("tours.detail.live")}
+                    {tour.position?.speed != null && <span className="tabular-nums text-muted-foreground">· {t("tours.detail.speed", { kmh: Math.round(tour.position.speed * 3.6) })}</span>}
+                    {next?.eta && <span className="text-muted-foreground max-sm:hidden">· {t("tours.detail.nextEta", { name: next.site.name, time: timeFmt.format(new Date(next.eta)) })}</span>}
+                  </p>
+                  {tour.position && (
+                    <Button size="sm" variant="outline" className="pointer-events-auto bg-card shadow-lg" aria-pressed={follow} onClick={() => setFollow((f) => !f)}>
+                      {follow ? <MapIcon aria-hidden="true" /> : <Crosshair aria-hidden="true" />}{follow ? t("tours.detail.unfollow") : t("tours.detail.follow")}
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           )}
           <p className="text-sm text-muted-foreground" aria-live="polite">{ago ? t("tours.detail.position", { time: ago }) : t("tours.detail.noPosition")}</p>

@@ -3,7 +3,7 @@
 // fresh and must not outlive logout. The offline pages are the exception: they hold no data (the offline logistics
 // page reads the copy the app keeps on the phone, removed at logout; the driver and reception pages read theirs with
 // their link). Bump VERSION to drop old caches (and to re-download these pages after a deploy).
-const VERSION = "v13";
+const VERSION = "v14";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const OFFLINE_URL = "/offline";

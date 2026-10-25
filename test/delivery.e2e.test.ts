@@ -7,6 +7,7 @@ import { POST as retireRoute } from '@/app/api/logistics/assets/[code]/retire/ro
 import { POST as createAssetsRoute } from '@/app/api/logistics/assets/route';
 import { POST as arriveRoute } from '@/app/api/logistics/driver/[token]/stops/[orderId]/arrive/route';
 import { POST as positionRoute } from '@/app/api/logistics/driver/[token]/position/route';
+import { GET as driverPathRoute } from '@/app/api/logistics/driver/[token]/path/route';
 import { GET as driverRoute } from '@/app/api/logistics/driver/[token]/route';
 import { POST as driverStartRoute } from '@/app/api/logistics/driver/[token]/start/route';
 import { POST as pickRoute } from '@/app/api/logistics/orders/[id]/pick/route';
@@ -19,6 +20,7 @@ import { POST as noteRoute } from '@/app/api/logistics/reception/[token]/deliver
 import { POST as photosRoute } from '@/app/api/logistics/reception/[token]/photos/route';
 import { GET as receptionRoute } from '@/app/api/logistics/reception/[token]/route';
 import { POST as linkRoute } from '@/app/api/logistics/tours/[id]/link/route';
+import { GET as tourPathRoute } from '@/app/api/logistics/tours/[id]/path/route';
 import { GET as tourRoute, PATCH as editTourRoute } from '@/app/api/logistics/tours/[id]/route';
 import { GET as toursRoute, POST as createTourRoute } from '@/app/api/logistics/tours/route';
 import { Role } from '@/lib/auth/roles';
@@ -56,6 +58,8 @@ const addTour = (c: Client, body: Record<string, unknown>) => c.call(createTourR
 const tour = (c: Client, id: string) => c.call(tourRoute, 'GET', `/api/logistics/tours/${id}`, { params: { id } });
 const editTour = (c: Client, id: string, body: Record<string, unknown>) => c.call(editTourRoute, 'PATCH', `/api/logistics/tours/${id}`, { params: { id }, body });
 const link = (c: Client, id: string) => c.call(linkRoute, 'POST', `/api/logistics/tours/${id}/link`, { params: { id } });
+const tourPath = (c: Client, id: string) => c.call(tourPathRoute, 'GET', `/api/logistics/tours/${id}/path`, { params: { id } });
+const driverPath = (token: string, qs = '') => anon().call(driverPathRoute, 'GET', `/api/logistics/driver/${token}/path${qs}`, { params: { token } });
 const photo = (c: Client, id: string) => c.call(photoRoute, 'GET', `/api/logistics/photos/${id}`, { params: { id } });
 const tokenOf = (path: string) => path.split('/').pop()!;
 const driver = (token: string) => anon().call(driverRoute, 'GET', `/api/logistics/driver/${token}`, { params: { token } });
@@ -113,7 +117,7 @@ describe('delivery: access', () => {
         await orders(c), await addOrder(c, { siteId: id, depotId: id, from: today, to: today, lines: [{ category: 'rollup', quantity: 1 }] }),
         await order(c, id), await editOrder(c, id, { note: 'x' }), await pick(c, id, { codes: ['K7QX3M'], batchId: uuid(9) }),
         await tours(c), await addTour(c, { date: today, depotId: id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [id] }),
-        await tour(c, id), await editTour(c, id, { action: 'optimize' }), await link(c, id), await photo(c, id),
+        await tour(c, id), await editTour(c, id, { action: 'optimize' }), await link(c, id), await photo(c, id), await tourPath(c, id),
       ]) expect(res.status).toBe(403);
     }
   });
@@ -123,6 +127,7 @@ describe('delivery: access', () => {
       const c = await loginAs((await makeUser(role, { email: `${role}@unhired.dev` })).email);
       expect((await orders(c)).status).toBe(403);
       expect((await tours(c)).status).toBe(403);
+      expect((await tourPath(c, String(new mongoose.Types.ObjectId()))).status).toBe(403);
     }
   });
 
@@ -135,6 +140,7 @@ describe('delivery: access', () => {
     expect((await tours(other)).body).toEqual([]);
     expect((await order(other, o.id)).status).toBe(404);
     expect((await tour(other, t.id)).status).toBe(404);
+    expect((await tourPath(other, t.id)).status).toBe(404);
     expect((await link(other, t.id)).status).toBe(404);
     expect((await photo(other, p.id)).status).toBe(404);
     expect((await pick(other, o.id, { codes: ['K7QX3M'], batchId: uuid(5) })).status).toBe(404);
@@ -231,9 +237,19 @@ describe('delivery: runs and the driver link', () => {
     expect((await driverStart(token)).body.status).toBe('started');
     expect((await passport(r.b, r.rollups[0])).body.asset).toMatchObject({ status: 'transit', place: { id: r.far.id } });
     expect((await order(r.b, r.order.id)).body.status).toBe('in_transit');
-    expect((await position(token, { lat: 36.78, lng: 10.2, accuracy: 12 })).body).toEqual({ ok: true });
+    expect((await position(token, { lat: 36.78, lng: 10.2, accuracy: 12, heading: 45, speed: 11.5 })).body).toEqual({ ok: true });
     const followed = (await tour(r.b, t.body.id)).body;
-    expect(followed.position).toMatchObject({ lat: 36.78, lng: 10.2, accuracy: 12 });
+    expect(followed.position).toMatchObject({ lat: 36.78, lng: 10.2, accuracy: 12, heading: 45, speed: 11.5 });
+
+    // The way along the roads (a straight line in tests: no router), from the phone to the next stop not delivered.
+    const way = (await driverPath(token, '?lat=36.79&lng=10.21')).body;
+    expect(way.stop).toMatchObject({ orderId: second.id, name: 'Géant Tunis' });
+    expect(way.road).toMatchObject({ byRoad: false, steps: [], coordinates: [[10.21, 36.79], [10.18, 36.8]] });
+    expect((await driverPath(token, '?lat=36.79')).status).toBe(400);
+    expect((await driverPath(`${t.body.id}.${'z'.repeat(32)}`)).status).toBe(404);
+    const whole = (await tourPath(r.b, t.body.id)).body;
+    expect(whole.full.coordinates).toHaveLength(3); // depot, then the two stops
+    expect(whole.remaining.coordinates).toEqual([[10.2, 36.78], [10.18, 36.8]]);
     expect(followed.stops.every((s: { eta: string | null }) => s.eta)).toBe(true);
     expect((await arrive(token, second.id)).body.stops[0].arrivedAt).not.toBeNull();
 
@@ -247,6 +263,7 @@ describe('delivery: runs and the driver link', () => {
     const t = (await addTour(r.b, { date: '2020-01-01', depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [r.order.id] })).body;
     const token = tokenOf((await link(r.b, t.id)).body.path);
     expect((await driver(token)).status).toBe(410);
+    expect((await driverPath(token)).status).toBe(410);
   });
 });
 

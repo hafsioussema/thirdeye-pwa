@@ -1,31 +1,48 @@
 "use client";
 
-import { CircleCheck, LoaderCircle, MapPin, Navigation, PackageCheck, Play, Radio } from "lucide-react";
+import { CircleCheck, List, LoaderCircle, MapPin, Navigation, PackageCheck, Play, Radio, Smartphone } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import type { DriverTour } from "@/lib/logistics/delivery-schemas";
+import type { DriverPath, DriverTour } from "@/lib/logistics/delivery-schemas";
+import { haversineKm, type LatLng } from "@/lib/logistics/route-plan";
 import { cn } from "@/lib/utils";
 import { OrderBadge } from "../badges";
 import { useLinkToken } from "../public-shell";
+import { distanceText, instruction, sentence } from "../road-instructions";
 import { useOnline } from "../use-offline";
+import { useWakeLock } from "../use-wake-lock";
 import { shortDay } from "./orders-views";
 
+const LiveMap = dynamic(() => import("../map/live-map"), { ssr: false, loading: () => <div className="absolute inset-0 animate-pulse bg-muted" /> });
 const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
-const SEND_EVERY_MS = 30_000;
 const cacheKey = (token: string) => `driver.tour.${token}`;
+const SEND_MOVING_MS = 5_000;
+const SEND_STILL_MS = 30_000;
+const REROUTE_M = 60;
+const REROUTE_MS = 60_000;
+const PASSED_M = 25;
+const NEAR_STOP_M = 150;
 
-/** Directions to a stop in the phone's own maps app. */
+type Fix = LatLng & { heading: number | null; speed: number | null; accuracy: number };
+const metres = (a: LatLng, b: LatLng) => haversineKm(a, b) * 1000;
+/** Distance from a point to the drawn way (to its points: dense enough along roads). */
+const offRoute = (p: LatLng, coords: [number, number][]) => coords.reduce((m, [lng, lat]) => Math.min(m, metres(p, { lat, lng })), Infinity);
+const km = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(Math.round(m / 100) / 10).toLocaleString("fr-FR")} km`);
+
+/** Directions to a stop in the phone's own maps app (fallback when the drive view is not available). */
 const directions = (s: DriverTour["stops"][number]["site"]) =>
   s.location ? `https://www.google.com/maps/dir/?api=1&destination=${s.location.lat},${s.location.lng}` : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([s.name, s.address, s.city].filter(Boolean).join(", "))}`;
 
 /**
- * Lot 2: the driver's page, from a link without an account. The run's stops in driving order, directions to each, "I have
- * arrived", the reception of each delivery, and starting the run. While the run is on and this page is open, the phone's
- * position goes to the brand every 30 s and the screen stays on.
+ * Lot 2: the driver's page, from a link without an account. Once the run is started, the drive view: the driver's own
+ * 3D truck on a tilted map that turns with them, the way along the roads to the next stop and the next turn in large
+ * type, so they never need to leave the app (leaving it would stop the position). The list of stops is one tap away.
+ * The position goes to the brand every 5 s while moving (30 s when still) and the screen stays on.
  */
 export function DriverApp() {
   const t = useTranslations("App.logistics.driver");
@@ -37,8 +54,16 @@ export function DriverApp() {
   const [tour, setTour] = React.useState<DriverTour | null>(null);
   const [state, setState] = React.useState<"loading" | "ready" | "invalid" | "expired">("loading");
   const [busy, setBusy] = React.useState(false);
-  const [sharing, setSharing] = React.useState<"off" | "on" | "denied">("off");
-  const last = React.useRef<GeolocationPosition | null>(null);
+  const [mode, setMode] = React.useState<"drive" | "stops">("drive");
+  const [gps, setGps] = React.useState<"waiting" | "on" | "denied">("waiting");
+  const [fix, setFix] = React.useState<Fix | null>(null);
+  const [path, setPath] = React.useState<(DriverPath & { from: LatLng; at: number }) | null>(null);
+  const [step, setStep] = React.useState(1); // the next manoeuvre (0 is "depart")
+  const pathRef = React.useRef(path);
+  React.useEffect(() => { pathRef.current = path; }, [path]);
+
+  const started = tour?.status === "started";
+  const wake = useWakeLock(started);
 
   const keep = React.useCallback((next: DriverTour) => {
     setTour(next);
@@ -60,37 +85,59 @@ export function DriverApp() {
     });
   }, [keep, token]);
 
-  // Position sharing while the run is on: watch the GPS, send the latest fix every 30 s, keep the screen on.
-  const started = tour?.status === "started";
+  // The GPS while the run is on. Each fix moves the truck on screen and moves past the manoeuvres already done.
   React.useEffect(() => {
-    if (!started || !token || !("geolocation" in navigator)) return;
+    if (!started || !("geolocation" in navigator)) return;
     const watch = navigator.geolocation.watchPosition(
-      (p) => { last.current = p; setSharing("on"); },
-      (e) => setSharing(e.code === e.PERMISSION_DENIED ? "denied" : "off"),
-      { enableHighAccuracy: true, maximumAge: 15_000 },
+      (p) => {
+        const f: Fix = { lat: p.coords.latitude, lng: p.coords.longitude, heading: Number.isFinite(p.coords.heading) ? p.coords.heading : null, speed: Number.isFinite(p.coords.speed) ? p.coords.speed : null, accuracy: Math.round(p.coords.accuracy) };
+        setGps("on");
+        setFix(f);
+        const steps = pathRef.current?.road?.steps ?? [];
+        setStep((i) => { let n = i; while (n < steps.length - 1 && metres(f, steps[n].location) < PASSED_M) n++; return n; });
+      },
+      (e) => setGps(e.code === e.PERMISSION_DENIED ? "denied" : "waiting"),
+      { enableHighAccuracy: true, maximumAge: 2_000 },
     );
-    const send = () => {
-      const p = last.current;
-      if (!p || !navigator.onLine || document.hidden) return;
-      void api(`/api/logistics/driver/${token}/position`, { method: "POST", body: { lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) } });
+    return () => navigator.geolocation.clearWatch(watch);
+  }, [started]);
+
+  // Sending: every 5 s while moving (faster than 1 m/s, or 10 m since the last one), every 30 s when still.
+  const fixRef = React.useRef(fix);
+  React.useEffect(() => { fixRef.current = fix; }, [fix]);
+  React.useEffect(() => {
+    if (!started || !token) return;
+    let sent: { at: number; where: LatLng } | null = null;
+    const tick = () => {
+      const f = fixRef.current;
+      if (!f || !navigator.onLine || document.hidden) return;
+      const moving = (f.speed ?? 0) > 1 || !sent || metres(sent.where, f) > 10;
+      if (sent && !moving && Date.now() - sent.at < SEND_STILL_MS) return;
+      sent = { at: Date.now(), where: f };
+      void api(`/api/logistics/driver/${token}/position`, {
+        method: "POST",
+        body: { lat: f.lat, lng: f.lng, accuracy: f.accuracy, ...(f.heading !== null && { heading: f.heading }), ...(f.speed !== null && { speed: f.speed }) },
+      });
     };
-    const first = window.setTimeout(send, 3000);
-    const timer = window.setInterval(send, SEND_EVERY_MS);
-    let lock: { release: () => Promise<void> } | null = null;
-    const wake = async () => {
-      try { lock = await (navigator as unknown as { wakeLock?: { request: (t: "screen") => Promise<{ release: () => Promise<void> }> } }).wakeLock?.request("screen") ?? null; } catch { /* the screen may sleep */ }
-    };
-    const onVisible = () => { if (!document.hidden) { void wake(); send(); } };
-    void wake();
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      navigator.geolocation.clearWatch(watch);
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-      void lock?.release();
-    };
+    const timer = window.setInterval(tick, SEND_MOVING_MS);
+    return () => window.clearInterval(timer);
   }, [started, token]);
+
+  // The way to the next stop: asked again when the driver leaves it (60 m), every minute, or when a stop is done.
+  const nextId = tour?.stops.find((s) => !(s.arrivedAt || s.status === "delivered" || s.status === "delivered_issues"))?.orderId ?? null;
+  React.useEffect(() => {
+    if (!started || !token || !fix || !online) return;
+    const p = pathRef.current;
+    const stale = !p || p.stop?.orderId !== nextId || Date.now() - p.at > REROUTE_MS || (p.road && offRoute(fix, p.road.coordinates) > REROUTE_M);
+    if (!stale) return;
+    const from = { lat: fix.lat, lng: fix.lng };
+    pathRef.current = { road: p?.road ?? null, stop: p?.stop ?? null, from, at: Date.now() }; // one request at a time
+    void api<DriverPath>(`/api/logistics/driver/${token}/path?lat=${from.lat}&lng=${from.lng}`).then((r) => {
+      if (!r.ok) return;
+      setPath({ ...r.data, from, at: Date.now() });
+      setStep(1);
+    });
+  }, [fix, nextId, online, started, token]);
 
   async function post(path: string, ok?: string) {
     if (!token) return;
@@ -106,55 +153,124 @@ export function DriverApp() {
   if (!token || state !== "ready" || !tour) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{state === "expired" ? t("expired") : t("invalid")}</p>;
 
   const delivered = (s: DriverTour["stops"][number]) => s.status === "delivered" || s.status === "delivered_issues";
+  const next = tour.stops.find((s) => s.orderId === nextId) ?? null;
+  const view = started && online ? mode : "stops"; // offline the map tiles cannot load: the list
+  const road = path?.road ?? null;
+  const manoeuvre = road?.steps[step];
+  const toNext = fix && manoeuvre ? metres(fix, manoeuvre.location) : null;
+  const toStop = fix && next?.site.location ? metres(fix, next.site.location) : null;
+  const near = toStop !== null && toStop < NEAR_STOP_M;
+  const eta = road ? new Date((path?.at ?? 0) + road.durationS * 1000) : null;
+
   return (
     <>
       <header className="grid gap-1">
         <h1 className="text-2xl font-bold leading-tight">{t("title", { date: shortDay(tour.date) })}</h1>
         <p className="text-muted-foreground">{t("subtitle", { vehicle: tour.vehicle, stops: tt("stops", { count: tour.stops.length }) })}</p>
-        <p className="text-sm text-muted-foreground">{t("from", { name: tour.depot.name })}</p>
       </header>
 
       {tour.status === "planned" && (
         <Card className="grid gap-3 p-4">
           <p className="text-sm text-muted-foreground">{t("startHint")}</p>
-          <Button size="lg" disabled={busy || !online} onClick={() => void post("/start", t("started"))}><Play aria-hidden="true" />{t("start")}</Button>
+          <Button size="lg" disabled={busy || !online} onClick={() => { wake.request(); void post("/start", t("started")); }}><Play aria-hidden="true" />{t("start")}</Button>
         </Card>
-      )}
-      {started && (
-        <p role="status" className={cn("flex items-start gap-2 rounded-lg border px-4 py-3 text-sm font-medium", sharing === "on" ? "border-success/30 bg-success-soft text-success" : "border-warning/30 bg-warning-soft text-warning")}>
-          <Radio className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-          <span>{sharing === "on" ? t("sharing") : sharing === "denied" ? t("locationDenied") : t("paused")}<span className="block font-normal">{t("keepOpen")}</span></span>
-        </p>
       )}
       {tour.status === "done" && <p className="flex items-center gap-2 font-semibold text-success"><CircleCheck className="size-5" aria-hidden="true" />{t("done")}</p>}
 
-      <ol className="grid gap-3">
-        {tour.stops.map((s, i) => (
-          <li key={s.orderId}>
-            <Card className={cn("grid gap-3 p-4", delivered(s) && "opacity-75")}>
-              <div className="flex items-start gap-3">
-                <span className={cn("grid size-9 shrink-0 place-items-center rounded-pill text-sm font-bold", delivered(s) ? "bg-success text-background" : "bg-primary text-primary-foreground")} aria-label={t("stop", { n: i + 1 })}>{i + 1}</span>
-                <div className="grid min-w-0 flex-1 gap-1">
-                  <p className="font-semibold">{s.site.name}</p>
-                  {(s.site.address || s.site.city) && <p className="flex items-start gap-1 text-sm text-muted-foreground"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{[s.site.address, s.site.city].filter(Boolean).join(", ")}</p>}
-                  <div className="flex flex-wrap items-center gap-2 text-sm">
-                    <OrderBadge status={s.status} label={to(`status.${s.status}`)} />
-                    <span className="font-mono tracking-wider text-muted-foreground">{s.number}</span>
-                    {s.arrivedAt ? <span>{t("arrivedAt", { time: timeFmt.format(new Date(s.arrivedAt)) })}</span> : s.eta && <span className="tabular-nums">{t("eta", { time: timeFmt.format(new Date(s.eta)) })}</span>}
-                  </div>
+      {started && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <fieldset className="grid min-w-0 grid-cols-2 gap-1 rounded-md bg-muted p-1">
+            <legend className="sr-only">{t("modeDrive")}</legend>
+            {(["drive", "stops"] as const).map((m) => (
+              <label key={m} className={cn("flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-4 text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring", view === m ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground")}>
+                <input type="radio" name="driver-mode" value={m} checked={view === m} disabled={!online && m === "drive"} onChange={() => setMode(m)} className="sr-only" />
+                {m === "drive" ? <Navigation className="size-4" aria-hidden="true" /> : <List className="size-4" aria-hidden="true" />}{m === "drive" ? t("modeDrive") : t("modeStops")}
+              </label>
+            ))}
+          </fieldset>
+          <p className={cn("flex items-center gap-1.5 text-sm font-medium", gps === "on" ? "text-success" : "text-warning")}>
+            <Radio className="size-4" aria-hidden="true" />{gps === "on" ? t("sharing") : gps === "denied" ? t("locationDenied") : t("waitingGps")}
+          </p>
+        </div>
+      )}
+
+      {view === "drive" && started && (
+        <div className="relative -mx-4 h-[calc(100dvh-15rem)] min-h-[26rem] overflow-hidden border-y border-border sm:mx-0 sm:rounded-lg sm:border">
+          <LiveMap
+            mode="drive" follow moveMs={1000} label={t("mapLabel")} onUnavailable={() => setMode("stops")}
+            truck={fix ? { lat: fix.lat, lng: fix.lng, heading: fix.heading } : null}
+            depot={null} stops={next?.site.location ? [{ ...next.site.location, label: String(tour.stops.indexOf(next) + 1), done: false }] : []}
+            path={null} remaining={road?.coordinates ?? null}
+          />
+          {/* The next turn, large: readable at a glance in a cab. */}
+          <div className="pointer-events-none absolute inset-x-2 top-2">
+            {!next ? (
+              <p className="rounded-lg bg-card p-3 text-lg font-semibold shadow-lg">{t("allDone")}</p>
+            ) : !fix ? (
+              <p className="flex items-center gap-2 rounded-lg bg-card p-3 font-medium shadow-lg"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("waitingGps")}</p>
+            ) : manoeuvre && toNext !== null ? (
+              <p className="rounded-lg bg-primary p-3 text-xl font-bold leading-snug text-primary-foreground shadow-lg" aria-live="polite">
+                {sentence(`${distanceText(t, toNext)}, ${instruction(t, manoeuvre)}`)}
+              </p>
+            ) : road && !road.byRoad ? (
+              <p className="rounded-lg bg-card p-3 text-sm font-medium shadow-lg">{t("noRoute")}</p>
+            ) : null}
+          </div>
+          {next && (
+            <div className="absolute inset-x-2 bottom-2 grid gap-2 rounded-lg border border-border bg-card p-3 shadow-lg">
+              <div className="flex items-start justify-between gap-2">
+                <div className="grid min-w-0">
+                  <span className="text-xs font-medium text-muted-foreground">{t("nextStop")}</span>
+                  <span className="truncate font-semibold">{next.site.name}</span>
+                  {road && eta && <span className="tabular-nums text-sm text-muted-foreground">{t("toStop", { distance: km(road.distanceM), time: timeFmt.format(eta) })}</span>}
                 </div>
+                {fix?.speed != null && <span className="shrink-0 tabular-nums text-sm font-semibold">{t("speed", { kmh: Math.round(fix.speed * 3.6) })}</span>}
               </div>
-              {!delivered(s) && (
-                <div className="grid gap-2 sm:grid-cols-3">
-                  <Button variant="outline" asChild><a href={directions(s.site)} target="_blank" rel="noopener noreferrer"><Navigation aria-hidden="true" />{t("directions")}</a></Button>
-                  {started && !s.arrivedAt && <Button variant="outline" disabled={busy || !online} onClick={() => void post(`/stops/${s.orderId}/arrive`)}><MapPin aria-hidden="true" />{t("arrived")}</Button>}
-                  {s.receptionPath && <Button asChild><a href={s.receptionPath}><PackageCheck aria-hidden="true" />{t("receive")}</a></Button>}
-                </div>
-              )}
-            </Card>
-          </li>
-        ))}
-      </ol>
+              {near && <p className="text-sm font-medium text-success">{t("near")}</p>}
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant={near ? "default" : "outline"} disabled={busy || Boolean(next.arrivedAt)} onClick={() => void post(`/stops/${next.orderId}/arrive`)}><MapPin aria-hidden="true" />{t("arrived")}</Button>
+                {next.receptionPath && <Button variant={near ? "outline" : "default"} asChild><a href={next.receptionPath}><PackageCheck aria-hidden="true" />{t("receive")}</a></Button>}
+              </div>
+              <p className={cn("flex items-center gap-1.5 text-xs", wake.state === "on" ? "text-muted-foreground" : "text-warning")}>
+                <Smartphone className="size-3.5" aria-hidden="true" />{wake.state === "on" ? t("screenOn") : t("screenOff")}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {view === "stops" && (
+        <>
+          {started && <p className="text-sm text-muted-foreground">{t("keepOpen")}</p>}
+          <ol className="grid gap-3">
+            {tour.stops.map((s, i) => (
+              <li key={s.orderId}>
+                <Card className={cn("grid gap-3 p-4", delivered(s) && "opacity-75")}>
+                  <div className="flex items-start gap-3">
+                    <span className={cn("grid size-9 shrink-0 place-items-center rounded-pill text-sm font-bold", delivered(s) ? "bg-success text-background" : "bg-primary text-primary-foreground")} aria-label={t("stop", { n: i + 1 })}>{i + 1}</span>
+                    <div className="grid min-w-0 flex-1 gap-1">
+                      <p className="font-semibold">{s.site.name}</p>
+                      {(s.site.address || s.site.city) && <p className="flex items-start gap-1 text-sm text-muted-foreground"><MapPin className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{[s.site.address, s.site.city].filter(Boolean).join(", ")}</p>}
+                      <div className="flex flex-wrap items-center gap-2 text-sm">
+                        <OrderBadge status={s.status} label={to(`status.${s.status}`)} />
+                        <span className="font-mono tracking-wider text-muted-foreground">{s.number}</span>
+                        {s.arrivedAt ? <span>{t("arrivedAt", { time: timeFmt.format(new Date(s.arrivedAt)) })}</span> : s.eta && <span className="tabular-nums">{t("eta", { time: timeFmt.format(new Date(s.eta)) })}</span>}
+                      </div>
+                    </div>
+                  </div>
+                  {!delivered(s) && (
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <Button variant="outline" asChild><a href={directions(s.site)} target="_blank" rel="noopener noreferrer"><Navigation aria-hidden="true" />{t("directions")}</a></Button>
+                      {started && !s.arrivedAt && <Button variant="outline" disabled={busy || !online} onClick={() => void post(`/stops/${s.orderId}/arrive`)}><MapPin aria-hidden="true" />{t("arrived")}</Button>}
+                      {s.receptionPath && <Button asChild><a href={s.receptionPath}><PackageCheck aria-hidden="true" />{t("receive")}</a></Button>}
+                    </div>
+                  )}
+                </Card>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </>
   );
 }

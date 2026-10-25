@@ -11,6 +11,14 @@ export function haversineKm(a: LatLng, b: LatLng) {
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 }
 
+/** Compass heading from a to b, in degrees (0 = north, 90 = east): where the truck points when the GPS gives none. */
+export function bearing(a: LatLng, b: LatLng) {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng));
+  return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+}
+
 const pathKm = (points: LatLng[]) => points.slice(1).reduce((km, p, i) => km + haversineKm(points[i], p), 0);
 
 /**

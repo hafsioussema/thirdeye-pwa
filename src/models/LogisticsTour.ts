@@ -17,7 +17,7 @@ export interface LogisticsTourDoc {
   status: TourStatus;
   /** Bumped when a new driver link is made: the previous link stops working. */
   linkVersion: number;
-  position?: { lat: number; lng: number; accuracy?: number | null; at: Date } | null;
+  position?: { lat: number; lng: number; accuracy?: number | null; heading?: number | null; speed?: number | null; at: Date } | null;
   distanceKm: number;
   costCents?: number | null;
   createdAt: Date;
@@ -35,7 +35,7 @@ const schema = new Schema<LogisticsTourDoc>(
     stops: [{ _id: false, orderId: { type: Schema.Types.ObjectId, ref: 'LogisticsOrder', required: true }, seq: Number, arrivedAt: { type: Date, default: null } }],
     status: { type: String, enum: TOUR_STATUSES, default: 'planned' },
     linkVersion: { type: Number, default: 0 },
-    position: { type: { _id: false, lat: Number, lng: Number, accuracy: Number, at: Date }, default: null },
+    position: { type: { _id: false, lat: Number, lng: Number, accuracy: Number, heading: Number, speed: Number, at: Date }, default: null },
     distanceKm: { type: Number, default: 0 },
     costCents: { type: Number, min: 0, default: null },
   },

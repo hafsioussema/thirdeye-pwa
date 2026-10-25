@@ -866,7 +866,12 @@
           "error": "Impossible d'enregistrer. Réessayez.",
           "driver": "{name} · {vehicle}",
           "stopsTitle": "Arrêts",
-          "openOrder": "Commande {number}"
+          "openOrder": "Commande {number}",
+          "follow": "Suivre le camion",
+          "unfollow": "Voir toute la tournée",
+          "speed": "{kmh} km/h",
+          "nextEta": "Prochain arrêt : {name}, vers {time}",
+          "live": "En direct"
         }
       },
       "driver": {
@@ -891,7 +896,41 @@
         "loading": "Chargement de la tournée…",
         "done": "Tournée terminée. Merci !",
         "from": "Départ : {name}",
-        "locationDenied": "La position est refusée : autorisez-la dans le navigateur pour que la marque suive la livraison."
+        "locationDenied": "La position est refusée : autorisez-la dans le navigateur pour que la marque suive la livraison.",
+        "turn": {
+          "uturn": "faites demi-tour",
+          "sharp_right": "tournez franchement à droite",
+          "right": "tournez à droite",
+          "slight_right": "serrez à droite",
+          "straight": "continuez tout droit",
+          "slight_left": "serrez à gauche",
+          "left": "tournez à gauche",
+          "sharp_left": "tournez franchement à gauche",
+          "onto": " sur {name}",
+          "roundabout": "au rond-point, prenez la sortie {exit}",
+          "roundaboutEnter": "entrez dans le rond-point",
+          "fork": "à la fourche, {action}",
+          "endOfRoad": "au bout de la route, {action}",
+          "onRamp": "prenez la bretelle",
+          "offRamp": "prenez la sortie",
+          "merge": "rejoignez la voie",
+          "arrive": "vous êtes arrivé",
+          "now": "maintenant",
+          "inM": "dans {m} m",
+          "inKm": "dans {km} km"
+        },
+        "modeDrive": "Conduite",
+        "modeStops": "Arrêts",
+        "nextStop": "Prochain arrêt",
+        "toStop": "{distance} · arrivée vers {time}",
+        "near": "Vous êtes à côté de l'arrêt.",
+        "noRoute": "Itinéraire par les routes indisponible : ligne directe vers l'arrêt.",
+        "waitingGps": "En attente de la position du téléphone…",
+        "allDone": "Tous les arrêts sont livrés.",
+        "screenOn": "Écran maintenu allumé",
+        "screenOff": "L'écran peut s'éteindre : gardez le téléphone déverrouillé",
+        "mapLabel": "Carte de conduite : votre camion et l'itinéraire jusqu'au prochain arrêt",
+        "speed": "{kmh} km/h"
       },
       "reception": {
         "title": "Réception {number}",

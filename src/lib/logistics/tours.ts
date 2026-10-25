@@ -8,9 +8,10 @@ import { LogisticsOrder } from '@/models/LogisticsOrder';
 import { LogisticsPlace } from '@/models/LogisticsPlace';
 import { LogisticsTour, type LogisticsTourDoc } from '@/models/LogisticsTour';
 import { moveAssets, NOT_FOUND, scopeFor } from './assets';
-import type { DriverTour, Tour } from './delivery-schemas';
+import type { DriverPath, DriverTour, Tour, TourPath } from './delivery-schemas';
 import { placeBrief, type PlaceBrief } from './orders';
-import { etas, planRoute, routeKm } from './route-plan';
+import { roadRoute } from './road';
+import { etas, planRoute, routeKm, type LatLng } from './route-plan';
 import { linkId, linkToken, verifyLink } from './tokens';
 
 /**
@@ -58,7 +59,7 @@ async function toTours(rows: LogisticsTourDoc[]): Promise<Tour[]> {
       })),
       unpinned: stops.filter((x) => !x.site.location).map((x) => String(x.o._id)),
       distanceKm: t.distanceKm,
-      position: t.position ? { lat: t.position.lat, lng: t.position.lng, accuracy: t.position.accuracy ?? null, at: t.position.at.toISOString() } : null,
+      position: t.position ? { lat: t.position.lat, lng: t.position.lng, accuracy: t.position.accuracy ?? null, heading: t.position.heading ?? null, speed: t.position.speed ?? null, at: t.position.at.toISOString() } : null,
       costCents: t.costCents ?? null,
     };
   });
@@ -196,10 +197,11 @@ export async function driverStart(token: string) {
   return driverView(token);
 }
 
-export async function driverPosition(token: string, p: { lat: number; lng: number; accuracy?: number }) {
+export async function driverPosition(token: string, p: { lat: number; lng: number; accuracy?: number; heading?: number; speed?: number }) {
   const tour = await tourFromLink(token);
   if (tour.status !== 'started') throw new HttpError(409, 'Start the run first', 'TOUR_NOT_STARTED');
-  await LogisticsTour.updateOne({ _id: tour._id }, { $set: { position: { lat: p.lat, lng: p.lng, accuracy: p.accuracy ?? null, at: new Date() } } });
+  const position = { lat: p.lat, lng: p.lng, accuracy: p.accuracy ?? null, heading: p.heading ?? null, speed: p.speed ?? null, at: new Date() };
+  await LogisticsTour.updateOne({ _id: tour._id }, { $set: { position } });
   return { ok: true };
 }
 
@@ -208,4 +210,33 @@ export async function driverArrived(token: string, orderId: string) {
   const res = await LogisticsTour.updateOne({ _id: tour._id, 'stops.orderId': new Types.ObjectId(orderId) }, { $set: { 'stops.$.arrivedAt': new Date() } });
   if (!res.matchedCount) throw NOT_FOUND();
   return driverView(token);
+}
+
+// ---- Paths along the roads (live map, driver guidance) ----
+
+/** The stops of a run in order with their place and whether they are done; the first not done is "next". */
+async function stopsOf(tour: LogisticsTourDoc) {
+  const [view] = await toTours([tour]);
+  const done = (s: Tour['stops'][number]) => Boolean(s.arrivedAt) || s.status === 'delivered' || s.status === 'delivered_issues';
+  return { view, next: view.stops.find((s) => !done(s)) ?? null };
+}
+
+/** For the driver: from where they are (or the last position, or the depot) to the next stop not delivered yet. */
+export async function driverPath(token: string, from?: LatLng): Promise<DriverPath> {
+  const tour = await tourFromLink(token);
+  const { view, next } = await stopsOf(tour);
+  const start = from ?? view.position ?? view.depot.location;
+  const stop = next ? { orderId: next.orderId, number: next.number, name: next.site.name, location: next.site.location } : null;
+  return { road: start && stop?.location ? await roadRoute([start, stop.location]) : null, stop };
+}
+
+/** For the brand: the whole run along the roads, and what is left from the last position while it is on the road. */
+export async function tourPath(company: Principal, id: string): Promise<TourPath> {
+  const { view, next } = await stopsOf(await findTour(company, id));
+  const points = [view.depot.location, ...view.stops.map((s) => s.site.location)].filter((p): p is LatLng => p !== null);
+  const [full, remaining] = await Promise.all([
+    points.length > 1 ? roadRoute(points) : null,
+    view.status === 'started' && view.position && next?.site.location ? roadRoute([view.position, next.site.location]) : null,
+  ]);
+  return { full, remaining };
 }

@@ -84,7 +84,12 @@ export const updateTourBody = z
 export const tokenParams = z.strictObject({ token: z.string().regex(/^[a-f\d]{24}\.[\w-]{32}$/i, 'not a valid link') });
 export const driverStopParams = z.strictObject({ token: tokenParams.shape.token, orderId: objectId });
 
-export const positionBody = gps;
+export const positionBody = gps.extend({
+  heading: z.number().min(0).max(360).optional().describe('Compass heading in degrees, when the phone gives it'),
+  speed: z.number().min(0).max(100).optional().describe('Speed in m/s, when the phone gives it'),
+});
+export const pathQuery = z.strictObject({ lat: z.coerce.number().min(-90).max(90).optional(), lng: z.coerce.number().min(-180).max(180).optional() })
+  .refine((q) => (q.lat === undefined) === (q.lng === undefined), { message: 'lat and lng go together' });
 
 export const photoBody = z.strictObject({
   kind: z.enum(PHOTO_KINDS),
@@ -177,7 +182,7 @@ export const tourResponse = z.object({
   stops: z.array(stopResponse),
   unpinned: z.array(z.string()).describe('Stops without a pin on the map: placed last'),
   distanceKm: z.number(),
-  position: z.object({ lat: z.number(), lng: z.number(), accuracy: z.number().nullable(), at: z.string() }).nullable(),
+  position: z.object({ lat: z.number(), lng: z.number(), accuracy: z.number().nullable(), heading: z.number().nullable(), speed: z.number().nullable(), at: z.string() }).nullable(),
   costCents: z.number().nullable(),
 });
 
@@ -208,6 +213,22 @@ export const deliveryNoteResponse = z.object({
   model: z.string().describe('The model that read it'),
 });
 
+export const roadResponse = z.object({
+  coordinates: z.array(z.tuple([z.number(), z.number()])).describe('[lng, lat] along the roads (a straight line without the router)'),
+  distanceM: z.number(),
+  durationS: z.number(),
+  steps: z.array(z.object({ type: z.string(), modifier: z.string().nullable(), exit: z.number().nullable(), name: z.string(), distanceM: z.number(), location: z.object({ lat: z.number(), lng: z.number() }) })),
+  byRoad: z.boolean().describe('false: the router did not answer, this is a straight line'),
+});
+export const driverPathResponse = z.object({
+  road: roadResponse.nullable(),
+  stop: z.object({ orderId: z.string(), number: z.string(), name: z.string(), location: z.object({ lat: z.number(), lng: z.number() }).nullable() }).nullable().describe('The next stop not delivered yet'),
+});
+export const tourPathResponse = z.object({ full: roadResponse.nullable().describe('Depot then every stop'), remaining: roadResponse.nullable().describe('From the last position to the next stop, while on the road') });
+
+export type Road = z.infer<typeof roadResponse>;
+export type DriverPath = z.infer<typeof driverPathResponse>;
+export type TourPath = z.infer<typeof tourPathResponse>;
 export type Order = z.infer<typeof orderResponse>;
 export type Tour = z.infer<typeof tourResponse>;
 export type DriverTour = z.infer<typeof driverTourResponse>;

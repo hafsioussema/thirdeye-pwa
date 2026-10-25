@@ -55,6 +55,8 @@ import * as logisticsReception from '@/app/api/logistics/reception/[token]/route
 import * as logisticsReceptionPhotos from '@/app/api/logistics/reception/[token]/photos/route';
 import * as logisticsReceptionNote from '@/app/api/logistics/reception/[token]/delivery-note/route';
 import * as logisticsReceptionConfirm from '@/app/api/logistics/reception/[token]/confirm/route';
+import * as logisticsDriverPath from '@/app/api/logistics/driver/[token]/path/route';
+import * as logisticsTourPath from '@/app/api/logistics/tours/[id]/path/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/health', module: health },
@@ -112,4 +114,6 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/reception/[token]/photos', module: logisticsReceptionPhotos },
   { path: '/api/logistics/reception/[token]/delivery-note', module: logisticsReceptionNote },
   { path: '/api/logistics/reception/[token]/confirm', module: logisticsReceptionConfirm },
+  { path: '/api/logistics/driver/[token]/path', module: logisticsDriverPath },
+  { path: '/api/logistics/tours/[id]/path', module: logisticsTourPath },
 ];

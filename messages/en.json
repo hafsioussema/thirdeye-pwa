@@ -1125,7 +1125,12 @@
           "error": "Could not save. Try again.",
           "driver": "{name} · {vehicle}",
           "stopsTitle": "Stops",
-          "openOrder": "Order {number}"
+          "openOrder": "Order {number}",
+          "follow": "Follow the truck",
+          "unfollow": "See the whole run",
+          "speed": "{kmh} km/h",
+          "nextEta": "Next stop: {name}, around {time}",
+          "live": "Live"
         }
       },
       "driver": {
@@ -1150,7 +1155,41 @@
         "loading": "Loading the run…",
         "done": "Run finished. Thank you!",
         "from": "From: {name}",
-        "locationDenied": "Location is refused: allow it in the browser so the brand can follow the delivery."
+        "locationDenied": "Location is refused: allow it in the browser so the brand can follow the delivery.",
+        "turn": {
+          "uturn": "make a U-turn",
+          "sharp_right": "turn sharp right",
+          "right": "turn right",
+          "slight_right": "keep right",
+          "straight": "continue straight",
+          "slight_left": "keep left",
+          "left": "turn left",
+          "sharp_left": "turn sharp left",
+          "onto": " onto {name}",
+          "roundabout": "at the roundabout, take exit {exit}",
+          "roundaboutEnter": "enter the roundabout",
+          "fork": "at the fork, {action}",
+          "endOfRoad": "at the end of the road, {action}",
+          "onRamp": "take the ramp",
+          "offRamp": "take the exit",
+          "merge": "merge",
+          "arrive": "you have arrived",
+          "now": "now",
+          "inM": "in {m} m",
+          "inKm": "in {km} km"
+        },
+        "modeDrive": "Drive",
+        "modeStops": "Stops",
+        "nextStop": "Next stop",
+        "toStop": "{distance} · arriving around {time}",
+        "near": "You are next to the stop.",
+        "noRoute": "Road directions unavailable: straight line to the stop.",
+        "waitingGps": "Waiting for the phone's position…",
+        "allDone": "Every stop is delivered.",
+        "screenOn": "Screen kept on",
+        "screenOff": "The screen may turn off: keep the phone unlocked",
+        "mapLabel": "Drive map: your truck and the way to the next stop",
+        "speed": "{kmh} km/h"
       },
       "reception": {
         "title": "Reception {number}",
