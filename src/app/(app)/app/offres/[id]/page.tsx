@@ -10,7 +10,7 @@ export const instant = false;
 export const metadata = { title: "Candidatures de l'offre" };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  const user = await requireRole([Role.PROJECT_MANAGER, Role.HR_MANAGER], { next: "/app/offres" });
+  const user = await requireRole([Role.PROJECT_MANAGER], { next: "/app/offres" }) // HR managers have no offers section;
   const t = await getTranslations({ locale: localeFor(user.role), namespace: "recruitment.applications" });
   const { id } = await params;
   

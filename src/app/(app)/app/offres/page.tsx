@@ -12,7 +12,7 @@ export const instant = false;
 export const metadata = { title: "Mes offres" };
 
 export default async function Page() {
-  const user = await requireRole([Role.PROJECT_MANAGER, Role.HR_MANAGER], { next: "/app/offres" });
+  const user = await requireRole([Role.PROJECT_MANAGER], { next: "/app/offres" }) // HR managers have no offers section;
   const locale = localeFor(user.role);
   const t = await getTranslations({ locale, namespace: "recruitment.offers" });
   const tNav = await getTranslations({ locale, namespace: "App.nav" });

@@ -10,7 +10,6 @@ export const navFor: Record<Role, NavItem[]> = {
   ADMIN: [{ key: "users", href: "/app/utilisateurs", Icon: Users }],
   HR_MANAGER: [
     { key: "applicants", href: "/app/candidatures", Icon: UserCheck },
-    { key: "offers", href: "/app/offres", Icon: Briefcase },
     { key: "staff", href: "/app/personnel", Icon: Users },
   ],
   HYPERMARKET: [
