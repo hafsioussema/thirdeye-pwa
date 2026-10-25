@@ -12,7 +12,7 @@ import type { DeliveryNote, PhotoKind, ReceptionView } from "@/lib/logistics/del
 import { cn } from "@/lib/utils";
 import { currentGps } from "../passport-actions";
 import { shrinkPhoto, useLinkToken } from "../public-shell";
-import { QrScanBox, type Beep } from "../qr-camera";
+import { QrScanBox, type Beep, type ScanFeedback } from "../qr-camera";
 import { useOnline } from "../use-offline";
 import { useGpsPreference } from "../use-stored";
 import { shortDay } from "./orders-views";
@@ -80,6 +80,7 @@ export function ReceptionApp() {
   const [ai, setAi] = React.useState<DeliveryNote | "reading" | "unavailable" | null>(null);
   const [sending, setSending] = React.useState(false);
   const [waiting, setWaiting] = React.useState(false); // a reception kept on the phone
+  const [last, setLast] = React.useState<ScanFeedback | null>(null);
 
   const load = React.useCallback(async () => {
     if (!token) return; // shown as invalid below
@@ -113,17 +114,18 @@ export function ReceptionApp() {
     return () => window.removeEventListener("online", back);
   }, [flush, load]);
 
-  const expected = React.useMemo(() => new Set(view?.expected.map((e) => e.code) ?? []), [view]);
   const onCode = React.useCallback((code: string, { beep }: { beep: Beep }) => {
-    if (expected.has(code)) {
+    const name = view?.expected.find((e) => e.code === code)?.name;
+    if (name) {
       beep("ok");
       setChecked((s) => new Set(s).add(code));
+      setLast({ key: `${code}-${Date.now()}`, tone: "ok", text: `${code} · ${name} · ${t("received")}` });
     } else {
       beep("unknown");
       setExtra((x) => (x.includes(code) ? x : [...x, code]));
-      toast({ tone: "error", text: `${code} : ${t("unknown")}` });
+      setLast({ key: `${code}-${Date.now()}`, tone: "error", text: `${code} : ${t("unknown")}` });
     }
-  }, [expected, t, toast]);
+  }, [t, view]);
 
   async function addPhoto(kind: PhotoKind, file: File | undefined, forCode?: string) {
     if (!file) return;
@@ -206,7 +208,7 @@ export function ReceptionApp() {
       <p className="text-muted-foreground">{t("lead")}</p>
       {waiting && <p role="status" className="rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{online ? t("sending") : t("offline")}</p>}
 
-      <QrScanBox onCode={onCode} addLabel={t("add")} />
+      <QrScanBox onCode={onCode} addLabel={t("add")} feedback={last} />
 
       <section aria-labelledby="expected-title" className="grid gap-2">
         <h2 id="expected-title" className="flex items-baseline justify-between gap-2 text-lg font-semibold">

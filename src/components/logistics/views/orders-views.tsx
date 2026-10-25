@@ -17,7 +17,7 @@ import { OrderBadge } from "../badges";
 import { LLink, useLogisticsNav } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { PrintButton } from "../print-button";
-import { QrScanBox, type Beep } from "../qr-camera";
+import { QrScanBox, type Beep, type ScanFeedback } from "../qr-camera";
 import { useOnlineOnly } from "../use-offline";
 
 const dayFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -385,12 +385,15 @@ export function PickView({ order: initial }: { order: Order }) {
   }, [send]);
 
   const left = order.lines.filter((l) => l.picked < l.quantity);
+  const last = log[0];
+  const hereButton = (code: string) => <Button size="sm" variant="outline" className="justify-self-start bg-card text-foreground" onClick={() => void send(code, true)}>{t("orders.pick.here")}</Button>;
+  const feedback: ScanFeedback | null = last ? { key: `${last.code}-${last.at}`, tone: last.ok ? "ok" : "error", text: last.ok ? last.text : `${last.code} : ${last.text}`, action: last.here ? hereButton(last.code) : undefined } : null;
   return (
     <div className="grid max-w-5xl gap-4">
       <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href={`/app/logistique/commandes/${order.id}`}><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("orders.pick.back")}</LLink></Button>
       <PageHeader className="mb-0" title={t("orders.pick.title", { number: order.number })} lead={t("orders.pick.lead", { depot: order.depot.name })} />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="w-full max-w-2xl"><QrScanBox onCode={onCode} addLabel={t("orders.pick.add")} /></div>
+        <div className="w-full max-w-2xl"><QrScanBox onCode={onCode} addLabel={t("orders.pick.add")} feedback={feedback} /></div>
         <Card className="grid content-start gap-4 p-4">
           {left.length === 0 ? (
             <p className="flex items-center gap-2 font-semibold text-success"><PackageOpen className="size-5" aria-hidden="true" />{t("orders.pick.ready")}</p>
@@ -412,7 +415,7 @@ export function PickView({ order: initial }: { order: Order }) {
               {log.map((e) => (
                 <li key={e.code} className={cn("grid gap-2 rounded-md px-3 py-2 text-sm", e.ok ? "bg-success-soft text-success" : "bg-danger-soft text-danger")}>
                   <span className="flex flex-wrap items-baseline gap-x-2"><span className="font-mono tracking-wider">{e.code}</span><span>{e.text}</span></span>
-                  {e.here && <Button size="sm" variant="outline" className="justify-self-start bg-card text-foreground" onClick={() => void send(e.code, true)}>{t("orders.pick.here")}</Button>}
+                  {e.here && hereButton(e.code)}
                 </li>
               ))}
             </ul>

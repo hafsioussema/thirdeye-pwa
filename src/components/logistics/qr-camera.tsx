@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, CameraOff, Flashlight, FlashlightOff, LoaderCircle, Volume2, VolumeX } from "lucide-react";
+import { Camera, CameraOff, CircleAlert, CircleCheck, CircleHelp, Flashlight, FlashlightOff, LoaderCircle, Volume2, VolumeX } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,15 @@ import { useStored } from "./use-stored";
 type Detector = { detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]> };
 type CameraState = "off" | "starting" | "on" | "denied" | "insecure";
 export type Beep = (kind: "ok" | "unknown" | "pending") => void;
+/** The answer to the last code, shown inside the camera frame where the eyes already are (no scrolling to find it). */
+export type ScanFeedback = { key: string; tone: "ok" | "error" | "warn" | "busy"; text: string; action?: React.ReactNode };
+
+const TONE = {
+  ok: { cls: "border-success/40 bg-success-soft text-success", Icon: CircleCheck },
+  error: { cls: "border-danger/40 bg-danger-soft text-danger", Icon: CircleAlert },
+  warn: { cls: "border-warning/40 bg-warning-soft text-warning", Icon: CircleHelp },
+  busy: { cls: "border-border bg-card text-foreground", Icon: LoaderCircle },
+} as const;
 
 const SOUND = ["on", "off"] as const;
 
@@ -60,9 +69,9 @@ function useBeep(enabled: boolean) {
  * The camera box shared by every scan screen (scanner, order picking, reception): camera on/off, torch where the phone
  * has one, sound, and typing a code by hand (a damaged label, no camera access). Each code read or typed goes to
  * `onCode` once (the same label staying in view is not read again for 2.5 s), with `beep` to answer it and `stop` to
- * turn the camera off.
+ * turn the camera off. `feedback` (the answer to the last code) shows inside the camera frame.
  */
-export function QrScanBox({ onCode, addLabel }: { onCode: (code: string, tools: { beep: Beep; stop: () => void }) => void; addLabel: string }) {
+export function QrScanBox({ onCode, addLabel, feedback }: { onCode: (code: string, tools: { beep: Beep; stop: () => void }) => void; addLabel: string; feedback?: ScanFeedback | null }) {
   const t = useTranslations("App.logistics.scan");
   const [sound, setSound] = useStored("logistics.scan.sound", "on", SOUND);
   const { beep, unlock } = useBeep(sound === "on");
@@ -163,6 +172,19 @@ export function QrScanBox({ onCode, addLabel }: { onCode: (code: string, tools: 
             )}
           </div>
         )}
+        <div aria-live="polite" className="absolute inset-x-2 bottom-2 z-10">
+          {feedback && (() => {
+            const { cls, Icon } = TONE[feedback.tone];
+            return (
+              <div key={feedback.key} className={cn("grid gap-2 rounded-md border px-3 py-2.5 shadow-lg motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95", cls)}>
+                <p className="flex items-start gap-2 text-base font-semibold leading-snug">
+                  <Icon className={cn("mt-0.5 size-5 shrink-0", feedback.tone === "busy" && "animate-spin motion-reduce:animate-none")} aria-hidden="true" />{feedback.text}
+                </p>
+                {feedback.action}
+              </div>
+            );
+          })()}
+        </div>
       </div>
       <div className="flex flex-wrap gap-2">
         {camera === "on" ? (

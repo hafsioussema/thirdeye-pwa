@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { currentGps, DestinationFields, placesFor, useDestinationLabel, type PlaceOption } from "./passport-actions";
 import { useLogisticsNav } from "./nav";
 import { loadSnapshot } from "./offline-store";
-import { QrScanBox, type Beep } from "./qr-camera";
+import { QrScanBox, type Beep, type ScanFeedback } from "./qr-camera";
 import { useMove } from "./use-move";
 import { storage } from "./use-offline";
 import { useGpsPreference } from "./use-stored";
@@ -61,6 +61,12 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
   }, [go]);
 
   const sendable = items.filter((i) => i.state === "ok" || i.state === "pending");
+  const latest = mode === "burst" ? items[0] : undefined;
+  const feedback: ScanFeedback | null = latest ? {
+    key: `${latest.code}-${latest.state}`,
+    tone: latest.state === "checking" ? "busy" : latest.state === "ok" ? "ok" : latest.state === "pending" ? "warn" : "error",
+    text: [latest.code, latest.state === "unknown" ? t("unknown") : latest.state === "pending" ? [latest.name, t("toCheck")].filter(Boolean).join(" · ") : latest.name].filter(Boolean).join(" · "),
+  } : null;
   const canSave = sendable.length > 0 && (PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId)) && !saving;
 
   async function save() {
@@ -86,7 +92,7 @@ export function Scanner({ places, initialPlaceId }: { places: PlaceOption[]; ini
           ))}
         </fieldset>
 
-        <QrScanBox onCode={handleCode} addLabel={mode === "burst" ? t("addCode") : t("openCode")} />
+        <QrScanBox onCode={handleCode} addLabel={mode === "burst" ? t("addCode") : t("openCode")} feedback={feedback} />
       </div>
 
       {mode === "burst" && (
