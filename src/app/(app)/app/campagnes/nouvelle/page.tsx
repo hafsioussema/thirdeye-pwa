@@ -9,6 +9,7 @@ import { campaignFormOptions } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { env } from "@/lib/env";
 import { dayString, today } from "@/lib/teams/days";
+import { me } from "@/lib/users/service";
 
 export const instant = false; // per-user page, see layout.tsx
 
@@ -16,10 +17,10 @@ export const metadata = { title: "Nouvelle campagne" };
 
 /** A new campaign with everything it needs, on one page. */
 export default async function Page() {
-  await requireRole([Role.COMPANY], { next: "/app/campagnes/nouvelle" });
+  const user = await requireRole([Role.COMPANY], { next: "/app/campagnes/nouvelle" });
   const t = await getTranslations("Campaigns");
   await connectDb();
-  const options = await campaignFormOptions();
+  const [options, profile] = await Promise.all([campaignFormOptions(), me(user)]);
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
@@ -27,7 +28,7 @@ export default async function Page() {
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />{t("form.back")}
       </Link>
       <PageHeader className="mb-0" title={t("form.createTitle")} />
-      <CampaignForm today={dayString(today())} aiEnabled={Boolean(env().groqApiKey)} {...options} />
+      <CampaignForm today={dayString(today())} defaultClient={profile.name} aiEnabled={Boolean(env().groqApiKey)} {...options} />
     </div>
   );
 }

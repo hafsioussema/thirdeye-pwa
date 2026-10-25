@@ -59,7 +59,7 @@
       "lead": "Les champs marqués d'un astérisque sont obligatoires.",
       "name": "Nom de la campagne *",
       "client": "Client *",
-      "clientHint": "La marque ou le client pour qui la campagne est menée.",
+      "clientHint": "Par défaut, votre entreprise. Changez-le si vous menez la campagne pour une autre marque.",
       "objective": "Objectif *",
       "type": "Type de mission *",
       "budget": "Budget prévu en TND *",

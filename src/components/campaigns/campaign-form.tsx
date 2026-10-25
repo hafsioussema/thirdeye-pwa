@@ -61,9 +61,11 @@ function Section({ id, step, title, lead, sample, children }: {
  * The whole campaign on one page: details, budget, stands to book, team, logistics and launch, with a live cost
  * estimate. Creating sends everything at once; editing changes the campaign itself (its stands live on its page).
  */
-export function CampaignForm({ today, campaign, stands, items, rates, sample, aiEnabled }: {
+export function CampaignForm({ today, campaign, defaultClient = "", stands, items, rates, sample, aiEnabled }: {
   today: string;
   campaign?: CampaignView;
+  /** Prefills the client on creation: most brands run campaigns for themselves. */
+  defaultClient?: string;
   stands: Stand[];
   items: LogisticsItem[];
   rates: Rates;
@@ -199,7 +201,7 @@ export function CampaignForm({ today, campaign, stands, items, rates, sample, ai
         <Section id="s-info" step={1} title={t("form.sectionInfo")}>
           <div className="grid items-start gap-4 sm:grid-cols-2">
             <Field id="c-name" name="name" required maxLength={80} autoComplete="off" label={t("form.name")} value={name} onChange={(e) => setName(e.target.value)} />
-            <Field id="c-client" name="client" required maxLength={80} autoComplete="organization" label={t("form.client")} hint={t("form.clientHint")} defaultValue={campaign?.client} />
+            <Field id="c-client" name="client" required maxLength={80} autoComplete="organization" label={t("form.client")} hint={t("form.clientHint")} defaultValue={campaign?.client ?? defaultClient} />
             <div className="grid gap-1.5">
               <Label htmlFor="c-objective">{t("form.objective")}</Label>
               <select id="c-objective" name="objective" required value={objective} onChange={(e) => setObjective(e.target.value as CampaignObjective)}
