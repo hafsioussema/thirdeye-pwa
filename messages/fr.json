@@ -266,11 +266,9 @@
     },
     "budgetView": {
       "back": "Retour aux campagnes",
-      "label": "Résumé du budget",
       "planned": "Prévu",
       "spent": "Dépensé",
       "remaining": "Restant",
-      "used": "Utilisé",
       "warningTitle": "Attention : vous avez utilisé {percent} % du budget",
       "warningText": "Il reste {remaining}. Vérifiez les prochaines dépenses.",
       "overTitle": "Budget dépassé de {over}",
@@ -399,7 +397,8 @@
       "logistics": "Logistique",
       "noLogistics": "Aucun article de logistique.",
       "item": "{label} × {quantity}",
-      "edit": "Modifier les besoins"
+      "edit": "Modifier les besoins",
+      "none": "Aucun besoin indiqué. Ajoutez les promoteurs et la logistique en modifiant la campagne."
     },
     "ideas": {
       "title": "Idées de campagne (IA)",
@@ -568,6 +567,15 @@
       "colFor": "Objet",
       "colMethod": "Moyen",
       "colAmount": "Montant"
+    },
+    "detail": {
+      "tabs": {
+        "label": "Sections de la campagne",
+        "overview": "Vue d'ensemble",
+        "stands": "Stands et contrats",
+        "expenses": "Dépenses",
+        "invoices": "Factures"
+      }
     }
   },
   "Common": {
