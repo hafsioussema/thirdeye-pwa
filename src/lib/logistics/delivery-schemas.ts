@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, objectId, text } from './schemas';
+import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, objectId, snapshotResponse, text } from './schemas';
 
 // Lot 2 (orders and delivery runs) and lot 4 (reception on site). No server-only imports: client components read these.
 
@@ -225,6 +225,10 @@ export const driverPathResponse = z.object({
   stop: z.object({ orderId: z.string(), number: z.string(), name: z.string(), location: z.object({ lat: z.number(), lng: z.number() }).nullable() }).nullable().describe('The next stop not delivered yet'),
 });
 export const tourPathResponse = z.object({ full: roadResponse.nullable().describe('Depot then every stop'), remaining: roadResponse.nullable().describe('From the last position to the next stop, while on the road') });
+
+/** The copy kept on the phone for offline use: the pieces, places and histories, plus the orders and runs. */
+export const fullSnapshotResponse = snapshotResponse.extend({ orders: z.array(orderResponse), tours: z.array(tourResponse) });
+export type FullSnapshot = z.infer<typeof fullSnapshotResponse>;
 
 export type Road = z.infer<typeof roadResponse>;
 export type DriverPath = z.infer<typeof driverPathResponse>;

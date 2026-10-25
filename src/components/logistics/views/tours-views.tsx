@@ -13,6 +13,7 @@ import { api } from "@/lib/client/api";
 import type { Order, Tour, TourPath } from "@/lib/logistics/delivery-schemas";
 import { cn } from "@/lib/utils";
 import { OrderBadge, TourBadge } from "../badges";
+import { MapBoundary } from "../map/map-boundary";
 import { LLink, useLogisticsNav } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { useOnline, useOnlineOnly } from "../use-offline";
@@ -224,12 +225,14 @@ export function TourView({ tour: initial }: { tour: Tour }) {
         <div className="grid gap-3">
           {online && !noMap && (pinned.length > 0 || tour.depot.location) && (
             <div className="relative h-[60dvh] min-h-80 overflow-hidden rounded-lg border border-border">
+              <MapBoundary onError={() => setNoMap(true)}>
               <LiveMap
                 depot={tour.depot.location} stops={pinned} label={t("tours.detail.mapLabel")} onUnavailable={() => setNoMap(true)}
                 truck={tour.status === "started" && tour.position ? { lat: tour.position.lat, lng: tour.position.lng, heading: tour.position.heading } : null}
                 path={path?.full?.coordinates ?? null} remaining={path?.remaining?.coordinates ?? null}
                 follow={follow && tour.status === "started"} mode="overview" moveMs={POLL_MS}
               />
+              </MapBoundary>
               {tour.status === "started" && (
                 <div className="pointer-events-none absolute inset-x-2 top-2 flex flex-wrap items-start justify-between gap-2">
                   <p className="pointer-events-auto flex items-center gap-2 rounded-pill border border-border bg-card px-3 py-1.5 text-sm font-medium shadow-lg">

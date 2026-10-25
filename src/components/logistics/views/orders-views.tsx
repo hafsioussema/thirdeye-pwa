@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
-import { api } from "@/lib/client/api";
+import { api, retryLater } from "@/lib/client/api";
 import { ORDER_STATUSES, type Order, type OrderStatus } from "@/lib/logistics/delivery-schemas";
 import { ASSET_CATEGORIES, type AssetCategory } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
@@ -18,7 +18,8 @@ import { LLink, useLogisticsNav } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { PrintButton } from "../print-button";
 import { QrScanBox, type Beep, type ScanFeedback } from "../qr-camera";
-import { useOnlineOnly } from "../use-offline";
+import { pickInCopy } from "../offline-store";
+import { queueAction, useOfflineData, useOnlineOnly } from "../use-offline";
 
 const dayFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
 const whenFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
@@ -355,6 +356,10 @@ export function PickView({ order: initial }: { order: Order }) {
   const toast = useToast();
   const [order, setOrder] = React.useState(initial);
   const [log, setLog] = React.useState<LogEntry[]>([]);
+  const copy = useOfflineData();
+  const orderRef = React.useRef(order);
+  const copyRef = React.useRef(copy);
+  React.useEffect(() => { orderRef.current = order; copyRef.current = copy; }, [order, copy]);
   const logRef = React.useRef(log);
   React.useEffect(() => { logRef.current = log; }, [log]);
 
@@ -364,7 +369,20 @@ export function PickView({ order: initial }: { order: Order }) {
     : t(`orders.pick.refused.${r.reason}`)), [t]);
 
   const send = React.useCallback(async (code: string, here: boolean, beep?: Beep) => {
-    const r = await api<PickResult>(`/api/logistics/orders/${initial.id}/pick`, { method: "POST", body: { codes: [code], batchId: crypto.randomUUID(), ...(here && { here: true }) } });
+    const batchId = crypto.randomUUID();
+    const r = await api<PickResult>(`/api/logistics/orders/${initial.id}/pick`, { method: "POST", body: { codes: [code], batchId, ...(here && { here: true }) } });
+    if (retryLater(r)) {
+      // No network: checked against the copy on the phone with the server's rules, kept, and sent once when it is back.
+      const q = { kind: "pick" as const, batchId, orderId: initial.id, codes: [code], ...(here && { here: true }), at: new Date().toISOString() };
+      const c = copyRef.current;
+      const local = pickInCopy(orderRef.current, q, c?.orders ?? [], new Map((c?.assets ?? []).map((a) => [a.code, a])));
+      const no = local.refused[0];
+      beep?.(no ? "unknown" : "pending");
+      if (no) return say({ code, ok: false, text: why(no), here: no.reason === "wrong_place" });
+      queueAction(q);
+      setOrder(local.order);
+      return say({ code, ok: true, text: t("orders.pick.keptOffline", { code }) });
+    }
     if (!r.ok) {
       beep?.("unknown");
       return toast({ tone: "error", text: t("orders.pick.error") });

@@ -1,4 +1,5 @@
-import type { Asset, AssetCategory, AssetCondition, AssetEventView, AssetStatus, Place, Snapshot } from "@/lib/logistics/schemas";
+import { ACTIVE_ORDER, type FullSnapshot as Snapshot, type Order } from "@/lib/logistics/delivery-schemas";
+import type { Asset, AssetCategory, AssetCondition, AssetEventView, AssetStatus, Place } from "@/lib/logistics/schemas";
 
 /**
  * What the phone keeps for working without a network: changes waiting to be sent, and the last copy of everything the
@@ -19,7 +20,9 @@ export type QueuedCondition = { kind: "condition"; batchId: string; code: string
 export type AssetChanges = { name: string; category: AssetCategory; valueCents: number | null; note: string };
 export type QueuedEdit = { kind: "edit"; batchId: string; code: string; changes: AssetChanges; at: string };
 export type QueuedRetire = { kind: "retire"; batchId: string; code: string; note?: string; at: string };
-export type QueuedAction = QueuedMove | QueuedCondition | QueuedEdit | QueuedRetire;
+/** A picking scan made offline (lot 2): sent with its batchId, which the server applies once. */
+export type QueuedPick = { kind: "pick"; batchId: string; orderId: string; codes: string[]; remove?: boolean; here?: boolean; at: string };
+export type QueuedAction = QueuedMove | QueuedCondition | QueuedEdit | QueuedRetire | QueuedPick;
 
 /** A history line made offline, shown until the server has it. */
 export type EventView = AssetEventView & { pending?: true };
@@ -38,11 +41,12 @@ const parse = (raw: string | null | undefined): unknown => {
 };
 
 export const codesOf = (a: QueuedAction) => ("codes" in a ? a.codes : [a.code]);
+const isMove = (a: QueuedAction): a is QueuedMove => a.kind === undefined || a.kind === "move";
 
 export function parseQueue(raw: string | null | undefined): QueuedAction[] {
   const v = parse(raw);
   const ok = (m: Partial<QueuedAction> & Record<string, unknown>) =>
-    typeof m?.batchId === "string" && (m.kind === undefined || m.kind === "move" ? Array.isArray(m.codes) : typeof m.code === "string");
+    typeof m?.batchId === "string" && (m.kind === undefined || m.kind === "move" || m.kind === "pick" ? Array.isArray(m.codes) : typeof m.code === "string");
   return Array.isArray(v) ? v.filter((m): m is QueuedAction => ok(m)) : [];
 }
 
@@ -51,7 +55,10 @@ export function parseSnapshot(raw: string | null | undefined): Snapshot | null {
   if (!v || !Array.isArray(v.assets) || !Array.isArray(v.places) || typeof v.at !== "string") return null;
   // A copy saved by an older version of the app (open on the phone across a deploy) has no history or name yet: still
   // shown, without them, until the next page seen online replaces it.
-  return { at: v.at, assets: v.assets, places: v.places, history: v.history && typeof v.history === "object" ? v.history : {}, user: { name: v.user?.name ?? "" } };
+  return {
+    at: v.at, assets: v.assets, places: v.places, history: v.history && typeof v.history === "object" ? v.history : {}, user: { name: v.user?.name ?? "" },
+    orders: Array.isArray(v.orders) ? v.orders : [], tours: Array.isArray(v.tours) ? v.tours : [],
+  };
 }
 
 export const loadQueue = (storage: Storage | undefined) => parseQueue(storage?.getItem(QUEUE_KEY));
@@ -93,7 +100,7 @@ export function clearSnapshot(storage: Storage | undefined) {
  * The copy as it will be once the waiting changes are sent: pieces moved, conditions and edits applied, retired pieces
  * retired, each with a pending history line on top. The pages show this, so a change made offline shows at once.
  */
-export function withQueue(s: Snapshot, queue: QueuedAction[]): Omit<Snapshot, "history"> & { history: Record<string, EventView[]>; pending: Set<string> } {
+export function withQueue(s: Snapshot, queue: QueuedAction[]): Omit<Snapshot, "history"> & { history: Record<string, EventView[]>; pending: Set<string>; pendingOrders: Set<string> } {
   const assets = new Map<string, Asset>(s.assets.map((a) => [a.code, a]));
   const history: Record<string, EventView[]> = { ...s.history };
   const placeRef = (id?: string) => {
@@ -105,13 +112,20 @@ export function withQueue(s: Snapshot, queue: QueuedAction[]): Omit<Snapshot, "h
   };
   const pending = new Set<string>();
 
+  const orders = new Map<string, Order>(s.orders.map((o) => [o.id, o]));
+  const pendingOrders = new Set<string>();
   for (const q of queue) {
+    if (q.kind === "pick") {
+      const o = orders.get(q.orderId);
+      if (o) { orders.set(o.id, pickInCopy(o, q, [...orders.values()], assets).order); pendingOrders.add(o.id); }
+      continue;
+    }
     for (const code of codesOf(q)) {
       const a = assets.get(code);
       if (!a || (a.retiredAt && q.kind !== "edit")) continue;
       pending.add(code);
       const gps = "gps" in q && q.gps ? { lat: q.gps.lat, lng: q.gps.lng, accuracy: q.gps.accuracy ?? null } : null;
-      if (q.kind === undefined || q.kind === "move") {
+      if (isMove(q)) {
         const to = { status: q.to.status, place: placeRef(q.to.placeId) };
         line(code, { type: "moved", from: { status: a.status, place: a.place }, to, note: q.note ?? "", gps, at: q.at });
         assets.set(code, { ...a, status: to.status, place: to.place, updatedAt: q.at });
@@ -128,7 +142,7 @@ export function withQueue(s: Snapshot, queue: QueuedAction[]): Omit<Snapshot, "h
   }
   const all = [...assets.values()];
   const count = (p: Place) => all.filter((a) => !a.retiredAt && a.place?.id === p.id).length;
-  return { ...s, assets: all, places: s.places.map((p) => ({ ...p, assets: count(p) })), history, pending };
+  return { ...s, assets: all, places: s.places.map((p) => ({ ...p, assets: count(p) })), history, pending, orders: [...orders.values()], pendingOrders };
 }
 
 /** The list the server would return for these filters (listAssets in lib/logistics/assets.ts), from the copy. */
@@ -139,4 +153,34 @@ export function filterAssets(assets: Asset[], f: { retired?: "1"; status?: Asset
     .filter((a) => (!f.status || a.status === f.status) && (!f.category || a.category === f.category) && (!f.placeId || a.place?.id === f.placeId))
     .filter((a) => !q || a.name.toLowerCase().includes(q) || a.code === q.toUpperCase())
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export type LocalRefusal = { code: string; reason: "not_found" | "retired" | "taken" | "wrong_place" | "not_needed"; status?: AssetStatus; place?: string };
+
+/**
+ * A picking scan applied to the copy, with the server's rules (pickAssets in lib/logistics/orders.ts): the piece is in
+ * the order's depot (or `here`), free, not retired, and its category still needed. The refusals say why, like the server.
+ */
+export function pickInCopy(o: Order, q: QueuedPick, all: Order[], assets: Map<string, Asset>): { order: Order; refused: LocalRefusal[] } {
+  if (!["confirmed", "preparing", "ready"].includes(o.status)) return { order: o, refused: [] };
+  let picked = [...o.picked];
+  const refused: LocalRefusal[] = [];
+  if (q.remove) picked = picked.filter((a) => !q.codes.includes(a.code));
+  else {
+    const held = new Set(all.filter((x) => x.id !== o.id && ACTIVE_ORDER.includes(x.status)).flatMap((x) => x.picked.map((a) => a.code)));
+    for (const code of q.codes) {
+      const a = assets.get(code);
+      if (picked.some((p) => p.code === code)) continue;
+      if (!a) { refused.push({ code, reason: "not_found" }); continue; }
+      if (a.retiredAt) { refused.push({ code, reason: "retired" }); continue; }
+      if (held.has(code)) { refused.push({ code, reason: "taken" }); continue; }
+      if (!q.here && (a.status !== "depot" || a.place?.id !== o.depot.id)) { refused.push({ code, reason: "wrong_place", status: a.status, ...(a.place && { place: a.place.name }) }); continue; }
+      const wanted = o.lines.find((l) => l.category === a.category)?.quantity ?? 0;
+      if (picked.filter((p) => p.category === a.category).length >= wanted) { refused.push({ code, reason: "not_needed" }); continue; }
+      picked.push(q.here ? { ...a, status: "depot", place: { id: o.depot.id, name: o.depot.name, kind: "depot" } } : a);
+    }
+  }
+  const lines = o.lines.map((l) => ({ ...l, picked: picked.filter((a) => a.category === l.category).length }));
+  const status = !picked.length ? "confirmed" : lines.every((l) => l.picked >= l.quantity) ? "ready" : "preparing";
+  return { order: { ...o, picked, lines, status }, refused };
 }

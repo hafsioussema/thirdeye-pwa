@@ -707,7 +707,8 @@
         "sent": "{count, plural, one {# changement envoyé} other {# changements envoyés}}",
         "sentSome": "{count, plural, one {# changement envoyé} other {# changements envoyés}}, refusés pour : {codes}",
         "title": "Logistique hors ligne",
-        "placeNotInCopy": "Ce lieu n'est pas dans la copie de ce téléphone."
+        "placeNotInCopy": "Ce lieu n'est pas dans la copie de ce téléphone.",
+        "itemNotInCopy": "Cet élément n'est pas dans la copie de ce téléphone."
       },
       "orders": {
         "title": "Commandes",
@@ -805,7 +806,8 @@
           "error": "Impossible d'enregistrer ce scan. Réessayez.",
           "recorded": "Enregistrée ailleurs : {where}",
           "here": "Elle est ici : l'ajouter",
-          "movedHere": "{code} remise au dépôt et ajoutée"
+          "movedHere": "{code} remise au dépôt et ajoutée",
+          "keptOffline": "{code} ajoutée sur le téléphone : envoi au retour du réseau"
         }
       },
       "tours": {
@@ -930,7 +932,8 @@
         "screenOn": "Écran maintenu allumé",
         "screenOff": "L'écran peut s'éteindre : gardez le téléphone déverrouillé",
         "mapLabel": "Carte de conduite : votre camion et l'itinéraire jusqu'au prochain arrêt",
-        "speed": "{kmh} km/h"
+        "speed": "{kmh} km/h",
+        "queued": "Enregistré sur le téléphone : envoi au retour du réseau."
       },
       "reception": {
         "title": "Réception {number}",

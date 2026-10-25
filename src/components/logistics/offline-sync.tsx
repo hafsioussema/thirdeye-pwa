@@ -23,6 +23,7 @@ function send(a: QueuedAction) {
   if (a.kind === "condition") return api(`/api/logistics/assets/${a.code}/condition`, { method: "POST", body: { batchId: a.batchId, condition: a.condition, ...note, ...gps } });
   if (a.kind === "edit") return api(`/api/logistics/assets/${a.code}`, { method: "PATCH", body: a.changes });
   if (a.kind === "retire") return api(`/api/logistics/assets/${a.code}/retire`, { method: "POST", body: note });
+  if (a.kind === "pick") return api(`/api/logistics/orders/${a.orderId}/pick`, { method: "POST", body: { batchId: a.batchId, codes: a.codes, ...(a.remove && { remove: true }), ...(a.here && { here: true }) } });
   return api("/api/logistics/assets/moves", { method: "POST", body: { batchId: a.batchId, codes: a.codes, to: a.to, ...note, ...gps } });
 }
 
@@ -55,8 +56,11 @@ export function OfflineSync({ onBack }: { onBack?: () => void }) {
         const r = await send(a);
         if (retryLater(r)) { held = true; break; } // offline or signed out: keep the rest, in order, for later
         // ponytail: a change refused for good (piece retired since, another brand signed in on this phone) is dropped and named.
-        if (r.ok || (a.kind === "retire" && (r.data as { code?: string } | null)?.code === "ALREADY_RETIRED")) sent++;
-        else refused.push(...codesOf(a));
+        if (r.ok || (a.kind === "retire" && (r.data as { code?: string } | null)?.code === "ALREADY_RETIRED")) {
+          sent++;
+          // A picking scan is applied piece by piece: the server names those it would not take.
+          if (a.kind === "pick") refused.push(...((r.data as { refused?: { code: string }[] }).refused ?? []).map((x) => x.code));
+        } else refused.push(...codesOf(a));
         dropBatch(a.batchId);
       }
     } finally {

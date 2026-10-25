@@ -257,6 +257,8 @@ describe('logistics: maps, editing and undo', () => {
     expect(res.body.places).toHaveLength(2);
     expect(res.body.history[codes[0]].map((e: { type: string }) => e.type)).toEqual(['moved', 'created']);
     expect(res.body.history[codes[0]][0].to.place.id).toBe(site.id);
+    expect(res.body.orders).toEqual([]); // orders and runs travel in the same copy (lot 2)
+    expect(res.body.tours).toEqual([]);
   });
 
   it('does not save a condition report twice when it is sent again from the offline queue', async () => {

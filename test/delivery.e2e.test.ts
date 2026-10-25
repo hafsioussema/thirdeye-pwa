@@ -15,6 +15,7 @@ import { GET as orderRoute, PATCH as editOrderRoute } from '@/app/api/logistics/
 import { GET as ordersRoute, POST as createOrderRoute } from '@/app/api/logistics/orders/route';
 import { GET as photoRoute } from '@/app/api/logistics/photos/[id]/route';
 import { POST as createPlaceRoute } from '@/app/api/logistics/places/route';
+import { GET as snapshotRoute } from '@/app/api/logistics/snapshot/route';
 import { POST as confirmRoute } from '@/app/api/logistics/reception/[token]/confirm/route';
 import { POST as noteRoute } from '@/app/api/logistics/reception/[token]/delivery-note/route';
 import { POST as photosRoute } from '@/app/api/logistics/reception/[token]/photos/route';
@@ -157,6 +158,10 @@ describe('delivery: orders and picking', () => {
     expect(o.body).toMatchObject({ status: 'draft', site: { id: far.id }, lines: [{ category: 'rollup', quantity: 2, picked: 0 }], receptionPath: null });
     expect((await pick(b, o.body.id, { codes: ['K7QX3M'], batchId: uuid(1) })).status).toBe(409); // a draft is not prepared yet
     expect((await editOrder(b, o.body.id, { status: 'confirmed' })).body.status).toBe('confirmed');
+    // The offline copy carries the orders (and runs), so the order pages and picking work without a network.
+    const copy = (await b.call(snapshotRoute, 'GET', '/api/logistics/snapshot')).body;
+    expect(copy.orders.map((x: { id: string; status: string }) => [x.id, x.status])).toEqual([[o.body.id, 'confirmed']]);
+    expect(copy.tours).toEqual([]);
   });
 
   it('picks by scan: right depot, needed category, free, not retired; a session counts once; pieces can go back', async () => {

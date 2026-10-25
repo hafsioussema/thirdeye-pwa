@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { retryLater } from '@/lib/client/api';
 import type { Asset, Place } from '@/lib/logistics/schemas';
-import { clearSnapshot, enqueue, filterAssets, loadQueue, loadSnapshot, removeBatch, saveSnapshot, withQueue, type QueuedMove } from './offline-store';
+import type { Order } from '@/lib/logistics/delivery-schemas';
+import { clearSnapshot, enqueue, filterAssets, loadQueue, loadSnapshot, pickInCopy, removeBatch, saveSnapshot, withQueue, type QueuedMove } from './offline-store';
 
 const memory = () => {
   const m = new Map<string, string>();
@@ -51,7 +52,7 @@ describe('offline copy', () => {
   it('saves, reads and clears the last list', () => {
     const s = memory();
     expect(loadSnapshot(s)).toBeNull();
-    saveSnapshot(s, { at: '2026-10-24T10:00:00Z', user: { name: 'Leila' }, assets: [], places: [], history: {} });
+    saveSnapshot(s, { at: '2026-10-24T10:00:00Z', user: { name: 'Leila' }, assets: [], places: [], history: {}, orders: [], tours: [] });
     expect(loadSnapshot(s)?.at).toBe('2026-10-24T10:00:00Z');
     clearSnapshot(s);
     expect(loadSnapshot(s)).toBeNull();
@@ -59,7 +60,7 @@ describe('offline copy', () => {
     expect(loadSnapshot(s)).toBeNull();
     // A copy from an older version of the app (no history, no name) still shows.
     s.raw.set('logistics.offline.snapshot', JSON.stringify({ at: '2026-10-24T10:00:00Z', assets: [], places: [] }));
-    expect(loadSnapshot(s)).toMatchObject({ history: {}, user: { name: '' } });
+    expect(loadSnapshot(s)).toMatchObject({ history: {}, user: { name: '' }, orders: [], tours: [] });
   });
 });
 
@@ -78,7 +79,7 @@ describe('the copy as the pages show it', () => {
     id: code, code, name: `Roll-up ${code}`, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'Dépôt', kind: 'depot' },
     valueCents: null, note: '', retiredAt: null, updatedAt: '2026-10-20T10:00:00Z', ...over,
   });
-  const copy = { at: '2026-10-24T09:00:00Z', user: { name: 'Leila' }, places: [depot, site], assets: [piece('AAAAAA'), piece('BBBBBB')], history: { AAAAAA: [] } };
+  const copy = { at: '2026-10-24T09:00:00Z', user: { name: 'Leila' }, places: [depot, site], assets: [piece('AAAAAA'), piece('BBBBBB')], history: { AAAAAA: [] }, orders: [], tours: [] };
 
   it('applies waiting changes: the piece moves, gets a pending history line, and place counts follow', () => {
     const v = withQueue(copy, [
@@ -109,5 +110,33 @@ describe('the copy as the pages show it', () => {
     expect(filterAssets(list, { placeId: 'd1' }).map((a) => a.code)).toEqual(['AAAAAA']);
     expect(filterAssets(list, { q: 'bbbbbb' }).map((a) => a.code)).toEqual(['BBBBBB']);
     expect(filterAssets(list, { q: 'roll' })).toHaveLength(2);
+  });
+});
+
+describe('picking offline', () => {
+  const place = (id: string, kind: 'depot' | 'site') => ({ id, name: id, kind, address: '', city: '', location: null });
+  const asset = (code: string, over: Partial<Asset> = {}): Asset => ({
+    id: code, code, name: code, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'd1', kind: 'depot' }, valueCents: null, note: '', retiredAt: null, updatedAt: '', ...over,
+  });
+  const order = (id: string, over: Partial<Order> = {}): Order => ({
+    id, number: id, status: 'confirmed', site: place('s1', 'site'), depot: place('d1', 'depot'), from: '', to: '', note: '', lines: [{ category: 'rollup', quantity: 2, picked: 0 }],
+    picked: [], tour: null, receptionPath: null, reception: null, incidents: [], costCents: null, createdAt: '', ...over,
+  });
+  const assets = new Map([['A1', asset('A1')], ['A2', asset('A2')], ['A3', asset('A3')], ['SITE', asset('SITE', { status: 'site', place: { id: 's1', name: 's1', kind: 'site' } })], ['CPT', asset('CPT', { category: 'counter' })]]);
+
+  it('takes what the server would take: right depot, needed category, free, until the order is ready', () => {
+    const o = order('o1');
+    const busy = order('o2', { status: 'preparing', picked: [asset('A3')] });
+    const first = pickInCopy(o, { kind: 'pick', batchId: 'b', orderId: 'o1', codes: ['A1', 'SITE', 'CPT', 'A3', 'NOPE'], at: '' }, [o, busy], assets);
+    const out = first.order;
+    expect(out.picked.map((a) => a.code)).toEqual(['A1']);
+    expect(first.refused).toEqual([
+      { code: 'SITE', reason: 'wrong_place', status: 'site', place: 's1' }, { code: 'CPT', reason: 'not_needed' }, { code: 'A3', reason: 'taken' }, { code: 'NOPE', reason: 'not_found' },
+    ]);
+    expect(out.status).toBe('preparing');
+    const full = pickInCopy(out, { kind: 'pick', batchId: 'c', orderId: 'o1', codes: ['SITE'], here: true, at: '' }, [out, busy], assets).order;
+    expect(full).toMatchObject({ status: 'ready', lines: [{ picked: 2 }] });
+    expect(full.picked[1]).toMatchObject({ code: 'SITE', status: 'depot', place: { id: 'd1' } });
+    expect(pickInCopy(full, { kind: 'pick', batchId: 'd', orderId: 'o1', codes: ['A1'], remove: true, at: '' }, [full], assets).order.status).toBe('preparing');
   });
 });

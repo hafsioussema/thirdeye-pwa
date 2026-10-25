@@ -966,7 +966,8 @@
         "sent": "{count, plural, one {# change sent} other {# changes sent}}",
         "sentSome": "{count, plural, one {# change sent} other {# changes sent}}, refused for: {codes}",
         "title": "Logistics offline",
-        "placeNotInCopy": "This place is not in the copy on this phone."
+        "placeNotInCopy": "This place is not in the copy on this phone.",
+        "itemNotInCopy": "This item is not in the copy on this phone."
       },
       "orders": {
         "title": "Orders",
@@ -1064,7 +1065,8 @@
           "error": "Could not save this scan. Try again.",
           "recorded": "Recorded elsewhere: {where}",
           "here": "It is here: add it",
-          "movedHere": "{code} put back in the depot and added"
+          "movedHere": "{code} put back in the depot and added",
+          "keptOffline": "{code} added on the phone: sent when the network is back"
         }
       },
       "tours": {
@@ -1189,7 +1191,8 @@
         "screenOn": "Screen kept on",
         "screenOff": "The screen may turn off: keep the phone unlocked",
         "mapLabel": "Drive map: your truck and the way to the next stop",
-        "speed": "{kmh} km/h"
+        "speed": "{kmh} km/h",
+        "queued": "Saved on the phone: sent when the network is back."
       },
       "reception": {
         "title": "Reception {number}",
