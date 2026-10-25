@@ -1,5 +1,5 @@
-# `docker compose up -d mongo cv-extractor` -> MongoDB + CV extractor (run the app on your host with `npm run dev`)
-# `docker compose up -d --build`             -> MongoDB + CV extractor + the production build of the app
+# `docker compose up -d mongo`      -> just MongoDB (run the app on your host with `npm run dev`)
+# `docker compose up -d --build`    -> MongoDB + the production build of the app
 services:
   mongo:
     image: mongo:7
@@ -17,19 +17,6 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # CV PDF -> name, phone, city, bio, skills (python-cv-extractor/README.md). Only the app calls it, never the browser.
-  cv-extractor:
-    build: ./python-cv-extractor
-    ports:
-      - "127.0.0.1:${CV_EXTRACTOR_PORT:-8000}:8000" # localhost only, for `npm run dev` and /docs
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 30s
-      timeout: 5s
-      start_period: 10s
-      retries: 3
-    restart: unless-stopped
-
   app:
     build: .
     env_file: .env
@@ -37,14 +24,11 @@ services:
       NODE_ENV: production
       PORT: 3000 # container port; the host port is ${PORT} below
       MONGODB_URI: mongodb://${MONGO_USER}:${MONGO_PASSWORD}@mongo:27017/${MONGO_DB}?authSource=admin
-      CV_EXTRACTOR_URL: http://cv-extractor:8000 # service name: inside a container, localhost is the container itself
       # The production build sets Secure cookies, which need HTTPS. Over http://localhost, set COOKIE_SECURE=false in .env.
     ports:
       - "${PORT:-3000}:3000"
     depends_on:
       mongo:
-        condition: service_healthy
-      cv-extractor:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]

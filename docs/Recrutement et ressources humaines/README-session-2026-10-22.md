@@ -10,7 +10,7 @@ Tous les commits sont poussés sur `origin/oumayma-rh` (pull request vers `main`
 1. [Intégration de main dans oumayma-rh](#1-intégration-de-main-dans-oumayma-rh)
 2. [Accès direct des agents terrain (sans validation RH)](#2-accès-direct-des-agents-terrain-sans-validation-rh)
 3. [Onboarding obligatoire : CV ou saisie manuelle](#3-onboarding-obligatoire--cv-ou-saisie-manuelle)
-4. [Service Python d'extraction de CV](#4-service-python-dextraction-de-cv)
+4. [Extraction de CV (dans Next, sans service Python)](#4-extraction-de-cv-dans-next-sans-service-python)
 5. [Page « Mon profil » de l'agent](#5-page--mon-profil--de-lagent)
 6. [Offres disponibles](#6-offres-disponibles)
 7. [Formulaire d'offre du chef de projet](#7-formulaire-doffre-du-chef-de-projet)
@@ -74,38 +74,33 @@ flowchart LR
 - Interface de l'assistant corrigée : cartes qui ne débordent plus, compteurs et noms de compétences lisibles sur
   mobile, boutons empilés proprement.
 
-## 4. Service Python d'extraction de CV
+## 4. Extraction de CV (dans Next, sans service Python)
 
-Le micro-service FastAPI vit maintenant dans le dépôt : `python-cv-extractor/` (sa documentation complète est dans
-`python-cv-extractor/README.md`).
+L'extraction a d'abord tourné dans un micro-service Python (FastAPI + `pdfplumber`), parce que la lecture des PDF dans
+Next plantait sur le *Web Worker* de pdf.js. Elle est maintenant **entièrement dans Next** et le projet Python est
+supprimé.
 
 ```mermaid
 flowchart LR
     B[Navigateur] -->|PDF| N["Next : /api/profiles/extract-cv"]
-    N -->|multipart| PY["FastAPI : POST /extract-cv"]
-    PY -->|nom, téléphone, ville, bio, compétences| N
-    N -->|compétences MongoDB, ville tunisienne, bio IA| B
+    N --> T["unpdf : texte, une ligne par ligne du PDF"]
+    T --> R["Règles : nom, téléphone, ville, bio, compétences"]
+    R -->|compétences MongoDB, ville tunisienne, bio IA| B
 ```
 
-- Extraction par règles (regex et dictionnaires de synonymes), sans IA générative, sur une liste fermée de 25
-  compétences.
-- Next associe les compétences aux `Skill` MongoDB, ne garde que les villes tunisiennes et peut rédiger la bio avec
-  une clé Groq (sinon une bio par règles).
-- **Docker** : nouveau service `cv-extractor` dans `docker-compose.yml`.
-- **Bug corrigé** : `CV_EXTRACTOR_URL` est une adresse de base (`http://cv-extractor:8000` dans Docker,
-  `http://localhost:8000` en local). L'ancienne valeur terminée par `/extract-cv` reste acceptée.
-- Configuration lue via `env()` et documentée dans `.env.example` (`CV_EXTRACTOR_URL`, `CV_EXTRACTOR_PORT`,
-  `GROQ_API_KEY`, `GROQ_BASE_URL`).
-
-Lancement :
-
-```bash
-docker compose up -d mongo cv-extractor
-```
-
-```bash
-npm run dev
-```
+- **Lecture du PDF** : `src/lib/cv/pdf-text.ts`, avec `unpdf` (pdf.js sans worker, prévu pour les serveurs). Les lignes
+  sont reconstruites à partir de la position du texte, comme le faisait `pdfplumber`.
+- **Règles** : `src/lib/cv/extract.ts`, portage à l'identique de l'ancien `main.py` (regex et dictionnaires, liste
+  fermée de 25 compétences, villes tunisiennes, sans IA).
+- **Comparaison avant suppression** : sur 47 vrais CV, nom, téléphone, ville et compétences sont identiques à 100 %.
+  La seule bio différente est mieux lue par `unpdf` (`pdfplumber` collait les mots), et les puces sortent en `•` au
+  lieu de `(cid:127)`.
+- **Tests** : `src/lib/cv/extract.test.ts` (règles) et `src/lib/cv/pdf-text.test.ts` (vrai PDF fictif
+  `test/fixtures/cv-sample.pdf`, même résultat que Python).
+- **Erreurs** : 400 si le PDF est illisible, 422 s'il est scanné (moins de 30 caractères de texte).
+- Next associe toujours les compétences aux `Skill` MongoDB, ne garde que les villes tunisiennes et peut rédiger la
+  bio avec une clé Groq (`GROQ_API_KEY`, sinon une bio par règles).
+- Plus de service `cv-extractor` dans `docker-compose.yml`, plus de `CV_EXTRACTOR_URL` : `npm run dev` suffit.
 
 ## 5. Page « Mon profil » de l'agent
 
@@ -182,6 +177,4 @@ Règles d'accès (`src/lib/profiles/scope.ts`) :
 - **Lint** : 4 erreurs déjà présentes dans le code RH (`setState` dans un effet dans `offline-banner.tsx`,
   `my-applications.tsx`, `offer-list.tsx`, et un `'` non échappé).
 - **À surveiller** : beaucoup d'appels répétés à `/api/notifications` depuis le menu, possible boucle.
-- **Port 8000** : un autre conteneur (`crazy_chaum`) l'occupe en local. Arrêtez-le ou mettez `CV_EXTRACTOR_PORT=8001`
-  dans `.env` avant `docker compose up -d cv-extractor`.
-- Le dossier `python-cv-extractor` d'origine (à côté de `thirdeye-pwa`) peut être supprimé : sa copie est dans le dépôt.
+- Le dossier `python-cv-extractor` d'origine (à côté de `thirdeye-pwa`, hors du dépôt) n'est plus utilisé.

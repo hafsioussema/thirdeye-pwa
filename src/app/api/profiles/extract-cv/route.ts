@@ -2,6 +2,8 @@ import { createOpenAI } from '@ai-sdk/openai';
 import { generateText } from 'ai';
 import { Role } from '@/lib/auth/roles';
 import { findRegionByCity } from '@/lib/constants/tunisia-regions';
+import { extractCv } from '@/lib/cv/extract';
+import { pdfText } from '@/lib/cv/pdf-text';
 import { env } from '@/lib/env';
 import { HttpError } from '@/lib/http/errors';
 import { route } from '@/lib/http/route';
@@ -9,20 +11,14 @@ import { Skill, normalizeSkillName } from '@/models/Skill';
 
 const AI_MODEL = 'openai/gpt-oss-120b';
 
-interface PythonCVExtraction {
-  fullName?: string | null;
-  phone?: string | null;
-  city?: string | null;
-  bio?: string | null;
-  skills?: string[];
-  rawText?: string | null;
-}
-
 /**
  * Génère une bio professionnelle intelligente basée sur le texte brut du CV :
  * 1. Appel Vercel AI SDK avec le modèle 'openai/gpt-oss-120b' via Groq
  * 2. Fallback NLP robuste et contextuel garantissant une bio percutante de 2-3 phrases
  */
+/** A sentence that talks about the candidate instead of letting them speak: "Il…", "Elle…", "Le candidat…". */
+const THIRD_PERSON = /(?:^|[.!?]\s+|,\s*)(?:il|elle|ils|elles|le candidat|la candidate|ce candidat|cette candidate)\s/iu;
+
 async function deduceProfessionalBio(
   rawText: string,
   existingBio?: string | null,
@@ -36,13 +32,14 @@ async function deduceProfessionalBio(
       const response = await generateText({
         model: aiClient(AI_MODEL),
         system:
-          "Tu es un expert RH et consultant en recrutement pour SmartBranding. Rédige une bio professionnelle concise, valorisante et percutante (strictement 2 à 3 phrases en français). Mets en avant le profil principal, le niveau d'expérience, les compétences clés et les diplômes détectés. Réponds UNIQUEMENT avec le texte de la bio, sans guillemets, sans titre et sans préambule.",
-        prompt: `Voici le texte extrait du CV du candidat :\n\n${rawText.slice(0, 3500)}`,
+          "Tu aides un candidat à rédiger la présentation de son profil professionnel sur SmartBranding. Rédige une bio concise, valorisante et percutante (strictement 2 à 3 phrases en français), À LA PREMIÈRE PERSONNE, comme si le candidat se présentait lui-même : « Je suis… », « J'ai réalisé… », « Je maîtrise… ». N'emploie jamais « il », « elle », « le candidat » ni son nom. Garde le genre indiqué par le CV (par exemple « Étudiante » donne « Je suis étudiante ») ; s'il n'est pas indiqué, tourne les phrases pour éviter l'accord. Mets en avant le profil principal, le niveau d'expérience, les compétences clés et les diplômes détectés. Réponds UNIQUEMENT avec le texte de la bio, sans guillemets, sans titre et sans préambule.",
+        prompt: `Voici le texte extrait de mon CV :\n\n${rawText.slice(0, 3500)}`,
         temperature: 0.3,
       });
 
       const generatedBio = response.text?.trim();
-      if (generatedBio && generatedBio.length >= 25) {
+      // The agent signs this bio: a third-person answer ("Elle a réalisé…") is not used.
+      if (generatedBio && generatedBio.length >= 25 && !THIRD_PERSON.test(generatedBio)) {
         return generatedBio;
       }
     } catch (aiErr) {
@@ -66,37 +63,37 @@ function generateSmartFallbackBio(rawText: string, detectedSkills: string[]): st
     .toLowerCase();
 
   if (norm.includes('audiovisuel') || norm.includes('video') || norm.includes('cadreur') || norm.includes('monteur')) {
-    return "Professionnel de l'audiovisuel et de la production vidéo avec une solide expérience sur le terrain, alliant maîtrise technique, sens du relationnel et rigueur dans l'exécution de projets événementiels et commerciaux.";
+    return "Je travaille dans l'audiovisuel et la production vidéo, avec une solide expérience du terrain. J'allie maîtrise technique, sens du relationnel et rigueur dans la réalisation de projets événementiels et commerciaux.";
   }
 
   if (norm.includes('chef de projet') || norm.includes('supervis') || norm.includes('coordinat')) {
-    return "Chef de projet et superviseur opérationnel rigoureux, expérimenté dans le pilotage d'équipes terrain, la coordination logistique et le suivi qualitatif des campagnes de marque.";
+    return "Je pilote des équipes terrain et des projets opérationnels. J'ai l'expérience de la coordination logistique et du suivi qualité des campagnes de marque.";
   }
 
   if (norm.includes('animateur') || norm.includes('animatrice') || norm.includes('promotion') || norm.includes('promoteur')) {
-    return "Animateur commercial dynamique et orienté résultats, doté d'une excellente aisance relationnelle et d'une forte capacité à valoriser les marques et stimuler l'engagement client en point de vente.";
+    return "J'anime des opérations commerciales en point de vente avec dynamisme et le goût des résultats. Mon aisance relationnelle m'aide à valoriser les marques et à engager les clients.";
   }
 
   if (norm.includes('merchandis')) {
-    return "Merchandiser rigoureux et proactif, expert dans l'agencement promotionnel, le respect des planogrammes et l'optimisation de la visibilité des produits sur le terrain.";
+    return "Je fais du merchandising avec rigueur et initiative : agencement promotionnel, respect des planogrammes et visibilité des produits en rayon.";
   }
 
   if (norm.includes('commercial') || norm.includes('vente') || norm.includes('vendeur')) {
-    return "Professionnel de la vente et du développement commercial, reconnu pour son sens de l'écoute, sa force de persuasion et sa rigueur pour dépasser les objectifs fixés.";
+    return "Je travaille dans la vente et le développement commercial. Mon sens de l'écoute, ma force de persuasion et ma rigueur m'aident à dépasser les objectifs fixés.";
   }
 
   if (detectedSkills.length > 0) {
     const skillsList = detectedSkills.slice(0, 3).join(', ');
-    return `Professionnel dynamique et engagé, spécialisé en ${skillsList}. Doté d'une solide aisance relationnelle et d'une rigueur éprouvée sur le terrain pour mener à bien des missions ambitieuses.`;
+    return `Mes points forts : ${skillsList}. J'ai une bonne aisance relationnelle et la rigueur du terrain pour mener à bien des missions exigeantes.`;
   }
 
-  return "Professionnel polyvalent et autonome, doté d'une excellente capacité d'adaptation et d'un sens aigu du service client. Rigoureux et réactif, prêt à s'investir pleinement sur le terrain.";
+  return "J'ai envie de m'investir pleinement sur le terrain, avec une grande capacité d'adaptation et un vrai sens du service client. Je travaille avec rigueur, autonomie et réactivité.";
 }
 
 export const POST = route(
   {
-    summary: 'Extract structured information from CV PDF via Python micro-service and AI SDK',
-    description: 'Forwards the PDF file to the local Python FastAPI extractor, validates Tunisian location, deduces bio via AI SDK, and maps skills.',
+    summary: 'Extract structured information from a CV PDF',
+    description: 'Reads the PDF text (unpdf) and extracts name, phone, city, bio and skills by rules (src/lib/cv), keeps only Tunisian towns, maps skills to the Skill collection and writes the bio with the AI SDK when a key is set. 400 unreadable PDF, 422 scanned PDF (no text).',
     access: [Role.PROJECT_MANAGER, Role.SALES_PROMOTER],
     allowRestricted: true,
   },
@@ -125,41 +122,21 @@ export const POST = route(
       throw new HttpError(400, 'Le fichier PDF ne doit pas dépasser 5 Mo', 'FILE_TOO_LARGE');
     }
 
-    // Préparation de la requête multipart vers le micro-service Python FastAPI
-    const forwardFormData = new FormData();
-    forwardFormData.append('file', file, file.name || 'cv.pdf');
-
-    const extractorUrl = `${env().cvExtractorUrl}/extract-cv`;
-    let pythonResponse: Response;
+    // Lecture du PDF et extraction par règles, dans Next (src/lib/cv) : plus de micro-service Python à lancer.
+    let rawText: string;
     try {
-      pythonResponse = await fetch(extractorUrl, {
-        method: 'POST',
-        body: forwardFormData,
-      });
-    } catch (networkError: unknown) {
-      console.error('Failed to reach Python CV extractor micro-service:', networkError);
-      throw new HttpError(
-        503,
-        `Le micro-service d'extraction Python n'est pas joignable (${extractorUrl}). Lancez-le (docker compose up -d cv-extractor) ou poursuivez en saisie manuelle.`,
-        'CV_EXTRACTOR_UNAVAILABLE',
-      );
+      rawText = await pdfText(new Uint8Array(await file.arrayBuffer()));
+    } catch {
+      throw new HttpError(400, 'Impossible de lire ce PDF (fichier corrompu ?).', 'INVALID_PDF');
     }
-
-    if (!pythonResponse.ok) {
-      let detail = 'Erreur lors de l\'analyse du PDF';
-      try {
-        const errorJson = await pythonResponse.json();
-        detail = errorJson.detail || detail;
-      } catch {
-        // Ignorer si la réponse d'erreur n'est pas du JSON
-      }
-      throw new HttpError(pythonResponse.status as 400 | 413 | 422 | 500, detail, 'PYTHON_EXTRACTION_ERROR');
+    // En dessous de 30 caractères, le PDF est une image (scan) : pas de texte à lire, saisie manuelle.
+    if (rawText.length < 30) {
+      throw new HttpError(422, 'Aucun texte détecté : le PDF semble scanné (image). Saisissez les informations manuellement.', 'SCANNED_PDF');
     }
-
-    const pythonData = (await pythonResponse.json()) as PythonCVExtraction;
+    const extracted = extractCv(rawText);
 
     // Résolution des compétences extraites par rapport au référentiel MongoDB
-    const detectedSkillNames = pythonData.skills || [];
+    const detectedSkillNames = extracted.skills || [];
     const normalizedKeys = detectedSkillNames.map(normalizeSkillName);
 
     const matchedSkills = normalizedKeys.length
@@ -171,16 +148,15 @@ export const POST = route(
     const detectedSkillIds = matchedSkills.map((s) => String(s._id));
 
     // Sécurisation stricte de la localisation : UNIQUEMENT les villes du référentiel tunisien
-    const validRegion = pythonData.city ? findRegionByCity(pythonData.city) : null;
+    const validRegion = extracted.city ? findRegionByCity(extracted.city) : null;
     const cleanCity = validRegion ? `${validRegion.governorate}, ${validRegion.city}` : undefined;
 
     // Déduction intelligente de la Bio via Vercel AI SDK (openai/gpt-oss-120b) ou fallback NLP
-    const rawText = pythonData.rawText || '';
-    const deducedBio = await deduceProfessionalBio(rawText, pythonData.bio, detectedSkillNames);
+    const deducedBio = await deduceProfessionalBio(rawText, extracted.bio, detectedSkillNames);
 
     return {
-      fullName: pythonData.fullName || undefined,
-      phone: pythonData.phone || undefined,
+      fullName: extracted.fullName || undefined,
+      phone: extracted.phone || undefined,
       city: cleanCity,
       bio: deducedBio || undefined,
       detectedSkillIds,

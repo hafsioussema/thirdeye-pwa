@@ -36,8 +36,6 @@ function load() {
     // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
     // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,
-    // python-cv-extractor base URL (`http://cv-extractor:8000` in Docker). A value ending in /extract-cv is accepted too.
-    cvExtractorUrl: (process.env.CV_EXTRACTOR_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '').replace(/\/extract-cv$/, ''),
     // Optional OpenAI-compatible key (Groq by default) to write the CV bio; without it a rule-based bio is used.
     aiApiKey: process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || undefined,
     aiBaseUrl: process.env.GROQ_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
