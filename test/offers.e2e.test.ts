@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
 import { POST as createOffer, GET as listOffers } from '@/app/api/offers/route';
-import { GET as getOffer, PATCH as patchOffer } from '@/app/api/offers/[id]/route';
+import { DELETE as deleteOffer, GET as getOffer, PATCH as patchOffer } from '@/app/api/offers/[id]/route';
 import { POST as publishOffer } from '@/app/api/offers/[id]/publish/route';
 import { POST as closeOffer } from '@/app/api/offers/[id]/close/route';
 import { GET as listOpenOffers } from '@/app/api/offers/open/route';
@@ -175,5 +175,26 @@ describe('job offers', () => {
     expect(updated.status).toBe(200);
     expect(updated.body.title).toBe('Chef de projet - Tunis');
     expect(updated.body.status).toBe(OfferStatus.OPEN);
+  });
+
+  it('lets the owner delete a draft, never a published offer, and nobody else', async () => {
+    const pm = await makeUser(Role.PROJECT_MANAGER, { email: email(Role.PROJECT_MANAGER, '-del'), hired: true });
+    const client = (await loginAs(pm.email)).client;
+    const skill = await Skill.findOne().lean();
+    const draft = (await client.call(createOffer, 'POST', '/api/offers', { body: baseOffer(String(skill!._id)) })).body.id as string;
+    const published = (await client.call(createOffer, 'POST', '/api/offers', { body: baseOffer(String(skill!._id)) })).body.id as string;
+    await client.call(publishOffer, 'POST', `/api/offers/${published}/publish`, { params: { id: published } });
+
+    const other = await makeUser(Role.PROJECT_MANAGER, { email: email(Role.PROJECT_MANAGER, '-del2'), hired: true });
+    const otherClient = (await loginAs(other.email)).client;
+    expect((await otherClient.call(deleteOffer, 'DELETE', `/api/offers/${draft}`, { params: { id: draft } })).status).toBe(404);
+
+    const refused = await client.call(deleteOffer, 'DELETE', `/api/offers/${published}`, { params: { id: published } });
+    expect(refused.status).toBe(409);
+    expect(refused.body.code).toBe('NOT_DRAFT');
+
+    expect((await client.call(deleteOffer, 'DELETE', `/api/offers/${draft}`, { params: { id: draft } })).status).toBe(204);
+    expect(await JobOffer.findById(draft).lean()).toBeNull();
+    expect((await client.call(deleteOffer, 'DELETE', `/api/offers/${draft}`, { params: { id: draft } })).status).toBe(404);
   });
 });

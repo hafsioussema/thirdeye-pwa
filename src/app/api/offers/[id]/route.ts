@@ -1,7 +1,7 @@
 import { Role } from '@/lib/auth/roles';
-import { route } from '@/lib/http/route';
+import { noContent, route } from '@/lib/http/route';
 import { idParams, offerResponse, patchOfferBody } from '@/lib/offers/schemas';
-import { getOffer, updateOffer } from '@/lib/offers/service';
+import { deleteOffer, getOffer, updateOffer } from '@/lib/offers/service';
 
 export const GET = route(
   {
@@ -24,4 +24,18 @@ export const PATCH = route(
     response: offerResponse,
   },
   async ({ user, params, body }) => updateOffer(user, params.id, body),
+);
+
+export const DELETE = route(
+  {
+    summary: 'Delete a draft job offer',
+    description: 'Owners can delete their drafts (never published, so no candidates). 409 NOT_DRAFT for a published, closed or filled offer: close it instead. 404 outside the owner.',
+    access: [Role.PROJECT_MANAGER, Role.HR_MANAGER],
+    params: idParams,
+    status: 204,
+  },
+  async ({ user, params }) => {
+    await deleteOffer(user, params.id);
+    return noContent();
+  },
 );

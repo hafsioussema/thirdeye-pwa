@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Edit, CheckCircle, XCircle, FileCheck, WifiOff } from "lucide-react";
+import { Plus, Edit, CheckCircle, XCircle, FileCheck, WifiOff, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
@@ -46,6 +46,8 @@ type OfferCardProps = {
   onEdit: (offer: Offer) => void;
   onPublish: (id: string) => void;
   onClose: (id: string) => void;
+  onDelete: (id: string) => void;
+  deleting: string | null;
   publishing: string | null;
   closing: string | null;
   t: ReturnType<typeof useTranslations<"recruitment.offers">>;
@@ -54,7 +56,7 @@ type OfferCardProps = {
   canManageApplications: boolean;
 };
 
-function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t, locale, canEditPublished, canManageApplications }: OfferCardProps) {
+function OfferCard({ offer, onEdit, onPublish, onClose, onDelete, deleting, publishing, closing, t, locale, canEditPublished, canManageApplications }: OfferCardProps) {
   const statusColors = {
     DRAFT: "bg-info-soft text-info",
     OPEN: "bg-success-soft text-success",
@@ -116,6 +118,12 @@ function OfferCard({ offer, onEdit, onPublish, onClose, publishing, closing, t, 
             {isPending ? t("actions.publishing") : t("actions.publish")}
           </Button>
         )}
+        {canPublish && (
+          <Button size="sm" variant="ghost" onClick={() => onDelete(offer.id)} disabled={isPending || deleting === offer.id}>
+            <Trash2 />
+            {deleting === offer.id ? t("actions.deleting") : t("actions.delete")}
+          </Button>
+        )}
         {canClose && (
           <Button size="sm" variant="destructive" onClick={() => onClose(offer.id)} disabled={isPending}>
             <XCircle />
@@ -147,6 +155,7 @@ export function OfferList({ canEditPublished = false, canManageApplications = fa
   const [editingOffer, setEditingOffer] = React.useState<Offer | null>(null);
   const [publishing, setPublishing] = React.useState<string | null>(null);
   const [closing, setClosing] = React.useState<string | null>(null);
+  const [deleting, setDeleting] = React.useState<string | null>(null);
 
   async function loadOffers() {
     setLoading(true);
@@ -225,6 +234,18 @@ export function OfferList({ canEditPublished = false, canManageApplications = fa
       } else {
         alert(t("errors.publish"));
       }
+    }
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm(t("confirmDelete"))) return;
+    setDeleting(id);
+    const result = await api(`/api/offers/${id}`, { method: "DELETE" });
+    setDeleting(null);
+    if (result.ok) {
+      loadOffers();
+    } else {
+      alert(t("errors.delete"));
     }
   }
 
@@ -310,7 +331,7 @@ export function OfferList({ canEditPublished = false, canManageApplications = fa
       ) : (
         <div className="grid gap-4">
           {offers.map((offer) => (
-            <OfferCard key={offer.id} offer={offer} onEdit={handleEdit} onPublish={handlePublish} onClose={handleClose} publishing={publishing} closing={closing} t={t} locale={locale} canEditPublished={canEditPublished} canManageApplications={canManageApplications} />
+            <OfferCard key={offer.id} offer={offer} onEdit={handleEdit} onPublish={handlePublish} onClose={handleClose} onDelete={handleDelete} deleting={deleting} publishing={publishing} closing={closing} t={t} locale={locale} canEditPublished={canEditPublished} canManageApplications={canManageApplications} />
           ))}
         </div>
       )}

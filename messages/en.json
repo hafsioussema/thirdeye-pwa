@@ -957,7 +957,9 @@
         "viewApplications": "View applications",
         "apply": "Apply",
         "alreadyApplied": "Already applied",
-        "applying": "Sending…"
+        "applying": "Sending…",
+        "delete": "Delete draft",
+        "deleting": "Deleting…"
       },
       "confirmPublish": "Do you want to publish this offer? It will become visible to applicants.",
       "confirmClose": "Do you want to close this offer? It will no longer be visible to applicants.",
@@ -1009,7 +1011,8 @@
         "endRequired": "Choose the end date.",
         "tooLong": "An offer lasts one year at most.",
         "levelTooLow": "Application refused: this offer requires the {required} level and your current level is {current}.",
-        "roleMismatch": "Application refused: this offer is for another role."
+        "roleMismatch": "Application refused: this offer is for another role.",
+        "delete": "This draft could not be deleted."
       },
       "success": {
         "applied": "Your application was sent successfully."
@@ -1045,7 +1048,8 @@
         "required": "Required level: {level}",
         "tooLow": "Level too low"
       },
-      "levelHint": "This offer requires the {required} level; your current level is {current}. Your level grows with your missions, hours and ratings."
+      "levelHint": "This offer requires the {required} level; your current level is {current}. Your level grows with your missions, hours and ratings.",
+      "confirmDelete": "Delete this draft for good?"
     },
     "applications": {
       "myApplications": {

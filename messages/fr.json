@@ -675,7 +675,9 @@
         "viewApplications": "Voir les candidatures",
         "apply": "Postuler",
         "alreadyApplied": "Déjà postulé",
-        "applying": "Envoi…"
+        "applying": "Envoi…",
+        "delete": "Supprimer le brouillon",
+        "deleting": "Suppression…"
       },
       "confirmPublish": "Voulez-vous publier cette offre ? Elle sera visible par les candidats.",
       "confirmClose": "Voulez-vous fermer cette offre ? Elle ne sera plus visible par les candidats.",
@@ -727,7 +729,8 @@
         "endRequired": "Choisissez la date de fin.",
         "tooLong": "Une offre dure au maximum 1 an.",
         "levelTooLow": "Candidature refusée : cette offre demande le niveau {required} et votre niveau actuel est {current}.",
-        "roleMismatch": "Candidature refusée : cette offre est réservée à un autre rôle."
+        "roleMismatch": "Candidature refusée : cette offre est réservée à un autre rôle.",
+        "delete": "Impossible de supprimer ce brouillon."
       },
       "success": {
         "applied": "Votre candidature a été envoyée avec succès."
@@ -762,7 +765,8 @@
         "required": "Niveau requis : {level}",
         "tooLow": "Niveau insuffisant"
       },
-      "levelHint": "Cette offre demande le niveau {required} ; votre niveau actuel est {current}. Votre niveau progresse avec vos missions, vos heures et vos évaluations."
+      "levelHint": "Cette offre demande le niveau {required} ; votre niveau actuel est {current}. Votre niveau progresse avec vos missions, vos heures et vos évaluations.",
+      "confirmDelete": "Supprimer définitivement ce brouillon ?"
     },
     "applications": {
       "myApplications": {

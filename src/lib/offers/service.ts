@@ -182,6 +182,15 @@ export async function closeOffer(actor: Principal, id: string) {
   return toPublicJobOffer(offer);
 }
 
+/** Deletes a draft offer of the caller. A published offer has candidates and history: close it instead (409). */
+export async function deleteOffer(actor: Principal, id: string) {
+  const offer = await ownedOffer(actor, id);
+  if (offer.status !== OfferStatus.DRAFT) throw new HttpError(409, 'Only draft offers can be deleted; close a published offer instead', 'NOT_DRAFT');
+  const { deletedCount } = await JobOffer.deleteOne({ _id: id, ownerId: actor.id, status: OfferStatus.DRAFT });
+  if (!deletedCount) throw new HttpError(409, 'Offer was published meanwhile', 'NOT_DRAFT');
+  audit('offer.deleted', { actorId: actor.id, offerId: id });
+}
+
 export async function listOpenOffers(actor: Principal, query: { city?: string; skill?: string; minPayCents?: number; near?: [number, number]; maxKm?: number; cursor?: string; limit: number }) {
   const filters: QueryFilter<JobOfferDoc>[] = [
     { status: OfferStatus.OPEN },
