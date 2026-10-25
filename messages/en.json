@@ -902,7 +902,8 @@
       "levels": {
         "BEGINNER": "Beginner",
         "CONFIRMED": "Intermediate",
-        "SENIOR": "Senior"
+        "SENIOR": "Senior",
+        "PROJECT_MANAGER": "Project manager"
       },
       "status": {
         "DRAFT": "Draft",
@@ -970,7 +971,9 @@
         "startPast": "The start date cannot be in the past.",
         "startTooFar": "The start date must be within the next 12 months.",
         "endRequired": "Choose the end date.",
-        "tooLong": "An offer lasts one year at most."
+        "tooLong": "An offer lasts one year at most.",
+        "levelTooLow": "Application refused: this offer requires the {required} level and your current level is {current}.",
+        "roleMismatch": "Application refused: this offer is for another role."
       },
       "success": {
         "applied": "Your application was sent successfully."
@@ -1001,7 +1004,12 @@
         "notApplied": "Not applied yet ({count})",
         "emptyApplied": "You haven't applied to any of these offers yet.",
         "emptyNotApplied": "You have already applied to all of these offers."
-      }
+      },
+      "levelBadge": {
+        "required": "Required level: {level}",
+        "tooLow": "Level too low"
+      },
+      "levelHint": "This offer requires the {required} level; your current level is {current}. Your level grows with your missions, hours and ratings."
     },
     "applications": {
       "myApplications": {

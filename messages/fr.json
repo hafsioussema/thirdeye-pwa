@@ -645,7 +645,8 @@
       "levels": {
         "BEGINNER": "Débutant",
         "CONFIRMED": "Confirmé",
-        "SENIOR": "Senior"
+        "SENIOR": "Senior",
+        "PROJECT_MANAGER": "Chef de projet"
       },
       "status": {
         "DRAFT": "Brouillon",
@@ -713,7 +714,9 @@
         "startPast": "La date de début ne peut pas être dans le passé.",
         "startTooFar": "La date de début doit être dans les 12 prochains mois.",
         "endRequired": "Choisissez la date de fin.",
-        "tooLong": "Une offre dure au maximum 1 an."
+        "tooLong": "Une offre dure au maximum 1 an.",
+        "levelTooLow": "Candidature refusée : cette offre demande le niveau {required} et votre niveau actuel est {current}.",
+        "roleMismatch": "Candidature refusée : cette offre est réservée à un autre rôle."
       },
       "success": {
         "applied": "Votre candidature a été envoyée avec succès."
@@ -743,7 +746,12 @@
         "notApplied": "Pas encore postulées ({count})",
         "emptyApplied": "Vous n'avez encore postulé à aucune de ces offres.",
         "emptyNotApplied": "Vous avez déjà postulé à toutes ces offres."
-      }
+      },
+      "levelBadge": {
+        "required": "Niveau requis : {level}",
+        "tooLow": "Niveau insuffisant"
+      },
+      "levelHint": "Cette offre demande le niveau {required} ; votre niveau actuel est {current}. Votre niveau progresse avec vos missions, vos heures et vos évaluations."
     },
     "applications": {
       "myApplications": {

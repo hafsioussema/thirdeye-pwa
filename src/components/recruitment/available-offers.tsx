@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, ChevronDown, ChevronUp, CheckCircle2, WifiOff } from "lucide-react";
+import { Search, ChevronDown, ChevronUp, CheckCircle2, Lock, WifiOff } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/client/api";
+import { CAREER_LEVEL_ORDER, type CareerLevelKey } from "@/lib/career/levels";
 import { TUNISIA_REGIONS_MAP } from "@/lib/constants/tunisia-regions";
 import { offlineCache } from "@/lib/offline/cache";
 
@@ -47,13 +48,23 @@ type OfferDetailProps = {
   onToggle: () => void;
   onApply: (offerId: string) => Promise<void>;
   alreadyApplied: boolean;
+  /** The agent's career level, once loaded: an offer asking for more can't be applied to (the API refuses it too). */
+  myLevel: CareerLevelKey | null;
   applying: boolean;
   t: ReturnType<typeof useTranslations<"recruitment.offers">>;
   locale: string;
 };
 
-function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, alreadyApplied, t, locale }: OfferDetailProps) {
+/** True when `level` is below the offer's minimum (unknown levels never block: the API has the last word). */
+function levelTooLow(level: CareerLevelKey | null, min: string) {
+  if (!level) return false;
+  return CAREER_LEVEL_ORDER.indexOf(level) < CAREER_LEVEL_ORDER.indexOf(min as CareerLevelKey);
+}
+
+function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, alreadyApplied, myLevel, t, locale }: OfferDetailProps) {
   const offerSkills = skills.filter((s) => offer.requiredSkills.includes(s.id));
+  const tooLow = !alreadyApplied && levelTooLow(myLevel, offer.minLevel);
+  const required = t(`levels.${offer.minLevel}`);
   const daysText = offer.schedule.days.map((d) => t(`daysOfWeek.${d}`)).join(", ");
 
   async function handleApply() {
@@ -68,8 +79,16 @@ function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, alr
           <div className="flex-1">
             <h3 className="mb-1 text-lg font-semibold">{offer.title}</h3>
             <p className="text-sm text-muted-foreground">{offer.city}</p>
+            {offer.minLevel !== CAREER_LEVEL_ORDER[0] && (
+              <p className="mt-1 text-sm text-muted-foreground">{t("levelBadge.required", { level: required })}</p>
+            )}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {tooLow && (
+              <Badge tone="warning" icon={<Lock />}>
+                {t("levelBadge.tooLow")}
+              </Badge>
+            )}
             {alreadyApplied && (
               <Badge className="bg-info-soft text-info">
                 <CheckCircle2 className="size-3.5" aria-hidden="true" />
@@ -118,7 +137,19 @@ function OfferDetail({ offer, skills, expanded, onToggle, onApply, applying, alr
           ) : (
             <p className="mb-4 text-sm text-muted-foreground">{t("detail.noSkills")}</p>
           )}
-          <Button onClick={handleApply} disabled={applying || alreadyApplied} variant={alreadyApplied ? "outline" : "default"}>
+          {tooLow && (
+            <p id={`level-hint-${offer.id}`} className="mb-3 flex items-start gap-2 rounded-md bg-warning-soft p-3 text-sm text-warning">
+              <Lock className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              {t("levelHint", { required, current: t(`levels.${myLevel}`) })}
+            </p>
+          )}
+          <Button
+            onClick={handleApply}
+            disabled={applying || alreadyApplied || tooLow}
+            aria-describedby={tooLow ? `level-hint-${offer.id}` : undefined}
+            variant={alreadyApplied || tooLow ? "outline" : "default"}
+          >
+            {tooLow ? <Lock /> : null}
             {alreadyApplied ? <CheckCircle2 className="text-success" /> : null}
             {alreadyApplied ? t("actions.alreadyApplied") : applying ? t("actions.applying") : t("actions.apply")}
           </Button>
@@ -159,6 +190,7 @@ export function AvailableOffers() {
   const [applying, setApplying] = React.useState(false);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
   const [myAppliedOfferIds, setMyAppliedOfferIds] = React.useState<Set<string>>(new Set());
+  const [myLevel, setMyLevel] = React.useState<CareerLevelKey | null>(null);
   // Applied / not applied: filters the loaded offers on the spot, no new search needed.
   const [appliedFilter, setAppliedFilter] = React.useState<"all" | "applied" | "notApplied">("all");
 
@@ -167,6 +199,11 @@ export function AvailableOffers() {
     if (result.ok && result.data) {
       setSkills(result.data);
     }
+  }
+
+  async function loadMyLevel() {
+    const result = await api<{ careerLevel: CareerLevelKey }>("/api/profiles/me");
+    if (result.ok && result.data) setMyLevel(result.data.careerLevel);
   }
 
   async function loadMyApplications() {
@@ -268,8 +305,14 @@ export function AvailableOffers() {
       if (result.status === 409) {
         setError(t("errors.alreadyApplied"));
       } else if (result.status === 403) {
+        // NOT_ELIGIBLE covers two refusals (src/lib/applications/service.ts): say which one, with the levels.
+        const offer = offers.find((o) => o.id === offerId);
         if (payload.code === "NOT_HIRED") {
           setError(t("errors.notHired"));
+        } else if (payload.message?.includes("level") && offer) {
+          setError(t("errors.levelTooLow", { required: t(`levels.${offer.minLevel}`), current: myLevel ? t(`levels.${myLevel}`) : "?" }));
+        } else if (payload.message?.includes("role")) {
+          setError(t("errors.roleMismatch"));
         } else {
           setError(t("errors.notEligible"));
         }
@@ -289,6 +332,7 @@ export function AvailableOffers() {
       void loadSkills();
       void loadOffers();
       void loadMyApplications();
+      void loadMyLevel();
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
@@ -480,7 +524,7 @@ export function AvailableOffers() {
       ) : (
         <div className="grid gap-4">
           {shownOffers.map((offer) => (
-            <OfferDetail key={offer.id} offer={offer} skills={skills} expanded={expandedId === offer.id} onToggle={() => toggleExpand(offer.id)} onApply={handleApply} applying={applying} alreadyApplied={myAppliedOfferIds.has(offer.id)} t={t} locale={locale} />
+            <OfferDetail key={offer.id} offer={offer} skills={skills} expanded={expandedId === offer.id} onToggle={() => toggleExpand(offer.id)} onApply={handleApply} applying={applying} alreadyApplied={myAppliedOfferIds.has(offer.id)} myLevel={myLevel} t={t} locale={locale} />
           ))}
         </div>
       )}
