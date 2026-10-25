@@ -33,9 +33,12 @@ export function ScanPanel({ store }: { store: MapStore }) {
   async function addToCatalog() {
     setBusy(true);
     setError(null);
-    const r = await api("/api/stores", { method: "POST", body: { name: store.name, location: { lat: store.lat, lng: store.lng }, ...(store.footprint && { footprint: store.footprint }) } });
+    const r = await api<{ details?: { store?: { key: string; name: string } } }>("/api/stores", { method: "POST", body: { name: store.name, location: { lat: store.lat, lng: store.lng }, ...(store.footprint && { footprint: store.footprint }) } });
     setBusy(false);
-    if (r.ok || r.status === 409) refresh();
+    // 409: this very store (someone was quicker) is fine; the same place under another name is said so.
+    const there = r.status === 409 ? r.data?.details?.store : undefined;
+    if (r.ok || there?.key === store.key) refresh();
+    else if (there) setError(t("errors.sameAs", { name: there.name }));
     else setError(r.network ? t("errors.network") : t("errors.generic"));
   }
 

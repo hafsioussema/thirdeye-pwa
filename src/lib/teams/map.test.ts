@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { distanceKm, knownStores, nextDays, storesOnDay } from './map';
+import { distanceKm, knownStores, nextDays, samePlace, storesOnDay } from './map';
 import type { TeamMember } from './schemas';
 
 const member = (id: string, over: Partial<TeamMember> = {}): TeamMember => ({
@@ -122,5 +122,22 @@ describe('knownStores', () => {
       ({ id, status, startsAt: '2026-10-19', endsAt: '2026-10-20', storeName: store, location: at, footprint: null, place, floorSpot: null, promoter: { id: `p${id}`, name: 'P', skills: [], isActive: true, phone: null }, evaluation: null });
     const list = knownStores([m('1', 'Monoprix', 'ooredoo'), m('2', 'Monoprix', 'Aisle 7'), m('3', 'Monoprix', 'Old', 'cancelled'), m('4', 'Carrefour', null, 'planned', { lat: 36.8, lng: 10.2 })], [cat]);
     expect(list.map((s) => [s.name, s.stands])).toEqual([['Carrefour', []], ['Monoprix', ['Ooredoo', 'Aisle 7']]]);
+  });
+});
+
+describe('samePlace', () => {
+  const at = (lat: number, lng: number, footprint: [number, number][] | null = null) => ({ location: { lat, lng }, footprint });
+  // A big hypermarket: about 330 m by 270 m around (36.9, 10.123).
+  const building: [number, number][] = [[10.1215, 36.8985], [10.1245, 36.8985], [10.1245, 36.9015], [10.1215, 36.9015], [10.1215, 36.8985]];
+
+  it('is the same store when a pin is inside the other one\'s building, however far from its pin', () => {
+    expect(samePlace(at(36.9, 10.123, building), at(36.9012, 10.124))).toBe(true); // about 130 m away, same building
+    expect(samePlace(at(36.9012, 10.124), at(36.9, 10.123, building))).toBe(true);
+    expect(samePlace(at(36.9, 10.123, building), at(36.903, 10.123))).toBe(false); // the next block
+  });
+
+  it('is the same store when two pins are within 30 m, with or without a building', () => {
+    expect(samePlace(at(36.9, 10.123), at(36.90018, 10.123))).toBe(true); // about 20 m
+    expect(samePlace(at(36.9, 10.123), at(36.90036, 10.123))).toBe(false); // about 40 m
   });
 });

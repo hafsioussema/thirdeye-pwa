@@ -7,7 +7,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import type { CatalogStore } from "@/lib/stores/schemas";
 import type { Candidate } from "@/lib/teams/cover";
-import { type MapStore, nextDays, storeKey, storesOnDay, worksOn } from "@/lib/teams/map";
+import { knownStores, type MapStore, nextDays, storeKey, storesOnDay, worksOn } from "@/lib/teams/map";
 import type { TeamMember } from "@/lib/teams/schemas";
 import { planVisits } from "@/lib/teams/visits";
 import { cn } from "@/lib/utils";
@@ -141,6 +141,8 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
   const [here, setHere] = React.useState<{ lat: number; lng: number } | "locating" | null>(null);
 
   const { stores, unpinned } = React.useMemo(() => storesOnDay(members, day, catalog), [members, day, catalog]);
+  // Every store already on the map, any day: "Add a store" shows it instead of adding the same place twice.
+  const known = React.useMemo(() => knownStores(members, catalog), [members, catalog]);
   const perDay = React.useMemo(() => days.map((d) => members.filter((m) => worksOn(m, d)).length), [days, members]);
   const gapsPerDay = React.useMemo(() => days.map((d) => storesOnDay(members, d).stores.filter((s) => s.uncovered).length), [days, members]);
   const current = stores.find((s) => s.key === picked) ?? null;
@@ -297,7 +299,7 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
         <span className="grid size-12 place-items-center rounded-pill bg-muted"><MapPinned className="size-6" aria-hidden="true" /></span>
         <h2 className="text-xl font-semibold">{t("empty.title")}</h2>
         <p className="max-w-[48ch] text-muted-foreground">{t("empty.text")}</p>
-        <AddStoreDialog near={null} onAdded={(key) => setPicked(key)} />
+        <AddStoreDialog near={null} known={known} onAdded={(key) => setPicked(key)} />
       </div>
     );
   }
@@ -340,7 +342,7 @@ export function TeamMapView({ members, catalog, today, focus, photo: photoAccess
           {t("summary", { day: dayName, stores: staffed, people })}
           {gaps > 0 && <span className="text-warning">{` · ${t("gapsOnDay", { count: gaps })}`}</span>}
         </p>
-        <AddStoreDialog near={current ? { lat: current.lat, lng: current.lng } : stores[0] ? { lat: stores[0].lat, lng: stores[0].lng } : null} onAdded={(key) => { setPicked(key); setView("map"); }} />
+        <AddStoreDialog near={current ? { lat: current.lat, lng: current.lng } : stores[0] ? { lat: stores[0].lat, lng: stores[0].lng } : null} known={known} onAdded={(key) => { setPicked(key); setView("map"); }} />
         {showMap && visitable.length > 0 && (
           <Button variant="outline" size="sm" onClick={planVisitsNow} aria-pressed={task?.kind === "visits"}>
             <Route />{t("visits.button")}
