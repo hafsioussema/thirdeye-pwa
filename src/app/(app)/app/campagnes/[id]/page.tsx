@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { BudgetMeter } from "@/components/campaigns/budget-meter";
+import { CampaignActions } from "@/components/campaigns/campaign-actions";
 import { ExpenseFormDialog } from "@/components/campaigns/expense-form-dialog";
 import { ExpenseItem } from "@/components/campaigns/expense-item";
 import { ForecastCard } from "@/components/campaigns/forecast-card";
@@ -55,7 +56,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const pct = (v: number) => `${v.toLocaleString("fr-FR")} %`;
 
   return (
-    <div className="grid max-w-5xl gap-6">
+    <div className="mx-auto grid w-full max-w-5xl gap-6">
       <Link href="/app/campagnes" className="inline-flex min-h-11 items-center gap-2 justify-self-start rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4" aria-hidden="true" />{t("budgetView.back")}
       </Link>
@@ -64,7 +65,12 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
         className="mb-0"
         title={c.name}
         lead={`${t("client", { client: c.client })} · ${t(`types.${c.type}`)} · ${t("period", { from: formatDay(c.startsAt), to: formatDay(c.endsAt) })} · ${t(`status.${c.status}`)}`}
-        action={!archived && <ExpenseFormDialog campaignId={c.id} today={todayStr} />}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <CampaignActions campaign={c} today={todayStr} />
+            {!archived && <ExpenseFormDialog campaignId={c.id} today={todayStr} />}
+          </div>
+        }
       />
 
       {archived && <p className="rounded-md border border-border bg-muted px-4 py-3 text-sm">{t("budgetView.archivedNote")}</p>}

@@ -44,7 +44,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const back = `/app/campagnes/${id}`;
 
   return (
-    <div className="grid max-w-6xl gap-6">
+    <div className="mx-auto grid w-full max-w-6xl gap-6">
       <Link href={back} className="inline-flex min-h-11 items-center gap-2 justify-self-start rounded-sm text-sm font-medium text-primary underline-offset-4 hover:underline">
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />{t("stands.back")}
       </Link>

@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: PageProps<"/app/contrats">)
   const enabled = contractsConfigured();
 
   return (
-    <div className="grid max-w-6xl gap-6">
+    <div className="mx-auto grid w-full max-w-6xl gap-6">
       <PageHeader className="mb-0" title={t("title")} lead={t("lead")} />
 
       <nav aria-label={t("filters.label")}>

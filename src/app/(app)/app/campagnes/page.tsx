@@ -13,7 +13,6 @@ import { requireRole } from "@/lib/auth/server";
 import { listCampaigns } from "@/lib/campaigns/service";
 import { CAMPAIGN_STATUSES, type CampaignStatus, isEngaged, sumTnd } from "@/lib/campaigns/types";
 import { connectDb } from "@/lib/db";
-import { dayString, today } from "@/lib/teams/days";
 import { cn } from "@/lib/utils";
 
 export const instant = false; // per-user page, see layout.tsx
@@ -37,7 +36,6 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
   const shown = all.filter((c) => (!status || c.status === status) && (!needle || `${c.name} ${c.client}`.toLowerCase().includes(needle)));
   const count = (s: CampaignStatus) => all.filter((c) => c.status === s).length;
   const engaged = sumTnd(all.filter(isEngaged).map((c) => c.budget));
-  const todayStr = dayString(today());
 
   const href = (s?: CampaignStatus) => {
     const p = new URLSearchParams({ ...(s && { status: s }), ...(q && { q }) }).toString();
@@ -45,7 +43,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
   };
 
   return (
-    <div className="grid max-w-6xl gap-6">
+    <div className="mx-auto grid w-full max-w-6xl gap-6">
       <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<NewCampaignButton />} />
 
       <section aria-label={t("summary.label")}>
@@ -72,7 +70,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
         </div>
       ) : (
         <>
-          <div className="grid gap-3">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
             <nav aria-label={t("filters.label")}>
               <ul className="flex flex-wrap gap-2">
                 {[undefined, ...CAMPAIGN_STATUSES].map((s) => {
@@ -95,7 +93,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
               </ul>
             </nav>
 
-            <form method="get" action="/app/campagnes" role="search" className="flex flex-wrap items-end gap-2">
+            <form method="get" action="/app/campagnes" role="search" className="flex flex-wrap items-end gap-2 lg:w-[28rem]">
               {status && <input type="hidden" name="status" value={status} />}
               <div className="grid min-w-0 flex-1 basis-64 gap-1.5">
                 <label htmlFor="campaign-search" className="text-sm font-medium">{t("filters.search")}</label>
@@ -115,7 +113,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
             </div>
           ) : (
             <ul className="grid gap-3 md:grid-cols-2">
-              {shown.map((c) => <li key={c.id} className="grid"><CampaignItem campaign={c} today={todayStr} /></li>)}
+              {shown.map((c) => <li key={c.id} className="grid"><CampaignItem campaign={c} /></li>)}
             </ul>
           )}
         </>

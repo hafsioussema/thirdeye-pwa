@@ -33,9 +33,6 @@
     },
     "period": "Du {from} au {to}",
     "client": "Client : {client}",
-    "budget": "Budget prévu",
-    "typeLabel": "Type de mission",
-    "periodLabel": "Période",
     "empty": {
       "title": "Aucune campagne pour l'instant",
       "text": "Créez votre première campagne avec le bouton Nouvelle campagne. Elle reste en brouillon tant que vous ne la lancez pas."
@@ -142,7 +139,6 @@
       "warning": "Attention : 80 % du budget atteint",
       "over": "Budget dépassé"
     },
-    "seeBudget": "Voir le budget",
     "dashboard": {
       "lead": "Vos campagnes en cours et leur budget.",
       "label": "Indicateurs clés",
@@ -486,7 +482,8 @@
         "all": "Tous"
       },
       "empty": "Aucun contrat ici. Réservez un stand depuis une campagne : son contrat apparaîtra aussitôt."
-    }
+    },
+    "listBudget": "{spent} sur {budget} · {percent} %"
   },
   "Common": {
     "skipToContent": "Aller au contenu",
