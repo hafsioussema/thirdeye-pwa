@@ -110,6 +110,11 @@ describe('the copy as the pages show it', () => {
     expect(filterAssets(list, { placeId: 'd1' }).map((a) => a.code)).toEqual(['AAAAAA']);
     expect(filterAssets(list, { q: 'bbbbbb' }).map((a) => a.code)).toEqual(['BBBBBB']);
     expect(filterAssets(list, { q: 'roll' })).toHaveLength(2);
+    // Sorted like the server: by name, by value (highest first, none last).
+    const named = [piece('ZZZZZZ', { name: 'Totem' }), piece('YYYYYY', { name: 'Comptoir', valueCents: 5000 }), piece('XXXXXX', { name: 'Borne', valueCents: 90000 })];
+    expect(filterAssets(named, { sort: 'name' }).map((a) => a.name)).toEqual(['Borne', 'Comptoir', 'Totem']);
+    expect(filterAssets(named, { sort: 'value' }).map((a) => a.name)).toEqual(['Borne', 'Comptoir', 'Totem']);
+    expect(filterAssets(named, { sort: 'code' }).map((a) => a.code)).toEqual(['XXXXXX', 'YYYYYY', 'ZZZZZZ']);
   });
 });
 

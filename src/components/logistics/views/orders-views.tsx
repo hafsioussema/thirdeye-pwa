@@ -18,6 +18,7 @@ import { LLink, useLogisticsNav } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { PrintButton } from "../print-button";
 import { QrScanBox, type Beep, type ScanFeedback } from "../qr-camera";
+import { ListTools, NumberStepper, plain } from "../inputs";
 import { pickInCopy } from "../offline-store";
 import { queueAction, useOfflineData, useOnlineOnly } from "../use-offline";
 
@@ -30,23 +31,40 @@ const inputClass = "h-11 w-full rounded-md border border-input bg-card px-3 text
 const totalOf = (o: Order) => o.lines.reduce((n, l) => n + l.quantity, 0);
 
 /** Lot 2: the orders, newest period first, filtered by status from the URL. */
-export function OrdersView({ orders, places, status }: { orders: Order[]; places: PlaceOption[]; status?: OrderStatus }) {
+type OrderSort = "period" | "recent" | "site" | "status";
+const ORDER_SORT: Record<OrderSort, (a: Order, b: Order) => number> = {
+  period: (a, b) => a.from.localeCompare(b.from) || a.site.name.localeCompare(b.site.name, "fr"),
+  recent: (a, b) => b.createdAt.localeCompare(a.createdAt),
+  site: (a, b) => a.site.name.localeCompare(b.site.name, "fr") || a.from.localeCompare(b.from),
+  status: (a, b) => ORDER_STATUSES.indexOf(a.status) - ORDER_STATUSES.indexOf(b.status) || a.from.localeCompare(b.from),
+};
+
+export function OrdersView({ orders: all, places, status }: { orders: Order[]; places: PlaceOption[]; status?: OrderStatus }) {
   const t = useTranslations("App.logistics");
   const go = useLogisticsNav();
+  const [query, setQuery] = React.useState("");
+  const [sort, setSort] = React.useState<OrderSort>("period");
+  const q = plain(query.trim());
+  const orders = all.filter((o) => !q || plain(`${o.number} ${o.site.name} ${o.site.city} ${o.depot.name}`).includes(q)).sort(ORDER_SORT[sort]);
   return (
     <div className="grid max-w-5xl gap-6">
       <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href="/app/logistique"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("title")}</LLink></Button>
       <PageHeader className="mb-0" title={t("orders.title")} lead={t("orders.lead")} action={<NewOrderDialog places={places} />} />
 
-      <label className="-mt-2 grid max-w-xs gap-1.5 text-sm font-medium">
-        {t("orders.filter")}
-        <select value={status ?? ""} onChange={(e) => go(e.target.value ? `/app/logistique/commandes?status=${e.target.value}` : "/app/logistique/commandes")} className={selectClass}>
-          <option value="">{t("orders.all")}</option>
-          {ORDER_STATUSES.map((s) => <option key={s} value={s}>{t(`orders.status.${s}`)}</option>)}
-        </select>
-      </label>
+      <ListTools id="orders" query={query} onQuery={setQuery} searchLabel={t("orders.search")} sort={sort} onSort={setSort} sortLabel={t("orders.sortLabel")}
+        sorts={(["period", "recent", "site", "status"] as const).map((v) => ({ value: v, label: t(`orders.sorts.${v}`) }))}>
+        <label className="grid gap-1.5 text-sm font-medium">
+          {t("orders.filter")}
+          <select value={status ?? ""} onChange={(e) => go(e.target.value ? `/app/logistique/commandes?status=${e.target.value}` : "/app/logistique/commandes")} className={selectClass}>
+            <option value="">{t("orders.all")}</option>
+            {ORDER_STATUSES.map((s) => <option key={s} value={s}>{t(`orders.status.${s}`)}</option>)}
+          </select>
+        </label>
+      </ListTools>
 
-      {orders.length === 0 ? (
+      {orders.length === 0 && all.length > 0 ? (
+        <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("orders.noMatch")}</p>
+      ) : orders.length === 0 ? (
         <div className="grid justify-items-start gap-2 rounded-lg border border-dashed border-input bg-card p-6">
           <h2 className="text-xl font-semibold">{t("orders.empty")}</h2>
           <p className="max-w-[56ch] text-muted-foreground">{t("orders.emptyText")}</p>
@@ -98,11 +116,13 @@ function NewOrderDialog({ places }: { places: PlaceOption[] }) {
   const today = new Date().toISOString().slice(0, 10);
   const [round, setRound] = React.useState(0);
   const [lines, setLines] = React.useState<{ category: AssetCategory; quantity: number }[]>([{ category: "rollup", quantity: 1 }]);
+  const [from, setFrom] = React.useState(today);
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
 
   function open() {
     setLines([{ category: "rollup", quantity: 1 }]);
+    setFrom(today);
     setError(null);
     setRound((n) => n + 1);
     dialog.current?.showModal();
@@ -146,8 +166,8 @@ function NewOrderDialog({ places }: { places: PlaceOption[] }) {
                 <select name="depotId" required className={selectClass}>{depots.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
               </label>
               <div className="grid grid-cols-2 gap-3">
-                <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.from")}<input type="date" name="from" required defaultValue={today} className={inputClass} /></label>
-                <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.to")}<input type="date" name="to" required defaultValue={today} className={inputClass} /></label>
+                <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.from")}<input type="date" name="from" required min={today} value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} /></label>
+                <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.to")}<input type="date" name="to" required min={from} defaultValue={from} key={from} className={inputClass} /></label>
               </div>
               <fieldset className="grid min-w-0 gap-2">
                 <legend className="mb-1.5 text-sm font-medium">{t("orders.form.lines")}</legend>
@@ -158,9 +178,10 @@ function NewOrderDialog({ places }: { places: PlaceOption[] }) {
                         {free(l.category).map((c) => <option key={c} value={c}>{t(`category.${c}`)}</option>)}
                       </select>
                     </label>
-                    <label className="grid w-24 gap-1 text-sm"><span className="sr-only">{t("orders.form.quantity")}</span>
-                      <input type="number" inputMode="numeric" min={1} max={200} value={l.quantity} onChange={(e) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: Math.max(1, Math.min(200, Number(e.target.value) || 1)) } : x)))} className={cn(inputClass, "tabular-nums")} />
-                    </label>
+                    <div className="w-40">
+                      <NumberStepper id={`line-${i}`} label={`${t("orders.form.quantity")} : ${t(`category.${l.category}`)}`} labelHidden min={1} max={200} value={l.quantity}
+                        onChange={(n) => setLines((ls) => ls.map((x, j) => (j === i ? { ...x, quantity: n } : x)))} />
+                    </div>
                     <Button type="button" variant="ghost" size="icon" disabled={lines.length === 1} aria-label={t("orders.form.removeLine", { category: t(`category.${l.category}`) })} onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}><Trash2 /></Button>
                   </div>
                 ))}

@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: PageProps<"/app/logistique"
   if (exact && (await findCode(user, exact))) redirect(`/app/logistique/m/${exact}`);
 
   // Bad filters from a hand-edited URL are simply ignored.
-  const parsed = listAssetsQuery.safeParse({ retired: one(sp.retired), status: one(sp.status), category: one(sp.category), q: typed });
+  const parsed = listAssetsQuery.safeParse({ retired: one(sp.retired), status: one(sp.status), category: one(sp.category), placeId: one(sp.placeId), sort: one(sp.sort), q: typed });
   const filters = parsed.success ? parsed.data : {};
   const [assets, counts, places, done] = await Promise.all([listAssets(user, filters), countByStatus(user), listPlaces(user), progress(user)]);
 

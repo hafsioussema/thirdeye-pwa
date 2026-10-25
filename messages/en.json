@@ -692,7 +692,17 @@
         "clear": "Show all",
         "showing": "Filter: {status}",
         "retired": "Retired pieces",
-        "searchHint": "An exact code (or a label's address) opens that piece's passport directly."
+        "searchHint": "An exact code (or a label's address) opens that piece's passport directly.",
+        "place": "Place",
+        "allPlaces": "All places",
+        "sort": "Sort by",
+        "sorts": {
+          "recent": "Most recent",
+          "name": "Name (A to Z)",
+          "code": "Code",
+          "category": "Category",
+          "value": "Value (highest first)"
+        }
       },
       "list": {
         "title": "Equipment",
@@ -747,7 +757,14 @@
         "noPin": "no pin",
         "confirmArchive": "Confirm archiving",
         "archiveShort": "Archive",
-        "archived": "archived"
+        "archived": "archived",
+        "search": "Search a place",
+        "sortLabel": "Sort by",
+        "sorts": {
+          "name": "Name (A to Z)",
+          "pieces": "Number of pieces"
+        },
+        "noMatch": "No place for this search."
       },
       "passport": {
         "title": "Passport",
@@ -1067,7 +1084,16 @@
           "here": "It is here: add it",
           "movedHere": "{code} put back in the depot and added",
           "keptOffline": "{code} added on the phone: sent when the network is back"
-        }
+        },
+        "search": "Search a store or a number",
+        "sortLabel": "Sort by",
+        "sorts": {
+          "period": "Date on site",
+          "recent": "Created recently",
+          "site": "Store (A to Z)",
+          "status": "Status"
+        },
+        "noMatch": "No order for this search."
       },
       "tours": {
         "title": "Runs",
@@ -1133,7 +1159,17 @@
           "speed": "{kmh} km/h",
           "nextEta": "Next stop: {name}, around {time}",
           "live": "Live"
-        }
+        },
+        "search": "Search a driver, a vehicle or a store",
+        "statusLabel": "Status",
+        "allStatuses": "All",
+        "sortLabel": "Sort by",
+        "sorts": {
+          "recent": "Most recent",
+          "oldest": "Oldest",
+          "driver": "Driver (A to Z)"
+        },
+        "noMatch": "No run for this search."
       },
       "driver": {
         "title": "Run of {date}",
@@ -1243,6 +1279,13 @@
         "loading": "Loading the delivery…",
         "offline": "Offline: the reception will be sent when the network is back.",
         "back": "Back to the run"
+      },
+      "inputs": {
+        "decrease": "Decrease: {label}",
+        "increase": "Increase: {label}",
+        "phoneHint": "8 digits, without +216.",
+        "phoneError": "The number must have exactly 8 digits.",
+        "moneyError": "Invalid amount: a number with at most 2 decimals, for example 120.50."
       }
     }
   }

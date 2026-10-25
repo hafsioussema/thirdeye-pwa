@@ -16,6 +16,8 @@ export type IncidentType = (typeof INCIDENT_TYPES)[number];
 export const PICK_REFUSALS = ['not_found', 'retired', 'wrong_place', 'taken', 'not_needed'] as const;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a date (YYYY-MM-DD)');
+/** A Tunisian phone number: 8 digits (spaces allowed), or empty to clear it. */
+const phone = z.string().transform((s) => s.replace(/\s/g, '')).pipe(z.string().regex(/^(\d{8})?$/, 'must be 8 digits'));
 const lines = z
   .array(z.strictObject({ category: z.enum(ASSET_CATEGORIES), quantity: z.number().int().min(1).max(200) }))
   .min(1)
@@ -63,7 +65,7 @@ export const createTourBody = z.strictObject({
   depotId: objectId,
   vehicle: text(60).min(1),
   driverName: text(80).min(1),
-  driverPhone: text(30).optional(),
+  driverPhone: phone.optional(),
   orderIds: z.array(objectId).min(1).max(30).describe('Ready orders prepared in this depot; their stops are ordered to drive the least'),
 });
 
@@ -71,7 +73,7 @@ export const updateTourBody = z
   .strictObject({
     vehicle: text(60).min(1).optional(),
     driverName: text(80).min(1).optional(),
-    driverPhone: text(30).optional(),
+    driverPhone: phone.optional(),
     costCents: z.number().int().min(0).max(100_000_000).nullable().optional().describe('Transport cost in TND cents, shared between its orders'),
     orderIds: z.array(objectId).min(1).max(30).optional().describe('The stops in a new order (the same orders)'),
     action: z.enum(['optimize', 'start', 'finish']).optional(),

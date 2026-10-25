@@ -14,6 +14,7 @@
     "test:e2e": "vitest run --config ./vitest.config.e2e.mts",
     "seed": "esbuild scripts/seed.ts --bundle --platform=node --format=esm --packages=external --outfile=.seed/seed.mjs --log-level=warning && node .seed/seed.mjs",
     "seed:team": "esbuild scripts/seed-team.ts --bundle --platform=node --format=esm --packages=external --outfile=.seed/seed-team.mjs --log-level=warning && node .seed/seed-team.mjs",
+    "seed:logistics": "esbuild scripts/seed-logistics.ts --bundle --platform=node --format=esm --packages=external --outfile=.seed/seed-logistics.mjs --log-level=warning && node .seed/seed-logistics.mjs",
     "icons": "node scripts/design/make-icons.mjs",
     "tokens": "node scripts/design/make-tokens.mjs",
     "check:contrast": "node scripts/design/check-contrast.mjs"

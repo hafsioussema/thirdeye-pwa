@@ -222,11 +222,16 @@ describe('delivery: runs and the driver link', () => {
     await editOrder(r.b, second.id, { status: 'confirmed' });
     await pick(r.b, second.id, { codes: [r.rollups[2]], batchId: uuid(2) });
     expect((await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [r.order.id, String(new mongoose.Types.ObjectId())] })).status).toBe(400);
+    // A Tunisian phone number: 8 digits (spaces are fine), nothing else.
+    for (const driverPhone of ['1234567', '123456789', '+33 6 12 34 56 78', 'abcdefgh']) {
+      expect((await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', driverPhone, orderIds: [r.order.id] })).status).toBe(400);
+    }
 
-    const t = await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [r.order.id, second.id] });
+    const t = await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', driverName: 'Ali', driverPhone: '22 123 456', orderIds: [r.order.id, second.id] });
     expect(t.status).toBe(201);
     expect(t.body.stops.map((s: { orderId: string }) => s.orderId)).toEqual([second.id, r.order.id]); // Tunis before La Marsa
     expect(t.body.distanceKm).toBeGreaterThan(0);
+    expect(t.body.driverPhone).toBe('22123456');
     expect((await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Master', driverName: 'Sami', orderIds: [second.id] })).status).toBe(409); // already on a run
 
     const old = tokenOf((await link(r.b, t.body.id)).body.path);

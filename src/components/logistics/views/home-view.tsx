@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
-import { ASSET_CATEGORIES, ASSET_STATUSES, type Asset, type AssetCategory, type AssetStatus } from "@/lib/logistics/schemas";
+import { ASSET_CATEGORIES, ASSET_SORTS, ASSET_STATUSES, type Asset, type AssetCategory, type AssetSort, type AssetStatus } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { AddAssetsDialog } from "../add-assets-dialog";
 import { AssetList } from "../asset-list";
@@ -14,7 +14,7 @@ import { LLink, useLogisticsNav } from "../nav";
 import { Onboarding } from "../onboarding";
 import type { PlaceOption } from "../passport-actions";
 
-export type HomeFilters = { status?: AssetStatus; category?: AssetCategory; q?: string; retired?: "1" };
+export type HomeFilters = { status?: AssetStatus; category?: AssetCategory; placeId?: string; sort?: AssetSort; q?: string; retired?: "1" };
 
 /** The query string of a filtered list, the one place that writes it (tiles, search form, offline page). */
 export function homeHref(f: HomeFilters) {
@@ -36,7 +36,7 @@ export function HomeView({ assets, counts, places, done, filters, pending }: {
 }) {
   const t = useTranslations("App.logistics");
   const go = useLogisticsNav();
-  const filtered = Boolean(filters.status || filters.category || filters.q || filters.retired);
+  const filtered = Boolean(filters.status || filters.category || filters.placeId || filters.q || filters.retired);
   const depots = places.filter((p) => p.kind === "depot").map((p) => ({ id: p.id, name: p.name }));
 
   // Category and "retired" apply at once; the search applies on Enter (a USB code reader types the code + Enter).
@@ -108,6 +108,23 @@ export function HomeView({ assets, counts, places, done, filters, pending }: {
             <select value={filters.category ?? ""} onChange={(e) => apply({ category: (e.target.value || undefined) as AssetCategory | undefined })} className="h-11 rounded-md border border-input bg-card px-3 text-base">
               <option value="">{t("filters.all")}</option>
               {ASSET_CATEGORIES.map((c) => <option key={c} value={c}>{t(`category.${c}`)}</option>)}
+            </select>
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            {t("filters.place")}
+            <select value={filters.placeId ?? ""} onChange={(e) => apply({ placeId: e.target.value || undefined })} className="h-11 max-w-56 rounded-md border border-input bg-card px-3 text-base">
+              <option value="">{t("filters.allPlaces")}</option>
+              {(["depot", "site"] as const).map((k) => (
+                <optgroup key={k} label={t(k === "depot" ? "places.depots" : "places.sites")}>
+                  {places.filter((p) => p.kind === k).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1.5 text-sm font-medium">
+            {t("filters.sort")}
+            <select value={filters.sort ?? "recent"} onChange={(e) => apply({ sort: e.target.value === "recent" ? undefined : (e.target.value as AssetSort) })} className="h-11 rounded-md border border-input bg-card px-3 text-base">
+              {ASSET_SORTS.map((s) => <option key={s} value={s}>{t(`filters.sorts.${s}`)}</option>)}
             </select>
           </label>
           <label className="flex min-h-11 items-center gap-2 text-sm font-medium">

@@ -176,6 +176,16 @@ describe('logistics: equipment passport', () => {
     expect((await places(b)).body.map((p: { id: string }) => p.id)).toEqual([depot.id]);
   });
 
+  it('sorts the list by name, code or value, and filters by place', async () => {
+    const { b, depot, site, codes } = await stocked();
+    await addAssets(b, { name: 'Borne tactile', category: 'kiosk', quantity: 1, placeId: depot.id, valueCents: 240000 });
+    await move(b, { codes: [codes[0]], to: { status: 'site', placeId: site.id } });
+    expect((await assets(b, '?sort=name')).body.map((a: { name: string }) => a.name)).toEqual(['Borne tactile', 'Roll-up Été', 'Roll-up Été', 'Roll-up Été']);
+    expect((await assets(b, '?sort=value')).body[0].name).toBe('Borne tactile');
+    expect((await assets(b, `?placeId=${site.id}`)).body.map((a: { code: string }) => a.code)).toEqual([codes[0]]);
+    expect((await assets(b, '?sort=price')).status).toBe(400);
+  });
+
   it('rejects bad input', async () => {
     const { b, depot, codes } = await stocked();
     expect((await addAssets(b, { name: 'x', category: 'rocket', quantity: 1, placeId: depot.id })).status).toBe(400);

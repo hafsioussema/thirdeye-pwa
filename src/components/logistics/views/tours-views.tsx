@@ -10,10 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import type { Order, Tour, TourPath } from "@/lib/logistics/delivery-schemas";
+import { TOUR_STATUSES, type Order, type Tour, type TourPath, type TourStatus } from "@/lib/logistics/delivery-schemas";
 import { cn } from "@/lib/utils";
 import { OrderBadge, TourBadge } from "../badges";
 import { MapBoundary } from "../map/map-boundary";
+import { isPhone, ListTools, MoneyField, PhoneField, plain, toCents } from "../inputs";
 import { LLink, useLogisticsNav } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { useOnline, useOnlineOnly } from "../use-offline";
@@ -25,13 +26,41 @@ const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-d
 const inputClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
 
 /** Lot 2: delivery runs, latest first. */
-export function ToursView({ tours, readyOrders, depots }: { tours: Tour[]; readyOrders: Order[]; depots: PlaceOption[] }) {
+type TourSort = "recent" | "oldest" | "driver";
+const TOUR_SORT: Record<TourSort, (a: Tour, b: Tour) => number> = {
+  recent: (a, b) => b.date.localeCompare(a.date),
+  oldest: (a, b) => a.date.localeCompare(b.date),
+  driver: (a, b) => a.driverName.localeCompare(b.driverName, "fr") || b.date.localeCompare(a.date),
+};
+
+export function ToursView({ tours: all, readyOrders, depots }: { tours: Tour[]; readyOrders: Order[]; depots: PlaceOption[] }) {
   const t = useTranslations("App.logistics");
+  const [query, setQuery] = React.useState("");
+  const [status, setStatus] = React.useState<TourStatus | "">("");
+  const [sort, setSort] = React.useState<TourSort>("recent");
+  const q = plain(query.trim());
+  const tours = all
+    .filter((x) => (!status || x.status === status) && (!q || plain(`${x.driverName} ${x.vehicle} ${x.depot.name} ${x.stops.map((s) => s.site.name).join(" ")}`).includes(q)))
+    .sort(TOUR_SORT[sort]);
   return (
     <div className="grid max-w-5xl gap-6">
       <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href="/app/logistique"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("title")}</LLink></Button>
       <PageHeader className="mb-0" title={t("tours.title")} lead={t("tours.lead")} action={<NewTourDialog readyOrders={readyOrders} depots={depots} />} />
-      {tours.length === 0 ? (
+      {all.length > 0 && (
+        <ListTools id="tours" query={query} onQuery={setQuery} searchLabel={t("tours.search")} sort={sort} onSort={setSort} sortLabel={t("tours.sortLabel")}
+          sorts={(["recent", "oldest", "driver"] as const).map((v) => ({ value: v, label: t(`tours.sorts.${v}`) }))}>
+          <label className="grid gap-1.5 text-sm font-medium">
+            {t("tours.statusLabel")}
+            <select value={status} onChange={(e) => setStatus(e.target.value as TourStatus | "")} className={inputClass}>
+              <option value="">{t("tours.allStatuses")}</option>
+              {TOUR_STATUSES.map((s) => <option key={s} value={s}>{t(`tours.status.${s}`)}</option>)}
+            </select>
+          </label>
+        </ListTools>
+      )}
+      {tours.length === 0 && all.length > 0 ? (
+        <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("tours.noMatch")}</p>
+      ) : tours.length === 0 ? (
         <div className="grid justify-items-start gap-2 rounded-lg border border-dashed border-input bg-card p-6">
           <h2 className="text-xl font-semibold">{t("tours.empty")}</h2>
           <p className="max-w-[56ch] text-muted-foreground">{t("tours.emptyText")}</p>
@@ -69,7 +98,9 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
   const [depotId, setDepotId] = React.useState(depots[0]?.id ?? "");
   const [chosen, setChosen] = React.useState<Set<string>>(new Set());
   const [error, setError] = React.useState<string | null>(null);
+  const [phoneError, setPhoneError] = React.useState(false);
   const [pending, setPending] = React.useState(false);
+  const today = new Date().toISOString().slice(0, 10);
   const here = readyOrders.filter((o) => o.depot.id === depotId && !o.tour);
 
   function open() {
@@ -83,8 +114,10 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    setPending(true);
     const phone = String(f.get("driverPhone") ?? "").trim();
+    setPhoneError(!isPhone(phone));
+    if (!isPhone(phone)) return;
+    setPending(true);
     const r = await api<Tour>("/api/logistics/tours", {
       method: "POST",
       body: { date: f.get("date"), depotId, vehicle: String(f.get("vehicle") ?? "").trim(), driverName: String(f.get("driverName") ?? "").trim(), ...(phone && { driverPhone: phone }), orderIds: [...chosen] },
@@ -105,7 +138,7 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
             <Button type="button" variant="ghost" size="icon" aria-label={t("tours.form.close")} onClick={() => dialog.current?.close()}><X /></Button>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.date")}<input type="date" name="date" required defaultValue={new Date().toISOString().slice(0, 10)} className={inputClass} /></label>
+            <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.date")}<input type="date" name="date" required min={today} defaultValue={today} className={inputClass} /></label>
             <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.depot")}
               <select value={depotId} onChange={(e) => { setDepotId(e.target.value); setChosen(new Set(readyOrders.filter((o) => o.depot.id === e.target.value && !o.tour).map((o) => o.id))); }} className={inputClass}>
                 {depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -115,7 +148,7 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
           <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.vehicle")}<input name="vehicle" required maxLength={60} aria-describedby="vehicle-hint" className={inputClass} /><span id="vehicle-hint" className="font-normal text-muted-foreground">{t("tours.form.vehicleHint")}</span></label>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.driver")}<input name="driverName" required maxLength={80} autoComplete="off" className={inputClass} /></label>
-            <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.phone")}<input name="driverPhone" type="tel" maxLength={30} autoComplete="off" className={inputClass} /></label>
+            <PhoneField id="tour-phone" name="driverPhone" label={t("tours.form.phone")} error={phoneError ? t("inputs.phoneError") : undefined} />
           </div>
           <fieldset className="grid min-w-0 gap-2">
             <legend className="mb-1.5 text-sm font-medium">{t("tours.form.orders")}</legend>
@@ -154,7 +187,8 @@ export function TourView({ tour: initial }: { tour: Tour }) {
   const [follow, setFollow] = React.useState(initial.status === "started");
   const [link, setLink] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [cost, setCost] = React.useState(initial.costCents === null ? "" : String(initial.costCents / 100));
+  const [cost, setCost] = React.useState(initial.costCents === null ? "" : String(initial.costCents / 100).replace(".", ","));
+  const [costError, setCostError] = React.useState(false);
 
   // While the run is on: the truck every 5 s (it glides over those 5 s), the way along the roads every 30 s.
   React.useEffect(() => {
@@ -296,13 +330,14 @@ export function TourView({ tour: initial }: { tour: Tour }) {
             )}
           </Card>
           <Card className="grid gap-3 p-4">
-            <form onSubmit={(e) => { e.preventDefault(); const v = cost.replace(",", ".").trim(); ifOnline(() => void patch({ costCents: v ? Math.round(Number(v) * 100) : null }, t("tours.detail.saved"))); }} className="grid gap-2">
-              <label className="grid gap-1.5 text-sm font-medium" htmlFor="tour-cost">{t("tours.detail.cost")}</label>
-              <div className="flex gap-2">
-                <input id="tour-cost" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} pattern="[0-9]+([.,][0-9]{1,2})?" aria-describedby="cost-hint" className={cn(inputClass, "tabular-nums")} />
-                <Button type="submit" variant="outline" disabled={busy}>{t("tours.detail.saveCost")}</Button>
-              </div>
-              <p id="cost-hint" className="text-sm text-muted-foreground">{t("tours.detail.costHint")}</p>
+            <form onSubmit={(e) => {
+              e.preventDefault();
+              const cents = toCents(cost);
+              setCostError(Number.isNaN(cents));
+              if (!Number.isNaN(cents)) ifOnline(() => void patch({ costCents: cents }, t("tours.detail.saved")));
+            }} className="grid gap-2">
+              <MoneyField id="tour-cost" label={t("tours.detail.cost")} value={cost} onChange={setCost} hint={t("tours.detail.costHint")} error={costError ? t("inputs.moneyError") : undefined} />
+              <Button type="submit" variant="outline" disabled={busy} className="justify-self-start">{t("tours.detail.saveCost")}</Button>
             </form>
           </Card>
         </aside>

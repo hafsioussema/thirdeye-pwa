@@ -1,5 +1,5 @@
 import { ACTIVE_ORDER, type FullSnapshot as Snapshot, type Order } from "@/lib/logistics/delivery-schemas";
-import type { Asset, AssetCategory, AssetCondition, AssetEventView, AssetStatus, Place } from "@/lib/logistics/schemas";
+import type { Asset, AssetCategory, AssetCondition, AssetEventView, AssetSort, AssetStatus, Place } from "@/lib/logistics/schemas";
 
 /**
  * What the phone keeps for working without a network: changes waiting to be sent, and the last copy of everything the
@@ -145,14 +145,22 @@ export function withQueue(s: Snapshot, queue: QueuedAction[]): Omit<Snapshot, "h
   return { ...s, assets: all, places: s.places.map((p) => ({ ...p, assets: count(p) })), history, pending, orders: [...orders.values()], pendingOrders };
 }
 
+const SORTS: Record<AssetSort, (a: Asset, b: Asset) => number> = {
+  recent: (a, b) => b.updatedAt.localeCompare(a.updatedAt),
+  name: (a, b) => a.name.localeCompare(b.name, "fr") || a.code.localeCompare(b.code),
+  code: (a, b) => a.code.localeCompare(b.code),
+  category: (a, b) => a.category.localeCompare(b.category) || a.name.localeCompare(b.name, "fr"),
+  value: (a, b) => (b.valueCents ?? -1) - (a.valueCents ?? -1) || a.name.localeCompare(b.name, "fr"),
+};
+
 /** The list the server would return for these filters (listAssets in lib/logistics/assets.ts), from the copy. */
-export function filterAssets(assets: Asset[], f: { retired?: "1"; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string }) {
+export function filterAssets(assets: Asset[], f: { retired?: "1"; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string; sort?: AssetSort }) {
   const q = f.q?.toLowerCase();
   return assets
     .filter((a) => (f.retired ? a.retiredAt !== null : a.retiredAt === null))
     .filter((a) => (!f.status || a.status === f.status) && (!f.category || a.category === f.category) && (!f.placeId || a.place?.id === f.placeId))
     .filter((a) => !q || a.name.toLowerCase().includes(q) || a.code === q.toUpperCase())
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    .sort(SORTS[f.sort ?? "recent"]);
 }
 
 export type LocalRefusal = { code: string; reason: "not_found" | "retired" | "taken" | "wrong_place" | "not_needed"; status?: AssetStatus; place?: string };

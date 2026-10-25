@@ -121,7 +121,7 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   const q = sp.get("q") ?? undefined;
   const exact = q ? codeFrom(q) : null;
   if (exact && data.assets.some((a) => a.code === exact)) return passport(exact);
-  const parsed = listAssetsQuery.safeParse({ retired: sp.get("retired") ?? undefined, status: sp.get("status") ?? undefined, category: sp.get("category") ?? undefined, q });
+  const parsed = listAssetsQuery.safeParse({ retired: sp.get("retired") ?? undefined, status: sp.get("status") ?? undefined, category: sp.get("category") ?? undefined, placeId: sp.get("placeId") ?? undefined, sort: sp.get("sort") ?? undefined, q });
   const filters = parsed.success ? parsed.data : {};
   const counts = Object.fromEntries(ASSET_STATUSES.map((s) => [s, live.filter((a) => a.status === s).length])) as Record<AssetStatus, number>;
   const done = {

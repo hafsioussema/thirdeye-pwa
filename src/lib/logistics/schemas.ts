@@ -10,6 +10,8 @@ export const ASSET_CONDITIONS = ['good', 'worn', 'damaged'] as const;
 /** Where a piece is. `depot` and `site` need a place of that kind; `transit` may name where it is going. */
 export const ASSET_STATUSES = ['depot', 'transit', 'site', 'maintenance', 'lost'] as const;
 
+export const ASSET_SORTS = ['recent', 'name', 'code', 'category', 'value'] as const;
+export type AssetSort = (typeof ASSET_SORTS)[number];
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export type AssetCategory = (typeof ASSET_CATEGORIES)[number];
 export type AssetCondition = (typeof ASSET_CONDITIONS)[number];
@@ -79,6 +81,7 @@ export const listAssetsQuery = z.strictObject({
   category: z.enum(ASSET_CATEGORIES).optional(),
   placeId: objectId.optional(),
   q: text(80).optional().describe('Name or code contains'),
+  sort: z.enum(ASSET_SORTS).optional().describe('recent (default), name, code, category or value (highest first)'),
 });
 
 export const destination = z

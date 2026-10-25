@@ -433,7 +433,17 @@
         "clear": "Tout afficher",
         "showing": "Filtre : {status}",
         "retired": "Pièces retirées",
-        "searchHint": "Un code exact (ou l'adresse d'une étiquette) ouvre directement la fiche de la pièce."
+        "searchHint": "Un code exact (ou l'adresse d'une étiquette) ouvre directement la fiche de la pièce.",
+        "place": "Lieu",
+        "allPlaces": "Tous les lieux",
+        "sort": "Trier par",
+        "sorts": {
+          "recent": "Plus récents",
+          "name": "Nom (A à Z)",
+          "code": "Code",
+          "category": "Catégorie",
+          "value": "Valeur (plus chère d'abord)"
+        }
       },
       "list": {
         "title": "Matériel",
@@ -488,7 +498,14 @@
         "noPin": "sans épingle",
         "confirmArchive": "Confirmer l'archivage",
         "archiveShort": "Archiver",
-        "archived": "archivé"
+        "archived": "archivé",
+        "search": "Rechercher un lieu",
+        "sortLabel": "Trier par",
+        "sorts": {
+          "name": "Nom (A à Z)",
+          "pieces": "Nombre de pièces"
+        },
+        "noMatch": "Aucun lieu pour cette recherche."
       },
       "passport": {
         "title": "Passeport",
@@ -808,7 +825,16 @@
           "here": "Elle est ici : l'ajouter",
           "movedHere": "{code} remise au dépôt et ajoutée",
           "keptOffline": "{code} ajoutée sur le téléphone : envoi au retour du réseau"
-        }
+        },
+        "search": "Rechercher un magasin ou un numéro",
+        "sortLabel": "Trier par",
+        "sorts": {
+          "period": "Date sur site",
+          "recent": "Créées récemment",
+          "site": "Magasin (A à Z)",
+          "status": "Statut"
+        },
+        "noMatch": "Aucune commande pour cette recherche."
       },
       "tours": {
         "title": "Tournées",
@@ -874,7 +900,17 @@
           "speed": "{kmh} km/h",
           "nextEta": "Prochain arrêt : {name}, vers {time}",
           "live": "En direct"
-        }
+        },
+        "search": "Rechercher un chauffeur, un véhicule ou un magasin",
+        "statusLabel": "Statut",
+        "allStatuses": "Tous",
+        "sortLabel": "Trier par",
+        "sorts": {
+          "recent": "Plus récentes",
+          "oldest": "Plus anciennes",
+          "driver": "Chauffeur (A à Z)"
+        },
+        "noMatch": "Aucune tournée pour cette recherche."
       },
       "driver": {
         "title": "Tournée du {date}",
@@ -984,6 +1020,13 @@
         "loading": "Chargement de la livraison…",
         "offline": "Hors ligne : la réception partira au retour du réseau.",
         "back": "Revenir à la tournée"
+      },
+      "inputs": {
+        "decrease": "Diminuer : {label}",
+        "increase": "Augmenter : {label}",
+        "phoneHint": "8 chiffres, sans le +216.",
+        "phoneError": "Le numéro doit avoir exactement 8 chiffres.",
+        "moneyError": "Montant invalide : un nombre avec 2 décimales au plus, par exemple 120,50."
       }
     }
   }

@@ -14,6 +14,7 @@ import {
   type AssetCategory,
   type AssetCondition,
   type AssetEventView,
+  type AssetSort,
   type AssetStatus,
   type Passport,
   type Place,
@@ -130,7 +131,7 @@ async function usablePlace(company: Principal, placeId: string, kind: PlaceKind 
 
 // ---- Assets ----
 
-export async function listAssets(company: Principal, q: { retired?: '1'; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string; codes?: string[] }) {
+export async function listAssets(company: Principal, q: { retired?: '1'; status?: AssetStatus; category?: AssetCategory; placeId?: string; q?: string; codes?: string[]; sort?: AssetSort }) {
   // Retired pieces only show when asked for: they are history, not equipment to manage.
   const filters: Record<string, unknown>[] = [scopeFor(company), { retiredAt: q.retired ? { $ne: null } : null }];
   if (q.status) filters.push({ status: q.status });
@@ -142,7 +143,8 @@ export async function listAssets(company: Principal, q: { retired?: '1'; status?
     filters.push({ $or: [{ name: { $regex: safe, $options: 'i' } }, { code: q.q.toUpperCase() }] });
   }
   // ponytail: first 200 only, a cursor when a brand owns more equipment than fits a screen.
-  const rows = await AssetModel.find({ $and: filters }).sort({ updatedAt: -1 }).limit(200).lean();
+  const order: Record<AssetSort, Record<string, 1 | -1>> = { recent: { updatedAt: -1 }, name: { name: 1, code: 1 }, code: { code: 1 }, category: { category: 1, name: 1 }, value: { valueCents: -1, name: 1 } };
+  const rows = await AssetModel.find({ $and: filters }).sort(order[q.sort ?? 'recent']).limit(200).lean();
   return toAssets(rows);
 }
 
