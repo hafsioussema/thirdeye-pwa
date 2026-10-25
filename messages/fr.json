@@ -708,7 +708,12 @@
         "daysRequired": "Cochez au moins un jour de travail.",
         "endBeforeStart": "La date de fin doit être le jour du début ou après.",
         "toBeforeFrom": "L'heure de fin doit être après l'heure de début.",
-        "fieldInvalid": "Valeur invalide : vérifiez ce champ."
+        "fieldInvalid": "Valeur invalide : vérifiez ce champ.",
+        "startRequired": "Choisissez la date de début.",
+        "startPast": "La date de début ne peut pas être dans le passé.",
+        "startTooFar": "La date de début doit être dans les 12 prochains mois.",
+        "endRequired": "Choisissez la date de fin.",
+        "tooLong": "Une offre dure au maximum 1 an."
       },
       "success": {
         "applied": "Votre candidature a été envoyée avec succès."

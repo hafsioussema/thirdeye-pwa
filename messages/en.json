@@ -965,7 +965,12 @@
         "daysRequired": "Tick at least one working day.",
         "endBeforeStart": "The end date must be on or after the start date.",
         "toBeforeFrom": "The end time must be after the start time.",
-        "fieldInvalid": "Invalid value: check this field."
+        "fieldInvalid": "Invalid value: check this field.",
+        "startRequired": "Choose the start date.",
+        "startPast": "The start date cannot be in the past.",
+        "startTooFar": "The start date must be within the next 12 months.",
+        "endRequired": "Choose the end date.",
+        "tooLong": "An offer lasts one year at most."
       },
       "success": {
         "applied": "Your application was sent successfully."

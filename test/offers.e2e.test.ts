@@ -25,13 +25,16 @@ async function loginAs(address: string) {
   return { client, response };
 }
 
+/** "yyyy-mm-dd" n days from today: offer dates must be in the next 12 months (src/lib/offers/dates.ts). */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
 const baseOffer = (skillId: string) => ({
   title: 'Animation en magasin',
   description: 'Présenter une gamme et remonter les observations terrain.',
   headcount: 2,
   city: 'Tunis',
-  startDate: '2026-11-01T09:00:00.000Z',
-  endDate: '2026-11-03T18:00:00.000Z',
+  startDate: `${inDays(7)}T09:00:00.000Z`,
+  endDate: `${inDays(9)}T18:00:00.000Z`,
   schedule: { days: ['MONDAY', 'TUESDAY'], from: '09:00', to: '18:00' },
   payCents: 15000,
   payUnit: OfferPayUnit.DAY,
@@ -87,9 +90,20 @@ describe('job offers', () => {
     expect(created.status).toBe(201);
     expect(created.body.targetRole).toBe(Role.PROJECT_MANAGER);
     const invalidDates = await client.call(createOffer, 'POST', '/api/offers', {
-      body: { ...baseOffer(String(skill!._id)), endDate: '2026-10-01T00:00:00.000Z' },
+      body: { ...baseOffer(String(skill!._id)), endDate: `${inDays(6)}T00:00:00.000Z` },
     });
     expect(invalidDates.status).toBe(400);
+    expect(invalidDates.body.message).toContain('endDate: endBeforeStart');
+    // Start in the past, start more than a year ahead (a 2062-style typo), period longer than a year.
+    for (const [dates, issue] of [
+      [{ startDate: inDays(-1), endDate: inDays(2) }, 'startDate: startPast'],
+      [{ startDate: inDays(400), endDate: inDays(401) }, 'startDate: startTooFar'],
+      [{ startDate: inDays(1), endDate: inDays(400) }, 'endDate: tooLong'],
+    ] as const) {
+      const refused = await client.call(createOffer, 'POST', '/api/offers', { body: { ...baseOffer(String(skill!._id)), ...dates } });
+      expect(refused.status).toBe(400);
+      expect(refused.body.message).toContain(issue);
+    }
     const unknownSkill = await client.call(createOffer, 'POST', '/api/offers', { body: { ...baseOffer(String(skill!._id)), requiredSkills: ['0123456789abcdef01234567'] } });
     expect(unknownSkill.status).toBe(400);
   });

@@ -1,4 +1,5 @@
 import { Types, type QueryFilter } from 'mongoose';
+import { offerDateIssues } from './dates';
 import { audit } from '@/lib/auth/audit';
 import type { Principal } from '@/lib/auth/principal';
 import { HIRED_FILTER, Role } from '@/lib/auth/roles';
@@ -76,7 +77,9 @@ async function activeSkillIds(ids: string[]) {
 }
 
 function validateDateAndSchedule(startDate: Date, endDate: Date, schedule?: OfferFields['schedule']) {
-  if (endDate < startDate) throw new HttpError(400, 'endDate must be on or after startDate');
+  // Start rules were checked by the schema when the start changed; here the pair, e.g. a new end against the saved start.
+  const { endDate: endIssue } = offerDateIssues(startDate, endDate, { checkStart: false });
+  if (endIssue) throw new HttpError(400, `endDate: ${endIssue}`, 'INVALID_DATES');
   if (schedule && schedule.from >= schedule.to) throw new HttpError(400, 'schedule.to must be after schedule.from');
 }
 

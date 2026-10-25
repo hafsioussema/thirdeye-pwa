@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/client/api";
+import { OFFER_MAX_DAYS, addDays, dayOf, offerDateIssues } from "@/lib/offers/dates";
 import { TUNISIA_REGIONS_MAP } from "@/lib/constants/tunisia-regions";
 
 type SkillOption = { id: string; name: string; category: string };
@@ -51,12 +52,20 @@ const levels = ["BEGINNER", "CONFIRMED", "SENIOR"] as const;
 type ErrorPayload = { code?: string; fields?: string[]; message?: string | string[] };
 type FormError = { summary: string; fields: Record<string, string> };
 
+const DATE_ISSUES = new Set(["startRequired", "startPast", "startTooFar", "endRequired", "endBeforeStart", "tooLong"]);
+
 /** Server issues come as "path: message" (src/lib/http/route.ts): point each one at the field the PM can fix. */
 function validationFields(payload: ErrorPayload, t: (key: string) => string): Record<string, string> {
-  const paths = (Array.isArray(payload.message) ? payload.message : []).map((m) => m.split(":")[0].trim());
+  const messages = Array.isArray(payload.message) ? payload.message : typeof payload.message === "string" ? [payload.message] : [];
+  const issues = messages.filter((m) => m.includes(":")).map((m) => {
+    const [path, ...rest] = m.split(":");
+    return { path: path.trim(), message: rest.join(":").trim() };
+  });
   const fields: Record<string, string> = {};
-  for (const path of paths.length ? paths : payload.fields ?? []) {
-    if (path === "schedule.days" || path.startsWith("schedule.days.")) fields.days = t("errors.daysRequired");
+  for (const { path, message } of issues.length ? issues : (payload.fields ?? []).map((path) => ({ path, message: "" }))) {
+    // Date rules (src/lib/offers/dates.ts) come back as their code: show the same sentence as the form does.
+    if ((path === "startDate" || path === "endDate") && DATE_ISSUES.has(message)) fields[path] = t(`errors.${message}`);
+    else if (path === "schedule.days" || path.startsWith("schedule.days.")) fields.days = t("errors.daysRequired");
     else if (path === "schedule.to" || path === "schedule.from") fields[path.split(".")[1]] = t("errors.toBeforeFrom");
     else if (path === "endDate") fields.endDate = t("errors.endBeforeStart");
     else if (path === "requiredSkills") fields.skills = t("errors.invalidSkills");
@@ -140,12 +149,20 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
 
   // Picking the dates ticks every day they cover; the PM then unticks the days off. Saved days of an offer being
   // edited stay as they are until a date changes.
+  const today = dayOf(new Date())!;
   const initialStart = initial?.startDate?.split("T")[0] ?? "";
   const initialEnd = initial?.endDate?.split("T")[0] ?? "";
   const period = React.useRef({ start: initialStart, end: initialEnd });
   const ticked = React.useRef(`${initialStart}|${initialEnd}`); // period whose days were last ticked
   function changeDate(which: "start" | "end", value: string) {
     period.current[which] = value;
+    // Live check of the dates; "required" waits for the submit so an empty end date isn't flagged while typing the start.
+    const live = dateErrors(period.current.start, period.current.end);
+    setFieldErrors((current) => ({
+      ...current,
+      startDate: live.startDate && !live.startDate.required ? live.startDate.text : "",
+      endDate: live.endDate && !live.endDate.required ? live.endDate.text : "",
+    }));
     const key = `${period.current.start}|${period.current.end}`;
     const days = daysInPeriod(period.current.start, period.current.end);
     // Same period as last time (e.g. leaving the field): keep the days the PM unticked.
@@ -153,6 +170,13 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
     ticked.current = key;
     setSelectedDays(new Set(days));
     setFieldErrors((current) => ({ ...current, days: "" }));
+  }
+
+  /** Messages for the date rules shared with the API. The start rules only apply to a new or changed start date. */
+  function dateErrors(start: string, end: string) {
+    const issues = offerDateIssues(start, end, { checkStart: mode === "create" || start !== initialStart });
+    const text = (issue?: string) => (issue ? { text: t(`errors.${issue}`), required: issue.endsWith("Required") } : undefined);
+    return { startDate: text(issues.startDate), endDate: text(issues.endDate) };
   }
 
   function toggleDay(day: string, checked: boolean) {
@@ -175,7 +199,9 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
     const end = String(f.get("endDate") ?? "");
     const local: Record<string, string> = {};
     if (selectedDays.size === 0) local.days = t("errors.daysRequired");
-    if (start && end && end < start) local.endDate = t("errors.endBeforeStart");
+    const dates = dateErrors(start, end);
+    if (dates.startDate) local.startDate = dates.startDate.text;
+    if (dates.endDate) local.endDate = dates.endDate.text;
     if (Object.keys(local).length) {
       showError(t("errors.validation"), local);
       return;
@@ -291,8 +317,8 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
       <input type="hidden" name="city" value={delegation ? `${governorate}, ${delegation}` : governorate} />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="offer-startDate" name="startDate" type="date" required defaultValue={initial?.startDate?.split("T")[0]} onChange={(e) => changeDate("start", e.currentTarget.value)} onBlur={(e) => changeDate("start", e.currentTarget.value)} label={t("form.startDate")} error={fieldErrors.startDate} />
-        <Field id="offer-endDate" name="endDate" type="date" required defaultValue={initial?.endDate?.split("T")[0]} onChange={(e) => changeDate("end", e.currentTarget.value)} onBlur={(e) => changeDate("end", e.currentTarget.value)} label={t("form.endDate")} error={fieldErrors.endDate} />
+        <Field id="offer-startDate" name="startDate" type="date" required defaultValue={initial?.startDate?.split("T")[0]} min={mode === "create" ? today : undefined} max={mode === "create" ? addDays(today, OFFER_MAX_DAYS) : undefined} onChange={(e) => changeDate("start", e.currentTarget.value)} onBlur={(e) => changeDate("start", e.currentTarget.value)} label={t("form.startDate")} error={fieldErrors.startDate} />
+        <Field id="offer-endDate" name="endDate" type="date" required defaultValue={initial?.endDate?.split("T")[0]} min={mode === "create" ? today : undefined} onChange={(e) => changeDate("end", e.currentTarget.value)} onBlur={(e) => changeDate("end", e.currentTarget.value)} label={t("form.endDate")} error={fieldErrors.endDate} />
       </div>
       <fieldset
         aria-describedby={fieldErrors.days ? "offer-days-error" : undefined}

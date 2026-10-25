@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { CAREER_LEVELS } from '@/models/ProfessionalProfile';
 import { OFFER_PAY_UNITS, OFFER_STATUSES } from '@/models/JobOffer';
 import { idParams } from '@/lib/users/schemas';
+import { offerDateIssues } from './dates';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 const point = z.strictObject({
@@ -31,8 +32,14 @@ const offerFields = {
   campaignId: objectId.nullable().optional(),
 };
 
+/** Date rules shared with the offer form (src/lib/offers/dates.ts); the message is the rule's code, which the form translates. */
+function addDateIssues(context: z.RefinementCtx, start: Date, end: Date | undefined, checkStart: boolean) {
+  const issues = offerDateIssues(start, end ?? start, { checkStart });
+  for (const [field, issue] of Object.entries(issues)) context.addIssue({ code: 'custom', path: [field], message: issue });
+}
+
 export const createOfferBody = z.strictObject(offerFields).superRefine((value, context) => {
-  if (value.endDate < value.startDate) context.addIssue({ code: 'custom', path: ['endDate'], message: 'endDate must be on or after startDate' });
+  addDateIssues(context, value.startDate, value.endDate, true);
   if (value.schedule.from >= value.schedule.to) context.addIssue({ code: 'custom', path: ['schedule', 'to'], message: 'schedule.to must be after schedule.from' });
 });
 
@@ -51,7 +58,8 @@ export const patchOfferBody = z.strictObject({
   minLevel: offerFields.minLevel.optional(),
   campaignId: offerFields.campaignId,
 }).superRefine((value, context) => {
-  if (value.startDate && value.endDate && value.endDate < value.startDate) context.addIssue({ code: 'custom', path: ['endDate'], message: 'endDate must be on or after startDate' });
+  // A changed start date must be valid; the end is checked against it when both come together (else in the service).
+  if (value.startDate) addDateIssues(context, value.startDate, value.endDate, true);
   if (value.schedule && value.schedule.from >= value.schedule.to) context.addIssue({ code: 'custom', path: ['schedule', 'to'], message: 'schedule.to must be after schedule.from' });
 });
 

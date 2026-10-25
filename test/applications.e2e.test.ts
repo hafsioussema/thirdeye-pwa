@@ -25,6 +25,9 @@ import { Application } from '@/models/Application';
 import { Skill, SkillCategory } from '@/models/Skill';
 import { Client, makeUser, PASSWORD } from './helpers';
 
+/** "yyyy-mm-dd" n days from today: offer dates must be in the next 12 months (src/lib/offers/dates.ts). */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
 async function loginAs(email: string) {
   const { POST: login } = await import('@/app/api/auth/login/route');
   const c = new Client();
@@ -85,8 +88,8 @@ describe('Applications E2E', () => {
           headcount: 2,
           city: 'Tunis',
           location: { type: 'Point', coordinates: [10.18, 36.8] },
-          startDate: '2027-01-01',
-          endDate: '2027-01-31',
+          startDate: inDays(7),
+          endDate: inDays(36),
           schedule: { days: ['monday', 'tuesday', 'wednesday'], from: '09:00', to: '17:00' },
           payCents: 15000,
           payUnit: 'DAY',
@@ -135,8 +138,8 @@ describe('Applications E2E', () => {
           description: 'For SP',
           headcount: 1,
           city: 'Tunis',
-          startDate: '2027-02-01',
-          endDate: '2027-02-28',
+          startDate: inDays(37),
+          endDate: inDays(66),
           schedule: { days: ['monday'], from: '09:00', to: '17:00' },
           payCents: 10000,
           payUnit: 'DAY',
@@ -178,8 +181,8 @@ describe('Applications E2E', () => {
           description: 'For seniors',
           headcount: 1,
           city: 'Tunis',
-          startDate: '2027-03-01',
-          endDate: '2027-03-31',
+          startDate: inDays(67),
+          endDate: inDays(96),
           schedule: { days: ['monday'], from: '09:00', to: '17:00' },
           payCents: 20000,
           payUnit: 'DAY',
@@ -220,8 +223,8 @@ describe('Applications E2E', () => {
           description: 'Test',
           headcount: 1,
           city: 'Tunis',
-          startDate: '2027-04-01',
-          endDate: '2027-04-30',
+          startDate: inDays(97),
+          endDate: inDays(126),
           schedule: { days: ['monday'], from: '09:00', to: '17:00' },
           payCents: 10000,
           payUnit: 'DAY',
@@ -274,8 +277,8 @@ describe('Applications E2E', () => {
           description: 'Test',
           headcount: 2,
           city: 'Tunis',
-          startDate: '2027-05-01',
-          endDate: '2027-05-31',
+          startDate: inDays(127),
+          endDate: inDays(156),
           schedule: { days: ['monday'], from: '09:00', to: '17:00' },
           payCents: 10000,
           payUnit: 'DAY',
@@ -332,8 +335,8 @@ describe('Applications E2E', () => {
           description: 'Test atomicity',
           headcount,
           city: 'Tunis',
-          startDate: '2027-06-01',
-          endDate: '2027-06-30',
+          startDate: inDays(157),
+          endDate: inDays(186),
           schedule: { days: ['monday'], from: '09:00', to: '17:00' },
           payCents: 10000,
           payUnit: 'DAY',
