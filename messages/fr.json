@@ -13,9 +13,9 @@
     "filters": {
       "label": "Filtrer par statut",
       "all": "Toutes",
-      "search": "Rechercher une campagne ou un client",
-      "searchButton": "Rechercher",
-      "clear": "Effacer la recherche"
+      "search": "Rechercher",
+      "clear": "Effacer la recherche",
+      "searchPlaceholder": "Nom ou client"
     },
     "status": {
       "draft": "Brouillon",

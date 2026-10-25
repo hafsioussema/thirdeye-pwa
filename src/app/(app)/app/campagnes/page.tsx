@@ -1,13 +1,12 @@
-import { Megaphone, Search, X } from "lucide-react";
+import { Megaphone } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { NewCampaignButton } from "@/components/campaigns/new-campaign-button";
 import { CampaignItem } from "@/components/campaigns/campaign-item";
+import { CampaignSearch } from "@/components/campaigns/campaign-search";
 import { formatTnd } from "@/components/campaigns/format";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { listCampaigns } from "@/lib/campaigns/service";
@@ -93,17 +92,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
               </ul>
             </nav>
 
-            <form method="get" action="/app/campagnes" role="search" className="flex flex-wrap items-end gap-2 lg:w-[28rem]">
-              {status && <input type="hidden" name="status" value={status} />}
-              <div className="grid min-w-0 flex-1 basis-64 gap-1.5">
-                <label htmlFor="campaign-search" className="text-sm font-medium">{t("filters.search")}</label>
-                <Input id="campaign-search" name="q" type="search" defaultValue={q} maxLength={80} autoComplete="off" />
-              </div>
-              <Button type="submit" variant="outline"><Search />{t("filters.searchButton")}</Button>
-              {q && (
-                <Button asChild variant="ghost"><Link href={href(status)}><X />{t("filters.clear")}</Link></Button>
-              )}
-            </form>
+            <CampaignSearch q={q} status={status} />
           </div>
 
           {shown.length === 0 ? (
