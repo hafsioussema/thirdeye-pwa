@@ -1,5 +1,6 @@
 // Team map data, shared by the server page and the client map (no server-only imports here).
 import type { CatalogStore } from '../stores/schemas';
+import { inside } from './outline';
 import type { FloorSpot, TeamMember } from './schemas';
 
 /** OpenFreeMap: free vector tiles from OpenStreetMap, no API key. Swap these URLs to change provider (README 6.4). */
@@ -119,6 +120,21 @@ export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; ln
   const dLng = (b.lng - a.lng) * rad;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
   return 12_742 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Two pins this close (metres) are the same store, whatever its name. */
+export const SAME_PLACE_M = 30;
+
+type PlaceLike = { location: { lat: number; lng: number }; footprint?: [number, number][] | null };
+
+/**
+ * The same store under another name: one pin inside the other's building, or both pins within SAME_PLACE_M.
+ * OpenStreetMap often names a store twice (the shop and its building, "Géant" and "Géant Tunis City").
+ */
+export function samePlace(a: PlaceLike, b: PlaceLike): boolean {
+  if (a.footprint?.length && inside(a.footprint, [b.location.lng, b.location.lat])) return true;
+  if (b.footprint?.length && inside(b.footprint, [a.location.lng, a.location.lat])) return true;
+  return distanceKm(a.location, b.location) * 1000 <= SAME_PLACE_M;
 }
 
 /** The next `MAP_DAYS` days from `today`, as "YYYY-MM-DD". */

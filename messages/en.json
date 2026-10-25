@@ -489,11 +489,25 @@
           "map": "Map to check the store's building",
           "add": "Add to the map",
           "adding": "Adding…",
+          "alreadyAs": "Already on the map as {name}.",
+          "alreadyHint": "A store can have several names on the map: it is added only once.",
+          "showExisting": "Show {name} on the map",
           "errors": {
             "network": "No connection. Check your network and try again.",
             "tooMany": "Too many searches in a short time. Wait a minute and try again.",
             "search": "The store search is not answering right now. Try again in a moment.",
             "invalid": "This store can't be added: check its name and building.",
+            "generic": "Something went wrong. Try again."
+          }
+        },
+        "remove": {
+          "button": "Remove this store",
+          "blocked": "{count, plural, one {# promoter works} other {# promoters work}} here on this day. Move or remove them first, then you can remove the store.",
+          "confirm": "Remove {store} for every project manager?",
+          "yes": "Yes, remove it",
+          "cancel": "Cancel",
+          "errors": {
+            "network": "No connection. Check your network and try again.",
             "generic": "Something went wrong. Try again."
           }
         },
@@ -508,10 +522,6 @@
           "remove": "Remove the scan",
           "uploading": "Uploading the scan",
           "progress": "Uploading… {pct}%",
-          "removeStore": "Remove this store from the map",
-          "confirmRemoveStore": "Remove it for every project manager?",
-          "removeStoreYes": "Yes, remove it",
-          "cancel": "Cancel",
           "guide": {
             "title": "How to scan a store",
             "permission": "Ask the store manager first, and scan when it is quiet: avoid filming people's faces and screens.",
@@ -526,6 +536,7 @@
             "storage": "Scan uploads are not set up on this server yet (Vercel Blob).",
             "upload": "The scan could not be uploaded. Check your connection and try again.",
             "notYours": "Only who uploaded the scan or added the store can remove it.",
+            "sameAs": "This store is already in the shared stores as {name}.",
             "network": "No connection. Check your network and try again.",
             "generic": "Something went wrong. Try again."
           }

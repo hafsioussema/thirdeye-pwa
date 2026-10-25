@@ -16,16 +16,15 @@ const sizeText = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1
 /**
  * The store's 3D scan, in the store plan's panel: add the store to the shared catalog if it is not there yet, upload a
  * scan made with a phone (Vercel Blob in production, the local disk in development), replace or remove it, and a
- * short guide to scan a store. Removing the store from the catalog is offered to whoever added it.
+ * short guide to scan a store. Removing the store itself is remove-store.tsx, below this panel.
  */
-export function ScanPanel({ store, onRemoved }: { store: MapStore; onRemoved: () => void }) {
+export function ScanPanel({ store }: { store: MapStore }) {
   const t = useTranslations("App.teams.map.scan");
   const router = useRouter();
   const input = React.useRef<HTMLInputElement>(null);
   const [progress, setProgress] = React.useState<number | null>(null);
   const [error, setError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
-  const [confirmRemove, setConfirmRemove] = React.useState(false);
   const [, startTransition] = React.useTransition();
   const scan = store.catalog?.scan ?? null;
 
@@ -34,9 +33,12 @@ export function ScanPanel({ store, onRemoved }: { store: MapStore; onRemoved: ()
   async function addToCatalog() {
     setBusy(true);
     setError(null);
-    const r = await api("/api/stores", { method: "POST", body: { name: store.name, location: { lat: store.lat, lng: store.lng }, ...(store.footprint && { footprint: store.footprint }) } });
+    const r = await api<{ details?: { store?: { key: string; name: string } } }>("/api/stores", { method: "POST", body: { name: store.name, location: { lat: store.lat, lng: store.lng }, ...(store.footprint && { footprint: store.footprint }) } });
     setBusy(false);
-    if (r.ok || r.status === 409) refresh();
+    // 409: this very store (someone was quicker) is fine; the same place under another name is said so.
+    const there = r.status === 409 ? r.data?.details?.store : undefined;
+    if (r.ok || there?.key === store.key) refresh();
+    else if (there) setError(t("errors.sameAs", { name: there.name }));
     else setError(r.network ? t("errors.network") : t("errors.generic"));
   }
 
@@ -71,18 +73,6 @@ export function ScanPanel({ store, onRemoved }: { store: MapStore; onRemoved: ()
     setBusy(false);
     if (r.ok) refresh();
     else setError(r.status === 404 ? t("errors.notYours") : t("errors.generic"));
-  }
-
-  async function removeStore() {
-    const id = store.catalog?.id;
-    if (!id) return;
-    setBusy(true);
-    const r = await api(`/api/stores/${id}`, { method: "DELETE" });
-    setBusy(false);
-    if (r.ok) {
-      onRemoved();
-      refresh();
-    } else setError(t("errors.generic"));
   }
 
   return (
@@ -132,17 +122,6 @@ export function ScanPanel({ store, onRemoved }: { store: MapStore; onRemoved: ()
               {(["permission", "app", "walk", "export", "align"] as const).map((k) => <li key={k}>{t(`guide.${k}`)}</li>)}
             </ol>
           </details>
-          {store.catalog.mine && !store.members.length && (
-            confirmRemove ? (
-              <div className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
-                <p className="text-sm">{t("confirmRemoveStore")}</p>
-                <Button size="sm" variant="outline" disabled={busy} onClick={removeStore}>{t("removeStoreYes")}</Button>
-                <Button size="sm" variant="ghost" onClick={() => setConfirmRemove(false)}>{t("cancel")}</Button>
-              </div>
-            ) : (
-              <Button size="sm" variant="ghost" className="justify-self-start text-muted-foreground" onClick={() => setConfirmRemove(true)}><Trash2 />{t("removeStore")}</Button>
-            )
-          )}
         </>
       )}
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
