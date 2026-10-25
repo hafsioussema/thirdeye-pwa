@@ -26,7 +26,7 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
   const activeHref = items.map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
   const isActive = (href: string) => href === activeHref;
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
-  const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null }>>([]);
+  const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null; link: string | null }>>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
   const [notificationsOpen, setNotificationsOpen] = React.useState(false);
 
@@ -130,8 +130,8 @@ export function AppShell({ items, user, children }: { items: (Pick<NavItem, "key
                     <ul className="grid max-h-80 gap-2 overflow-y-auto">
                       {notifications.map((notification) => (
                         <li key={notification.id} className={cn("rounded-md border border-border p-3 text-sm", !notification.read && "bg-muted")}>
-                          {notification.offerId ? (
-                            <Link href={`/app/offres/${notification.offerId}`} onClick={() => { if (!notification.read) void markAsRead(notification.id); setNotificationsOpen(false); }} className="block">
+                          {notification.offerId || notification.link ? (
+                            <Link href={notification.link ?? `/app/offres/${notification.offerId}`} onClick={() => { if (!notification.read) void markAsRead(notification.id); setNotificationsOpen(false); }} className="block">
                               <p className="font-semibold">{notification.title}</p>
                               <p className="mt-1 text-muted-foreground">{notification.message}</p>
                             </Link>

@@ -4,7 +4,9 @@ import type { Principal } from '../auth/principal';
 import { Role } from '../auth/roles';
 import { HttpError } from '../http/errors';
 import { levelAfterEvaluation, statsFromEvaluations } from '@/lib/career/evaluations';
+import { createApplicationNotification } from '@/lib/notifications/service';
 import { Evaluation } from '@/models/Evaluation';
+import { NotificationType } from '@/models/Notification';
 import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { Skill } from '@/models/Skill';
 import { TeamAssignment, type TeamAssignmentDoc } from '@/models/TeamAssignment';
@@ -305,6 +307,7 @@ export async function evaluateAssignment(pm: Principal, id: string, body: Evalua
   );
   audit('team.evaluated', { actorId: pm.id, assignmentId: id, promoterId: String(row.promoterId), rating: body.rating, careerLevel });
   if (careerLevel !== profile.careerLevel) audit('career.level_changed', { userId: String(row.promoterId), from: profile.careerLevel, to: careerLevel });
+  await notifyEvaluation(pm, row, created, profile.careerLevel, careerLevel);
 
   return {
     id: String(created._id),
@@ -317,4 +320,31 @@ export async function evaluateAssignment(pm: Principal, id: string, body: Evalua
     comment: created.comment ?? null,
     promoter: { id: String(row.promoterId), careerLevel, stats },
   };
+}
+
+const LEVEL_NAMES: Record<string, string> = { BEGINNER: 'Débutant', CONFIRMED: 'Confirmé', SENIOR: 'Senior', PROJECT_MANAGER: 'Chef de projet' };
+
+/** Tells the promoter (in French, their area) that they were evaluated, and when their level changed. */
+async function notifyEvaluation(
+  pm: Principal,
+  row: TeamAssignmentDoc,
+  evaluation: { _id: Types.ObjectId; rating: number; attended: boolean },
+  before: string,
+  after: string,
+) {
+  const author = (await User.findById(pm.id, { name: 1 }).lean())?.name ?? 'Votre chef de projet';
+  const day = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const days = dayString(row.startsAt) === dayString(row.endsAt) ? `du ${day(row.startsAt)}` : `du ${day(row.startsAt)} au ${day(row.endsAt)}`;
+  const mission = `${row.storeName ? `chez ${row.storeName} ` : ''}${days}`;
+  const level = after !== before ? ` Votre niveau passe de ${LEVEL_NAMES[before] ?? before} à ${LEVEL_NAMES[after] ?? after}.` : '';
+  await createApplicationNotification({
+    userId: String(row.promoterId),
+    applicationId: String(evaluation._id),
+    type: NotificationType.EVALUATION_RECEIVED,
+    title: evaluation.attended ? `Nouvelle évaluation : ${evaluation.rating}/5` : 'Absence notée sur une mission',
+    message: (evaluation.attended
+      ? `${author} a donné la note de ${evaluation.rating}/5 à votre mission ${mission}.`
+      : `${author} a noté votre absence à la mission ${mission}.`) + level,
+    link: '/app/profil',
+  });
 }

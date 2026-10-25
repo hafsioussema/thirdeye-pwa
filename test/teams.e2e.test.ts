@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
 import { PATCH as endRoute } from '@/app/api/teams/assignments/[id]/end/route';
 import { POST as evaluateRoute } from '@/app/api/teams/assignments/[id]/evaluation/route';
+import { GET as notificationsRoute } from '@/app/api/notifications/route';
 import { PATCH as updateRoute } from '@/app/api/teams/assignments/[id]/route';
 import { POST as replaceRoute } from '@/app/api/teams/assignments/[id]/replace/route';
 import { PATCH as spotRoute } from '@/app/api/teams/assignments/[id]/spot/route';
@@ -14,6 +15,7 @@ import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { addDays, dayString, today } from '@/lib/teams/days';
 import { Evaluation } from '@/models/Evaluation';
+import { Notification } from '@/models/Notification';
 import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
@@ -57,11 +59,11 @@ async function team() {
 
 beforeAll(async () => {
   await connectDb();
-  await Promise.all([User.init(), Session.init(), TeamAssignment.init(), StoreInspection.init(), Evaluation.init(), ProfessionalProfile.init()]);
+  await Promise.all([User.init(), Session.init(), TeamAssignment.init(), StoreInspection.init(), Evaluation.init(), ProfessionalProfile.init(), Notification.init()]);
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({}), StoreInspection.deleteMany({}), Evaluation.deleteMany({}), ProfessionalProfile.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({}), StoreInspection.deleteMany({}), Evaluation.deleteMany({}), ProfessionalProfile.deleteMany({}), Notification.deleteMany({})]);
 });
 
 describe('teams: access', () => {
@@ -524,5 +526,40 @@ describe('teams: evaluations', () => {
     }
     expect(level).toBe('CONFIRMED');
     expect((await ProfessionalProfile.findOne({ userId: spId }).lean())!.careerLevel).toBe('CONFIRMED');
+  });
+});
+
+describe('teams: notifications to the promoter', () => {
+  const notifications = (c: Client) => c.call(notificationsRoute, 'GET', '/api/notifications');
+  async function assignment(spId: string, from: number, to: number, extra: Record<string, unknown> = {}) {
+    const pmUser = (await User.findOne({ email: email(Role.PROJECT_MANAGER) }).lean())!;
+    const row = await TeamAssignment.create({ projectManagerId: pmUser._id, promoterId: spId, startsAt: addDays(today(), from), endsAt: addDays(today(), to), storeName: 'MG Maxi', createdBy: pmUser._id, ...extra });
+    return String(row._id);
+  }
+
+  it('reminds the promoter of a mission starting tomorrow, once, and not of later or cancelled ones', async () => {
+    const { spId } = await team();
+    await assignment(spId, 1, 2);
+    await assignment(spId, 3, 4);
+    await assignment(spId, 1, 1, { cancelledAt: new Date() });
+    const sp = await loginAs(email(Role.SALES_PROMOTER));
+    for (let i = 0; i < 2; i++) {
+      const list = await notifications(sp);
+      expect(list.status).toBe(200);
+      const reminders = list.body.items.filter((n: { type: string }) => n.type === 'MISSION_REMINDER');
+      expect(reminders).toHaveLength(1);
+      expect(reminders[0]).toMatchObject({ title: 'Rappel : votre mission commence demain', link: '/app/missions', read: false });
+      expect(reminders[0].message).toContain('MG Maxi');
+    }
+  });
+
+  it('tells the promoter when a project manager evaluated them, with their new level', async () => {
+    const { pm, spId } = await team();
+    for (let i = 0; i < 5; i++) await evaluate(pm, await assignment(spId, -20 + i * 2, -19 + i * 2), { ...goodDay, rating: 5 });
+    const sp = await loginAs(email(Role.SALES_PROMOTER));
+    const items = (await notifications(sp)).body.items.filter((n: { type: string }) => n.type === 'EVALUATION_RECEIVED');
+    expect(items).toHaveLength(5);
+    expect(items[0]).toMatchObject({ title: 'Nouvelle évaluation : 5/5', link: '/app/profil' });
+    expect(items.some((n: { message: string }) => n.message.includes('Votre niveau passe de Débutant à Confirmé'))).toBe(true);
   });
 });
