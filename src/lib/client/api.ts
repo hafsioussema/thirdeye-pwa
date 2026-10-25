@@ -43,12 +43,9 @@ export const retryLater = (r: ApiResult) => Boolean(r.network) || r.status === 4
 export type SessionUser = { id: string; email: string; name: string; role: string; hiredAt: string | null; mustChangePassword: boolean };
 export type SessionBody = { expiresIn: number; user: SessionUser };
 
-const STAFF = ["PROJECT_MANAGER", "SALES_PROMOTER"];
-
 /** Where an account lands after login, mirroring the server's account-state rules. */
 export function homeFor(user: SessionUser): string {
   if (user.mustChangePassword) return "/changer-mot-de-passe";
-  if (STAFF.includes(user.role) && !user.hiredAt) return "/profil";
   return "/app";
 }
 

@@ -235,11 +235,32 @@
       "phone": "Téléphone",
       "bio": "Présentation",
       "skills": "Compétences",
-      "skillsHint": "Séparées par des virgules, 30 maximum.",
+      "skillsHint": "Sélectionnez vos compétences dans le référentiel.",
       "save": "Enregistrer le profil",
       "saving": "Enregistrement…",
       "saved": "Profil enregistré.",
-      "logout": "Se déconnecter"
+      "logout": "Se déconnecter",
+      "skillsCount": "{count} sur 30",
+      "categories": {
+        "TERRAIN": "Terrain",
+        "VENTE": "Vente",
+        "ANIMATION": "Animation",
+        "GESTION": "Gestion",
+        "LOGISTIQUE": "Logistique",
+        "LANGUES": "Langues"
+      },
+      "noSkills": "Aucune compétence active n'est disponible.",
+      "errors": {
+        "unknownSkills": "Une compétence sélectionnée n'est plus disponible. Actualisez la page puis choisissez une compétence proposée.",
+        "skillsLimit": "Vous avez atteint la limite de 30 compétences.",
+        "phone": "Le numéro de téléphone est invalide. Utilisez un numéro contenant au moins 7 chiffres.",
+        "name": "Le nom est invalide. Vérifiez le champ puis réessayez.",
+        "bio": "La présentation est trop longue ou invalide. Corrigez le champ puis réessayez.",
+        "validation": "Certains champs sont invalides. Corrigez les champs signalés puis réessayez.",
+        "session": "Votre session a expiré. Reconnectez-vous puis réessayez.",
+        "network": "Connexion impossible. Vérifiez votre réseau puis réessayez.",
+        "generic": "Le profil n'a pas pu être enregistré. Vérifiez les champs puis réessayez."
+      }
     },
     "common": {
       "required": "obligatoire"
@@ -275,12 +296,15 @@
       "missions": "Missions",
       "checkin": "Pointage",
       "reports": "Rapports",
-      "profile": "Profil",
+      "profile": "Mon profil",
       "applicants": "Candidatures",
       "staff": "Personnel",
       "users": "Utilisateurs",
       "explore": "Explorer les magasins",
-      "logistics": "Logistique"
+      "logistics": "Logistique",
+      "offers": "Mes offres",
+      "available": "Offres disponibles",
+      "myApplications": "Mes candidatures"
     },
     "dash": {
       "title": "Tableau de bord",
@@ -383,7 +407,9 @@
       "reservations": "Résa.",
       "bookings": "Réserv.",
       "payments": "Paiements",
-      "applicants": "Candidats"
+      "applicants": "Candidats",
+      "myApplications": "Mes candidatures",
+      "profile": "Profil"
     },
     "spaces": {
       "title": "Gestion des espaces",
@@ -1073,6 +1099,309 @@
         "phoneError": "Le numéro doit avoir exactement 8 chiffres.",
         "moneyError": "Montant invalide : un nombre avec 2 décimales au plus, par exemple 120,50."
       }
+    },
+    "notificationsEmpty": "Aucune notification.",
+    "markAsRead": "Marquer comme lu",
+    "profile": {
+      "title": "Mon profil",
+      "lead": "Les informations que voient les chefs de projet quand ils vous proposent une mission.",
+      "edit": "Modifier mon profil",
+      "saved": "Votre profil est enregistré.",
+      "contact": "Coordonnées",
+      "email": "E-mail",
+      "phone": "Téléphone",
+      "city": "Ville",
+      "notSet": "Non renseigné",
+      "about": "Présentation",
+      "noBio": "Ajoutez quelques phrases sur votre parcours pour vous démarquer.",
+      "skills": "Compétences ({count})",
+      "noSkills": "Aucune compétence pour l'instant.",
+      "activity": "Mon activité",
+      "missions": "Missions",
+      "hours": "Heures",
+      "rating": "Note moyenne",
+      "reliability": "Fiabilité",
+      "noRating": "Pas encore noté",
+      "level": "Niveau",
+      "levels": {
+        "BEGINNER": "Débutant",
+        "CONFIRMED": "Confirmé",
+        "SENIOR": "Senior",
+        "PROJECT_MANAGER": "Chef de projet"
+      },
+      "categories": {
+        "TERRAIN": "Terrain",
+        "VENTE": "Vente",
+        "ANIMATION": "Animation",
+        "GESTION": "Gestion",
+        "LOGISTIQUE": "Logistique",
+        "LANGUES": "Langues"
+      },
+      "progress": "Prochain niveau : {level}",
+      "progressLead": "Ce qu'il vous faut encore, d'après les évaluations des chefs de projet après vos missions.",
+      "progressDone": "Atteint",
+      "progressTop": "Vous êtes au niveau Senior, le plus haut niveau automatique. Le passage à Chef de projet est une décision des RH.",
+      "criteria": {
+        "missions": "Missions réalisées",
+        "hours": "Heures travaillées",
+        "ratingAvg": "Note moyenne",
+        "reliability": "Fiabilité",
+        "ratingCount": "Évaluations reçues"
+      }
+    }
+  },
+  "recruitment": {
+    "offers": {
+      "title": "Mes offres",
+      "titleAvailable": "Offres disponibles",
+      "create": "Créer une offre",
+      "edit": "Modifier l'offre",
+      "empty": "Aucune offre pour le moment.",
+      "emptyHint": "Créez votre première offre pour commencer à recruter.",
+      "emptyAvailable": "Aucune offre disponible pour le moment.",
+      "targetRole": {
+        "SALES_PROMOTER": "Offre pour les agents terrain",
+        "PROJECT_MANAGER": "Offre pour les chefs de projet"
+      },
+      "form": {
+        "title": "Titre de l'offre",
+        "description": "Description",
+        "headcount": "Nombre de postes",
+        "city": "Ville",
+        "startDate": "Date de début",
+        "endDate": "Date de fin",
+        "days": "Jours de travail",
+        "from": "Heure de début",
+        "to": "Heure de fin",
+        "payCents": "Rémunération",
+        "payUnit": "Unité",
+        "minLevel": "Palier minimum",
+        "skills": "Compétences requises",
+        "submit": "Enregistrer",
+        "submitting": "Enregistrement…",
+        "cancel": "Annuler",
+        "daysHint": "Tous les jours de la période sont cochés : décochez ceux où il n'y a pas de travail."
+      },
+      "payUnits": {
+        "HOUR": "Par heure",
+        "DAY": "Par jour",
+        "MISSION": "Par mission"
+      },
+      "levels": {
+        "BEGINNER": "Débutant",
+        "CONFIRMED": "Confirmé",
+        "SENIOR": "Senior",
+        "PROJECT_MANAGER": "Chef de projet"
+      },
+      "status": {
+        "DRAFT": "Brouillon",
+        "OPEN": "Ouverte",
+        "CLOSED": "Fermée",
+        "FILLED": "Pourvue"
+      },
+      "actions": {
+        "publish": "Publier l'offre",
+        "publishing": "Publication…",
+        "close": "Fermer l'offre",
+        "closing": "Fermeture…",
+        "edit": "Modifier",
+        "view": "Voir le détail",
+        "viewApplications": "Voir les candidatures",
+        "apply": "Postuler",
+        "alreadyApplied": "Déjà postulé",
+        "applying": "Envoi…",
+        "delete": "Supprimer le brouillon",
+        "deleting": "Suppression…"
+      },
+      "confirmPublish": "Voulez-vous publier cette offre ? Elle sera visible par les candidats.",
+      "confirmClose": "Voulez-vous fermer cette offre ? Elle ne sera plus visible par les candidats.",
+      "editDisabled": "Cette offre ne peut plus être modifiée.",
+      "filters": {
+        "city": "Ville",
+        "skill": "Compétence",
+        "minPay": "Rémunération minimale",
+        "search": "Rechercher",
+        "reset": "Réinitialiser",
+        "all": "Toutes"
+      },
+      "detail": {
+        "headcount": "{count, plural, one {# poste} other {# postes}}",
+        "period": "Période",
+        "schedule": "Horaires",
+        "pay": "Rémunération",
+        "level": "Niveau requis",
+        "skills": "Compétences",
+        "noSkills": "Aucune compétence requise"
+      },
+      "loadMore": "Charger plus",
+      "errors": {
+        "load": "Impossible de charger les offres. Rechargez la page.",
+        "create": "Impossible de créer l'offre. Vérifiez les champs puis réessayez.",
+        "update": "Impossible de modifier l'offre. Vérifiez les champs puis réessayez.",
+        "publish": "Impossible de publier l'offre. Réessayez.",
+        "close": "Impossible de fermer l'offre. Réessayez.",
+        "alreadyPublished": "Cette offre est déjà publiée.",
+        "alreadyClosed": "Cette offre est déjà fermée.",
+        "notDraft": "Cette offre ne peut plus être modifiée.",
+        "validation": "Certains champs sont invalides. Corrigez les champs signalés.",
+        "invalidSkills": "Une ou plusieurs compétences sont invalides ou inactives.",
+        "network": "Connexion impossible. Vérifiez votre réseau puis réessayez.",
+        "unauthorized": "Vous n'êtes pas autorisé à effectuer cette action.",
+        "notHired": "Vous devez être embauché pour accéder aux offres.",
+        "session": "Votre session a expiré. Reconnectez-vous.",
+        "apply": "Impossible de postuler à cette offre. Réessayez.",
+        "alreadyApplied": "Vous avez déjà postulé à cette offre.",
+        "notEligible": "Vous ne remplissez pas les critères pour cette offre.",
+        "offerNotFound": "Offre introuvable.",
+        "daysRequired": "Cochez au moins un jour de travail.",
+        "endBeforeStart": "La date de fin doit être le jour du début ou après.",
+        "toBeforeFrom": "L'heure de fin doit être après l'heure de début.",
+        "fieldInvalid": "Valeur invalide : vérifiez ce champ.",
+        "startRequired": "Choisissez la date de début.",
+        "startPast": "La date de début ne peut pas être dans le passé.",
+        "startTooFar": "La date de début doit être dans les 12 prochains mois.",
+        "endRequired": "Choisissez la date de fin.",
+        "tooLong": "Une offre dure au maximum 1 an.",
+        "levelTooLow": "Candidature refusée : cette offre demande le niveau {required} et votre niveau actuel est {current}.",
+        "roleMismatch": "Candidature refusée : cette offre est réservée à un autre rôle.",
+        "delete": "Impossible de supprimer ce brouillon."
+      },
+      "success": {
+        "applied": "Votre candidature a été envoyée avec succès."
+      },
+      "categories": {
+        "TERRAIN": "Terrain",
+        "VENTE": "Vente",
+        "ANIMATION": "Animation",
+        "GESTION": "Gestion",
+        "LOGISTIQUE": "Logistique",
+        "LANGUES": "Langues"
+      },
+      "daysOfWeek": {
+        "monday": "Lundi",
+        "tuesday": "Mardi",
+        "wednesday": "Mercredi",
+        "thursday": "Jeudi",
+        "friday": "Vendredi",
+        "saturday": "Samedi",
+        "sunday": "Dimanche"
+      },
+      "loading": "Chargement…",
+      "appliedFilter": {
+        "label": "Filtrer par candidature",
+        "all": "Toutes ({count})",
+        "applied": "Postulées ({count})",
+        "notApplied": "Pas encore postulées ({count})",
+        "emptyApplied": "Vous n'avez encore postulé à aucune de ces offres.",
+        "emptyNotApplied": "Vous avez déjà postulé à toutes ces offres."
+      },
+      "levelBadge": {
+        "required": "Niveau requis : {level}",
+        "tooLow": "Niveau insuffisant"
+      },
+      "levelHint": "Cette offre demande le niveau {required} ; votre niveau actuel est {current}. Votre niveau progresse avec vos missions, vos heures et vos évaluations.",
+      "confirmDelete": "Supprimer définitivement ce brouillon ?"
+    },
+    "applications": {
+      "myApplications": {
+        "title": "Mes candidatures",
+        "lead": "Toutes vos candidatures aux offres de missions.",
+        "empty": "Vous n'avez postulé à aucune offre.",
+        "emptyHint": "Consultez les offres disponibles pour postuler.",
+        "period": "Période",
+        "pay": "Rémunération",
+        "score": "Score de correspondance",
+        "appliedAt": "Postulé le",
+        "decidedAt": "Décidé le",
+        "withdraw": "Retirer ma candidature",
+        "withdrawing": "Retrait…",
+        "confirmWithdraw": "Voulez-vous vraiment retirer votre candidature ? Cette action est irréversible.",
+        "errors": {
+          "load": "Impossible de charger vos candidatures. Rechargez la page.",
+          "withdraw": "Impossible de retirer la candidature. Réessayez.",
+          "cannotWithdraw": "Cette candidature ne peut plus être retirée (déjà traitée).",
+          "notFound": "Candidature introuvable."
+        },
+        "success": {
+          "withdrawn": "Candidature retirée avec succès."
+        },
+        "offline": "Hors ligne : voici vos candidatures telles qu'elles étaient à votre dernière connexion."
+      },
+      "offerApplications": {
+        "title": "Candidatures de l'offre",
+        "lead": "Liste des candidats classés par score de correspondance.",
+        "empty": "Aucune candidature pour cette offre.",
+        "emptyHint": "Les candidatures apparaîtront ici dès qu'un candidat postule.",
+        "filled": "Postes pourvus",
+        "level": "Niveau",
+        "email": "E-mail",
+        "phone": "Téléphone",
+        "city": "Ville",
+        "skills": "Compétences",
+        "appliedAt": "Candidature du",
+        "decidedAt": "Décision du",
+        "scoreBreakdown": "Détail du score",
+        "actions": {
+          "shortlist": "Présélectionner",
+          "accept": "Accepter",
+          "reject": "Refuser"
+        },
+        "confirmAccept": "Voulez-vous accepter cette candidature ? Le candidat sera embauché.",
+        "confirmReject": "Voulez-vous refuser cette candidature ? Le candidat sera notifié.",
+        "errors": {
+          "load": "Impossible de charger les candidatures. Rechargez la page.",
+          "offerNotFound": "Offre introuvable.",
+          "notOwner": "Vous n'êtes pas propriétaire de cette offre.",
+          "applicationNotFound": "Candidature introuvable.",
+          "invalidTransition": "Cette action n'est pas autorisée pour le statut actuel.",
+          "offerFilled": "Impossible d'accepter : tous les postes sont déjà pourvus.",
+          "action": "Impossible d'effectuer cette action. Réessayez.",
+          "offerNotOpen": "Cette offre n'est plus ouverte.",
+          "conflict": "Ce promoteur vient d'être réservé sur ces jours par une autre affectation. Réessayez."
+        },
+        "success": {
+          "shortlisted": "Candidat présélectionné.",
+          "accepted": "Candidat accepté.",
+          "rejected": "Candidat refusé.",
+          "acceptedPartly": "Candidat accepté et ajouté à votre équipe ({periods}). Jours sautés, déjà réservé : {busy}.",
+          "acceptedNoDays": "Candidat accepté. Il est déjà réservé sur tous les jours restants ({busy}) : ajoutez-le à votre équipe quand il sera libre."
+        },
+        "back": "Retour à mes offres",
+        "ok": "OK",
+        "cancel": "Annuler"
+      },
+      "status": {
+        "APPLIED": "En attente",
+        "SHORTLISTED": "Présélectionnée",
+        "ACCEPTED": "Acceptée",
+        "REJECTED": "Refusée",
+        "WITHDRAWN": "Retirée"
+      },
+      "offerStatus": {
+        "DRAFT": "Brouillon",
+        "OPEN": "Ouverte",
+        "CLOSED": "Fermée",
+        "FILLED": "Pourvue"
+      },
+      "payUnits": {
+        "HOUR": "heure",
+        "DAY": "jour",
+        "MISSION": "mission"
+      },
+      "levels": {
+        "BEGINNER": "Débutant",
+        "CONFIRMED": "Confirmé",
+        "SENIOR": "Senior"
+      },
+      "criteria": {
+        "skills": "Compétences",
+        "rating": "Évaluations",
+        "reliability": "Fiabilité",
+        "experience": "Expérience",
+        "brandExperience": "Expérience marque",
+        "proximity": "Proximité"
+      },
+      "loading": "Chargement…"
     }
   },
   "Twin": {

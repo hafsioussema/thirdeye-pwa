@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
 import { PATCH as endRoute } from '@/app/api/teams/assignments/[id]/end/route';
+import { POST as evaluateRoute } from '@/app/api/teams/assignments/[id]/evaluation/route';
+import { GET as notificationsRoute } from '@/app/api/notifications/route';
 import { PATCH as updateRoute } from '@/app/api/teams/assignments/[id]/route';
 import { POST as replaceRoute } from '@/app/api/teams/assignments/[id]/replace/route';
 import { PATCH as spotRoute } from '@/app/api/teams/assignments/[id]/spot/route';
@@ -12,6 +14,9 @@ import { GET as myTeamRoute } from '@/app/api/teams/me/route';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { addDays, dayString, today } from '@/lib/teams/days';
+import { Evaluation } from '@/models/Evaluation';
+import { Notification } from '@/models/Notification';
+import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
 import { StoreInspection } from '@/models/StoreInspection';
@@ -21,6 +26,8 @@ import { Client, makeUser, PASSWORD } from './helpers';
 
 /** A day relative to today, as the API expects it. */
 const day = (offset: number) => dayString(addDays(today(), offset));
+/** Default email of makeUser(role). */
+const email = (role: Role) => `${role.toLowerCase()}@test.dev`;
 
 async function loginAs(email: string) {
   const c = new Client();
@@ -40,6 +47,8 @@ const setSpot = (c: Client, id: string, body: Record<string, unknown>) =>
 const inspections = (c: Client) => c.call(listInspectionsRoute, 'GET', '/api/teams/inspections');
 const inspect = (c: Client, body: Record<string, unknown>) => c.call(saveInspectionRoute, 'POST', '/api/teams/inspections', { body });
 const allOk = { stand: 'ok', stock: 'ok', signage: 'ok', promoter: 'ok' };
+const evaluate = (c: Client, id: string, body: Record<string, unknown>) => c.call(evaluateRoute, 'POST', `/api/teams/assignments/${id}/evaluation`, { params: { id }, body });
+const goodDay = { rating: 4, attended: true, onTime: true, incidents: 0, hours: 8 };
 
 /** A hired PM (logged in) and a hired promoter. */
 async function team() {
@@ -50,11 +59,11 @@ async function team() {
 
 beforeAll(async () => {
   await connectDb();
-  await Promise.all([User.init(), Session.init(), TeamAssignment.init(), StoreInspection.init()]);
+  await Promise.all([User.init(), Session.init(), TeamAssignment.init(), StoreInspection.init(), Evaluation.init(), ProfessionalProfile.init(), Notification.init()]);
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({}), StoreInspection.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), TeamAssignment.deleteMany({}), StoreInspection.deleteMany({}), Evaluation.deleteMany({}), ProfessionalProfile.deleteMany({}), Notification.deleteMany({})]);
 });
 
 describe('teams: access', () => {
@@ -128,13 +137,12 @@ describe('teams: assignments', () => {
     expect(await TeamAssignment.countDocuments()).toBe(0);
   });
 
-  it('only accepts hired, active sales promoters', async () => {
+  it('only accepts active sales promoters (no HR approval needed)', async () => {
     const { pm } = await team();
-    const applicant = await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
     const gone = await makeUser(Role.SALES_PROMOTER, { email: 'gone@test.dev', hired: true });
     await User.updateOne({ _id: gone._id }, { $set: { isActive: false } });
     const otherPm = await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true });
-    for (const u of [applicant, gone, otherPm]) {
+    for (const u of [gone, otherPm]) {
       expect((await assign(pm, { promoterId: String(u._id), startsAt: day(1), endsAt: day(2) })).status).toBe(404);
     }
     expect(await TeamAssignment.countDocuments()).toBe(0);
@@ -321,8 +329,8 @@ describe('teams: replacement', () => {
     expect((await replace(pm, id, { promoterId: sickId })).status).toBe(400);
     expect((await replace(pm, id, { promoterId: coverId, endsAt: day(9) })).status).toBe(400);
     expect((await replace(pm, 'nope', { promoterId: coverId })).status).toBe(400);
-    const applicant = await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
-    expect((await replace(pm, id, { promoterId: String(applicant._id) })).status).toBe(404);
+    const notPromoter = await makeUser(Role.COMPANY, { email: 'company@test.dev' });
+    expect((await replace(pm, id, { promoterId: String(notPromoter._id) })).status).toBe(404);
     expect(await TeamAssignment.countDocuments()).toBe(1);
   });
 });
@@ -445,10 +453,10 @@ describe('teams: store inspections', () => {
 });
 
 describe('teams: available promoters', () => {
-  it('lists hired, active promoters with minimal fields and hides busy ones', async () => {
+  it('lists active promoters with minimal fields and hides busy ones', async () => {
     const { pm, spId } = await team();
-    await makeUser(Role.SALES_PROMOTER, { email: 'applicant@test.dev' });
-    const free = await makeUser(Role.SALES_PROMOTER, { email: 'free@test.dev', hired: true });
+    // A promoter without hiredAt (signed up before direct access) is listed too.
+    const free = await makeUser(Role.SALES_PROMOTER, { email: 'free@test.dev' });
 
     const all = await available(pm);
     expect(all.status).toBe(200);
@@ -465,5 +473,93 @@ describe('teams: available promoters', () => {
     const { pm } = await team();
     expect((await available(pm, `?from=${day(1)}`)).status).toBe(400);
     expect((await available(pm, `?from=${day(3)}&to=${day(1)}`)).status).toBe(400);
+  });
+});
+
+describe('teams: evaluations', () => {
+  /** An assignment of the PM's promoter from `from` to `to` days from today (negative = in the past). */
+  async function assignment(pmEmail: string, spId: string, from: number, to: number) {
+    const pmUser = (await User.findOne({ email: pmEmail }).lean())!;
+    const row = await TeamAssignment.create({ projectManagerId: pmUser._id, promoterId: spId, startsAt: addDays(today(), from), endsAt: addDays(today(), to), createdBy: pmUser._id });
+    return String(row._id);
+  }
+
+  it("lets the PM evaluate a finished assignment once, updating the promoter's stats", async () => {
+    const { pm, spId } = await team();
+    const id = await assignment(email(Role.PROJECT_MANAGER), spId, -3, -1);
+    const res = await evaluate(pm, id, { ...goodDay, hours: 24, comment: 'Très bon stand' });
+    expect(res.status).toBe(201);
+    expect(res.body.promoter).toMatchObject({ id: spId, careerLevel: 'BEGINNER', stats: { missions: 1, hours: 24, ratingAvg: 4, ratingCount: 1 } });
+    expect((await ProfessionalProfile.findOne({ userId: spId }).lean())!.stats.missions).toBe(1);
+    expect((await evaluate(pm, id, goodDay)).body.code).toBe('ALREADY_EVALUATED');
+    const listed = (await myTeam(pm)).body.find((m: { id: string }) => m.id === id);
+    expect(listed.evaluation).toEqual({ rating: 4, attended: true });
+  });
+
+  it('refuses an assignment that is not over, someone else\'s, other roles and bad input', async () => {
+    const { pm, spId } = await team();
+    const running = await assignment(email(Role.PROJECT_MANAGER), spId, -1, 2);
+    expect((await evaluate(pm, running, goodDay)).body.code).toBe('NOT_OVER');
+
+    const other = await makeUser(Role.PROJECT_MANAGER, { email: 'pm2@test.dev', hired: true });
+    const theirs = await assignment(other.email, spId, -5, -4);
+    expect((await evaluate(pm, theirs, goodDay)).status).toBe(404);
+
+    const finished = await assignment(email(Role.PROJECT_MANAGER), spId, -9, -8);
+    for (const bad of [{ ...goodDay, rating: 6 }, { ...goodDay, rating: 0 }, { ...goodDay, incidents: -1 }, { ...goodDay, extra: 1 }]) {
+      expect((await evaluate(pm, finished, bad)).status).toBe(400);
+    }
+    const sp = await loginAs(email(Role.SALES_PROMOTER));
+    expect((await evaluate(sp, finished, goodDay)).status).toBe(403);
+  });
+
+  it('counts a no-show for the rating but not as a mission, and moves the promoter to Confirmed after 5 good missions', async () => {
+    const { pm, spId } = await team();
+    const noShow = await assignment(email(Role.PROJECT_MANAGER), spId, -30, -30);
+    const r = await evaluate(pm, noShow, { rating: 1, attended: false, onTime: true, incidents: 0, hours: 8 });
+    expect(r.body).toMatchObject({ onTime: false, hours: 0, promoter: { stats: { missions: 0, hours: 0, ratingCount: 1 } } });
+
+    let level = 'BEGINNER';
+    for (let i = 0; i < 5; i++) {
+      const id = await assignment(email(Role.PROJECT_MANAGER), spId, -20 + i * 2, -19 + i * 2);
+      level = (await evaluate(pm, id, { ...goodDay, rating: 5 })).body.promoter.careerLevel;
+    }
+    expect(level).toBe('CONFIRMED');
+    expect((await ProfessionalProfile.findOne({ userId: spId }).lean())!.careerLevel).toBe('CONFIRMED');
+  });
+});
+
+describe('teams: notifications to the promoter', () => {
+  const notifications = (c: Client) => c.call(notificationsRoute, 'GET', '/api/notifications');
+  async function assignment(spId: string, from: number, to: number, extra: Record<string, unknown> = {}) {
+    const pmUser = (await User.findOne({ email: email(Role.PROJECT_MANAGER) }).lean())!;
+    const row = await TeamAssignment.create({ projectManagerId: pmUser._id, promoterId: spId, startsAt: addDays(today(), from), endsAt: addDays(today(), to), storeName: 'MG Maxi', createdBy: pmUser._id, ...extra });
+    return String(row._id);
+  }
+
+  it('reminds the promoter of a mission starting tomorrow, once, and not of later or cancelled ones', async () => {
+    const { spId } = await team();
+    await assignment(spId, 1, 2);
+    await assignment(spId, 3, 4);
+    await assignment(spId, 1, 1, { cancelledAt: new Date() });
+    const sp = await loginAs(email(Role.SALES_PROMOTER));
+    for (let i = 0; i < 2; i++) {
+      const list = await notifications(sp);
+      expect(list.status).toBe(200);
+      const reminders = list.body.items.filter((n: { type: string }) => n.type === 'MISSION_REMINDER');
+      expect(reminders).toHaveLength(1);
+      expect(reminders[0]).toMatchObject({ title: 'Rappel : votre mission commence demain', link: '/app/missions', read: false });
+      expect(reminders[0].message).toContain('MG Maxi');
+    }
+  });
+
+  it('tells the promoter when a project manager evaluated them, with their new level', async () => {
+    const { pm, spId } = await team();
+    for (let i = 0; i < 5; i++) await evaluate(pm, await assignment(spId, -20 + i * 2, -19 + i * 2), { ...goodDay, rating: 5 });
+    const sp = await loginAs(email(Role.SALES_PROMOTER));
+    const items = (await notifications(sp)).body.items.filter((n: { type: string }) => n.type === 'EVALUATION_RECEIVED');
+    expect(items).toHaveLength(5);
+    expect(items[0]).toMatchObject({ title: 'Nouvelle évaluation : 5/5', link: '/app/profil' });
+    expect(items.some((n: { message: string }) => n.message.includes('Votre niveau passe de Débutant à Confirmé'))).toBe(true);
   });
 });

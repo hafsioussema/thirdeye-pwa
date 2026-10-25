@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, CircleCheck, MapPinned, UserPlus, X } from "lucide-react";
+import { Circle, CircleCheck, IdCard, MapPinned, UserPlus, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -12,6 +12,7 @@ import type { KnownStore } from "@/lib/teams/map";
 import type { AvailablePromoter } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { initials } from "./format";
+import { PromoterPreview } from "./promoter-preview";
 import type { Pin } from "./map/pin-map";
 
 // The pin map (MapLibre) is only downloaded when the PM opens it.
@@ -45,6 +46,8 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
   const [pinBroken, setPinBroken] = React.useState(false);
   const [filter, setFilter] = React.useState("");
   const [picked, setPicked] = React.useState<string[]>([]);
+  // The promoter whose profile is open in place of the list (checked before choosing them).
+  const [viewing, setViewing] = React.useState<string | null>(null);
   const [storeKey, setStoreKey] = React.useState("");
   const [standPick, setStandPick] = React.useState("");
   const [errors, setErrors] = React.useState<string[]>([]);
@@ -86,6 +89,7 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
 
   function reset() {
     setOpen(false);
+    setViewing(null);
     setFrom(today);
     setTo(today);
     setPlace("");
@@ -186,7 +190,15 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
                 error={from && to && to < from ? t("errors.dates") : undefined} />
             </div>
 
-            <fieldset className="grid gap-3">
+            {viewing ? (
+              <PromoterPreview
+                id={viewing}
+                picked={pickedOk.includes(viewing)}
+                onToggle={() => setPicked(pickedOk.includes(viewing) ? pickedOk.filter((x) => x !== viewing) : [...pickedOk, viewing])}
+                onBack={() => setViewing(null)}
+              />
+            ) : (
+            <fieldset className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-3">
               <legend className="mb-1 text-sm font-medium">{t("dialog.promoters")}</legend>
               {list && list.length > 0 && (
                 <Field id="team-filter" type="search" label={t("dialog.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} autoComplete="off" />
@@ -196,25 +208,31 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
                 {shown.map((p) => {
                   const active = pickedOk.includes(p.id);
                   return (
+                    <div key={p.id} className="flex items-stretch gap-2">
                     <label
-                      key={p.id}
                       className={cn(
-                        "relative flex min-h-14 cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+                        "relative flex min-h-14 min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md border px-3 py-2.5 transition-colors has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
                         active ? "border-primary bg-muted ring-1 ring-primary" : "border-input bg-card hover:bg-muted",
                       )}
                     >
                       <input type="checkbox" name="promoter" value={p.id} checked={active} onChange={() => setPicked(active ? pickedOk.filter((x) => x !== p.id) : [...pickedOk, p.id])} className="sr-only" />
                       <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-pill bg-muted text-sm font-semibold text-primary">{initials(p.name)}</span>
                       <span className="grid min-w-0">
-                        <span className="font-semibold">{p.name}</span>
+                        <span className="truncate font-semibold">{p.name}</span>
                         <span className="truncate text-sm text-muted-foreground">{p.skills.length ? p.skills.join(", ") : t("dialog.noSkills")}</span>
                       </span>
                       {active ? <CircleCheck className="ms-auto size-5 shrink-0 text-primary" aria-hidden="true" /> : <Circle className="ms-auto size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
                     </label>
+                    <Button variant="outline" onClick={() => setViewing(p.id)} aria-label={t("dialog.viewProfile", { name: p.name })} className="h-auto min-h-14 shrink-0 flex-col gap-0.5 rounded-md! px-3 text-xs">
+                      <IdCard />
+                      {t("dialog.profile")}
+                    </Button>
+                    </div>
                   );
                 })}
               </div>
             </fieldset>
+            )}
 
             {/* The store and its stand, picked from the map's stores so the promoters land on that stand. */}
             <div className="grid gap-1.5">

@@ -22,6 +22,7 @@ import * as teamsAssignmentById from '@/app/api/teams/assignments/[id]/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
+import * as teamsAssignmentEvaluation from '@/app/api/teams/assignments/[id]/evaluation/route';
 import * as storesMine from '@/app/api/stores/mine/route';
 import * as storesMineFloorPlan from '@/app/api/stores/mine/floor-plan/route';
 import * as stores from '@/app/api/stores/route';
@@ -49,6 +50,29 @@ import * as logisticsAssets from '@/app/api/logistics/assets/route';
 import * as logisticsAssetMoves from '@/app/api/logistics/assets/moves/route';
 import * as logisticsAsset from '@/app/api/logistics/assets/[code]/route';
 import * as logisticsAssetCondition from '@/app/api/logistics/assets/[code]/condition/route';
+import * as profiles from '@/app/api/profiles/route';
+import * as profilesMe from '@/app/api/profiles/me/route';
+import * as profilesById from '@/app/api/profiles/[id]/route';
+import * as profilesShare from '@/app/api/profiles/me/share/route';
+import * as profilesExtractCv from '@/app/api/profiles/extract-cv/route';
+import * as cv from '@/app/api/cv/[token]/route';
+import * as offers from '@/app/api/offers/route';
+import * as offerById from '@/app/api/offers/[id]/route';
+import * as offerPublish from '@/app/api/offers/[id]/publish/route';
+import * as offerClose from '@/app/api/offers/[id]/close/route';
+import * as openOffers from '@/app/api/offers/open/route';
+import * as offerApplications from '@/app/api/offers/[id]/applications/route';
+import * as offerApplicationsList from '@/app/api/offers/[id]/applications/list/route';
+import * as offerSuggestions from '@/app/api/offers/[id]/suggestions/route';
+import * as applications from '@/app/api/applications/[id]/route';
+import * as applicationsMe from '@/app/api/applications/me/route';
+import * as applicationShortlist from '@/app/api/applications/[id]/shortlist/route';
+import * as applicationAccept from '@/app/api/applications/[id]/accept/route';
+import * as applicationReject from '@/app/api/applications/[id]/reject/route';
+import * as applicationStatus from '@/app/api/applications/[id]/status/route';
+import * as skills from '@/app/api/skills/route';
+import * as notifications from '@/app/api/notifications/route';
+import * as notificationRead from '@/app/api/notifications/[id]/read/route';
 import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
 import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/route';
 import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
@@ -94,6 +118,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
+  { path: '/api/teams/assignments/[id]/evaluation', module: teamsAssignmentEvaluation },
   { path: '/api/stores/mine', module: storesMine },
   { path: '/api/stores/mine/floor-plan', module: storesMineFloorPlan },
   { path: '/api/stores', module: stores },
@@ -122,6 +147,29 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/assets/moves', module: logisticsAssetMoves },
   { path: '/api/logistics/assets/[code]', module: logisticsAsset },
   { path: '/api/logistics/assets/[code]/condition', module: logisticsAssetCondition },
+  { path: '/api/profiles', module: profiles },
+  { path: '/api/profiles/me', module: profilesMe },
+  { path: '/api/profiles/[id]', module: profilesById },
+  { path: '/api/profiles/me/share', module: profilesShare },
+  { path: '/api/profiles/extract-cv', module: profilesExtractCv },
+  { path: '/api/cv/[token]', module: cv },
+  { path: '/api/offers', module: offers },
+  { path: '/api/offers/[id]', module: offerById },
+  { path: '/api/offers/[id]/publish', module: offerPublish },
+  { path: '/api/offers/[id]/close', module: offerClose },
+  { path: '/api/offers/open', module: openOffers },
+  { path: '/api/offers/[id]/applications', module: offerApplications },
+  { path: '/api/offers/[id]/applications/list', module: offerApplicationsList },
+  { path: '/api/offers/[id]/suggestions', module: offerSuggestions },
+  { path: '/api/applications/[id]', module: applications },
+  { path: '/api/applications/me', module: applicationsMe },
+  { path: '/api/applications/[id]/shortlist', module: applicationShortlist },
+  { path: '/api/applications/[id]/accept', module: applicationAccept },
+  { path: '/api/applications/[id]/reject', module: applicationReject },
+  { path: '/api/applications/[id]/status', module: applicationStatus },
+  { path: '/api/notifications', module: notifications },
+  { path: '/api/notifications/[id]/read', module: notificationRead },
+  { path: '/api/skills', module: skills },
   { path: '/api/logistics/assets/[code]/retire', module: logisticsAssetRetire },
   { path: '/api/logistics/assets/moves/[batchId]/undo', module: logisticsMovesUndo },
   { path: '/api/logistics/geocode', module: logisticsGeocode },

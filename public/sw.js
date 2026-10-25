@@ -1,11 +1,14 @@
-// ThirdEye service worker: installability + offline fallback + fast static assets.
-// Deliberately small. It NEVER caches /api/* or HTML pages: those hold private, per-user data that must be
-// fresh and must not outlive logout. The offline pages are the exception: they hold no data (the offline logistics
-// page reads the copy the app keeps on the phone, removed at logout; the driver and reception pages read theirs with
-// their link). Bump VERSION to drop old caches (and to re-download these pages after a deploy).
-const VERSION = "v18";
+// ThirdEye service worker: installability + offline mode + fast static assets.
+// It NEVER caches /api/*. Page HTML is kept only for:
+// - the offline pages, which hold no data (the offline logistics page reads the copy the app keeps on the phone,
+//   removed at logout; the driver and reception pages read theirs with their link);
+// - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
+//   "clear-user-data"), so private data never outlives the session on a shared phone.
+// Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
+const VERSION = "v19";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
+const PAGES_CACHE = `thirdeye-pages-${VERSION}`;
 // Map tiles, styles, sprites and fonts already seen (OpenFreeMap, public data): kept across versions so the maps still
 // show offline where the phone has been. Capped; the oldest go first.
 const TILE_CACHE = "thirdeye-tiles-v1";
@@ -16,6 +19,9 @@ const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
 // Pages opened from a link without an account (lot 2/4): one copy each, told the link's token with ?t=.
 const LINK_PAGES = ["/livraison", "/reception"];
+
+/** Agent pages readable offline: the last version seen online is shown, read-only, when the network is gone. */
+const OFFLINE_PAGES = ["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil"];
 
 /** An offline page must work with no network at all: keep it, and the scripts and styles it names. */
 async function precachePage(shell, path) {
@@ -43,10 +49,40 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => ![SHELL_CACHE, STATIC_CACHE, TILE_CACHE].includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => ![SHELL_CACHE, STATIC_CACHE, PAGES_CACHE, TILE_CACHE].includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
+
+// Bumped at logout: a save still in flight when the user logs out must not put their page back.
+let generation = 0;
+let lastRefresh = 0;
+
+self.addEventListener("message", (event) => {
+  const type = event.data && event.data.type;
+  // Logout: the saved agent pages hold that user's data.
+  if (type === "clear-user-data") {
+    generation++;
+    lastRefresh = 0;
+    event.waitUntil(caches.delete(PAGES_CACHE));
+  }
+  // An agent's page is open: download the agent pages. In-app links fetch data only (no page navigation goes through
+  // the fetch handler below), so without this a page the agent only reached through the menu would not be saved.
+  if (type === "save-offline-pages" && Date.now() - lastRefresh > 30_000) {
+    lastRefresh = Date.now();
+    event.waitUntil(refreshOfflinePages());
+  }
+});
+
+async function refreshOfflinePages() {
+  await Promise.all(
+    OFFLINE_PAGES.map(async (path) => {
+      const res = await fetch(path, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
+      // A redirect means signed out or another role (e.g. to /connexion): nothing to keep.
+      if (res && res.ok && !res.redirected) await savePage(path, res);
+    }),
+  );
+}
 
 /** Drops the oldest map files once the cache is over its cap (keys come back oldest first). */
 async function trimTiles() {
@@ -76,31 +112,40 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return; // always straight to the network
 
-  // Pages: network first; when offline show the cached offline page. Page HTML is never stored. A logistics page
-  // goes to the offline logistics page instead, which is told which page it replaces (?from=).
+  // Pages: network first. A saved agent page (OFFLINE_PAGES) is refreshed on every visit and shown when offline.
+  // Offline, a plans or logistics page goes to its offline page (logistics is told which page it replaces, ?from=),
+  // a link page to its offline copy (?t=); any other page falls back to the offline screen.
   if (request.mode === "navigate") {
+    const savable = OFFLINE_PAGES.includes(url.pathname);
     event.respondWith(
-      fetch(request).catch(async () => {
-        const plans = await caches.match(OFFLINE_PLANS);
-        if (plans && url.pathname === OFFLINE_PLANS) return plans;
-        if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
-        const logistics = await caches.match(OFFLINE_LOGISTICS);
-        if (logistics && url.pathname === OFFLINE_LOGISTICS) return logistics;
-        if (logistics && url.pathname.startsWith("/app/logistique")) {
-          return Response.redirect(`${self.location.origin}${OFFLINE_LOGISTICS}?from=${encodeURIComponent(url.pathname)}`, 302);
-        }
-        const link = LINK_PAGES.find((p) => url.pathname.startsWith(`${p}/`));
-        const copy = link && (await caches.match(`${link}/offline`));
-        if (copy && url.pathname === `${link}/offline`) return copy;
-        if (copy) return Response.redirect(`${self.location.origin}${link}/offline?t=${encodeURIComponent(url.pathname.slice(link.length + 1))}`, 302);
-        return caches.match(OFFLINE_URL);
-      }),
+      fetch(request)
+        .then((res) => {
+          if (savable && res.ok && !res.redirected && res.type === "basic") event.waitUntil(savePage(url.pathname, res.clone()));
+          return res;
+        })
+        .catch(async () => {
+          const saved = savable && (await caches.match(url.pathname, { cacheName: PAGES_CACHE }));
+          if (saved) return saved;
+          const plans = await caches.match(OFFLINE_PLANS);
+          if (plans && url.pathname === OFFLINE_PLANS) return plans;
+          if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
+          const logistics = await caches.match(OFFLINE_LOGISTICS);
+          if (logistics && url.pathname === OFFLINE_LOGISTICS) return logistics;
+          if (logistics && url.pathname.startsWith("/app/logistique")) {
+            return Response.redirect(`${self.location.origin}${OFFLINE_LOGISTICS}?from=${encodeURIComponent(url.pathname)}`, 302);
+          }
+          const link = LINK_PAGES.find((p) => url.pathname.startsWith(`${p}/`));
+          const copy = link && (await caches.match(`${link}/offline`));
+          if (copy && url.pathname === `${link}/offline`) return copy;
+          if (copy) return Response.redirect(`${self.location.origin}${link}/offline?t=${encodeURIComponent(url.pathname.slice(link.length + 1))}`, 302);
+          return caches.match(OFFLINE_URL);
+        }),
     );
     return;
   }
 
-  // Hashed build assets, icons and vendored files (scanner, map worker) never change for a given URL: cache first.
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/") || url.pathname.startsWith("/vendor/")) {
+  // Build assets, icons and vendored files (scanner, map worker) never change for a given URL: cache first.
+  if (isImmutable(url.pathname)) {
     event.respondWith(
       caches.match(request).then(
         (hit) =>
@@ -116,3 +161,25 @@ self.addEventListener("fetch", (event) => {
     );
   }
 });
+
+/** Keeps the page and the build files it needs (scripts, styles, fonts), so it also renders offline the first time. */
+async function savePage(path, res) {
+  const startedAt = generation;
+  const html = await res.clone().text();
+  if (startedAt !== generation) return; // logged out meanwhile
+  const pages = await caches.open(PAGES_CACHE);
+  await pages.put(path, res);
+  const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])].filter(isImmutable);
+  const statics = await caches.open(STATIC_CACHE);
+  await Promise.all(assets.map(async (a) => (await statics.match(a)) || statics.add(a).catch(() => {})));
+}
+
+/**
+ * Production build output (/_next/static/...) is content-addressed: a new build gets new URLs. The worker only runs
+ * in production builds (register-sw.tsx removes it in dev), but dev chunks are skipped anyway: Turbopack keeps their
+ * URL across edits.
+ */
+function isImmutable(path) {
+  if (path.startsWith("/icons/") || path.startsWith("/vendor/")) return true;
+  return path.startsWith("/_next/static/") && !path.includes("turbopack") && !path.includes("/development/");
+}

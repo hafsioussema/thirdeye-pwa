@@ -36,6 +36,9 @@ function load() {
     // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
     // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,
+    // Optional OpenAI-compatible key (Groq by default) to write the CV bio; without it a rule-based bio is used.
+    aiApiKey: process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || undefined,
+    aiBaseUrl: process.env.GROQ_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
     // Google Gemini key for the AI helpers (reading a delivery note). Server only, never sent to the browser. Without it
     // the AI buttons are hidden and everything is done by hand.
     geminiApiKey: process.env.GEMINI_API_KEY || undefined,

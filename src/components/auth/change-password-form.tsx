@@ -28,7 +28,7 @@ export function ChangePasswordForm() {
       return setErrors(r.status === 400 ? { current: t("wrong") } : { next: tr("invalid") });
     }
     const me = await api<SessionBody["user"]>("/api/users/me");
-    const staffPending = me.ok && ["PROJECT_MANAGER", "SALES_PROMOTER"].includes(me.data.role) && !me.data.hiredAt;
+    const staffPending = me.ok && me.data.role === "PROJECT_MANAGER" && !me.data.hiredAt;
     router.replace(staffPending ? "/profil" : "/app");
   }
 
