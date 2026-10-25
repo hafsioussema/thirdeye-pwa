@@ -1,5 +1,6 @@
 import { privateKeyToAccount } from 'viem/accounts';
 import { env } from '../env';
+import { toPrivateKey } from './chain';
 import type { Bookings, HypermarketWallets, StandDirectory } from './emna-integrations';
 import { sampleBookings, sampleStandDirectory } from './sample-marketplace';
 
@@ -14,7 +15,7 @@ export const bookings: Bookings = sampleBookings;
 export const hypermarketWallets: HypermarketWallets = {
   async walletOf() {
     const key = env().sampleHypermarketKey;
-    return key ? privateKeyToAccount(key as `0x${string}`).address : null;
+    return key ? privateKeyToAccount(toPrivateKey(key, 'SAMPLE_HYPERMARKET_PRIVATE_KEY')).address : null;
   },
 };
 

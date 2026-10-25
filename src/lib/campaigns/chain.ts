@@ -13,13 +13,27 @@ export const contractsConfigured = () => {
   return Boolean(bookingContractAddress && sepoliaRpcUrl && contractOwnerKey);
 };
 
+/**
+ * A private key from .env as viem wants it: tolerates surrounding quotes or spaces and a missing 0x (MetaMask exports
+ * the key without it). Anything else is a configuration error (503), reported by variable name, never by value.
+ */
+export function toPrivateKey(raw: string, variable: string): Hex {
+  const key = raw.trim().replace(/^["']|["']$/g, '').trim();
+  const hex = /^[0-9a-fA-F]{64}$/.test(key) ? `0x${key}` : key;
+  if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) {
+    console.error(`${variable} is not a 0x + 64 hex characters private key`);
+    throw new HttpError(503, 'Booking contracts are misconfigured', 'CONTRACTS_MISCONFIGURED');
+  }
+  return hex as Hex;
+}
+
 function clients() {
   const { bookingContractAddress, sepoliaRpcUrl, contractOwnerKey } = env();
   if (!bookingContractAddress || !sepoliaRpcUrl || !contractOwnerKey) throw new HttpError(503, 'Booking contracts are not configured', 'CONTRACTS_DISABLED');
   const transport = http(sepoliaRpcUrl, { timeout: 20_000 });
   return {
     address: bookingContractAddress as Address,
-    account: privateKeyToAccount(contractOwnerKey as Hex),
+    account: privateKeyToAccount(toPrivateKey(contractOwnerKey, 'CONTRACT_OWNER_PRIVATE_KEY')),
     publicClient: createPublicClient({ chain: CONTRACT_CHAIN, transport }),
     walletClient: createWalletClient({ chain: CONTRACT_CHAIN, transport }),
   };

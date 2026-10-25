@@ -14,7 +14,7 @@ import { env } from '../env';
 import { HttpError } from '../http/errors';
 import { dayString } from '../teams/days';
 import { agreementIdOf, CONTRACT_CHAIN, signAgreementTypedData } from './agreement';
-import { contractAddress, registerAgreement, submitSignature } from './chain';
+import { contractAddress, registerAgreement, submitSignature, toPrivateKey } from './chain';
 import { buildContractPdf } from './contract-pdf';
 import { hypermarketWallets, MARKETPLACE_IS_SAMPLE } from './marketplace';
 import { openFile, saveFile } from './receipt-store';
@@ -195,7 +195,7 @@ export async function contractPdf(company: Principal, id: string, contractId: st
 async function signAsSampleHypermarket(row: CampaignContractDoc, address: Address) {
   const key = env().sampleHypermarketKey;
   if (!MARKETPLACE_IS_SAMPLE || !key || row.hypermarketSignedAt) return;
-  const signature = await privateKeyToAccount(key as Hex).signTypedData(signAgreementTypedData(address, row.agreementId as Hex, row.documentHash as Hex));
+  const signature = await privateKeyToAccount(toPrivateKey(key, 'SAMPLE_HYPERMARKET_PRIVATE_KEY')).signTypedData(signAgreementTypedData(address, row.agreementId as Hex, row.documentHash as Hex));
   const tx = await submitSignature(row.agreementId as Hex, signature);
   await CampaignContract.updateOne({ _id: row._id }, { $set: { hypermarketSignedAt: new Date(), hypermarketSignTx: tx } });
 }

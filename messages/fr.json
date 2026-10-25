@@ -469,7 +469,8 @@
         "hypermarketWallet": "L'hypermarché n'a pas encore de portefeuille pour signer.",
         "signature": "La signature ne correspond pas à ce contrat. Réessayez.",
         "chain": "L'enregistrement sur la blockchain a échoué. Réessayez dans un instant.",
-        "rate": "Trop de demandes. Patientez une minute puis réessayez."
+        "rate": "Trop de demandes. Patientez une minute puis réessayez.",
+        "misconfigured": "La configuration blockchain du serveur est incorrecte. Vérifiez les clés du fichier .env."
       }
     },
     "contracts": {
