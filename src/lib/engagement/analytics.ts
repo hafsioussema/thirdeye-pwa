@@ -184,7 +184,7 @@ export async function computeAnalytics(user: Principal, f: AnalyticsFilter): Pro
   const surveyIds = [...new Set(responses.map((r) => String(r.surveyId)))];
   const surveys = await EngagementSurvey.find({ _id: { $in: surveyIds.map(oid) } }).select('questions version').lean();
   const surveyById = new Map(surveys.map((s) => [String(s._id), s]));
-  const dist = new Map<string, Distribution & { _signature: string }>();
+  const dist = new Map<string, Distribution>();
   const ratingSigs = new Set<string>();
   for (const r of responses) {
     const sv = surveyById.get(String(r.surveyId));
@@ -198,7 +198,7 @@ export async function computeAnalytics(user: Principal, f: AnalyticsFilter): Pro
       let d = dist.get(key);
       if (!d) {
         const options = q.type === 'rating' ? Array.from({ length: RATING_MAX }, (_, i) => ({ id: String(i + 1), label: String(i + 1), count: 0, share: null as number | null })) : q.options.map((o) => ({ id: o.id, label: o.label, count: 0, share: null as number | null }));
-        d = { questionId: q.id, prompt: q.prompt, type: q.type, versions: [], answered: 0, options, _signature: sig };
+        d = { questionId: q.id, prompt: q.prompt, type: q.type, versions: [], answered: 0, options };
         dist.set(key, d);
       }
       if (!d.versions.includes(sv.version)) d.versions.push(sv.version);
@@ -209,7 +209,7 @@ export async function computeAnalytics(user: Principal, f: AnalyticsFilter): Pro
       }
     }
   }
-  const distributions = [...dist.values()].map(({ _signature, ...d }) => ({ ...d, versions: d.versions.sort((a, b) => a - b), options: d.options.map((o) => ({ ...o, share: rate(o.count, d.answered) })) }));
+  const distributions = [...dist.values()].map((d) => ({ ...d, versions: d.versions.sort((a, b) => a - b), options: d.options.map((o) => ({ ...o, share: rate(o.count, d.answered) })) }));
 
   // Trend per UTC day.
   const days = new Map<string, { responses: number; couponsIssued: number; redemptions: number }>();

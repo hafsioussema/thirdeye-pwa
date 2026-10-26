@@ -901,7 +901,8 @@
       "logistics": "Logistique",
       "offers": "Mes offres",
       "available": "Offres disponibles",
-      "myApplications": "Mes candidatures"
+      "myApplications": "Mes candidatures",
+      "engagement": "Engagement client"
     },
     "dash": {
       "title": "Tableau de bord",
@@ -1006,7 +1007,8 @@
       "payments": "Paiements",
       "applicants": "Candidats",
       "myApplications": "Mes candidatures",
-      "profile": "Profil"
+      "profile": "Profil",
+      "engagement": "Engagement"
     },
     "spaces": {
       "title": "Gestion des espaces",
@@ -2200,5 +2202,631 @@
     "signatureTitle": "Signature électronique",
     "signature": "Ce contrat est signé électroniquement par les deux parties, chacune avec son portefeuille. À la signature, son empreinte SHA-256 et les deux portefeuilles sont enregistrés sur la blockchain Ethereum (réseau {network}) : toute modification du fichier serait détectée.",
     "contractAddress": "Contrat intelligent : {address}"
+  },
+  "Engagement": {
+    "demo": "Données de démonstration : séances, réponses et coupons synthétiques (scénario Délice). Ne les présentez pas comme des résultats réels.",
+    "common": {
+      "loading": "Chargement",
+      "saving": "Enregistrement",
+      "saved": "Enregistré",
+      "save": "Enregistrer",
+      "delete": "Supprimer",
+      "edit": "Modifier"
+    },
+    "status": {
+      "session": {
+        "draft": "Brouillon",
+        "scheduled": "Planifiée",
+        "live": "En cours",
+        "paused": "En pause",
+        "closed": "Terminée",
+        "archived": "Archivée"
+      },
+      "offer": {
+        "draft": "Brouillon",
+        "active": "Active",
+        "suspended": "Suspendue",
+        "archived": "Archivée"
+      },
+      "survey": {
+        "draft": "Brouillon",
+        "published": "Publiée",
+        "archived": "Archivée"
+      }
+    },
+    "errors": {
+      "network": "Pas de connexion. Réessayez dans un instant.",
+      "forbidden": "Vous n'avez pas accès à cette action.",
+      "notFound": "Introuvable. Vérifiez les informations saisies.",
+      "invalid": "Certaines informations sont invalides.",
+      "generic": "Une erreur est survenue. Réessayez.",
+      "RATE_LIMITED": "Trop de tentatives. Patientez une minute puis réessayez.",
+      "SURVEY_IMMUTABLE": "Une version publiée ne se modifie pas. Créez une nouvelle version.",
+      "SURVEY_INVALID": "L'enquête n'est pas publiable : corrigez les questions signalées.",
+      "SURVEY_NOT_DRAFT": "Seul un brouillon peut être publié.",
+      "SURVEY_IN_USE": "Une séance non terminée utilise encore cette version.",
+      "SURVEY_NOT_PUBLISHED": "Cette version d'enquête n'est pas publiée.",
+      "SURVEY_NOT_DELETABLE": "Seul un brouillon inutilisé peut être supprimé.",
+      "SURVEY_CAMPAIGN_MISMATCH": "Cette enquête appartient à une autre campagne.",
+      "INCENTIVE_LOCKED": "Des coupons existent déjà : cette valeur ne peut plus changer. Créez une nouvelle offre.",
+      "INCENTIVE_QUANTITY": "La quantité ne peut pas être inférieure au nombre de coupons déjà émis.",
+      "INCENTIVE_ARCHIVED": "Cette offre est archivée.",
+      "INCENTIVE_CONFLICT": "L'offre a changé entre-temps. Rechargez la page.",
+      "INCENTIVE_TRANSITION": "Cette action n'est pas possible dans l'état actuel de l'offre.",
+      "INCENTIVE_EXPIRED": "La période de validité est déjà terminée.",
+      "INCENTIVE_NOT_DELETABLE": "Seule une offre en brouillon jamais utilisée peut être supprimée.",
+      "INCENTIVE_CAMPAIGN_MISMATCH": "Cette offre appartient à une autre campagne.",
+      "STAND_NOT_ACCEPTED": "La réservation de ce stand n'est pas encore acceptée par l'hypermarché.",
+      "SESSION_OUTSIDE_BOOKING": "La séance doit tenir dans la période du stand réservé.",
+      "SESSION_TRANSITION": "Cette action n'est pas possible dans l'état actuel de la séance.",
+      "SESSION_NOT_STARTED": "La séance n'a pas encore commencé.",
+      "SESSION_ENDED": "La période de la séance est terminée : clôturez-la.",
+      "SESSION_LOCKED": "Cette séance ne peut plus être modifiée dans cet état.",
+      "SESSION_CONFLICT": "La séance a changé entre-temps. Rechargez la page.",
+      "SESSION_NOT_DELETABLE": "Seule une séance en brouillon sans réponse peut être supprimée : archivez-la sinon.",
+      "SESSION_ARCHIVED": "La séance est archivée.",
+      "ACCOUNT_NOT_ELIGIBLE": "Aucun compte éligible avec cette adresse e-mail.",
+      "GRANT_LIMIT": "Au plus 20 personnes par séance.",
+      "GRANT_PROMOTER": "Le promoteur assigné garde son accès : changez de promoteur à la place.",
+      "ALREADY_REDEEMED": "Ce coupon a déjà été utilisé.",
+      "EXPIRED": "Ce coupon a expiré.",
+      "OFFER_SUSPENDED": "L'offre est suspendue : le coupon ne peut pas être utilisé pour le moment.",
+      "COUPON_NOT_FOUND": "Coupon introuvable ou non autorisé.",
+      "AI_DISABLED": "L'analyste IA n'est pas configuré.",
+      "AI_BUSY": "Une analyse est déjà en cours. Attendez sa fin.",
+      "PROPOSAL_STALE": "Cette suggestion n'est plus d'actualité : la cible a changé.",
+      "PROPOSAL_DECIDED": "Cette suggestion a déjà été traitée.",
+      "PROPOSAL_INVALID": "Cette suggestion ne s'applique plus proprement à l'enquête.",
+      "ANSWERS_INVALID": "Certaines réponses sont invalides.",
+      "COUPON_BUSY": "Service très sollicité. Réessayez.",
+      "NO_SESSIONS": "Aucune séance ne correspond."
+    },
+    "nav": {
+      "label": "Engagement client",
+      "overview": "Vue d'ensemble",
+      "surveys": "Enquêtes",
+      "offers": "Offres",
+      "sessions": "Séances",
+      "analytics": "Analyse",
+      "redeem": "Valider un coupon"
+    },
+    "overview": {
+      "title": "Engagement client",
+      "lead": "Recueillez l'avis des clients sur le stand, offrez un coupon, mesurez la participation et l'utilisation.",
+      "newSession": "Nouvelle séance",
+      "live": "Séances en cours : {n}",
+      "empty": {
+        "title": "Aucune séance pour l'instant",
+        "text": "Créez une enquête, une offre, puis une séance sur un stand réservé de votre campagne.",
+        "cta": "Créer une enquête"
+      },
+      "scope": "Ces chiffres comptent des enquêtes envoyées et des coupons émis ou utilisés. Ils ne mesurent ni l'affluence, ni les ventes, ni le retour sur investissement."
+    },
+    "field": {
+      "title": "Mes séances d'engagement",
+      "lead": "Les séances auxquelles vous avez été invité : fiche, QR à montrer aux clients et compteurs.",
+      "empty": {
+        "title": "Aucune séance",
+        "text": "Une marque doit d'abord vous donner accès à une séance."
+      },
+      "counters": "Enquêtes {r}/{t} · coupons émis {i} · utilisés {u}",
+      "open": "Ouvrir"
+    },
+    "surveys": {
+      "title": "Enquêtes clients",
+      "lead": "Questions courtes que les clients remplissent sur leur téléphone, sans compte.",
+      "new": "Nouvelle enquête",
+      "empty": {
+        "title": "Aucune enquête",
+        "text": "Créez votre première enquête : une note, une question à choix et un commentaire suffisent."
+      },
+      "meta": "{n} questions · version {v} · modifiée le {date}",
+      "versions": "Versions : {list}",
+      "open": "Ouvrir",
+      "newTitle": "Nouvelle enquête",
+      "newLead": "Une enquête publiée est figée. Pour la changer, vous créerez une nouvelle version.",
+      "usage": "Utilisée dans {sessions} séance(s), {responses} réponse(s) pour cette version."
+    },
+    "builder": {
+      "untitled": "Sans titre",
+      "version": "Version {n}",
+      "versions": "Versions de l'enquête",
+      "lockedNote": "Cette version est figée : les réponses gardent exactement les questions qu'elles ont vues. Créez une nouvelle version pour la modifier.",
+      "tabs": "Édition ou aperçu",
+      "tab": {
+        "edit": "Édition",
+        "preview": "Aperçu"
+      },
+      "title": "Titre de l'enquête",
+      "description": "Introduction pour le client",
+      "descriptionHint": "Une ou deux phrases. Le texte s'affiche tel quel, sans mise en forme.",
+      "locale": "Langue de l'enquête",
+      "localeHint": "Langue des questions vues par le client. L'interface de l'application reste en français.",
+      "locales": {
+        "fr": "Français",
+        "en": "Anglais",
+        "ar": "Arabe"
+      },
+      "campaign": "Campagne (facultatif)",
+      "noCampaign": "Aucune campagne",
+      "questionN": "Question {n}",
+      "moveUp": "Monter la question {n}",
+      "moveDown": "Descendre la question {n}",
+      "remove": "Supprimer la question {n}",
+      "prompt": "Question posée",
+      "type": "Type",
+      "types": {
+        "rating": "Note de 1 à 5",
+        "single": "Choix unique",
+        "multiple": "Choix multiples",
+        "text": "Texte libre"
+      },
+      "options": "Choix possibles",
+      "optionN": "Choix {n}",
+      "removeOption": "Supprimer le choix {n}",
+      "addOption": "Ajouter un choix",
+      "required": "Réponse obligatoire",
+      "metric": "Note de satisfaction (de 1 à {max}) utilisée dans l'analyse",
+      "maxSelect": "Choix maximum",
+      "maxLength": "Caractères maximum",
+      "condition": "Affichage",
+      "conditional": "Afficher seulement selon une réponse précédente",
+      "ifQuestion": "Si la question",
+      "ifOp": "est",
+      "ifValue": "à",
+      "ops": {
+        "eq": "égale à",
+        "neq": "différente de",
+        "lte": "au plus",
+        "gte": "au moins",
+        "includes": "cochée"
+      },
+      "addQuestion": "Ajouter une question",
+      "add": {
+        "rating": "Note",
+        "single": "Choix unique",
+        "multiple": "Choix multiples",
+        "text": "Texte"
+      },
+      "save": "Enregistrer le brouillon",
+      "publish": "Publier",
+      "fillAll": "Remplissez toutes les questions et les choix pour publier.",
+      "revise": "Nouvelle version",
+      "duplicate": "Dupliquer",
+      "archive": "Archiver"
+    },
+    "form": {
+      "optional": "(facultatif)",
+      "ratingOption": "{n} sur {max}",
+      "maxSelect": "Choisissez jusqu'à {n} réponses.",
+      "required": "Merci de répondre à cette question.",
+      "sending": "Envoi",
+      "submit": "Envoyer mes réponses",
+      "previewNote": "Aperçu : rien n'est envoyé."
+    },
+    "offer": {
+      "new": "Nouvelle offre",
+      "listTitle": "Offres promotionnelles",
+      "listLead": "Les règles d'une réduction fixe offerte aux clients. Chaque coupon émis garde les conditions de son émission.",
+      "empty": {
+        "title": "Aucune offre",
+        "text": "Créez une offre, par exemple 1 TND de réduction, valable pendant la promotion, limitée à 200 coupons."
+      },
+      "meta": "{issued}/{max} coupons émis · {redeemed} utilisés",
+      "open": "Ouvrir",
+      "newTitle": "Nouvelle offre",
+      "newLead": "Une réduction fixe en dinars, une période et une quantité maximale.",
+      "editLead": "Modifier les règles de l'offre ou changer son état.",
+      "confirmDelete": "Supprimer ce brouillon d'offre ?",
+      "termsRevision": "Révision des conditions : {n}",
+      "stats": {
+        "max": "Quantité maximale",
+        "issued": "Coupons émis",
+        "redeemed": "Coupons utilisés",
+        "remaining": "Restants"
+      },
+      "snapshotNote": "Un coupon garde la valeur, la description et les conditions qu'il avait à son émission. Modifier l'offre ne change jamais un coupon déjà émis.",
+      "campaign": "Campagne",
+      "title": "Titre de l'offre",
+      "product": "Produit concerné",
+      "productHint": "Libellé libre, par exemple « Yaourt nature 4x125 g ».",
+      "description": "Description",
+      "instructions": "Instructions pour la caisse",
+      "instructionsHint": "Affichées sur le coupon et à la personne qui le valide.",
+      "discount": "Réduction (TND)",
+      "discountHint": "Réduction fixe de {amount}.",
+      "discountFormat": "Jusqu'à 3 décimales, par exemple 1 ou 0,5.",
+      "discountError": "Montant invalide (3 décimales au plus).",
+      "lockedHint": "Verrouillé : des coupons existent.",
+      "quantity": "Quantité maximale de coupons",
+      "quantityHint": "{n} déjà émis : la quantité ne peut pas descendre en dessous.",
+      "validFrom": "Valable à partir du",
+      "validTo": "Valable jusqu'au",
+      "rangeError": "La fin doit être après le début.",
+      "couponDays": "Durée de vie d'un coupon (jours)",
+      "couponDaysHint": "Facultatif. Sans valeur, le coupon vit jusqu'à la fin de validité de l'offre.",
+      "activate": "Activer",
+      "suspend": "Suspendre",
+      "archive": "Archiver",
+      "suspendNote": "Suspendue, l'offre n'émet plus de coupon et ne permet plus de valider ceux déjà émis, jusqu'à sa réactivation.",
+      "archiveNote": "Archivée : plus d'émission. Les coupons déjà émis restent valables jusqu'à leur expiration."
+    },
+    "session": {
+      "new": "Nouvelle séance",
+      "listTitle": "Séances d'engagement",
+      "listLead": "Une séance relie un stand réservé, une enquête, une offre et un promoteur, pendant une période.",
+      "listLeadField": "Les séances auxquelles vous avez accès.",
+      "empty": {
+        "title": "Aucune séance",
+        "text": "Créez une séance sur un stand réservé et accepté de l'une de vos campagnes.",
+        "textField": "Une marque doit vous donner accès à une séance."
+      },
+      "summary": "Enquêtes {r}/{t} · coupons émis {i} · utilisés {u}",
+      "open": "Ouvrir",
+      "newTitle": "Nouvelle séance",
+      "newLead": "La séance s'appuie sur un stand que votre campagne a réellement réservé.",
+      "editTitle": "Modifier la séance",
+      "needCampaign": "Créez d'abord une campagne et réservez un stand : une séance se tient sur un stand réservé.",
+      "name": "Nom de la séance",
+      "campaign": "Campagne",
+      "stand": "Stand réservé",
+      "noStand": "Aucun stand accepté pour cette campagne.",
+      "standHint": "Seuls les stands dont la réservation est acceptée sont proposés.",
+      "promoter": "E-mail du promoteur",
+      "promoterHint": "Compte promoteur existant. Aucun annuaire n'est affiché : saisissez l'adresse exacte.",
+      "fixedNote": "Stand : {store}, {stand}. Il ne change pas après la création.",
+      "survey": "Enquête (version publiée)",
+      "noSurvey": "Aucune enquête publiée",
+      "surveyHint": "La version choisie est épinglée : la séance garde ces questions même si l'enquête évolue.",
+      "offer": "Offre",
+      "noOffer": "Sans offre",
+      "offerHint": "Facultatif. Sans offre, les clients répondent sans recevoir de coupon.",
+      "startsAt": "Début",
+      "endsAt": "Fin",
+      "rangeError": "La fin doit être après le début.",
+      "target": "Objectif de réponses",
+      "targetHint": "Un repère de suivi, pas une limite.",
+      "ownerLead": "Suivez la séance, montrez le QR aux clients et gérez les accès.",
+      "operatorLead": "Fiche de la séance, QR à montrer et compteurs.",
+      "accepting": "Accepte les réponses",
+      "outsideDates": "En cours mais hors des dates : plus de réponses",
+      "counters": {
+        "responses": "Enquêtes envoyées",
+        "progress": "{pct} de l'objectif",
+        "issued": "Coupons émis",
+        "redeemed": "Coupons utilisés",
+        "notSales": "Pas des ventes",
+        "rate": "Taux d'utilisation"
+      },
+      "notAvailable": "Non disponible",
+      "countersTitle": "Compteurs",
+      "countersLead": "Calculés à partir des enquêtes et des coupons enregistrés.",
+      "operatorCountersLead": "Compteurs de la séance. Ils se mettent à jour pendant que vous regardez.",
+      "seeAnalytics": "Voir l'analyse",
+      "seeResponses": "Voir les réponses",
+      "redeem": "Valider un coupon",
+      "duplicate": "Dupliquer",
+      "confirmDelete": "Supprimer ce brouillon de séance ?",
+      "actions": {
+        "schedule": "Planifier",
+        "unschedule": "Repasser en brouillon",
+        "open": "Ouvrir la séance",
+        "pause": "Mettre en pause",
+        "resume": "Reprendre",
+        "close": "Clôturer",
+        "archive": "Archiver",
+        "confirm": {
+          "close": "Clôturer la séance ? Les clients ne pourront plus répondre. Les coupons déjà émis restent valables.",
+          "archive": "Archiver cette séance ?"
+        }
+      },
+      "share": {
+        "title": "QR de participation",
+        "lead": "Les clients le scannent pour répondre, sans compte, ni e-mail, ni téléphone, ni localisation.",
+        "qrLabel": "QR code de participation à la séance",
+        "noGuarantee": "Un même téléphone peut répondre plusieurs fois : le QR ne prouve pas qu'une personne participe une seule fois. Les limites sont le stock de coupons et un plafond de requêtes.",
+        "copy": "Copier le lien",
+        "copied": "Lien copié",
+        "larger": "Agrandir",
+        "smaller": "Réduire",
+        "rotate": "Renouveler le lien",
+        "confirmRotate": "Renouveler le lien ? Tous les QR déjà imprimés ou affichés cesseront de fonctionner."
+      },
+      "access": {
+        "title": "Accès à la séance",
+        "lead": "Seules les personnes listées ici voient la séance ou valident ses coupons. Un rôle seul ne donne jamais accès.",
+        "revoke": "Retirer l'accès de {name}",
+        "revokeShort": "Retirer",
+        "email": "E-mail de la personne",
+        "emailHint": "Promoteur ou chef de projet déjà inscrit, ou l'hypermarché qui possède ce stand (validation seulement).",
+        "permissions": "Droits",
+        "perm": {
+          "operate": "Gérer la séance",
+          "redeem": "Valider les coupons"
+        },
+        "add": "Donner l'accès"
+      },
+      "briefing": {
+        "title": "Fiche de la séance",
+        "place": "Lieu : {store}, {stand} ({city}).",
+        "survey": "Enquête : {title}.",
+        "offer": "Offre : {title}, {discount} TND de réduction, produit : {product}.",
+        "noOffer": "Aucune offre : les clients répondent sans recevoir de coupon."
+      }
+    },
+    "redeem": {
+      "title": "Valider un coupon",
+      "lead": "Saisissez ou scannez le code, vérifiez, puis confirmez l'utilisation.",
+      "notSales": "Cette validation enregistre l'utilisation d'un coupon. Ce n'est pas une vente vérifiée.",
+      "code": "Code du coupon",
+      "codeHint": "12 caractères, par exemple 7K3M-9PQA-V2XD. Les tirets sont facultatifs.",
+      "check": "Vérifier",
+      "checking": "Vérification",
+      "cameraOn": "Scanner avec la caméra",
+      "cameraOff": "Arrêter la caméra",
+      "cameraLabel": "Caméra pour scanner le QR du coupon",
+      "cameraDenied": "La caméra n'est pas disponible (permission refusée ou page non sécurisée). Saisissez le code à la main.",
+      "badCode": "Ce code n'a pas le bon format.",
+      "notFound": "Coupon introuvable, ou vous n'avez pas le droit de le valider.",
+      "valid": "Coupon valable",
+      "blocked": {
+        "ALREADY_REDEEMED": "Déjà utilisé",
+        "EXPIRED": "Expiré",
+        "OFFER_SUSPENDED": "Offre suspendue"
+      },
+      "product": "Produit",
+      "session": "Séance",
+      "expires": "Expire le",
+      "redeemedAt": "Utilisé le",
+      "confirm": "Confirmer l'utilisation",
+      "redeeming": "Validation",
+      "another": "Valider un autre coupon",
+      "done": "Coupon utilisé",
+      "doneAgain": "Ce coupon était déjà validé par cette confirmation",
+      "doneDetail": "{title} : {amount} TND de réduction à appliquer."
+    },
+    "public": {
+      "invalid": "Certaines réponses sont invalides. Vérifiez le formulaire.",
+      "network": "Pas de connexion. Vos réponses n'ont pas été perdues : réessayez.",
+      "loading": "Chargement de l'enquête",
+      "gone": {
+        "title": "Ce lien n'est plus valable",
+        "text": "Ce QR a été remplacé ou n'existe pas. Demandez au promoteur de vous montrer le QR actuel."
+      },
+      "state": {
+        "not_started": {
+          "title": "Pas encore ouvert",
+          "text": "La séance n'a pas encore commencé. Revenez dans un moment."
+        },
+        "paused": {
+          "title": "Séance en pause",
+          "text": "Les réponses sont suspendues. Revenez dans un moment."
+        },
+        "ended": {
+          "title": "Séance terminée",
+          "text": "Cette séance ne reçoit plus de réponses."
+        },
+        "closed": {
+          "title": "Séance terminée",
+          "text": "Cette séance ne reçoit plus de réponses."
+        }
+      },
+      "intro": {
+        "title": "Présentation",
+        "text": "Quelques questions rapides, sans compte et sans donner votre nom, votre e-mail ou votre téléphone.",
+        "offer": "À la fin, vous pouvez recevoir un coupon : {title}.",
+        "offerGone": "L'offre de coupon n'est plus disponible, mais votre avis reste précieux."
+      },
+      "privacy": "Vos réponses sont anonymes. Ne saisissez pas de données personnelles dans les commentaires.",
+      "done": {
+        "thanks": "Merci pour votre avis",
+        "saved": "Vos réponses ont bien été enregistrées.",
+        "qrLabel": "QR code de votre coupon",
+        "until": "Valable jusqu'au {date}",
+        "keep": "Gardez cette page ou notez le code : présentez-le en caisse.",
+        "open": "Ouvrir la page du coupon",
+        "noCoupon": "Pas de coupon cette fois",
+        "outcome": {
+          "none_no_offer": "Cette séance ne propose pas de coupon. Merci d'avoir répondu.",
+          "none_exhausted": "Les coupons de cette offre sont épuisés. Vos réponses ont bien été prises en compte.",
+          "none_unavailable": "L'offre n'est plus disponible. Vos réponses ont bien été prises en compte.",
+          "pending": "Votre coupon est en cours de préparation. Réessayez dans un instant.",
+          "issued": "Coupon émis."
+        }
+      }
+    },
+    "coupon": {
+      "gone": {
+        "title": "Coupon introuvable",
+        "text": "Vérifiez le code. Il se compose de 12 caractères."
+      },
+      "loading": "Chargement du coupon",
+      "status": {
+        "valid": "Coupon valable",
+        "redeemed": "Coupon déjà utilisé",
+        "expired": "Coupon expiré",
+        "suspended": "Offre suspendue pour le moment"
+      },
+      "qrLabel": "QR code du coupon",
+      "usedOn": "Utilisé le {date}",
+      "until": "Valable jusqu'au {date}",
+      "refresh": "Actualiser"
+    },
+    "analytics": {
+      "title": "Analyse de l'engagement",
+      "lead": "Participation, notes et utilisation des coupons, comparées entre séances.",
+      "notAvailable": "Non disponible",
+      "truncated": "Le volume dépasse la limite de calcul : les chiffres détaillés portent sur les 20 000 premières réponses.",
+      "exportResponses": "Réponses (CSV)",
+      "kpi": {
+        "sessions": "Séances",
+        "responses": "Enquêtes complétées",
+        "responsesHint": "Pas l'affluence",
+        "issued": "Coupons émis",
+        "redeemed": "Coupons utilisés",
+        "notSales": "Pas des ventes",
+        "rate": "Taux d'utilisation",
+        "rateHint": "{redeemed} utilisés sur {issued} émis",
+        "rateNone": "Aucun coupon émis",
+        "rating": "Note moyenne",
+        "ratingHint": "sur {n} réponses notées"
+      },
+      "compare": {
+        "title": "Comparaison des séances",
+        "comparable": "Les notes sont comparables : même question de satisfaction partout.",
+        "partial": "Comparaison partielle : certaines séances n'ont pas de note ou une autre définition de question.",
+        "none": "Aucune note à comparer.",
+        "empty": "Aucune séance ne correspond à ces filtres.",
+        "caption": "Indicateurs par séance",
+        "cols": {
+          "session": "Séance",
+          "progress": "Enquêtes / objectif",
+          "issued": "Coupons émis",
+          "redeemed": "Coupons utilisés",
+          "rate": "Taux d'utilisation",
+          "rating": "Note moyenne"
+        },
+        "of": "{a} sur {b}",
+        "ratingN": "{n} réponses"
+      },
+      "trend": {
+        "title": "Participation par jour",
+        "lead": "Jour de l'événement : envoi pour les enquêtes, émission pour les coupons, validation pour les utilisations.",
+        "caption": "Tendance quotidienne",
+        "cols": {
+          "day": "Jour",
+          "responses": "Enquêtes",
+          "issued": "Coupons émis",
+          "redemptions": "Utilisations"
+        }
+      },
+      "dist": {
+        "title": "Répartition des réponses",
+        "lead": "Fusionnées seulement entre versions où la question est identique.",
+        "meta": "{n} réponses · versions {versions}"
+      },
+      "anomalies": {
+        "title": "À examiner",
+        "lead": "Signaux automatiques simples. Ce ne sont pas des accusations : vérifiez avant de conclure.",
+        "kind": {
+          "rapid_submissions": "{session} : {count} réponses en {seconds} secondes.",
+          "repeated_answers": "{session} : {count} réponses ont exactement les mêmes choix.",
+          "redemption_burst": "{session} : {count} coupons validés par la même personne en {seconds} secondes."
+        }
+      },
+      "definitions": {
+        "title": "Définitions et limites",
+        "completed": {
+          "term": "Enquêtes complétées",
+          "text": "Réponses envoyées pendant la période (date d'envoi). Ce n'est ni l'affluence ni le nombre d'échantillons distribués."
+        },
+        "issued": {
+          "term": "Coupons émis",
+          "text": "Coupons dont la date d'émission est dans la période."
+        },
+        "redemptionRate": {
+          "term": "Taux d'utilisation",
+          "text": "Parmi les coupons émis dans la période, part déjà utilisée. Affiché « non disponible » quand aucun coupon n'a été émis."
+        },
+        "redemptionsInPeriod": {
+          "term": "Utilisations dans la période",
+          "text": "Coupons validés pendant la période, même émis avant."
+        },
+        "avgRating": {
+          "term": "Note moyenne",
+          "text": "Moyenne de la question de satisfaction (1 à 5) sur les réponses qui l'ont remplie, toujours avec leur nombre."
+        },
+        "currentTotals": {
+          "term": "Sans période",
+          "text": "Les chiffres sont des totaux actuels."
+        },
+        "notInferred": {
+          "term": "Ce qui n'est pas déduit",
+          "text": "Aucune vente, aucun chiffre d'affaires ni retour sur investissement ne sont déduits des coupons. L'intention d'achat déclarée n'est pas un achat. La performance d'un promoteur ne se juge pas sur ces seuls chiffres."
+        }
+      },
+      "filters": {
+        "label": "Filtres",
+        "campaign": "Campagne",
+        "all": "Toutes les campagnes",
+        "from": "Du",
+        "to": "Au",
+        "apply": "Appliquer",
+        "periodNote": "Avec une période : enquêtes par date d'envoi, coupons par date d'émission, utilisations par date de validation.",
+        "totalsNote": "Sans période : totaux actuels."
+      }
+    },
+    "ai": {
+      "title": "Analyste IA",
+      "lead": "Posez une question sur un résultat. L'analyste lit vos indicateurs et un petit échantillon de commentaires anonymisés, puis propose des essais. Il ne modifie rien.",
+      "disabled": {
+        "title": "L'analyste IA n'est pas activé",
+        "text": "Ajoutez une clé GROQ_API_KEY (offre gratuite) dans la configuration du serveur pour l'activer. Le reste du module fonctionne sans."
+      },
+      "question": "Votre question",
+      "placeholder": "Pourquoi le taux d'utilisation est-il plus faible à Ariana qu'à Tunis ?",
+      "samplesLabel": "Exemples de questions",
+      "samples": {
+        "first": "Pourquoi le taux d'utilisation des coupons diffère-t-il entre les séances ?",
+        "second": "Quelles améliorations tester pour la note moyenne ?",
+        "third": "Que disent les clients les moins satisfaits ?"
+      },
+      "ask": "Analyser",
+      "running": "Analyse en cours",
+      "runningNote": "L'analyse peut durer jusqu'à 45 secondes.",
+      "again": "Relancer sans réutiliser",
+      "privacy": "Seuls des chiffres et des commentaires nettoyés sont envoyés.",
+      "busy": "Une analyse est déjà en cours. Attendez sa fin.",
+      "report": "Rapport de l'analyste",
+      "kind": {
+        "observed": "Observé",
+        "hypothesis": "Hypothèse"
+      },
+      "cites": "Séances : {sessions}",
+      "recommendations": "À tester",
+      "activity": "Activité de l'analyste ({n} appels d'outils)",
+      "toolError": "erreur",
+      "disclaimer": "Généré par l'IA ({model}). Vérifiez avant d'agir : les hypothèses ne sont pas des faits.",
+      "reused": "Analyse réutilisée : les données n'ont pas changé.",
+      "failed": {
+        "AI_QUOTA": "Le quota gratuit du fournisseur est atteint. Réessayez plus tard : le reste du module fonctionne.",
+        "AI_TIMEOUT": "L'analyse a pris trop de temps. Réessayez avec moins de séances.",
+        "AI_BAD_OUTPUT": "L'analyste n'a pas rendu de rapport exploitable. Réessayez.",
+        "AI_FAILED": "L'analyse a échoué. Réessayez plus tard.",
+        "AI_AUTH": "La clé du fournisseur est refusée. Vérifiez la configuration.",
+        "AI_REQUEST_REJECTED": "Le fournisseur a refusé la requête. Vérifiez le modèle configuré."
+      },
+      "approved": "Brouillon créé. Rien n'est publié.",
+      "openDraft": "Ouvrir le brouillon",
+      "proposals": {
+        "title": "Suggestions à examiner",
+        "lead": "Elles n'ont rien changé. Vous décidez de les transformer en brouillon, ou de les écarter.",
+        "kind": {
+          "survey_question": "Question à ajouter",
+          "incentive_variant": "Variante d'offre",
+          "note": "Conseil"
+        },
+        "question": "Question proposée : {prompt}",
+        "variant": "Variante proposée : réduction {discount} TND, quantité {qty}.",
+        "noteOnly": "Simple conseil : rien à créer.",
+        "draftOnly": "L'acceptation crée seulement un brouillon modifiable, jamais une publication.",
+        "approve": "Créer le brouillon",
+        "ack": "Marquer comme lu",
+        "dismiss": "Écarter"
+      }
+    },
+    "responses": {
+      "title": "Réponses : {name}",
+      "lead": "Réponses brutes des clients. Visibles par la marque seulement. Aucune donnée personnelle n'est collectée, mais ne les partagez pas.",
+      "empty": "Aucune réponse pour le moment.",
+      "outcome": {
+        "pending": "coupon en cours",
+        "issued": "coupon émis",
+        "none_no_offer": "sans offre",
+        "none_exhausted": "coupons épuisés",
+        "none_unavailable": "offre indisponible"
+      },
+      "more": "Seules les 100 réponses les plus récentes sont affichées. Utilisez l'export CSV pour tout obtenir."
+    }
   }
 }

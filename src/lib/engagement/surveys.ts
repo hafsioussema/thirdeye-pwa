@@ -209,3 +209,9 @@ export async function deleteSurvey(user: Principal, id: string) {
   if (res.deletedCount === 0) return conflict(user, id, 'Only an unused draft can be deleted', 'SURVEY_NOT_DELETABLE');
   audit('engagement.survey.delete', { actorId: user.id, surveyId: id });
 }
+
+/** Every published version the brand can pin to a session (a series with a newer draft still offers its published one). */
+export async function publishedSurveyOptions(user: Principal) {
+  const rows = await EngagementSurvey.find({ $and: [{ status: 'published' }, companyScope(user)] }).sort({ updatedAt: -1 }).limit(300).select('title version campaignId').lean();
+  return rows.map((s) => ({ id: String(s._id), title: s.title, version: s.version, campaignId: s.campaignId ? String(s.campaignId) : null }));
+}

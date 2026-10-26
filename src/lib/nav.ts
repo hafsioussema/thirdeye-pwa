@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, Briefcase, CalendarCheck, ClipboardList, FileCheck, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, Briefcase, CalendarCheck, ClipboardList, FileCheck, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, MessagesSquare, UserCheck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export type NavItem = { key: string; href: string; Icon: LucideIcon };
@@ -20,6 +20,7 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "spaces", href: "/app/espaces", Icon: LayoutGrid },
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
     { key: "payments", href: "/app/paiements", Icon: Wallet },
+    { key: "engagement", href: "/app/engagement", Icon: MessagesSquare },
   ],
   COMPANY: [
     dashboard,
@@ -29,6 +30,7 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
     { key: "contracts", href: "/app/contrats", Icon: FileSignature },
     { key: "payments", href: "/app/paiements", Icon: Wallet },
+    { key: "engagement", href: "/app/engagement", Icon: MessagesSquare },
   ],
   // English area. Home is "My team"; a PM dashboard with team data replaces the company sample dashboard later (Sprint 4).
   PROJECT_MANAGER: [
@@ -37,12 +39,14 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "offers", href: "/app/offres", Icon: Briefcase },
     { key: "missions", href: "/app/missions", Icon: ClipboardList },
     { key: "reports", href: "/app/rapports", Icon: BarChart3 },
+    { key: "engagement", href: "/app/engagement", Icon: MessagesSquare },
   ],
   SALES_PROMOTER: [
     { key: "available", href: "/app/missions/disponibles", Icon: Briefcase },
     { key: "myApplications", href: "/app/mes-candidatures", Icon: FileCheck },
     { key: "missions", href: "/app/missions", Icon: MapPinCheck },
     { key: "reports", href: "/app/rapports", Icon: Files },
+    { key: "engagement", href: "/app/engagement", Icon: MessagesSquare },
     { key: "profile", href: "/app/profil", Icon: UserRound },
   ],
 };

@@ -52,7 +52,8 @@
       "logistics": "Logistics",
       "offers": "Offers",
       "available": "Available offers",
-      "myApplications": "My applications"
+      "myApplications": "My applications",
+      "engagement": "Customer engagement"
     },
     "dash": {
       "title": "Dashboard",
@@ -158,7 +159,8 @@
       "applicants": "Applicants",
       "map": "Map",
       "myApplications": "Applications",
-      "profile": "Profile"
+      "profile": "Profile",
+      "engagement": "Engagement"
     },
     "teams": {
       "title": "My team",
@@ -1863,6 +1865,157 @@
       "loadServer": "Load server version",
       "tools": "Tools and objects",
       "properties": "Properties and layers"
+    }
+  },
+  "Engagement": {
+    "common": {
+      "loading": "Loading",
+      "saving": "Saving",
+      "saved": "Saved",
+      "save": "Save",
+      "delete": "Delete",
+      "edit": "Edit"
+    },
+    "demo": "Demonstration data: synthetic sessions, answers and coupons (Délice scenario). Do not present them as real results.",
+    "status": {
+      "session": {
+        "draft": "Draft",
+        "scheduled": "Scheduled",
+        "live": "Live",
+        "paused": "Paused",
+        "closed": "Closed",
+        "archived": "Archived"
+      }
+    },
+    "errors": {
+      "network": "No connection. Try again in a moment.",
+      "forbidden": "You do not have access to this action.",
+      "notFound": "Not found. Check what you entered.",
+      "invalid": "Some information is invalid.",
+      "generic": "Something went wrong. Try again.",
+      "RATE_LIMITED": "Too many attempts. Wait a minute and try again.",
+      "SESSION_TRANSITION": "This action is not possible in the session's current state.",
+      "SESSION_NOT_STARTED": "The session has not started yet.",
+      "SESSION_ENDED": "The session period is over: close it.",
+      "SESSION_CONFLICT": "The session changed meanwhile. Reload the page.",
+      "SESSION_ARCHIVED": "The session is archived.",
+      "ALREADY_REDEEMED": "This coupon has already been used.",
+      "EXPIRED": "This coupon has expired.",
+      "OFFER_SUSPENDED": "The offer is suspended: the coupon cannot be used for now.",
+      "COUPON_NOT_FOUND": "Coupon not found, or not allowed."
+    },
+    "nav": {
+      "label": "Customer engagement",
+      "overview": "Overview",
+      "redeem": "Validate a coupon"
+    },
+    "field": {
+      "title": "My engagement sessions",
+      "lead": "The sessions you were invited to: briefing, QR to show customers, and counters.",
+      "empty": {
+        "title": "No sessions",
+        "text": "A brand must give you access to a session first."
+      },
+      "counters": "Surveys {r}/{t} · coupons issued {i} · redeemed {u}",
+      "open": "Open"
+    },
+    "session": {
+      "listTitle": "Engagement sessions",
+      "listLeadField": "The sessions you have access to.",
+      "empty": {
+        "title": "No sessions",
+        "textField": "A brand must give you access to a session."
+      },
+      "summary": "Surveys {r}/{t} · coupons issued {i} · redeemed {u}",
+      "open": "Open",
+      "operatorLead": "Session briefing, QR to show, and counters.",
+      "accepting": "Accepting answers",
+      "outsideDates": "Live but outside its dates: no more answers",
+      "counters": {
+        "responses": "Surveys sent",
+        "progress": "{pct} of target",
+        "issued": "Coupons issued",
+        "redeemed": "Coupons redeemed",
+        "notSales": "Not sales",
+        "rate": "Redemption rate"
+      },
+      "notAvailable": "Not available",
+      "countersTitle": "Counters",
+      "operatorCountersLead": "Session counters. They update while you watch.",
+      "redeem": "Validate a coupon",
+      "actions": {
+        "open": "Open the session",
+        "pause": "Pause",
+        "resume": "Resume",
+        "close": "Close",
+        "schedule": "Schedule",
+        "unschedule": "Back to draft",
+        "archive": "Archive",
+        "confirm": {
+          "close": "Close the session? Customers can no longer answer. Coupons already issued stay valid.",
+          "archive": "Archive this session?"
+        }
+      },
+      "share": {
+        "title": "Participation QR",
+        "lead": "Customers scan it to answer, with no account, e-mail, phone or location.",
+        "qrLabel": "Session participation QR code",
+        "noGuarantee": "The same phone can answer more than once: the QR does not prove one person takes part only once. The limits are the coupon stock and a request cap.",
+        "copy": "Copy the link",
+        "copied": "Link copied",
+        "larger": "Enlarge",
+        "smaller": "Shrink",
+        "rotate": "Renew the link",
+        "confirmRotate": "Renew the link? Every QR already printed or displayed will stop working."
+      },
+      "briefing": {
+        "title": "Session briefing",
+        "place": "Place: {store}, {stand} ({city}).",
+        "survey": "Survey: {title}.",
+        "offer": "Offer: {title}, {discount} TND off, product: {product}.",
+        "noOffer": "No offer: customers answer without receiving a coupon."
+      },
+      "confirmDelete": "Delete this draft session?",
+      "stand": "Booked stand",
+      "promoter": "Promoter",
+      "survey": "Survey",
+      "offer": "Offer",
+      "noOffer": "No offer",
+      "countersLead": "Computed from the recorded surveys and coupons.",
+      "seeAnalytics": "See analysis",
+      "seeResponses": "See answers",
+      "duplicate": "Duplicate"
+    },
+    "redeem": {
+      "title": "Validate a coupon",
+      "lead": "Type or scan the code, check it, then confirm the redemption.",
+      "notSales": "This records a coupon redemption. It is not a verified sale.",
+      "code": "Coupon code",
+      "codeHint": "12 characters, for example 7K3M-9PQA-V2XD. Dashes are optional.",
+      "check": "Check",
+      "checking": "Checking",
+      "cameraOn": "Scan with the camera",
+      "cameraOff": "Stop the camera",
+      "cameraLabel": "Camera to scan the coupon QR",
+      "cameraDenied": "The camera is not available (permission denied or insecure page). Type the code by hand.",
+      "badCode": "This code does not have the right format.",
+      "notFound": "Coupon not found, or you are not allowed to validate it.",
+      "valid": "Valid coupon",
+      "blocked": {
+        "ALREADY_REDEEMED": "Already used",
+        "EXPIRED": "Expired",
+        "OFFER_SUSPENDED": "Offer suspended"
+      },
+      "product": "Product",
+      "session": "Session",
+      "expires": "Expires on",
+      "redeemedAt": "Used on",
+      "confirm": "Confirm redemption",
+      "redeeming": "Validating",
+      "another": "Validate another coupon",
+      "done": "Coupon redeemed",
+      "doneAgain": "This coupon was already validated by this confirmation",
+      "doneDetail": "{title}: apply {amount} TND off."
     }
   }
 }

@@ -23,7 +23,6 @@ import * as surveyReviseR from '@/app/api/engagement/surveys/[id]/revise/route';
 import * as surveysR from '@/app/api/engagement/surveys/route';
 import { Role } from '@/lib/auth/roles';
 import { recoverPending } from '@/lib/engagement/participation';
-import { couponCode, formatCode } from '@/lib/engagement/tokens';
 import { connectDb } from '@/lib/db';
 import { EngagementCoupon } from '@/models/EngagementCoupon';
 import { EngagementResponse } from '@/models/EngagementResponse';
@@ -40,7 +39,6 @@ beforeAll(async () => {
 afterAll(() => mongoose.disconnect());
 beforeEach(wipe);
 
-const codeOf = async (couponId: unknown) => formatCode(couponCode(String(couponId)));
 const good = { overall: 5, comment: 'Délicieux' };
 
 describe('engagement: roles', () => {
@@ -399,7 +397,6 @@ describe('engagement: public participation', () => {
     await w.c.call(surveyReviseR.POST, 'POST', '', { params: { id: w.survey.id } });
     expect((await EngagementResponse.findOne().lean())?.surveyVersion).toBe(1);
     expect((await w.c.call(responsesR.GET, 'GET', '', { params: { id: String(stored!.sessionId) } })).body.items[0].surveyVersion).toBe(1);
-    const csv = await w.c.call(exportR.GET, 'GET', '/api/engagement/analytics/export?format=csv&kind=responses');
     await submit(token, { overall: 4, comment: '=HYPERLINK("http://evil")' });
     const csv2 = (await w.c.call(exportR.GET, 'GET', '/api/engagement/analytics/export?format=csv&kind=responses')).body as string;
     expect(csv2).toContain(`'=HYPERLINK`);
@@ -443,24 +440,24 @@ describe('engagement: coupon issuance', () => {
     const w = await brandWorld();
     const s = await liveSession(w);
     const token = tokenOf(s.id);
-    const stuck = async (withCoupon: boolean) => {
+    const stuck = async () => {
       const sess = (await EngagementSession.findById(s.id).lean())!;
       const [r] = await EngagementResponse.create([{ companyId: sess.companyId, sessionId: sess._id, campaignId: sess.campaignId, surveyId: sess.surveyId, surveySeriesId: sess.surveySeriesId, surveyVersion: 1, submissionKey: uuid(), answers: [{ questionId: 'overall', n: 5 }], rating: 5, couponOutcome: 'pending', submittedAt: new Date(), createdAt: new Date(Date.now() - 5 * 60_000) }], { timestamps: false });
       return { key: r.submissionKey, id: r._id };
     };
-    const a = await stuck(false);
+    const a = await stuck();
     // the customer retries with the same key: the coupon appears, once
     const retry = await Promise.all([submit(token, good, a.key), submit(token, good, a.key)]);
     expect(retry.map((r) => r.body.outcome)).toEqual(['issued', 'issued']);
     expect(await EngagementCoupon.countDocuments({ responseId: a.id })).toBe(1);
 
-    const b = await stuck(true);
+    const b = await stuck();
     expect(await recoverPending()).toBeGreaterThanOrEqual(1);
     expect((await EngagementResponse.findById(b.id).lean())?.couponOutcome).toBe('issued');
     expect(await EngagementCoupon.countDocuments({ responseId: b.id })).toBe(1);
     expect(await recoverPending()).toBe(0);
     // a pending submission whose coupon already exists is linked, never duplicated
-    const c = await stuck(true);
+    const c = await stuck();
     await EngagementCoupon.create({ companyId: w.user._id, campaignId: w.campaign._id, sessionId: s.id, responseId: c.id, incentiveId: w.offer.id, serial: 99, lookup: 'x'.repeat(43), terms: { title: 't', discount: 1, termsRevision: 1 }, issuedAt: new Date(), expiresAt: new Date(Date.now() + 1e6) });
     await recoverPending();
     expect((await EngagementResponse.findById(c.id).lean())?.couponOutcome).toBe('issued');

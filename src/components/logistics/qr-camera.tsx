@@ -27,7 +27,7 @@ const SOUND = ["on", "off"] as const;
  * The browser's own BarcodeDetector where it reads QR codes (Chrome on Android), otherwise the same API from
  * barcode-detector (zxing in WebAssembly, iPhone), loaded only now and served from public/vendor, not a CDN.
  */
-async function makeDetector(): Promise<Detector> {
+export async function makeDetector(): Promise<Detector> {
   const Native = (window as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): Detector; getSupportedFormats(): Promise<string[]> } }).BarcodeDetector;
   if (Native && (await Native.getSupportedFormats().catch((): string[] => [])).includes("qr_code")) return new Native({ formats: ["qr_code"] });
   const m = await import("barcode-detector/ponyfill");

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import mongoose from 'mongoose';
 import { expect } from 'vitest';
 import * as login from '@/app/api/auth/login/route';
@@ -28,9 +29,10 @@ import { Session } from '@/models/Session';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
 
-export const MODELS = [User, Session, RateLimit, Campaign, CampaignSpace, EngagementSurvey, EngagementIncentive, EngagementSession, EngagementAccess, EngagementResponse, EngagementCoupon, EngagementAiRun, EngagementProposal];
+export const MODELS: mongoose.Model<any>[] = [User, Session, RateLimit, Campaign, CampaignSpace, EngagementSurvey, EngagementIncentive, EngagementSession, EngagementAccess, EngagementResponse, EngagementCoupon, EngagementAiRun, EngagementProposal];
 export const initModels = () => Promise.all(MODELS.map((m) => m.init()));
 export const wipe = () => Promise.all(MODELS.map((m) => m.deleteMany({})));
+
 
 export async function loginAs(email: string) {
   const c = new Client();

@@ -30,9 +30,8 @@ export function verifyParticipationToken(token: string, version: number): boolea
 /** Link tokens look like `<24 hex>.<32 base64url>`: anything else is rejected before touching the database. */
 export const looksLikeParticipationToken = (t: string) => /^[a-f\d]{24}\.[\w-]{32}$/i.test(t);
 
-// Crockford base32: no I, L, O, U, so a code read aloud or typed from a printout is hard to get wrong.
-const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const CODE_LENGTH = 12;
+import { ALPHABET, CODE_LENGTH } from './code-format';
+export { formatCode, normalizeCode } from './code-format';
 
 export function couponCode(couponId: string): string {
   const bytes = mac('coupon', couponId);
@@ -44,15 +43,6 @@ export function couponCode(couponId: string): string {
     out += ALPHABET[(pair >> (11 - (bit & 7))) & 31];
   }
   return out;
-}
-
-export const formatCode = (code: string) => code.match(/.{1,4}/g)!.join('-');
-
-/** What a person typed or a scanner read (a bare code, a grouped code or a coupon URL) -> the 12 canonical characters, or null. */
-export function normalizeCode(input: string): string | null {
-  const last = input.trim().split(/[?#]/)[0].split('/').filter(Boolean).pop() ?? '';
-  const cleaned = last.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0');
-  return cleaned.length === CODE_LENGTH && [...cleaned].every((c) => ALPHABET.includes(c)) ? cleaned : null;
 }
 
 /** The value stored and indexed for a code. */

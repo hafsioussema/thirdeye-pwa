@@ -101,6 +101,21 @@ function holds(q: Question, given: Answer | undefined): boolean {
   return false;
 }
 
+/** Which questions the form shows for the answers given so far (the same rule the server applies). */
+export function visibleQuestionIds(questions: Question[], raw: RawAnswers): Set<string> {
+  const shown = new Set<string>();
+  const answered = new Map<string, Answer>();
+  for (const q of questions) {
+    if (q.showIf && !holds(q, answered.get(q.showIf.questionId))) continue;
+    shown.add(q.id);
+    const v = raw[q.id];
+    if (typeof v === 'number') answered.set(q.id, { questionId: q.id, n: v });
+    else if (typeof v === 'string' && q.type === 'single' && v) answered.set(q.id, { questionId: q.id, c: [v] });
+    else if (Array.isArray(v) && v.length) answered.set(q.id, { questionId: q.id, c: v });
+  }
+  return shown;
+}
+
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g;
 /** Plain text only: control characters out, whitespace tidied. HTML is never interpreted anywhere (React escapes, CSV/PDF are text). */
 export const cleanText = (s: string) => s.replace(CONTROL, '').replace(/\r\n?/g, '\n').trim();
