@@ -2015,7 +2015,7 @@
       "another": "Validate another coupon",
       "done": "Coupon redeemed",
       "doneAgain": "This coupon was already validated by this confirmation",
-      "doneDetail": "{title}: apply {amount} TND off."
+      "doneDetail": "Apply {amount} TND off at the till. Offer: {title}."
     }
   }
 }

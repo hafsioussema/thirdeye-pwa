@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, FlaskConical, type LucideIcon } from "lucide-react";
+import { CircleAlert, FlaskConical } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
@@ -27,10 +27,10 @@ export function Stat({ label, value, hint }: { label: string; value: React.React
   );
 }
 
-export function Empty({ icon: Icon, title, text, action }: { icon: LucideIcon; title: string; text?: string; action?: React.ReactNode }) {
+export function Empty({ icon, title, text, action }: { icon: React.ReactNode; title: string; text?: string; action?: React.ReactNode }) {
   return (
     <div className="grid justify-items-start gap-3 rounded-lg border border-dashed border-input bg-card p-6 sm:p-8">
-      <span className="grid size-12 place-items-center rounded-pill bg-muted"><Icon className="size-6" aria-hidden="true" /></span>
+      <span className="grid size-12 place-items-center rounded-pill bg-muted [&_svg]:size-6" aria-hidden="true">{icon}</span>
       <h2 className="text-xl font-semibold">{title}</h2>
       {text && <p className="max-w-[52ch] text-muted-foreground">{text}</p>}
       {action}

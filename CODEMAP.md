@@ -25,6 +25,9 @@ The work is split into numbered "modules" originally built by different students
 | 3 Recruitment / HR (oumayma-rh) | profiles, skills, offers, applications, matching, career levels | `lib/{profiles,offers,applications,matching,career,cv,skills,notifications,events}` |
 | 4 Team leader / PM (oussema) | teams, assignments, evaluations, catalog stores, team map, 3D walk, inspections | `lib/{teams,stores}`, `components/teams` |
 | 5 Logistics (saif) | equipment passport + QR, orders, delivery runs, reception, offline | `lib/logistics`, `components/logistics` |
+| 6 Engagement client (jizel) | customer surveys, fixed-discount coupons, sessions at booked stands, redemption, analytics, Groq tool-calling analyst | `lib/engagement`, `components/engagement`, `docs/engagement/README.md` |
+
+Module 6 is documented in `docs/engagement/README.md` (domain model, lifecycle rules, coupon concurrency design, public links, AI limits, seed). Short version below in the matching sections (marked **M6**).
 
 ---
 
@@ -139,6 +142,12 @@ Delivery driver and reception pages need no login: link token = `<id>.<HMAC(kind
 * Pure/maps: `route-plan.ts` (haversine, nearest-order planning, ETAs), `road.ts` (OSRM, falls back to straight line), `geocode.ts` (Nominatim, policy-compliant). `delivery-schemas.ts`, `schemas.ts` (shared with client).
 * Costs are meant to flow to `CampaignExpense` later (`costCents` fields exist).
 
+### Engagement client (Module 6, `lib/engagement`)
+* `survey-schema.ts` (shared with the client: question zod, `surveyIssues`, `validateAnswers`, `visibleQuestionIds`), `constants.ts`, `schemas.ts` (API bodies), `code-format.ts` (coupon code format, client safe), `tokens.ts` (HMAC participation link `<sessionId>.<sig(linkVersion)>`, coupon code derived from the coupon id, keyed lookup; key `ENGAGEMENT_LINK_SECRET` or `JWT_SECRET`).
+* Services: `surveys.ts` (versions: draft editable, published immutable, `reviseSurvey`), `incentives.ts` (rules; coupons freeze terms), `sessions.ts` (state machine, briefing vs owner views), `access.ts` (explicit per-session grants by e-mail), `participation.ts` (public view, `submitResponse`, `settleCoupon`: unique `(incentiveId, serial)` + unique `responseId`, crash recovery `recoverPending`), `redemption.ts` (preview then one conditional update), `analytics.ts` + `anomalies.ts` + `exports.ts`, `scope.ts` (THE scope rules: brand = `companyId`, everyone else = active grant, hypermarket re-checked against `stand.hypermarketId`), `adapters.ts` (the only read of Campaign/CampaignSpace).
+* `ai/`: `analyst.ts` (bounded `generateText` tool loop, cache, concurrency, failure codes), `tools.ts` (scoped tools + `submit_report`), `proposals.ts` (approve = create a DRAFT only, revalidated), `redact.ts`.
+* Routes: `/api/engagement/**` (30 files, listed in `lib/engagement/registry.ts`, spread into the OpenAPI registry). Pages: `(app)/app/engagement/**` (own sub-nav in `layout.tsx`), public `participer/[token]` and `coupon/[code]`.
+
 ---
 
 ## 6. Data model (`src/models`, 36 files)
@@ -169,6 +178,10 @@ Delivery driver and reception pages need no login: link token = `<id>.<HMAC(kind
 | `CampaignExpense` | category, amount, optional receipt (GridFS) |
 | `LogisticsPlace`, `Asset`, `AssetEvent` | depot/site; piece with code/category/condition/status/place/value; immutable history |
 | `LogisticsOrder`, `LogisticsTour`, `LogisticsPhoto` | order (lines, picked, reception, incidents); run (stops, `linkVersion`, live position); photo bytes in Mongo |
+| **M6** `EngagementSurvey` | one doc per VERSION (`seriesId`, `version`), `questions[]`, draft/published/archived |
+| **M6** `EngagementIncentive`, `EngagementCoupon` | offer rules (TND, quantity, validity) / one entitlement with frozen `terms`, `serial`, keyed `lookup`, redemption fields |
+| **M6** `EngagementSession`, `EngagementAccess` | session at a booked `CampaignSpace` (pinned survey version, `linkVersion`, `isDemo`) / explicit grants (`operate`, `redeem`) |
+| **M6** `EngagementResponse`, `EngagementAiRun`, `EngagementProposal` | append-only answers / analyst runs / suggestions awaiting approval |
 
 Mongoose models use either `models.X ?? model(...)` or plain `model(...)`. Only `User`, `Session`, `Skill`, `JobOffer`, `StoreLayout`, `Application`, `ProfessionalProfile` guard against recompile; follow the neighbouring file.
 
@@ -186,6 +199,7 @@ Mongoose models use either `models.X ?? model(...)` or plain `model(...)`. Only 
   * COMPANY: `/app` brand dashboard, `explorer` (3D store explorer), `campagnes` (+ `nouvelle`, `[id]`, `[id]/modifier`, `[id]/stands`, `[id]/stands/[standId]`), `logistique/**`, `reservations`, `contrats`, `paiements`
   * PROJECT_MANAGER (English): `teams`, `map`, `offres` (+ `[id]`), `missions`, `rapports`
   * SALES_PROMOTER: `missions/disponibles`, `mes-candidatures`, `missions` (GPS check-in), `rapports`, `profil`
+  * **M6**: `engagement` (+ `enquetes`, `offres`, `seances`, `analyse`, `valider`) for COMPANY; `engagement` (own granted sessions) and `valider` for SALES_PROMOTER, PROJECT_MANAGER (English) and HYPERMARKET. Public: `/participer/[token]`, `/coupon/[code]`
 * Logistics pages: `logistique` (home), `lieux`, `lieux/[id]`, `commandes` (+ `[id]`, `[id]/preparer`), `tournees` (+ `[id]`), `scan`, `etiquettes`, `m/[code]` (asset passport).
 * `src/app/api/**`: 130-ish route files (full table by feature in section 8).
 
@@ -220,6 +234,7 @@ Direction A "Pétrole et corail". Tokens are generated: edit `scripts/design/pal
 | Campaigns | `campaigns`, `campaigns/[id]`(+`launch`,`archive`,`budget`,`expenses(...)`,`forecast/insight`,`spaces(...)`,`stands(...)`,`contracts(...)`: `pdf`,`sign`,`verify`; `invoices(...)`: `payments`), `campaigns/ideas` | COMPANY |
 | Logistics (company) | `logistics/{places,assets,assets/moves,orders,tours,snapshot,geocode,photos}` and sub-routes | COMPANY |
 | Logistics (token, public) | `logistics/driver/[token]/{,start,position,path,stops/[orderId]/arrive}`, `logistics/reception/[token]/{,photos,delivery-note,confirm}` | public + rate limited |
+| **M6** Engagement | `engagement/{surveys,incentives,sessions,redemptions,analytics,ai,lookups}/**` (brand + granted staff), `engagement/public/participation/[token](/responses)` and `engagement/public/coupons/[code]` (public, rate limited) | COMPANY; staff only via grants |
 | Docs | `docs`, `openapi.json` | outside production by default |
 
 ---
@@ -230,6 +245,7 @@ Direction A "Pétrole et corail". Tokens are generated: edit `scripts/design/pal
 * Campaigns <-> Recruitment/Logistics: `campaigns/providers.ts` still returns **sample** promoter rates (`PROMOTER_RATES_IS_SAMPLE`) and logistics catalogue (`LOGISTICS_IS_SAMPLE`); real modules exist but are not wired yet. `emna-integrations.ts` declares the interfaces (owner asked to be consulted).
 * Two parallel store concepts: `Store` (hypermarket, Module 1, `/api/stores/mine`, layouts) vs `CatalogStore` (PM map catalog, Module 4, `/api/stores`). Not linked yet. `marketplace.ts` flags `HYPERMARKET_WALLETS_ARE_SAMPLE = true` (a test wallet signs for hypermarkets).
 * Logistics: references `refs.bookingId/storeId/standId/campaignId` are empty placeholders; equipment costs are meant to become `CampaignExpense`.
+* **M6** reads only `Campaign` and the accepted `CampaignSpace` (via `engagement/adapters.ts`, plus `syncSpaces`). It deliberately ignores `Store`/`CatalogStore` and `TeamAssignment`. Nothing in other modules calls Module 6.
 * Recruitment <-> Teams: accepting an application / hiring emits events on `events/bus.ts`; evaluations feed career level and reliability.
 
 ---
@@ -240,7 +256,7 @@ Direction A "Pétrole et corail". Tokens are generated: edit `scripts/design/pal
 cp .env.example .env            # set JWT_SECRET (>=32 chars), SEED_ADMIN_*
 docker compose up -d mongo      # Mongo on localhost:27018
 npm install                     # npm 11 required
-npm run seed                    # first ADMIN; also seed:skills, seed:team, seed:logistics, seed:hypermarket
+npm run seed                    # first ADMIN; also seed:skills, seed:team, seed:logistics, seed:hypermarket, seed:engagement (Délice demo, synthetic)
 npm run dev                     # PORT from .env (3000); dev:phone = 3001 for phone testing
 npm test                        # unit, no DB (includes route-guard and copy/design checks)
 npm run test:e2e                # needs Mongo, DB name must end in _test; DELETES users/sessions there
@@ -250,7 +266,7 @@ npm run tokens | check:contrast | icons
 docker compose up -d --build    # prod-like; COOKIE_SECURE=false to use over http://localhost
 ```
 
-Env highlights (all optional unless noted): `JWT_SECRET` and `MONGODB_URI` required; `GROQ_API_KEY`, `GEMINI_API_KEY`, `BOOKING_CONTRACT_ADDRESS`+`SEPOLIA_RPC_URL`+`CONTRACT_OWNER_PRIVATE_KEY`, `BLOB_READ_WRITE_TOKEN`, `GOOGLE_MAPS_API_KEY`/`CESIUM_ION_TOKEN`, `OSRM_URL`, `TRUST_PROXY`, `APP_ORIGIN`, `DEV_ALLOWED_ORIGINS`, `ENABLE_SWAGGER`.
+Env highlights (all optional unless noted): `JWT_SECRET` and `MONGODB_URI` required; `GROQ_API_KEY` (+ `ENGAGEMENT_AI_MODEL`, `ENGAGEMENT_LINK_SECRET` for M6), `GEMINI_API_KEY`, `BOOKING_CONTRACT_ADDRESS`+`SEPOLIA_RPC_URL`+`CONTRACT_OWNER_PRIVATE_KEY`, `BLOB_READ_WRITE_TOKEN`, `GOOGLE_MAPS_API_KEY`/`CESIUM_ION_TOKEN`, `OSRM_URL`, `TRUST_PROXY`, `APP_ORIGIN`, `DEV_ALLOWED_ORIGINS`, `ENABLE_SWAGGER`.
 
 ## 11. Tests (`test/` and colocated `*.test.ts`)
 
@@ -264,6 +280,7 @@ Env highlights (all optional unless noted): `JWT_SECRET` and `MONGODB_URI` requi
 * Dates for assignments, bookings and campaigns are **whole UTC days** ("YYYY-MM-DD" <-> UTC midnight); use `lib/teams/days.ts` helpers. Money in campaigns is TND floats summed in millimes (`sumTnd`); logistics costs are `*Cents`.
 * Campaign status is derived, not stored. Contract and invoice documents snapshot stand/store info at creation.
 * Offline-capable writes must be idempotent (`batchId`, `pickBatches`).
+* **M6**: published surveys are immutable; coupon codes are derived (not stored), so rotating `ENGAGEMENT_LINK_SECRET`/`JWT_SECRET` kills every link and coupon; redemption is a coupon event, never a sale.
 * Model file naming trap: `CatalogStore.ts` exports `Store`/`StoreDoc`, colliding by name with `Store.ts`.
 * `Dockerfile` bundles `seed.mjs` for the container; `npm start` copies `public` and `.next/static` into `.next/standalone` first.
 * `.mcp.json` configures shadcn, 21st.dev and Stitch MCP servers (design tooling only).

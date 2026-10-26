@@ -28,7 +28,7 @@ export default async function Page() {
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
       <PageHeader className="mb-0" title={t("listTitle")} lead={brand ? t("listLead") : t("listLeadField")} action={New} />
-      {rows.length === 0 ? <Empty icon={CalendarClock} title={t("empty.title")} text={brand ? t("empty.text") : t("empty.textField")} action={New} /> : (
+      {rows.length === 0 ? <Empty icon={<CalendarClock />} title={t("empty.title")} text={brand ? t("empty.text") : t("empty.textField")} action={New} /> : (
         <ul className="grid gap-3 md:grid-cols-2">
           {rows.map((s) => (
             <li key={s.id} className="grid">

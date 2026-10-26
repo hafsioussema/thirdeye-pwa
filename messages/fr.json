@@ -2583,7 +2583,7 @@
       "another": "Valider un autre coupon",
       "done": "Coupon utilisé",
       "doneAgain": "Ce coupon était déjà validé par cette confirmation",
-      "doneDetail": "{title} : {amount} TND de réduction à appliquer."
+      "doneDetail": "Appliquez {amount} TND de réduction à la caisse. Offre : {title}."
     },
     "public": {
       "invalid": "Certaines réponses sont invalides. Vérifiez le formulaire.",

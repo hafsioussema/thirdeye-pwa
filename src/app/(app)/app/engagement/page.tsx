@@ -28,7 +28,7 @@ export default async function Page() {
       <div className="mx-auto grid w-full max-w-6xl gap-6">
         <PageHeader className="mb-0" title={t("field.title")} lead={t("field.lead")} />
         {mine.length === 0 ? (
-          <Empty icon={MessageSquareHeart} title={t("field.empty.title")} text={t("field.empty.text")} />
+          <Empty icon={<MessageSquareHeart />} title={t("field.empty.title")} text={t("field.empty.text")} />
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {mine.map((s) => (
@@ -66,7 +66,7 @@ export default async function Page() {
       <section aria-labelledby="live" className="grid gap-3">
         <h2 id="live" className="text-lg font-semibold">{t("overview.live", { n: live.length })}</h2>
         {sessions.length === 0 ? (
-          <Empty icon={Gift} title={t("overview.empty.title")} text={t("overview.empty.text")} action={<Button asChild variant="pop"><Link href="/app/engagement/enquetes/nouvelle">{t("overview.empty.cta")}</Link></Button>} />
+          <Empty icon={<Gift />} title={t("overview.empty.title")} text={t("overview.empty.text")} action={<Button asChild variant="pop"><Link href="/app/engagement/enquetes/nouvelle">{t("overview.empty.cta")}</Link></Button>} />
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {sessions.slice(0, 6).map((s) => (

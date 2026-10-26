@@ -35,7 +35,7 @@ export function SessionForm({ session, campaigns, surveys, offers }: { session: 
   const [standsFor, setStandsFor] = React.useState<{ campaignId: string; list: StandOpt[] } | null>(null);
   const stands = standsFor?.campaignId === campaignId ? standsFor.list : null;
   const [spaceId, setSpaceId] = React.useState(session?.campaignSpaceId ?? "");
-  const [surveyId, setSurveyId] = React.useState(session?.survey?.id ?? "");
+  const [surveyId, setSurveyId] = React.useState(session?.survey?.id ?? surveys.find((s) => !s.campaignId || s.campaignId === (campaigns[0]?.id ?? ""))?.id ?? "");
   const [offerId, setOfferId] = React.useState(session?.incentive?.id ?? "");
   const [name, setName] = React.useState(session?.name ?? "");
   const [email, setEmail] = React.useState(session?.promoter?.email ?? "");

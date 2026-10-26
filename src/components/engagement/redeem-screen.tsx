@@ -97,7 +97,7 @@ export function RedeemScreen() {
           <form onSubmit={(e) => { e.preventDefault(); void look(input); }} className="grid gap-3">
             <Field id="rd-code" label={t("code")} hint={t("codeHint")} value={input} onChange={(e) => setInput(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} className="font-mono" />
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" variant="pop" disabled={busy !== null || !input.trim()} aria-busy={busy === "preview"}><ScanLine />{busy === "preview" ? t("checking") : t("check")}</Button>
+              <Button type="submit" variant={preview ? "outline" : "pop"} disabled={busy !== null || !input.trim()} aria-busy={busy === "preview"}><ScanLine />{busy === "preview" ? t("checking") : t("check")}</Button>
               {camera === "on" ? <Button type="button" variant="outline" onClick={stop}><CameraOff />{t("cameraOff")}</Button> : <Button type="button" variant="outline" onClick={startCamera}><Camera />{t("cameraOn")}</Button>}
             </div>
           </form>

@@ -10,7 +10,7 @@ import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/client/api";
 import { LIMITS, QUESTION_TYPES, RATING_MAX, type QuestionType, type SurveyLocale, SURVEY_LOCALES } from "@/lib/engagement/constants";
-import { type Question, questionSchema, surveyIssues } from "@/lib/engagement/survey-schema";
+import { type Question, surveyIssues } from "@/lib/engagement/survey-schema";
 import type { SurveyView } from "@/lib/engagement/surveys";
 import { SurveyForm } from "./survey-form";
 import { ErrorText, StatusBadge, useApiError } from "./ui";
@@ -18,14 +18,14 @@ import { ErrorText, StatusBadge, useApiError } from "./ui";
 const selectClass = "min-h-12 w-full rounded-sm border border-input bg-card px-3 text-base";
 const uid = (prefix: string) => `${prefix}_${Math.random().toString(36).slice(2, 8)}`;
 
-const blank = (type: QuestionType): Question =>
-  questionSchema.parse({
-    id: uid("q"),
-    type,
-    prompt: "",
-    required: false,
-    options: type === "single" || type === "multiple" ? [{ id: uid("o"), label: "" }, { id: uid("o"), label: "" }] : [],
-  });
+/** A new, empty question (the prompt is filled in by the user; publishing refuses an empty one). */
+const blank = (type: QuestionType): Question => ({
+  id: uid("q"),
+  type,
+  prompt: "",
+  required: false,
+  options: type === "single" || type === "multiple" ? [{ id: uid("o"), label: "" }, { id: uid("o"), label: "" }] : [],
+});
 
 type Campaign = { id: string; name: string };
 
