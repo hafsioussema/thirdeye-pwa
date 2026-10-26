@@ -37,6 +37,10 @@ function load() {
     groqApiKey: process.env.GROQ_API_KEY || undefined,
     // A Groq model that supports structured outputs (json_schema).
     groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+    // Module 6 (Engagement client): model for the AI analyst (Groq, same GROQ_API_KEY). Must support tool calling.
+    engagementAiModel: process.env.ENGAGEMENT_AI_MODEL || process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
+    // Secret that signs participation links and derives coupon codes. Defaults to JWT_SECRET; set it to rotate one without the other.
+    engagementSecret: process.env.ENGAGEMENT_LINK_SECRET || jwtSecret,
     // Optional: booking contracts on Sepolia (blockchain/). All three are needed, else contract generation is hidden.
     // The owner key is the account that deployed BookingContract: the app registers contracts and relays signatures with it.
     bookingContractAddress: process.env.BOOKING_CONTRACT_ADDRESS || undefined,

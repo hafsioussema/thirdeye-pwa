@@ -77,6 +77,7 @@ import * as profilesMe from '@/app/api/profiles/me/route';
 import * as profilesById from '@/app/api/profiles/[id]/route';
 import * as profilesShare from '@/app/api/profiles/me/share/route';
 import * as profilesExtractCv from '@/app/api/profiles/extract-cv/route';
+import { engagementRoutes } from '@/lib/engagement/registry';
 import * as cv from '@/app/api/cv/[token]/route';
 import * as offers from '@/app/api/offers/route';
 import * as offerById from '@/app/api/offers/[id]/route';
@@ -236,4 +237,5 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/reception/[token]/confirm', module: logisticsReceptionConfirm },
   { path: '/api/logistics/driver/[token]/path', module: logisticsDriverPath },
   { path: '/api/logistics/tours/[id]/path', module: logisticsTourPath },
+  ...engagementRoutes,
 ];
