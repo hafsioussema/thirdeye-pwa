@@ -221,30 +221,42 @@ describe('AI analyst: tool scope', () => {
     const ctx = ctxFor(w, [s]);
     const tools = buildTools(ctx);
     const fb = await exec(tools, 'get_feedback_sample', { sessionId: s, limit: 20 });
-    expect(fb.untrustedCustomerComments).toHaveLength(20);
-    expect(JSON.stringify(fb).length).toBeLessThanOrEqual(6000);
+    // the result is cut to the small per-tool budget (the free provider plan allows few tokens a minute) and says so
+    expect(fb.untrustedCustomerComments.length).toBeGreaterThan(0);
+    expect(fb.untrustedCustomerComments.length).toBeLessThan(20);
+    expect(fb.truncated).toBe(true);
+    expect(JSON.stringify(fb).length).toBeLessThanOrEqual(3000);
     expect(fb.untrustedCustomerComments.every((c: { text: string }) => c.text.length <= 240)).toBe(true);
     const offerBefore = JSON.stringify(await EngagementIncentive.findById(w.offer.id).lean());
     const surveyBefore = JSON.stringify(await EngagementSurvey.findById(w.survey.id).lean());
-    const save = (i: number) => exec(tools, 'save_recommendation_draft', { kind: 'note', title: `Idée numéro ${i}`, rationale: 'Parce que les chiffres le suggèrent.', evidence: [] });
+    const save = (i: number) => exec(tools, 'save_recommendation_draft', { kind: 'note', title: `Idée numéro ${i}`, rationale: 'Parce que les chiffres le suggèrent.' });
     const outcomes = [];
     for (let i = 0; i < 7; i++) outcomes.push(await save(i));
     expect(outcomes.filter((o) => o.saved)).toHaveLength(5);
     expect(outcomes.at(-1)).toMatchObject({ error: 'LIMIT_REACHED' });
-    expect(await exec(buildTools(ctxFor(w, [s])), 'save_recommendation_draft', { kind: 'survey_question', title: 'Ajouter une question', rationale: 'Pour mieux comprendre.', surveyId: hex(), question: { id: 'newq', type: 'text', prompt: 'Pourquoi ?' } })).toMatchObject({ error: 'SURVEY_NOT_FOUND' });
+    const fresh = buildTools(ctxFor(w, [s]));
+    const q = { kind: 'survey_question', title: 'Ajouter une question', rationale: 'Pour mieux comprendre.' };
+    // the model names a session; one outside the question, or none, is refused (it never has to know a survey id)
+    expect(await exec(fresh, 'save_recommendation_draft', { ...q, sessionId: hex(), question: { type: 'text', prompt: 'Pourquoi ?' } })).toMatchObject({ error: 'SESSION_REQUIRED' });
+    expect(await exec(fresh, 'save_recommendation_draft', { ...q, question: { type: 'text', prompt: 'Pourquoi ?' } })).toMatchObject({ error: 'SESSION_REQUIRED' });
+    expect(await exec(fresh, 'save_recommendation_draft', { ...q, sessionId: s, question: { type: 'single', prompt: 'Un seul choix ?', options: ['Oui'] } })).toMatchObject({ error: 'QUESTION_INVALID' });
+    expect(await exec(fresh, 'save_recommendation_draft', { ...q, sessionId: s, question: { type: 'single', prompt: 'Recommanderiez-vous ?', options: ['Oui', 'Non'] } })).toMatchObject({ saved: true });
+    const stored = await EngagementProposal.findOne({ kind: 'survey_question' }).lean();
+    expect(String(stored?.surveyId)).toBe(w.survey.id); // resolved from the session, not from the model
+    expect(stored?.question?.options.map((o) => o.label)).toEqual(['Oui', 'Non']);
     expect(JSON.stringify(await EngagementIncentive.findById(w.offer.id).lean())).toBe(offerBefore);
     expect(JSON.stringify(await EngagementSurvey.findById(w.survey.id).lean())).toBe(surveyBefore);
-    expect(await EngagementProposal.countDocuments({ status: 'proposed' })).toBe(5);
+    expect(await EngagementProposal.countDocuments({ status: 'proposed' })).toBe(6); // 5 notes + the one valid question (the limit is per tool context)
   });
 });
 
 describe('AI analyst: approving suggestions', () => {
   async function withProposal(w: World, kind: 'survey_question' | 'incentive_variant') {
     const s = (await liveSession(w)).id;
-    const base = { title: 'Suggestion utile', rationale: 'Les chiffres suggèrent cet essai.', evidence: [] };
+    const base = { title: 'Suggestion utile', rationale: 'Les chiffres suggèrent cet essai.', sessionId: s };
     const input = kind === 'survey_question'
-      ? { kind, ...base, surveyId: w.survey.id, question: { id: 'recommend', type: 'single', prompt: 'Recommanderiez-vous ce produit ?', required: false, options: [{ id: 'yes', label: 'Oui' }, { id: 'no', label: 'Non' }] } }
-      : { kind, ...base, incentiveId: w.offer.id, variant: { discount: 2, maxQuantity: 50, title: 'Variante 2 TND' } };
+      ? { kind, ...base, question: { type: 'single', prompt: 'Recommanderiez-vous ce produit ?', options: ['Oui', 'Non'] } }
+      : { kind, ...base, variant: { discount: 2, maxQuantity: 50, title: 'Variante 2 TND' } };
     const model = scripted([toolStep([{ name: 'save_recommendation_draft', input }]), toolStep([{ name: 'submit_report', input: report([s]) }])]);
     await runAnalyst(principal(w), { question: 'Que tester ensuite ?' }, { model });
     const p = (await w.c.call(proposalsR.GET, 'GET', '/api/engagement/ai/proposals')).body[0];
@@ -260,7 +272,10 @@ describe('AI analyst: approving suggestions', () => {
     expect(ok.body).toMatchObject({ status: 'accepted', createdRef: { kind: 'survey' } });
     const draft = await EngagementSurvey.findById(ok.body.createdRef.id).lean();
     expect(draft).toMatchObject({ status: 'draft', version: 2 });
-    expect(draft?.questions.map((q) => q.id)).toEqual(['overall', 'why_low', 'comment', 'recommend']);
+    expect(draft?.questions.map((q) => q.id).slice(0, 3)).toEqual(['overall', 'why_low', 'comment']);
+    expect(draft?.questions).toHaveLength(4);
+    expect(draft?.questions[3]).toMatchObject({ type: 'single', prompt: 'Recommanderiez-vous ce produit ?', required: false });
+    expect(draft?.questions[3].options.map((o) => o.label)).toEqual(['Oui', 'Non']);
     expect((await EngagementSurvey.findById(w.survey.id).lean())?.questions).toHaveLength(3);
     expect((await w.c.call(approveR.POST, 'POST', '', { params: { id: p.id } })).body.code).toBe('PROPOSAL_DECIDED');
     expect(await EngagementSurvey.countDocuments({ seriesId: draft!.seriesId })).toBe(2);

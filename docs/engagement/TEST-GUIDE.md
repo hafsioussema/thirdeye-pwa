@@ -95,7 +95,7 @@ Open from the coupon card: status "Coupon valable", frozen terms, QR. After rede
 ## 8. AI analyst (same page, "Analyste IA")
 
 - **Without `GROQ_API_KEY`**: the panel says "L'analyste IA n'est pas activé" with how to enable it; everything above still works.
-- **With a key** (`.env`: `GROQ_API_KEY=...`, restart): type or pick a sample question → **Analyser** ("L'analyse peut durer jusqu'à 45 secondes"). Expect a report with *Observé* / *Hypothèse* cards, session names cited, "À tester", limits, a collapsible *Activité de l'analyste (n appels d'outils)* listing `compare_sessions`, `get_feedback_sample`… and the line "Généré par l'IA (modèle)". Asking the identical question again says "Analyse réutilisée"; **Relancer sans réutiliser** forces a new run.
+- **With a key** (`.env`: `GROQ_API_KEY=...`, restart): type or pick a sample question → **Analyser** ("L'analyse peut durer jusqu'à une minute et demie"). Expect a report with *Observé* / *Hypothèse* cards, session names cited, "À tester", limits, a collapsible *Activité de l'analyste (n appels d'outils)* listing `compare_sessions`, `get_feedback_sample`… and the line "Généré par l'IA (modèle)". Asking the identical question again says "Analyse réutilisée"; **Relancer sans réutiliser** forces a new run.
 - *Suggestions à examiner*: **Créer le brouillon** on a "Question à ajouter" creates a new *draft* survey version (open it from the green link); on a "Variante d'offre" a new draft offer. The live survey/offer are untouched. **Écarter** dismisses. Accepting twice → "déjà traitée"; accepting after the survey got a newer published version → "n'est plus d'actualité".
 - Quota/limit: a refused provider call shows "Le quota gratuit du fournisseur est atteint…" and nothing else breaks.
 

@@ -2838,7 +2838,7 @@
       },
       "ask": "Analyser",
       "running": "Analyse en cours",
-      "runningNote": "L'analyse peut durer jusqu'à 45 secondes.",
+      "runningNote": "L'analyse peut durer jusqu'à une minute et demie : la formule gratuite du fournisseur limite le débit.",
       "again": "Relancer sans réutiliser",
       "privacy": "Seuls des chiffres et des commentaires nettoyés sont envoyés.",
       "busy": "Une analyse est déjà en cours. Attendez sa fin.",

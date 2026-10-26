@@ -14,7 +14,7 @@ export function redactComment(s: string, max = 240): string {
 }
 
 /** Compact JSON for a tool result: arrays are cut until it fits, and the model is told what was left out. */
-export function boundJson<T extends Record<string, unknown>>(value: T, maxChars = 6000): T & { truncated?: boolean } {
+export function boundJson<T extends Record<string, unknown>>(value: T, maxChars = 3000): T & { truncated?: boolean } {
   let out: Record<string, unknown> = { ...value };
   if (JSON.stringify(out).length <= maxChars) return out as T;
   out.truncated = true;
