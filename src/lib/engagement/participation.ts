@@ -7,6 +7,7 @@ import { EngagementResponse, type EngagementResponseDoc } from '@/models/Engagem
 import { EngagementSession, type EngagementSessionDoc } from '@/models/EngagementSession';
 import { EngagementSurvey, type EngagementSurveyDoc } from '@/models/EngagementSurvey';
 import type { CouponOutcome } from './constants';
+import { assign, incentiveFor } from './experiments';
 import { isAccepting } from './sessions';
 import { type Question, type RawAnswers, validateAnswers } from './survey-schema';
 import { codeLookup, couponCode, formatCode, looksLikeParticipationToken, normalizeCode, sessionIdOf, verifyParticipationToken } from './tokens';
@@ -43,7 +44,7 @@ export function stateOf(s: EngagementSessionDoc, now = new Date()): Participatio
   return isAccepting(s, now) ? 'open' : 'not_started';
 }
 
-const publicQuestion = (q: Question) => ({
+export const publicQuestion = (q: Question) => ({
   id: q.id,
   type: q.type,
   prompt: q.prompt,
@@ -68,13 +69,16 @@ export interface PublicParticipationView {
 }
 
 /** Only what a participant needs. No company, campaign, store, counters, targets or internal ids. */
-export async function publicView(token: string, now = new Date()): Promise<PublicParticipationView> {
+export async function publicView(token: string, assignmentKey?: string, now = new Date()): Promise<PublicParticipationView> {
   const session = await sessionFromToken(token);
   const state = stateOf(session, now);
   if (state !== 'open') return { state, survey: null, offer: null };
+  // With an A/B experiment the visitor sees their stable variant; the page never says there is an experiment.
+  const variant = assign(session, assignmentKey);
+  const incentiveId = variant ? variant.incentiveId : (session.incentiveId ?? null);
   const [survey, offer] = await Promise.all([
-    EngagementSurvey.findById(session.surveyId).lean(),
-    session.incentiveId ? EngagementIncentive.findById(session.incentiveId).lean() : null,
+    EngagementSurvey.findById(variant?.surveyId ?? session.surveyId).lean(),
+    incentiveId ? EngagementIncentive.findById(incentiveId).lean() : null,
   ]);
   if (!survey) throw NOT_FOUND();
   let available = false;
@@ -165,8 +169,9 @@ export async function settleCoupon(response: EngagementResponseDoc, session: Eng
   };
 
   if (await EngagementCoupon.exists({ responseId: response._id })) return finish('issued');
-  if (!session.incentiveId) return finish('none_no_offer');
-  const offer = await EngagementIncentive.findById(session.incentiveId).lean();
+  const incentiveId = incentiveFor(session, response.variantKey);
+  if (!incentiveId) return finish('none_no_offer');
+  const offer = await EngagementIncentive.findById(incentiveId).lean();
   if (!offerOpen(offer, now)) return finish('none_unavailable');
 
   for (let attempt = 0; attempt < MAX_ISSUE_ATTEMPTS; attempt++) {
@@ -184,6 +189,7 @@ export async function settleCoupon(response: EngagementResponseDoc, session: Eng
         sessionId: response.sessionId,
         responseId: response._id,
         incentiveId: offer!._id,
+        variantKey: response.variantKey ?? null,
         serial,
         lookup: codeLookup(couponCode(String(_id))),
         terms: { title: offer!.title, productLabel: offer!.productLabel, discount: offer!.discount, redemptionInstructions: offer!.redemptionInstructions, termsRevision: offer!.termsRevision },
@@ -204,14 +210,16 @@ export async function settleCoupon(response: EngagementResponseDoc, session: Eng
  * A customer submits. Order matters: an already-stored submission answers first (even after the session closed), then
  * the session must be open, then the answers are checked against the exact version shown.
  */
-export async function submitResponse(token: string, body: { submissionKey: string; answers: RawAnswers }, now = new Date()): Promise<SubmissionResult> {
+export async function submitResponse(token: string, body: { submissionKey: string; assignmentKey?: string; answers: RawAnswers }, now = new Date()): Promise<SubmissionResult> {
   const session = await sessionFromToken(token);
   const existing = await EngagementResponse.findOne({ sessionId: session._id, submissionKey: body.submissionKey }).lean();
   if (existing) return settleCoupon(existing, session, now);
 
   const state = stateOf(session, now);
   if (state !== 'open') throw new HttpError(409, 'This session is not accepting answers', `PARTICIPATION_${state.toUpperCase()}`);
-  const survey: EngagementSurveyDoc | null = await EngagementSurvey.findById(session.surveyId).lean();
+  if (session.experiment && !body.assignmentKey) throw new HttpError(400, 'assignmentKey is required for this session', 'ASSIGNMENT_REQUIRED');
+  const variant = assign(session, body.assignmentKey);
+  const survey: EngagementSurveyDoc | null = await EngagementSurvey.findById(variant?.surveyId ?? session.surveyId).lean();
   if (!survey) throw NOT_FOUND();
 
   const checked = validateAnswers(survey.questions, body.answers);
@@ -230,6 +238,7 @@ export async function submitResponse(token: string, body: { submissionKey: strin
         surveySeriesId: survey.seriesId,
         surveyVersion: survey.version,
         submissionKey: body.submissionKey,
+        variantKey: variant?.key ?? null,
         answers: checked.answers,
         rating,
         couponOutcome: 'pending',

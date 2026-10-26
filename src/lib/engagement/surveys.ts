@@ -191,7 +191,7 @@ export async function duplicateSurvey(user: Principal, id: string) {
 export async function archiveSurvey(user: Principal, id: string) {
   const s = await findOwnSurvey(user, id);
   if (s.status !== 'published') throw new HttpError(409, 'Only a published version can be archived', 'SURVEY_NOT_PUBLISHED');
-  const inUse = await EngagementSession.countDocuments({ $and: [{ surveyId: s._id, status: { $in: LIVE_SESSION_STATES } }, companyScope(user)] });
+  const inUse = await EngagementSession.countDocuments({ $and: [{ $or: [{ surveyId: s._id }, { 'experiment.surveyId': s._id }], status: { $in: LIVE_SESSION_STATES } }, companyScope(user)] });
   if (inUse > 0) throw new HttpError(409, 'A session that is not finished still uses this version', 'SURVEY_IN_USE');
   const row = await EngagementSurvey.findOneAndUpdate(
     { $and: [{ _id: id, status: 'published' }, companyScope(user)] },

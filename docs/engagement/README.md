@@ -103,6 +103,28 @@ Computed on the server from stored rows (`analytics.ts`), always with counts. A 
 * **Cannot:** publish surveys, change active offers, redeem coupons, message anyone, change budgets, touch other modules.
 * **Suggestions → drafts:** `POST /ai/proposals/[id]/approve` is a separate authenticated action. It re-reads the target (stale if the survey has a newer published version, or the offer is archived or gone), claims the decision once (double clicks make one draft) and only ever creates a **draft**: a new survey version with the question appended, or a *new* draft offer. The original is untouched.
 
+## A/B experiments
+
+One session, two variants. **A is always the session's own survey and offer; B is an explicit alternative** (another published survey version and/or another offer of the same campaign), stored on the session (`experiment`) and editable in draft only. B must differ from A and both surveys must carry the satisfaction rating question, otherwise they are not comparable (409 `EXPERIMENT_NO_DIFFERENCE` / `EXPERIMENT_NOT_COMPARABLE`).
+
+* **Stable assignment:** `variantIndex(sessionId, assignmentKey)` is an HMAC of the session id and a random UUID the customer's browser keeps (`localStorage`, not an identifier of a person). Same key, same variant on every visit; about half of the keys land on each. The public page never mentions a test.
+* Each response stores `variantKey` and the survey version of **its own** variant; each coupon stores `variantKey` and the terms of the offer its variant carried.
+* **Results** (`GET /api/engagement/sessions/[id]/experiment`, shown on the session page): per variant, responses, coupons issued/redeemed, the cohort redemption rate with its counts, average rating with its count, then B minus A in percentage points and rating points, only when both sides have data. **No significance test is computed or claimed**; under 30 responses in a variant the screen says to read it as a hint.
+* The promoter briefing does not state an offer when a test runs (the offer differs per customer).
+
+## Offline-assisted capture
+
+For a promoter who types a customer's answers on their own device at a stand with poor network (`/app/engagement/seances/[id]/saisie`, `operate` grant or the brand).
+
+* The device stores the pinned survey version(s) (`GET …/capture`) and the entries in **IndexedDB** (`lib/client/idb.ts`, keys `engagement.capture.*`), scoped to the signed-in account; another account's data is dropped when seen. The pure queue logic is `lib/engagement/capture-store.ts`.
+* Pending entries are shown with a counter and a connection pill; they upload on reconnect (`online` event), on page open and on "Envoyer maintenant", in batches of 50, oldest first.
+* **Idempotent:** each entry has a device-made `entryId`, used as the response's `submissionKey`; a retried or lost-ack upload answers `duplicate`, never a second response.
+* **Version preserved:** each entry carries the survey version that was on screen; the server accepts it only if it is a version the session pins (`VERSION_MISMATCH` otherwise) and validates the answers against it. With an A/B test the device picks a variant per entry and sends it.
+* The server checks the capture time against the session dates (± 10 minutes) and that it is not in the future (`OUTSIDE_WINDOW`), and that the session is live, paused or closed (an entry typed during the session may be uploaded after it closed). Each entry gets its own verdict (`saved`, `duplicate`, `rejected` + reason); a rejected one stays on the device for the person to discard.
+* **No coupon is ever promised, issued or redeemed offline.** Assisted entries are feedback only (`couponOutcome: none_assisted`, `source: assisted`). A coupon is handed to the customer themselves, online, through the QR; so nothing can expire or run out between the typing and the sync, and the screen says so.
+* Privacy: entries hold no personal data. **Logout:** the capture screen wipes the device's entries when it sees the logout request, when another account opens it, or on "Effacer les saisies"; `clearEngagementCaptureData()` (components/engagement/capture-storage.ts) wipes everything, but the shared app-shell logout (another module's file) does not call it yet. Logging out from any other page therefore leaves the account-scoped entries on the device until the same device opens the capture screen again.
+* Limit: the page must have been opened online once. A cold load offline needs the service worker (`public/sw.js`, not part of this module) to cache it; typing, keeping and syncing entries on an already open page works offline.
+
 ## Seeds (demo data)
 
 `npm run seed:engagement [-- brand@example.com]` creates the clearly labelled **Délice (démonstration)** scenario: two supermarkets (Tunis ≈ 70 % redemption, Ariana ≈ 30 %), a published survey, a 1 TND offer (200 coupons), two live sessions and ~100 invented answers/coupons, all flagged `isDemo`. It only adds records for that brand, stops if the demo already exists, refuses `NODE_ENV=production` and non-local databases (`--allow-remote` to override), and creates demo staff accounts with `SEED_ENGAGEMENT_PASSWORD` (or prints a random one).
@@ -110,14 +132,13 @@ Computed on the server from stored rows (`analytics.ts`), always with counts. A 
 ## Tests
 
 * Unit (no DB): `src/lib/engagement/*.test.ts`, `src/components/engagement/messages.test.ts` (every message key used by the screens exists in `fr.json`, and in `en.json` for the screens project managers open).
-* E2E (real Mongo, `npm run test:e2e`): `test/engagement.e2e.test.ts` (roles, isolation, surveys, offers, sessions, grants, public flow, issuance concurrency and recovery, redemption concurrency, analytics, exports) and `test/engagement-ai.e2e.test.ts` (mock model: tool use, scope, limits, failures, cache, approvals). No paid AI call is ever made.
+* E2E (real Mongo, `npm run test:e2e`): `test/engagement.e2e.test.ts` (roles, isolation, surveys, offers, sessions, grants, public flow, issuance concurrency and recovery, redemption concurrency, analytics, exports) `test/engagement-ai.e2e.test.ts` (mock model: tool use, scope, limits, failures, cache, approvals), `test/engagement-experiment.e2e.test.ts` (A/B setup, stable assignment, per-variant coupons and results) and `test/engagement-assisted.e2e.test.ts` + `test/engagement-capture.e2e.test.ts` (assisted upload rules, and the device queue logic driven against the real route). No paid AI call is ever made.
 * No automated browser test for this module (dropped on request). The screens were checked by hand against the dev server; the whole workflow is also covered through the route handlers in the e2e tests above.
 
 ## Completed / deferred
 
-Completed: surveys (versioned), offers, sessions, access grants, public participation, coupons, redemption, analytics, CSV/PDF exports, review flags, AI analyst with approvals, seed, English operator screens.
+Completed: surveys (versioned), offers, sessions, access grants, public participation, coupons, redemption, analytics, CSV/PDF exports, review flags, AI analyst with approvals, seed, English operator screens, **A/B experiments**, **offline-assisted survey capture**.
 
 Deferred, not implemented:
-* **A/B experiments** (stable variant assignment).
-* **Offline-assisted survey capture** (IndexedDB queue, idempotent sync). Customers need a connection to answer today.
+* Offline for the *customer's own* answers (a customer needs a connection to answer and to receive a coupon, by design).
 * Retention/purge policy; push or e-mail notifications; a cashier role beyond explicit grants; checkout integration (so no sales metrics); a hard request-size cap before parsing; Arabic as an app interface language (survey *content* may be Arabic).

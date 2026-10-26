@@ -1,5 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { COUPON_OUTCOMES, type CouponOutcome } from '@/lib/engagement/constants';
+import { COUPON_OUTCOMES, type CouponOutcome, RESPONSE_SOURCES, type ResponseSource, VARIANT_KEYS, type VariantKey } from '@/lib/engagement/constants';
 import type { Answer } from '@/lib/engagement/survey-schema';
 
 /**
@@ -19,6 +19,11 @@ export interface EngagementResponseDoc {
   /** Cached overall_rating (1-5) when the survey has one and it was answered. */
   rating?: number | null;
   couponOutcome: CouponOutcome;
+  /** A/B experiment variant this respondent was shown (null when the session has no experiment). */
+  variantKey?: VariantKey | null;
+  /** `assisted` = typed by a promoter on the customer's behalf (possibly offline, then synced). */
+  source?: ResponseSource;
+  assistedBy?: Types.ObjectId | null;
   submittedAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -36,6 +41,9 @@ const schema = new Schema<EngagementResponseDoc>(
     answers: { type: Schema.Types.Mixed, default: () => [] },
     rating: { type: Number, default: null },
     couponOutcome: { type: String, enum: COUPON_OUTCOMES, default: 'pending' },
+    variantKey: { type: String, enum: [...VARIANT_KEYS, null], default: null },
+    source: { type: String, enum: RESPONSE_SOURCES, default: 'public' },
+    assistedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     submittedAt: { type: Date, required: true },
   },
   { timestamps: true },

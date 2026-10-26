@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 // translator variables and the keys they use, and checks the French catalogue (and the English one for the screens a
 // project manager can open) has them.
 const ROOTS = ['src/components/engagement', 'src/app/(app)/app/engagement', 'src/app/participer', 'src/app/coupon'];
-const OPERATOR_FILES = ['session-panels.tsx', 'redeem-screen.tsx', 'engagement-nav.tsx', 'ui.tsx'];
+const OPERATOR_FILES = ['session-panels.tsx', 'redeem-screen.tsx', 'engagement-nav.tsx', 'ui.tsx', 'capture-app.tsx'];
 
 type Tree = { [k: string]: string | Tree };
 const fr = JSON.parse(readFileSync('messages/fr.json', 'utf8')) as Tree;

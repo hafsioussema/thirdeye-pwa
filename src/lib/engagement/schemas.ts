@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { dinars } from '../campaigns/schemas';
 import { isRealDay } from '../teams/days';
-import { ACCESS_PERMISSIONS, INCENTIVE_STATUSES, LIMITS, SESSION_STATUSES, SURVEY_LOCALES, SURVEY_STATUSES } from './constants';
+import { ACCESS_PERMISSIONS, INCENTIVE_STATUSES, LIMITS, SESSION_STATUSES, SURVEY_LOCALES, SURVEY_STATUSES, VARIANT_KEYS } from './constants';
 import { questionSchema } from './survey-schema';
 
 export { idParams } from '../users/schemas';
@@ -58,6 +58,15 @@ export const INCENTIVE_ACTIONS = ['activate', 'suspend', 'archive'] as const;
 export const incentiveActionBody = z.strictObject({ action: z.enum(INCENTIVE_ACTIONS) });
 export const listIncentivesQuery = z.strictObject({ status: z.enum(INCENTIVE_STATUSES).optional(), campaignId: objectId.optional() });
 
+// ---- A/B experiment (variant B of a session; variant A is the session's own survey and offer) ----
+export const experimentInput = z.strictObject({
+  name: z.string().trim().min(2).max(80),
+  labelA: z.string().trim().min(1).max(40).default('A'),
+  labelB: z.string().trim().min(1).max(40).default('B'),
+  surveyId: objectId,
+  incentiveId: objectId.nullable().default(null),
+});
+
 // ---- sessions ----
 export const sessionBody = z
   .strictObject({
@@ -71,6 +80,7 @@ export const sessionBody = z
     startsAt: instant,
     endsAt: instant,
     target: z.number().int().min(1).max(LIMITS.sessionTarget),
+    experiment: experimentInput.nullable().default(null),
   })
   .refine((b) => b.endsAt > b.startsAt, { path: ['endsAt'], message: 'must be after startsAt' });
 export const sessionPatch = z.strictObject({
@@ -80,6 +90,7 @@ export const sessionPatch = z.strictObject({
   startsAt: instant.optional(),
   endsAt: instant.optional(),
   target: z.number().int().min(1).max(LIMITS.sessionTarget).optional(),
+  experiment: experimentInput.nullable().optional(),
 });
 export const SESSION_ACTIONS = ['schedule', 'unschedule', 'open', 'pause', 'resume', 'close', 'archive'] as const;
 export const sessionActionBody = z.strictObject({ action: z.enum(SESSION_ACTIONS) });
@@ -95,12 +106,29 @@ export const grantParams = z.strictObject({ id: objectId, grantId: objectId });
 
 // ---- public participation ----
 export const tokenParams = z.strictObject({ token: z.string().min(10).max(80) });
+/** Random per browser and stable across visits: the A/B assignment key. Not an identifier of a person. */
+export const participationQuery = z.strictObject({ k: z.uuid().optional() });
 export const codeParams = z.strictObject({ code: z.string().min(8).max(80) });
 export const submitBody = z.strictObject({
   /** Random per page load (UUID): sending the same one again returns the first result instead of a second response. */
   submissionKey: z.uuid(),
+  /** Needed only when the session runs an A/B experiment. */
+  assignmentKey: z.uuid().optional(),
   answers: z.record(z.string().max(40), z.union([z.number(), z.string().max(LIMITS.textMax * 2), z.array(z.string().max(40)).max(LIMITS.options)])).refine((a) => Object.keys(a).length <= LIMITS.questions, 'too many answers'),
 });
+
+// ---- assisted (offline) capture ----
+const rawAnswers = z.record(z.string().max(40), z.union([z.number(), z.string().max(LIMITS.textMax * 2), z.array(z.string().max(40)).max(LIMITS.options)])).refine((a) => Object.keys(a).length <= LIMITS.questions, 'too many answers');
+export const assistedEntry = z.strictObject({
+  /** Created on the device when the entry is typed: the idempotency key of its upload. */
+  entryId: z.uuid(),
+  /** The survey VERSION that was on screen. */
+  surveyId: objectId,
+  variantKey: z.enum(VARIANT_KEYS).nullable().default(null),
+  capturedAt: instant,
+  answers: rawAnswers,
+});
+export const assistedBody = z.strictObject({ entries: z.array(assistedEntry).min(1).max(LIMITS.assistedBatch) });
 
 // ---- redemption ----
 export const previewBody = z.strictObject({ code: z.string().trim().min(8).max(200) });

@@ -32,10 +32,19 @@ export function ParticipationApp() {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const key = React.useRef<string>("");
+  /** A/B assignment key: random, kept in this browser so the same phone keeps seeing the same variant. Not an identifier of a person. */
+  const assignment = React.useRef<string>("");
 
   React.useEffect(() => {
     key.current = crypto.randomUUID();
-    api<PublicParticipationView>(`/api/engagement/public/participation/${token}`).then((r) => {
+    const storeKey = `engagement.k.${token.slice(0, 24)}`;
+    try {
+      assignment.current = localStorage.getItem(storeKey) ?? "";
+      if (!assignment.current) localStorage.setItem(storeKey, (assignment.current = crypto.randomUUID()));
+    } catch {
+      assignment.current ||= crypto.randomUUID(); // storage blocked: stable for this visit only
+    }
+    api<PublicParticipationView>(`/api/engagement/public/participation/${token}?k=${assignment.current}`).then((r) => {
       try {
         // Back on this page after answering: show the coupon again instead of the form.
         const prev = localStorage.getItem(stored(token));
@@ -49,7 +58,7 @@ export function ParticipationApp() {
 
   async function submit(answers: RawAnswers) {
     setBusy(true); setError(null);
-    const r = await api<SubmissionResult>(`/api/engagement/public/participation/${token}/responses`, { method: "POST", body: { submissionKey: key.current, answers } });
+    const r = await api<SubmissionResult>(`/api/engagement/public/participation/${token}/responses`, { method: "POST", body: { submissionKey: key.current, assignmentKey: assignment.current, answers } });
     setBusy(false);
     if (r.ok) {
       setResult(r.data);

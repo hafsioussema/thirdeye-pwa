@@ -27,6 +27,12 @@ export function verifyParticipationToken(token: string, version: number): boolea
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
+/**
+ * A/B assignment: a stable function of (session, the visitor's random assignment key), so the same phone keeps seeing the
+ * same variant on every visit and roughly half the keys land on each. Index 0 = variant A, 1 = variant B.
+ */
+export const variantIndex = (sessionId: string, assignmentKey: string): 0 | 1 => (mac('variant', `${sessionId}:${assignmentKey}`)[0] & 1) as 0 | 1;
+
 /** Link tokens look like `<24 hex>.<32 base64url>`: anything else is rejected before touching the database. */
 export const looksLikeParticipationToken = (t: string) => /^[a-f\d]{24}\.[\w-]{32}$/i.test(t);
 

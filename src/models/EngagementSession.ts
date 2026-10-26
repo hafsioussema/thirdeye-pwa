@@ -29,6 +29,19 @@ export interface EngagementSessionDoc {
   closedAt?: Date | null;
   /** Part of the public link's signature: rotating it kills the printed QR. */
   linkVersion: number;
+  /**
+   * Optional A/B experiment. Variant A is this session's own survey + offer; this holds variant B. Editable in draft only.
+   * Customers are assigned a variant by a stable hash of (session, their random assignment key).
+   */
+  experiment?: {
+    name: string;
+    labelA: string;
+    labelB: string;
+    surveyId: Types.ObjectId;
+    surveySeriesId: Types.ObjectId;
+    surveyVersion: number;
+    incentiveId?: Types.ObjectId | null;
+  } | null;
   /** Set only by `npm run seed:engagement`: the Délice demonstration data, labelled as such everywhere. */
   isDemo?: boolean;
   createdBy: Types.ObjectId;
@@ -61,6 +74,7 @@ const schema = new Schema<EngagementSessionDoc>(
     openedAt: { type: Date, default: null },
     closedAt: { type: Date, default: null },
     linkVersion: { type: Number, default: 0 },
+    experiment: { type: Schema.Types.Mixed, default: null },
     isDemo: { type: Boolean, default: false },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },

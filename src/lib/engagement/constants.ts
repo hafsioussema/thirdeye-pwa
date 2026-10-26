@@ -13,7 +13,7 @@ export const COUPON_STATUSES = ['issued', 'redeemed'] as const;
 export type CouponStatus = (typeof COUPON_STATUSES)[number];
 
 /** What happened to the coupon of one submission. `pending` only exists between the insert and the issuance. */
-export const COUPON_OUTCOMES = ['pending', 'issued', 'none_no_offer', 'none_exhausted', 'none_unavailable'] as const;
+export const COUPON_OUTCOMES = ['pending', 'issued', 'none_no_offer', 'none_exhausted', 'none_unavailable', 'none_assisted'] as const;
 export type CouponOutcome = (typeof COUPON_OUTCOMES)[number];
 
 /** `operate` = open/pause/close the session, show its QR, see counters. `redeem` = validate coupons of the session. */
@@ -26,7 +26,16 @@ export type QuestionType = (typeof QUESTION_TYPES)[number];
 /** Ratings are always 1 to RATING_MAX, so every rating question of every survey is comparable. */
 export const RATING_MAX = 5;
 
+/** An experiment compares exactly two variants. A is always the session's own survey and offer; B is the alternative. */
+export const VARIANT_KEYS = ['A', 'B'] as const;
+export type VariantKey = (typeof VARIANT_KEYS)[number];
+
+export const RESPONSE_SOURCES = ['public', 'assisted'] as const;
+export type ResponseSource = (typeof RESPONSE_SOURCES)[number];
+
 export const LIMITS = {
+  /** Assisted (offline) entries per sync request. */
+  assistedBatch: 50,
   questions: 20,
   options: 10,
   prompt: 200,

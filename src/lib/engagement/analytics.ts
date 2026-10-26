@@ -254,7 +254,7 @@ export async function listResponses(user: Principal, sessionId: string, q: { lim
     .lean();
   const page = rows.slice(0, q.limit);
   return {
-    items: page.map((r) => ({ id: String(r._id), submittedAt: r.submittedAt.toISOString(), surveyVersion: r.surveyVersion, rating: r.rating ?? null, couponOutcome: r.couponOutcome, answers: r.answers })),
+    items: page.map((r) => ({ id: String(r._id), submittedAt: r.submittedAt.toISOString(), surveyVersion: r.surveyVersion, rating: r.rating ?? null, couponOutcome: r.couponOutcome, source: r.source ?? 'public', variantKey: r.variantKey ?? null, answers: r.answers })),
     next: rows.length > q.limit ? String(page[page.length - 1]._id) : null,
   };
 }

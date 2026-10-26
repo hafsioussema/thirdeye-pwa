@@ -2279,6 +2279,10 @@
       "PROPOSAL_INVALID": "Cette suggestion ne s'applique plus proprement à l'enquête.",
       "ANSWERS_INVALID": "Certaines réponses sont invalides.",
       "COUPON_BUSY": "Service très sollicité. Réessayez.",
+      "EXPERIMENT_NO_DIFFERENCE": "La variante B doit différer de A : une autre version d'enquête ou une autre offre.",
+      "EXPERIMENT_NOT_COMPARABLE": "Les deux enquêtes doivent contenir la question de note de satisfaction pour être comparables.",
+      "ASSIGNMENT_REQUIRED": "Rechargez la page puis réessayez.",
+      "NO_EXPERIMENT": "Cette séance n'a pas d'expérience A/B.",
       "NO_SESSIONS": "Aucune séance ne correspond."
     },
     "nav": {
@@ -2551,8 +2555,69 @@
         "place": "Lieu : {store}, {stand} ({city}).",
         "survey": "Enquête : {title}.",
         "offer": "Offre : {title}, {discount} TND de réduction, produit : {product}.",
-        "noOffer": "Aucune offre : les clients répondent sans recevoir de coupon."
+        "noOffer": "Aucune offre : les clients répondent sans recevoir de coupon.",
+        "abTest": "Plusieurs offres sont testées auprès des clients : n'annoncez aucun montant, chaque client voit la sienne sur sa page."
+      },
+      "capture": {
+        "open": "Saisie assistée"
+      },
+      "ab": {
+        "enable": "Tester deux variantes (A/B)",
+        "lead": "La variante A est l'enquête et l'offre choisies ci-dessus. Chaque client en reçoit une au hasard, la même à chaque visite de son téléphone. Rien ne dit au client qu'il y a un test.",
+        "name": "Nom du test",
+        "labelA": "Nom de la variante A",
+        "labelAHint": "Par exemple « 1 TND ».",
+        "labelB": "Nom de la variante B",
+        "surveyB": "Enquête de la variante B (version publiée)",
+        "choose": "Choisir une enquête",
+        "surveyHint": "Elle doit contenir la question de note de satisfaction, comme l'enquête A, pour que les résultats se comparent.",
+        "offerB": "Offre de la variante B",
+        "same": "La variante B est identique à A : changez l'enquête ou l'offre.",
+        "variantA": "Variante A : {label}",
+        "variantB": "Variante B : {label}"
       }
+    },
+    "experiment": {
+      "title": "Test A/B : {name}",
+      "lead": "{a} contre {b}. Les taux sont toujours donnés avec leurs effectifs.",
+      "loading": "Chargement des résultats",
+      "caption": "Résultats par variante",
+      "cols": {"variant": "Variante", "responses": "Enquêtes", "issued": "Coupons émis", "rate": "Taux d'utilisation", "rating": "Note moyenne"},
+      "version": "enquête v{n}",
+      "of": "{a} sur {b}",
+      "ratingN": "{n} réponses notées",
+      "notAvailable": "Non disponible",
+      "diff": {"rate": "Écart d'utilisation (B moins A)", "points": "points", "rating": "Écart de note (B moins A)", "stars": "point de note"},
+      "small": "Moins de {n} réponses dans au moins une variante : lisez ce résultat comme un indice, pas comme une conclusion.",
+      "noSignificance": "Aucun test de significativité statistique n'est calculé : ne concluez pas qu'une variante « gagne » sur ces seuls chiffres."
+    },
+    "capture": {
+      "title": "Saisie assistée",
+      "lead": "Séance : {name}. Saisissez les réponses d'un client sur cet appareil, même avec une mauvaise connexion.",
+      "online": "En ligne",
+      "offline": "Hors ligne",
+      "pending": "{n} en attente d'envoi",
+      "rejectedCount": "{n} refusée(s)",
+      "syncNow": "Envoyer maintenant",
+      "syncing": "Envoi",
+      "synced": "{n} saisie(s) envoyée(s).",
+      "savedOnline": "Saisie enregistrée sur l'appareil et envoyée.",
+      "savedOffline": "Saisie enregistrée sur l'appareil. Elle sera envoyée au retour du réseau.",
+      "noCoupon": "Une saisie assistée n'émet aucun coupon et n'en promet aucun : un coupon se remet au client lui-même, en ligne, via le QR. Rien ne peut donc expirer ni s'épuiser avant l'envoi.",
+      "offlineNote": "Pas de connexion : vos saisies sont gardées sur cet appareil. Gardez cette page ouverte, ou revenez-y plus tard avec du réseau pour les envoyer.",
+      "outsideDates": "Vous êtes en dehors des dates de la séance : le serveur refusera ces saisies.",
+      "loading": "Chargement",
+      "noDefinition": "L'enquête n'a pas pu être chargée. Ouvrez cette page une fois avec une connexion.",
+      "queue": {"title": "Saisies sur cet appareil", "lead": "Elles restent ici jusqu'à leur envoi réussi. Une saisie refusée reste visible pour que vous décidiez quoi en faire.", "waiting": "En attente d'envoi", "discard": "Supprimer la saisie du {when}", "discardShort": "Supprimer"},
+      "reason": {
+        "SESSION_NOT_ACCEPTING": "Refusée : la séance n'accepte plus de saisies.",
+        "VERSION_MISMATCH": "Refusée : la version de l'enquête ne correspond plus à la séance.",
+        "OUTSIDE_WINDOW": "Refusée : saisie en dehors des dates de la séance.",
+        "ANSWERS_INVALID": "Refusée : réponses invalides pour cette version."
+      },
+      "wipe": "Effacer les saisies de cet appareil",
+      "confirmWipe": "Effacer toutes les saisies de cette séance gardées sur cet appareil, y compris celles pas encore envoyées ?",
+      "privacy": "Les saisies sont gardées sur cet appareil pour votre compte seulement et effacées à la déconnexion depuis cette page. Elles ne contiennent aucune donnée personnelle."
     },
     "redeem": {
       "title": "Valider un coupon",
@@ -2824,7 +2889,8 @@
         "issued": "coupon émis",
         "none_no_offer": "sans offre",
         "none_exhausted": "coupons épuisés",
-        "none_unavailable": "offre indisponible"
+        "none_unavailable": "offre indisponible",
+        "none_assisted": "saisie assistée, sans coupon"
       },
       "more": "Seules les 100 réponses les plus récentes sont affichées. Utilisez l'export CSV pour tout obtenir."
     }

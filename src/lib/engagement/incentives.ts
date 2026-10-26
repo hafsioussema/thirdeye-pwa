@@ -88,7 +88,7 @@ export async function listIncentives(user: Principal, q: { status?: IncentiveSta
 export async function incentiveDetail(user: Principal, id: string) {
   const o = await findOwnIncentive(user, id);
   const s = (await statsFor(user, [o._id])).get(String(o._id)) ?? { issued: 0, redeemed: 0 };
-  const sessions = await EngagementSession.countDocuments({ $and: [{ incentiveId: o._id }, companyScope(user)] });
+  const sessions = await EngagementSession.countDocuments({ $and: [{ $or: [{ incentiveId: o._id }, { 'experiment.incentiveId': o._id }] }, companyScope(user)] });
   return { ...toIncentive(o), stats: { ...s, remaining: Math.max(0, o.maxQuantity - s.issued) } satisfies IncentiveStats, sessions };
 }
 
@@ -183,7 +183,7 @@ export async function changeIncentiveStatus(user: Principal, id: string, action:
 /** Only an offer that was never activated and nothing refers to. */
 export async function deleteIncentive(user: Principal, id: string) {
   const o = await findOwnIncentive(user, id);
-  const used = await EngagementSession.countDocuments({ $and: [{ incentiveId: o._id }, companyScope(user)] });
+  const used = await EngagementSession.countDocuments({ $and: [{ $or: [{ incentiveId: o._id }, { 'experiment.incentiveId': o._id }] }, companyScope(user)] });
   if (o.status !== 'draft' || o.activatedAt || used > 0) throw new HttpError(409, 'Only an unused draft offer can be deleted', 'INCENTIVE_NOT_DELETABLE');
   const res = await EngagementIncentive.deleteOne({ $and: [{ _id: id, status: 'draft', activatedAt: null }, companyScope(user)] });
   if (res.deletedCount === 0) return conflict(user, id, 'Only an unused draft offer can be deleted', 'INCENTIVE_NOT_DELETABLE');

@@ -1,5 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { COUPON_STATUSES, type CouponStatus } from '@/lib/engagement/constants';
+import { COUPON_STATUSES, type CouponStatus, VARIANT_KEYS, type VariantKey } from '@/lib/engagement/constants';
 
 /**
  * One individual entitlement. The credential is NOT stored: it is derived from the id with a server secret
@@ -17,6 +17,8 @@ export interface EngagementCouponDoc {
   responseId: Types.ObjectId;
   incentiveId: Types.ObjectId;
   serial: number;
+  /** A/B variant of the submission this coupon came from. */
+  variantKey?: VariantKey | null;
   /** Keyed lookup of the credential. */
   lookup: string;
   /** What the customer was promised, frozen at issuance. */
@@ -46,6 +48,7 @@ const schema = new Schema<EngagementCouponDoc>(
     responseId: { type: Schema.Types.ObjectId, ref: 'EngagementResponse', required: true },
     incentiveId: { type: Schema.Types.ObjectId, ref: 'EngagementIncentive', required: true },
     serial: { type: Number, required: true, min: 1 },
+    variantKey: { type: String, enum: [...VARIANT_KEYS, null], default: null },
     lookup: { type: String, required: true },
     terms: {
       title: { type: String, required: true },

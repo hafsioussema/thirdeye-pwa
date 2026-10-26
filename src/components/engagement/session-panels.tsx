@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Check, Copy, Pause, Play, RefreshCw, ScanLine, Square, Trash2, UserPlus, X } from "lucide-react";
+import { Archive, Check, ClipboardPen, Copy, Pause, Play, RefreshCw, ScanLine, Square, Trash2, UserPlus, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
@@ -11,6 +11,7 @@ import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import type { GrantView } from "@/lib/engagement/access";
 import type { BriefingView, SessionAction, SessionView } from "@/lib/engagement/sessions";
+import { ExperimentResultsPanel } from "./experiment-results";
 import { QrCode } from "./qr-code";
 import { ErrorText, Section, Stat, StatusBadge, useApiError } from "./ui";
 
@@ -148,7 +149,18 @@ export function OwnerSessionPanel({ session: initial, path: initialPath, grants:
 
       <Section title={ts("countersTitle")} lead={ts("countersLead")}><CounterGrid c={session.counters} target={session.target} /></Section>
 
+      {session.experiment && (
+        <>
+          <dl className="grid gap-2 rounded-lg border border-border bg-card p-4 text-sm sm:grid-cols-2">
+            <div><dt className="text-muted-foreground">{ts("ab.variantA", { label: session.experiment.labelA })}</dt><dd className="font-medium">{session.survey?.title} (v{session.survey?.version}) · {session.incentive?.title ?? ts("noOffer")}</dd></div>
+            <div><dt className="text-muted-foreground">{ts("ab.variantB", { label: session.experiment.labelB })}</dt><dd className="font-medium">{session.experiment.survey?.title} (v{session.experiment.survey?.version}) · {session.experiment.incentive?.title ?? ts("noOffer")}</dd></div>
+          </dl>
+          {session.status !== "draft" && <ExperimentResultsPanel sessionId={session.id} labels={session.experiment} />}
+        </>
+      )}
+
       <div className="flex flex-wrap gap-2">
+        {["scheduled", "live", "paused", "closed"].includes(session.status) && <Button asChild variant="outline"><Link href={`/app/engagement/seances/${session.id}/saisie`}><ClipboardPen />{ts("capture.open")}</Link></Button>}
         <Button asChild variant="outline"><Link href={`/app/engagement/analyse?sessionIds=${session.id}`}>{ts("seeAnalytics")}</Link></Button>
         <Button asChild variant="outline"><Link href={`/app/engagement/seances/${session.id}/reponses`}>{ts("seeResponses")}</Link></Button>
         <Button asChild variant="outline"><Link href="/app/engagement/valider"><ScanLine />{ts("redeem")}</Link></Button>
@@ -218,14 +230,17 @@ export function OperatorSessionPanel({ briefing: initial, path }: { briefing: Br
         {b.surveyTitle && <p>{t("briefing.survey", { title: b.surveyTitle })}</p>}
         {b.offer ? (
           <p>{t("briefing.offer", { title: b.offer.title, discount: f.number(b.offer.discount, { style: "decimal", maximumFractionDigits: 3 }), product: b.offer.productLabel || "-" })}</p>
-        ) : <p>{t("briefing.noOffer")}</p>}
+        ) : <p>{b.abTest ? t("briefing.abTest") : t("briefing.noOffer")}</p>}
         {b.offer?.redemptionInstructions && <p className="text-sm text-muted-foreground">{b.offer.redemptionInstructions}</p>}
       </section>
 
       {canOperate && <Actions id={b.id} status={b.status} allowed={["open", "pause", "resume", "close"]} onDone={(r) => setB((r as { briefing: BriefingView }).briefing)} />}
       <Section title={t("countersTitle")} lead={t("operatorCountersLead")}><CounterGrid c={b.counters} target={b.target} /></Section>
       {canOperate && path && b.status !== "archived" && <ShareBox path={path} id={b.id} canRotate={false} />}
-      {canRedeem && <div><Button asChild variant="pop"><Link href="/app/engagement/valider"><ScanLine />{t("redeem")}</Link></Button></div>}
+      <div className="flex flex-wrap gap-2">
+        {canOperate && b.status !== "draft" && b.status !== "archived" && <Button asChild variant="outline"><Link href={`/app/engagement/seances/${b.id}/saisie`}><ClipboardPen />{t("capture.open")}</Link></Button>}
+        {canRedeem && <Button asChild variant="pop"><Link href="/app/engagement/valider"><ScanLine />{t("redeem")}</Link></Button>}
+      </div>
     </div>
   );
 }

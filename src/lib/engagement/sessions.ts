@@ -14,6 +14,7 @@ import { acceptedStand, ownCampaign } from './adapters';
 import { findEligibleUser, grantPromoter } from './access';
 import { type AccessPermission, LIMITS, type SessionStatus } from './constants';
 import { companyScope, grantedSessionIds, isBrand, NOT_FOUND, oid, sessionFor, validId } from './scope';
+import { buildExperiment, type ExperimentInput } from './experiments';
 import { participationToken } from './tokens';
 
 const DAY = 86_400_000;
@@ -43,6 +44,8 @@ export interface SessionView {
   openedAt: string | null;
   closedAt: string | null;
   counters: SessionCounters;
+  /** A/B experiment: variant A is the session's own survey and offer, this describes variant B. */
+  experiment: { name: string; labelA: string; labelB: string; survey: { id: string; title: string; version: number } | null; incentive: { id: string; title: string } | null } | null;
   createdAt: string;
 }
 
@@ -60,6 +63,8 @@ export interface BriefingView {
   accepting: boolean;
   permissions: AccessPermission[];
   counters: SessionCounters;
+  /** True when the session runs an A/B test: customers may get different offers, so no single offer is shown or promised. */
+  abTest: boolean;
 }
 
 export const isAccepting = (s: Pick<EngagementSessionDoc, 'status' | 'startsAt' | 'endsAt'>, now = new Date()) => s.status === 'live' && s.startsAt <= now && now <= s.endsAt;
@@ -83,8 +88,8 @@ async function toViews(user: Principal, rows: EngagementSessionDoc[]): Promise<S
   const [counters, promoters, surveys, incentives] = await Promise.all([
     countersFor(rows[0]?.companyId, rows.map((r) => r._id)),
     User.find({ _id: { $in: rows.map((r) => r.promoterId) } }).select('name email').lean(),
-    EngagementSurvey.find({ _id: { $in: rows.map((r) => r.surveyId) } }).select('title version status').lean(),
-    EngagementIncentive.find({ _id: { $in: rows.flatMap((r) => (r.incentiveId ? [r.incentiveId] : [])) } }).select('title status').lean(),
+    EngagementSurvey.find({ _id: { $in: rows.flatMap((r) => [r.surveyId, ...(r.experiment ? [r.experiment.surveyId] : [])]) } }).select('title version status').lean(),
+    EngagementIncentive.find({ _id: { $in: rows.flatMap((r) => [...(r.incentiveId ? [r.incentiveId] : []), ...(r.experiment?.incentiveId ? [r.experiment.incentiveId] : [])]) } }).select('title status').lean(),
   ]);
   const p = new Map(promoters.map((u) => [String(u._id), u]));
   const s = new Map(surveys.map((x) => [String(x._id), x]));
@@ -111,6 +116,15 @@ async function toViews(user: Principal, rows: EngagementSessionDoc[]): Promise<S
       openedAt: r.openedAt?.toISOString() ?? null,
       closedAt: r.closedAt?.toISOString() ?? null,
       counters: counters.get(String(r._id))!,
+      experiment: r.experiment
+        ? {
+            name: r.experiment.name,
+            labelA: r.experiment.labelA,
+            labelB: r.experiment.labelB,
+            survey: s.get(String(r.experiment.surveyId)) ? { id: String(r.experiment.surveyId), title: s.get(String(r.experiment.surveyId))!.title, version: s.get(String(r.experiment.surveyId))!.version } : null,
+            incentive: r.experiment.incentiveId && i.get(String(r.experiment.incentiveId)) ? { id: String(r.experiment.incentiveId), title: i.get(String(r.experiment.incentiveId))!.title } : null,
+          }
+        : null,
       createdAt: r.createdAt.toISOString(),
     };
   });
@@ -128,7 +142,8 @@ async function toBriefings(rows: { session: EngagementSessionDoc; permissions: A
   const inc = new Map(incentives.map((x) => [String(x._id), x]));
   const now = new Date();
   return rows.map(({ session: s, permissions }) => {
-    const o = s.incentiveId ? inc.get(String(s.incentiveId)) : undefined;
+    // With an A/B test the offer differs per customer: the briefing must not state one.
+    const o = s.incentiveId && !s.experiment ? inc.get(String(s.incentiveId)) : undefined;
     return {
       id: String(s._id),
       name: s.name,
@@ -142,6 +157,7 @@ async function toBriefings(rows: { session: EngagementSessionDoc; permissions: A
       accepting: isAccepting(s, now),
       permissions,
       counters: counters.get(String(s._id))!,
+      abTest: !!s.experiment,
     };
   });
 }
@@ -210,15 +226,17 @@ async function validateRefs(user: Principal, r: Refs) {
   return { space, survey, incentive };
 }
 
-export async function createSession(user: Principal, b: { name: string; campaignId: string; campaignSpaceId: string; surveyId: string; incentiveId: string | null; promoterEmail: string; startsAt: Date; endsAt: Date; target: number }) {
+export async function createSession(user: Principal, b: { name: string; campaignId: string; campaignSpaceId: string; surveyId: string; incentiveId: string | null; promoterEmail: string; startsAt: Date; endsAt: Date; target: number; experiment?: ExperimentInput | null }) {
   await ownCampaign(user, b.campaignId);
   const { space, survey } = await validateRefs(user, b);
   const promoter = await findEligibleUser(b.promoterEmail, ['operate']);
   if (promoter.role !== Role.SALES_PROMOTER) throw new HttpError(404, 'No eligible account with this e-mail', 'ACCOUNT_NOT_ELIGIBLE');
+  const experiment = b.experiment ? await buildExperiment(user, { campaignId: b.campaignId, surveyId: b.surveyId, incentiveId: b.incentiveId }, b.experiment) : null;
   const doc = await EngagementSession.create({
     companyId: oid(user.id),
     createdBy: oid(user.id),
     campaignId: oid(b.campaignId),
+    experiment,
     name: b.name,
     campaignSpaceId: space.id,
     stand: space.stand,
@@ -238,7 +256,7 @@ export async function createSession(user: Principal, b: { name: string; campaign
 }
 
 /** Draft: everything. Scheduled, live or paused: only name and target. Closed or archived: nothing. */
-export async function updateSession(user: Principal, id: string, b: { name?: string; surveyId?: string; incentiveId?: string | null; startsAt?: Date; endsAt?: Date; target?: number }) {
+export async function updateSession(user: Principal, id: string, b: { name?: string; surveyId?: string; incentiveId?: string | null; startsAt?: Date; endsAt?: Date; target?: number; experiment?: ExperimentInput | null }) {
   const { session: s } = await sessionFor(user, id, 'owner');
   const light = Object.keys(b).every((k) => k === 'name' || k === 'target');
   const editable = s.status === 'draft' || (light && ['scheduled', 'live', 'paused'].includes(s.status));
@@ -256,6 +274,11 @@ export async function updateSession(user: Principal, id: string, b: { name?: str
   if (b.target !== undefined) set.target = b.target;
   if (!light) {
     const { survey } = await validateRefs(user, next);
+    if (b.experiment !== undefined || s.experiment) {
+      // Variant A follows the session's survey and offer, so an existing experiment is checked again against the new ones.
+      const input: ExperimentInput | null = b.experiment !== undefined ? b.experiment : { name: s.experiment!.name, labelA: s.experiment!.labelA, labelB: s.experiment!.labelB, surveyId: String(s.experiment!.surveyId), incentiveId: s.experiment!.incentiveId ? String(s.experiment!.incentiveId) : null };
+      set.experiment = input ? await buildExperiment(user, { campaignId: next.campaignId, surveyId: next.surveyId, incentiveId: next.incentiveId }, input) : null;
+    }
     Object.assign(set, {
       surveyId: survey._id,
       surveySeriesId: survey.seriesId,
@@ -298,6 +321,7 @@ export async function duplicateSession(user: Principal, id: string, b: { startsA
     campaignId: s.campaignId,
     name: `${s.name} (copie)`.slice(0, 100),
     campaignSpaceId: s.campaignSpaceId,
+    experiment: s.experiment ?? null,
     stand: space.stand,
     promoterId: s.promoterId,
     surveyId: survey._id,
@@ -348,12 +372,16 @@ export async function changeSessionStatus(user: Principal, id: string, action: S
   if (action === 'schedule') {
     await validateRefs(user, { campaignId: String(s.campaignId), campaignSpaceId: String(s.campaignSpaceId), surveyId: String(s.surveyId), incentiveId: s.incentiveId ? String(s.incentiveId) : null, startsAt: s.startsAt, endsAt: s.endsAt });
     if (s.endsAt <= now) throw new HttpError(409, 'The session period is already over', 'SESSION_ENDED');
+    if (s.experiment) {
+      await buildExperiment(user, { campaignId: String(s.campaignId), surveyId: String(s.surveyId), incentiveId: s.incentiveId ? String(s.incentiveId) : null }, { name: s.experiment.name, labelA: s.experiment.labelA, labelB: s.experiment.labelB, surveyId: String(s.experiment.surveyId), incentiveId: s.experiment.incentiveId ? String(s.experiment.incentiveId) : null });
+    }
   }
   if (action === 'open' || action === 'resume') {
     if (now < s.startsAt) throw new HttpError(409, 'The session has not started yet', 'SESSION_NOT_STARTED');
     if (now > s.endsAt) throw new HttpError(409, 'The session period is over: close it', 'SESSION_ENDED');
     const survey = await EngagementSurvey.findById(s.surveyId).select('status').lean();
     if (survey?.status !== 'published') throw new HttpError(409, 'The pinned survey version is no longer published', 'SURVEY_NOT_PUBLISHED');
+    if (s.experiment && (await EngagementSurvey.findById(s.experiment.surveyId).select('status').lean())?.status !== 'published') throw new HttpError(409, 'The variant B survey version is no longer published', 'SURVEY_NOT_PUBLISHED');
     if (action === 'open') set.openedAt = now;
   }
   if (action === 'close') set.closedAt = now;
