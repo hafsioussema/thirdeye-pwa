@@ -14,6 +14,22 @@ export async function loadCapture(accountId: string, sessionId: string): Promise
   return state;
 }
 
+/**
+ * For the offline page only: there is no signed-in user to compare with (the server cannot be reached), so it opens what
+ * this device kept. The entries hold no personal data, and uploading them still needs the right account's cookie.
+ */
+export async function loadCaptureAny(sessionId: string): Promise<CaptureState | null> {
+  const stored = await idbGet<CaptureState>(KEY(sessionId));
+  return stored && stored.sessionId === sessionId && Array.isArray(stored.entries) ? stored : null;
+}
+
+/** The sessions this device holds a capture for (the offline page lists them). */
+export async function listCaptures(): Promise<{ sessionId: string; name: string; pending: number; rejected: number }[]> {
+  const index = (await idbGet<string[]>(INDEX)) ?? [];
+  const rows = await Promise.all(index.map((id) => loadCaptureAny(id)));
+  return rows.flatMap((s) => (s?.definition ? [{ sessionId: s.sessionId, name: s.definition.session.name, pending: s.entries.filter((e) => e.status === "pending").length, rejected: s.entries.filter((e) => e.status === "rejected").length }] : []));
+}
+
 export async function saveCapture(state: CaptureState): Promise<void> {
   await idbSet(KEY(state.sessionId), state);
   const index = (await idbGet<string[]>(INDEX)) ?? [];

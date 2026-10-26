@@ -8,6 +8,7 @@ import { EngagementSurvey, type EngagementSurveyDoc } from '@/models/EngagementS
 import { ownCampaign } from './adapters';
 import type { SessionStatus, SurveyLocale, SurveyStatus } from './constants';
 import { companyScope, NOT_FOUND, oid, validId } from './scope';
+import { assertImagesOwned } from './images';
 import { type Question, surveyIssues } from './survey-schema';
 
 /** Sessions in these states still need their pinned survey version to stay available. */
@@ -99,6 +100,7 @@ async function checkCampaign(user: Principal, campaignId: string | null | undefi
 
 export async function createSurvey(user: Principal, b: { title: string; description: string; locale: SurveyLocale; campaignId: string | null; questions: Question[] }) {
   await checkCampaign(user, b.campaignId);
+  await assertImagesOwned(user, b.questions);
   const id = new Types.ObjectId();
   const doc = await EngagementSurvey.create({
     _id: id,
@@ -121,6 +123,7 @@ export async function createSurvey(user: Principal, b: { title: string; descript
 export async function updateSurvey(user: Principal, id: string, b: { title?: string; description?: string; locale?: SurveyLocale; campaignId?: string | null; questions?: Question[] }) {
   await findOwnSurvey(user, id);
   if (b.campaignId !== undefined) await checkCampaign(user, b.campaignId);
+  if (b.questions) await assertImagesOwned(user, b.questions);
   const set: Record<string, unknown> = {};
   for (const k of ['title', 'description', 'locale', 'questions'] as const) if (b[k] !== undefined) set[k] = b[k];
   if (b.campaignId !== undefined) set.campaignId = b.campaignId ? oid(b.campaignId) : null;
@@ -133,6 +136,7 @@ export async function updateSurvey(user: Principal, id: string, b: { title?: str
 export async function publishSurvey(user: Principal, id: string) {
   const s = await findOwnSurvey(user, id);
   if (s.status !== 'draft') throw new HttpError(409, 'Only a draft can be published', 'SURVEY_NOT_DRAFT');
+  await assertImagesOwned(user, s.questions);
   const issues = surveyIssues(s.questions);
   if (issues.length) throw new HttpError(422, `Survey is not publishable: ${issues.map((i) => `${i.path}: ${i.message}`).join('; ')}`, 'SURVEY_INVALID');
   const row = await EngagementSurvey.findOneAndUpdate(

@@ -2394,7 +2394,20 @@
       },
       "save": "Enregistrer le brouillon",
       "publish": "Publier",
-      "fillAll": "Remplissez toutes les questions et les choix pour publier.",
+      "fillAll": "Remplissez toutes les questions, les choix et les descriptions d'images pour publier.",
+      "image": {
+        "title": "Image de la question",
+        "hint": "Facultatif : un produit, un rayon, un emballage. JPEG, PNG ou WebP, réduite automatiquement.",
+        "add": "Ajouter une image",
+        "replace": "Changer l'image",
+        "remove": "Retirer l'image",
+        "uploading": "Envoi de l'image",
+        "badType": "Choisissez une image JPEG, PNG ou WebP.",
+        "tooBig": "Cette image est trop lourde même après réduction. Choisissez-en une plus petite.",
+        "alt": "Description de l'image",
+        "altHint": "Lue par les lecteurs d'écran et affichée si l'image ne charge pas. Obligatoire.",
+        "altRequired": "Décrivez l'image en quelques mots."
+      },
       "revise": "Nouvelle version",
       "duplicate": "Dupliquer",
       "archive": "Archiver"
@@ -2590,6 +2603,19 @@
       "diff": {"rate": "Écart d'utilisation (B moins A)", "points": "points", "rating": "Écart de note (B moins A)", "stars": "point de note"},
       "small": "Moins de {n} réponses dans au moins une variante : lisez ce résultat comme un indice, pas comme une conclusion.",
       "noSignificance": "Aucun test de significativité statistique n'est calculé : ne concluez pas qu'une variante « gagne » sur ces seuls chiffres."
+    },
+    "offlinePage": {
+      "title": "Engagement client hors ligne",
+      "lead": "Pas de connexion : voici ce que ce téléphone a gardé. Vos saisies sont envoyées au retour du réseau.",
+      "loading": "Chargement",
+      "back": "Retour à la liste",
+      "open": "Ouvrir la saisie",
+      "pending": "{n} en attente d'envoi",
+      "rejected": "{n} refusée(s)",
+      "empty": {
+        "title": "Rien de gardé sur ce téléphone",
+        "text": "Ouvrez une séance, puis « Saisie assistée », une première fois avec du réseau : l'enquête est alors gardée sur le téléphone pour fonctionner hors ligne."
+      }
     },
     "capture": {
       "title": "Saisie assistée",

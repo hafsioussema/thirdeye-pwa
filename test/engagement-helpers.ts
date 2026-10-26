@@ -19,6 +19,7 @@ import { CampaignSpace } from '@/models/CampaignSpace';
 import { EngagementAccess } from '@/models/EngagementAccess';
 import { EngagementAiRun } from '@/models/EngagementAiRun';
 import { EngagementCoupon } from '@/models/EngagementCoupon';
+import { EngagementImage } from '@/models/EngagementImage';
 import { EngagementIncentive } from '@/models/EngagementIncentive';
 import { EngagementProposal } from '@/models/EngagementProposal';
 import { EngagementResponse } from '@/models/EngagementResponse';
@@ -29,7 +30,7 @@ import { Session } from '@/models/Session';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
 
-export const MODELS: mongoose.Model<any>[] = [User, Session, RateLimit, Campaign, CampaignSpace, EngagementSurvey, EngagementIncentive, EngagementSession, EngagementAccess, EngagementResponse, EngagementCoupon, EngagementAiRun, EngagementProposal];
+export const MODELS: mongoose.Model<any>[] = [User, Session, RateLimit, Campaign, CampaignSpace, EngagementSurvey, EngagementIncentive, EngagementSession, EngagementAccess, EngagementResponse, EngagementCoupon, EngagementAiRun, EngagementProposal, EngagementImage];
 export const initModels = () => Promise.all(MODELS.map((m) => m.init()));
 export const wipe = () => Promise.all(MODELS.map((m) => m.deleteMany({})));
 

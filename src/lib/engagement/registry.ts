@@ -32,6 +32,8 @@ import * as r29 from '@/app/api/engagement/surveys/[id]/publish/route';
 import * as r30 from '@/app/api/engagement/surveys/[id]/revise/route';
 import * as r31 from '@/app/api/engagement/surveys/[id]/route';
 import * as r32 from '@/app/api/engagement/surveys/route';
+import * as r33 from '@/app/api/engagement/images/route';
+import * as r34 from '@/app/api/engagement/public/images/[key]/route';
 
 export const engagementRoutes = [
   { path: '/api/engagement/ai/proposals/[id]/approve', module: r0 },
@@ -67,4 +69,6 @@ export const engagementRoutes = [
   { path: '/api/engagement/surveys/[id]/revise', module: r30 },
   { path: '/api/engagement/surveys/[id]', module: r31 },
   { path: '/api/engagement/surveys', module: r32 },
+  { path: '/api/engagement/images', module: r33 },
+  { path: '/api/engagement/public/images/[key]', module: r34 },
 ];

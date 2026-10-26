@@ -12,6 +12,7 @@ import { api } from "@/lib/client/api";
 import { LIMITS, QUESTION_TYPES, RATING_MAX, type QuestionType, type SurveyLocale, SURVEY_LOCALES } from "@/lib/engagement/constants";
 import { type Question, surveyIssues } from "@/lib/engagement/survey-schema";
 import type { SurveyView } from "@/lib/engagement/surveys";
+import { QuestionImage } from "./question-image";
 import { SurveyForm } from "./survey-form";
 import { ErrorText, StatusBadge, useApiError } from "./ui";
 
@@ -51,7 +52,7 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
   const [saved, setSaved] = React.useState(false);
 
   const issues = React.useMemo(() => surveyIssues(questions), [questions]);
-  const emptyPrompts = questions.some((q) => !q.prompt.trim() || q.options.some((o) => !o.label.trim()));
+  const emptyPrompts = questions.some((q) => !q.prompt.trim() || q.options.some((o) => !o.label.trim()) || (q.image && !q.image.alt.trim()));
   const update = (i: number, patch: Partial<Question>) => { setSaved(false); setQuestions((qs) => qs.map((q, k) => (k === i ? { ...q, ...patch } : q))); };
   const move = (i: number, d: -1 | 1) => { setSaved(false); setQuestions((qs) => { const n = [...qs]; [n[i], n[i + d]] = [n[i + d], n[i]]; return n; }); };
   const remove = (i: number) => { setSaved(false); setQuestions((qs) => qs.filter((q, k) => k !== i).map((q) => (q.showIf?.questionId === qs[i].id ? { ...q, showIf: undefined } : q))); };
@@ -172,6 +173,7 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
                         </select>
                       </div>
                     </div>
+                    <QuestionImage id={q.id} image={q.image} disabled={locked} onChange={(image) => update(i, { image })} />
 
                     {(q.type === "single" || q.type === "multiple") && (
                       <fieldset className="grid gap-2 border-0 p-0">
@@ -249,7 +251,7 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
           {!locked ? (
             <>
-              <Button variant="outline" onClick={save} disabled={busy !== null || !title.trim()} aria-busy={busy === "save"}><Save />{busy === "save" ? t("common.saving") : tb("save")}</Button>
+              <Button variant="outline" onClick={save} disabled={busy !== null || !title.trim() || questions.some((q) => q.image && !q.image.alt.trim())} aria-busy={busy === "save"}><Save />{busy === "save" ? t("common.saving") : tb("save")}</Button>
               <Button variant="pop" onClick={publish} disabled={busy !== null || !title.trim() || issues.length > 0 || emptyPrompts} aria-busy={busy === "publish"}><Send />{tb("publish")}</Button>
               {saved && <span className="text-sm text-success">{t("common.saved")}</span>}
               {emptyPrompts && <span className="text-sm text-muted-foreground">{tb("fillAll")}</span>}

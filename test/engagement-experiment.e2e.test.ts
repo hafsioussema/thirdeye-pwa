@@ -25,7 +25,7 @@ afterAll(() => mongoose.disconnect());
 beforeEach(wipe);
 
 async function altSurvey(w: World, questions: unknown[] = QUESTIONS) {
-  const s = (await w.c.call(surveysR.POST, 'POST', '/api/engagement/surveys', { body: { title: 'Variante B', questions, campaignId: String(w.campaign._id) } })).body;
+  const s = (await w.c.call(surveysR.POST, 'POST', '/api/engagement/surveys', { body: { title: 'Enquête alternative', questions, campaignId: String(w.campaign._id) } })).body;
   expect((await w.c.call(surveyPublishR.POST, 'POST', '', { params: { id: s.id } })).status).toBe(200);
   return s as { id: string };
 }
@@ -104,7 +104,7 @@ describe('A/B: running it', () => {
       const again = await info(run.token, k);
       expect(again.body).toEqual(first.body);
       expect(first.body.offer.discount).toBe(sessionKey(k) === 0 ? 1 : 2);
-      expect(first.body.survey.title).toBe(sessionKey(k) === 0 ? 'Satisfaction yaourt' : 'Variante B');
+      expect(first.body.survey.title).toBe(sessionKey(k) === 0 ? 'Satisfaction yaourt' : 'Enquête alternative');
     }
     expect(JSON.stringify((await info(run.token, keys[0])).body)).not.toMatch(/experiment|variant|Test prix/i);
     for (const k of keys) expect((await submit(run.token, { overall: 5 }, k)).status).toBe(200);

@@ -24,6 +24,8 @@ export type CaptureState = {
   sessionId: string;
   definition: CaptureDefinition | null;
   entries: CaptureEntry[];
+  /** Question images saved as data URLs while online, so the survey still shows them with no network. Keyed by image key. */
+  images?: Record<string, string>;
 };
 
 export const emptyState = (accountId: string, sessionId: string): CaptureState => ({ accountId, sessionId, definition: null, entries: [] });
@@ -32,7 +34,7 @@ export const emptyState = (accountId: string, sessionId: string): CaptureState =
 export function adopt(stored: unknown, accountId: string, sessionId: string): CaptureState {
   const s = stored as Partial<CaptureState> | undefined | null;
   if (!s || s.accountId !== accountId || s.sessionId !== sessionId || !Array.isArray(s.entries)) return emptyState(accountId, sessionId);
-  return { accountId, sessionId, definition: s.definition ?? null, entries: s.entries };
+  return { accountId, sessionId, definition: s.definition ?? null, entries: s.entries, images: s.images ?? {} };
 }
 
 export const addEntry = (state: CaptureState, entry: Omit<CaptureEntry, 'status'>): CaptureState => ({ ...state, entries: [...state.entries, { ...entry, status: 'pending' }] });

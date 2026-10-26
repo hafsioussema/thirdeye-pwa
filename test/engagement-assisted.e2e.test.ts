@@ -131,7 +131,7 @@ describe('assisted capture: upload', () => {
 
 describe('assisted capture with an A/B experiment', () => {
   async function experimentSession(w: World) {
-    const b = (await w.c.call(surveysR.POST, 'POST', '/api/engagement/surveys', { body: { title: 'Variante B', questions: QUESTIONS, campaignId: String(w.campaign._id) } })).body;
+    const b = (await w.c.call(surveysR.POST, 'POST', '/api/engagement/surveys', { body: { title: 'Enquête alternative', questions: QUESTIONS, campaignId: String(w.campaign._id) } })).body;
     await w.c.call(surveyPublishR.POST, 'POST', '', { params: { id: b.id } });
     const o = (await w.c.call(incentivesR.POST, 'POST', '/api/engagement/incentives', { body: { campaignId: String(w.campaign._id), title: '2 TND', discount: 2, validFrom: dayStr(-1), validTo: dayStr(5), maxQuantity: 10 } })).body;
     await w.c.call(incentiveStatusR.POST, 'POST', '', { params: { id: o.id }, body: { action: 'activate' } });

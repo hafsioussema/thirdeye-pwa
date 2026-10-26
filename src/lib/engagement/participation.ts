@@ -53,6 +53,7 @@ export const publicQuestion = (q: Question) => ({
   ...(q.maxSelect !== undefined && { maxSelect: q.maxSelect }),
   ...(q.maxLength !== undefined && { maxLength: q.maxLength }),
   ...(q.showIf && { showIf: q.showIf }),
+  ...(q.image && { image: q.image }),
 });
 
 const endOfDay = (d: Date) => new Date(d.getTime() + DAY - 1);

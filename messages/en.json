@@ -1996,6 +1996,19 @@
         "variantB": "Variant B: {label}"
       }
     },
+    "offlinePage": {
+      "title": "Customer engagement offline",
+      "lead": "No connection: this is what this phone kept. Your entries are sent when the network is back.",
+      "loading": "Loading",
+      "back": "Back to the list",
+      "open": "Open the capture",
+      "pending": "{n} waiting to be sent",
+      "rejected": "{n} refused",
+      "empty": {
+        "title": "Nothing kept on this phone",
+        "text": "Open a session, then \"Assisted capture\", once with a network: the survey is then kept on the phone to work offline."
+      }
+    },
     "capture": {
       "title": "Assisted capture",
       "lead": "Session: {name}. Type a customer's answers on this device, even with a poor connection.",

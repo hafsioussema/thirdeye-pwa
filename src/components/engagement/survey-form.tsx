@@ -5,7 +5,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { RATING_MAX } from "@/lib/engagement/constants";
-import { type Question, type RawAnswers, visibleQuestionIds } from "@/lib/engagement/survey-schema";
+import { imageUrl, type Question, type RawAnswers, visibleQuestionIds } from "@/lib/engagement/survey-schema";
 import { cn } from "@/lib/utils";
 import { ErrorText } from "./ui";
 
@@ -18,7 +18,7 @@ const choiceClass = "flex min-h-11 cursor-pointer items-center gap-3 rounded-sm 
  * own language and direction; the surrounding interface text comes from the message catalogue. Everything typed is plain
  * text: React escapes it, nothing is ever rendered as HTML.
  */
-export function SurveyForm({ survey, onSubmit, preview = false, busy = false, error }: { survey: FormSurvey; onSubmit?: (answers: RawAnswers) => void; preview?: boolean; busy?: boolean; error?: string | null }) {
+export function SurveyForm({ survey, onSubmit, preview = false, busy = false, error, resolveImage }: { survey: FormSurvey; onSubmit?: (answers: RawAnswers) => void; preview?: boolean; busy?: boolean; error?: string | null; resolveImage?: (key: string) => string | undefined }) {
   const t = useTranslations("Engagement.form");
   const [answers, setAnswers] = React.useState<RawAnswers>({});
   const [missing, setMissing] = React.useState<string[]>([]);
@@ -58,6 +58,13 @@ export function SurveyForm({ survey, onSubmit, preview = false, busy = false, er
               {q.prompt}
               {!q.required && <span className="ms-2 text-sm font-normal text-muted-foreground">{t("optional")}</span>}
             </legend>
+
+            {q.image && (
+              // The picture is a question's own illustration; `alt` is mandatory in the builder. Loaded from our own public route
+              // (or, on the offline capture screen, from the copy saved on the phone).
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={resolveImage?.(q.image.key) ?? imageUrl(q.image.key)} alt={q.image.alt} loading="lazy" decoding="async" className="max-h-72 w-full rounded-md border border-border bg-muted object-contain" />
+            )}
 
             {q.type === "rating" && (
               <div role="radiogroup" aria-label={q.prompt} className="grid grid-cols-5 gap-2">

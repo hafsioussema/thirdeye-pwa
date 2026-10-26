@@ -30,8 +30,9 @@ Menu: after login the left menu (bottom bar on a phone) shows **Engagement clien
 
 1. **Enquêtes → Nouvelle enquête.** Expect an empty builder with one rating question.
 2. Type a *Titre*, fill *Question posée* ("Quelle note donnez-vous ?"), tick **Réponse obligatoire** and **Note de satisfaction (de 1 à 5) utilisée dans l'analyse**.
+2b. **Image on a question:** in the question card click **Ajouter une image** and pick a JPEG, PNG or WebP photo. A thumbnail appears with a **Description de l'image** field (required: leave it empty and **Enregistrer le brouillon** and **Publier** stay disabled, with "Décrivez l'image en quelques mots."). **Changer l'image** replaces it, **Retirer l'image** removes it. A GIF/SVG or non-image file shows "Choisissez une image JPEG, PNG ou WebP."; a huge photo is shrunk automatically.
 3. Click **Texte** (add a question), fill its prompt, tick **Afficher seulement selon une réponse précédente**: three selects appear (question / "est" / "à"); keep "au plus 3".
-4. Click the **Aperçu** tab. Expect the customer form; set the rating to 5 → the conditional text question is hidden; set it to 2 → it appears. The note "Aperçu : rien n'est envoyé." shows and there is no send button.
+4. Click the **Aperçu** tab. Expect the customer form (the picture is shown above its question, with its description as alt text); set the rating to 5 → the conditional text question is hidden; set it to 2 → it appears. The note "Aperçu : rien n'est envoyé." shows and there is no send button.
 5. Back to **Édition**. Empty a prompt → **Publier** stays disabled ("Remplissez toutes les questions…"). Try a condition that points to a later question (move the text question up with the arrow): a red message says a condition must refer to an earlier question.
 6. **Enregistrer le brouillon** → "Enregistré", URL becomes `/enquetes/<id>`, badge *Brouillon*.
 7. **Publier**. Expect badge *Publiée*, the note "Cette version est figée…", inputs disabled, buttons **Nouvelle version / Dupliquer / Archiver**.
@@ -114,7 +115,8 @@ Open from the coupon card: status "Coupon valable", frozen terms, QR. After rede
 
 1. Open the page **online once**: pill "En ligne", text "Une saisie assistée n'émet aucun coupon…", the survey form, "0 en attente d'envoi".
 2. Type a customer's answers → **Envoyer mes réponses**. Online: "Saisie enregistrée sur l'appareil et envoyée." and the queue empties; the session's *Enquêtes envoyées* counter goes up and *Voir les réponses* shows the entry as "saisie assistée, sans coupon". No coupon is created.
-3. Browser DevTools → Network → **Offline** (or airplane mode): pill turns "Hors ligne" with the explanation. Type 3 customers: each says "Saisie enregistrée sur l'appareil…", the counter shows "3 en attente d'envoi" and the *Saisies sur cet appareil* list shows them. Do not reload while offline (a cold load needs the network), but if you reload after going back online before sending, the entries are still there (IndexedDB: DevTools → Application → IndexedDB → `thirdeye` → `kv` → `engagement.capture.<sessionId>`).
+3. Browser DevTools → Network → **Offline** (or airplane mode): pill turns "Hors ligne" with the explanation. Type 3 customers: each says "Saisie enregistrée sur l'appareil…", the counter shows "3 en attente d'envoi" and the *Saisies sur cet appareil* list shows them. The entries survive a reload (IndexedDB: DevTools → Application → IndexedDB → `thirdeye` → `kv` → `engagement.capture.<sessionId>`).
+3b. **Reload while offline** (production build only, see section 13): the page does not turn into a browser error. It becomes "Engagement client hors ligne" and opens the same capture with your pending entries, the survey and its pictures. Navigating to any other `Engagement client` page offline lands on the same offline page (list of sessions kept on this phone, each with "x en attente d'envoi" and **Ouvrir la saisie**).
 4. Switch back online: the entries upload by themselves ("3 saisie(s) envoyée(s).") or press **Envoyer maintenant**; the list empties. Repeating the upload (duplicate it from DevTools → resend) never creates a second answer.
 5. Refusals: close the session then keep typing after its end date + 10 min, or edit an entry's survey id in IndexedDB: the entry stays in the list in red ("Refusée : …") and **Supprimer** removes it.
 6. With an A/B session each entry is shown a random variant (the queue shows A or B) and the answer is stored on that variant.
@@ -133,3 +135,18 @@ npm test                                                   # unit (the one faili
 docker compose up -d mongo && npm run test:e2e             # includes test/engagement*.e2e.test.ts
 npx vitest run --config ./vitest.config.e2e.mts test/engagement-experiment.e2e.test.ts   # one file
 ```
+
+## 13. Testing offline mode properly (production build)
+
+The service worker only exists in a production build (`register-sw.tsx` removes it in dev), so "offline" cannot be tested on `npm run dev` (port 3000).
+
+```bash
+npm run build
+COOKIE_SECURE=false PORT=3002 npm start        # http://localhost:3002
+```
+1. Open `http://localhost:3002`, log in as a brand or promoter. DevTools → Application → **Service workers**: `/sw.js` must say *activated and running*. (If it says *redundant* or errors, that was the install bug fixed in `sw.js`, version `v20`; hard-reload once and, if an old version lingers, click **Unregister** then reload.) Application → **Cache storage** → `thirdeye-shell-v20` must contain `/offline`, `/offline/plans` and `/offline/engagement`.
+2. As promoter/brand open a session → **Saisie assistée** once while online (this saves the survey and its pictures on the phone).
+3. DevTools → Network → **Offline**, then reload the page. Expected: the "Engagement client hors ligne" page with the capture form. Type answers → "Saisie enregistrée sur l'appareil…". Go back online → they upload.
+4. Offline, open any other Engagement page (for example the menu entry): you land on the same offline page; the list shows the session with its pending entries.
+5. Other modules' offline pages use the same worker and now install correctly too: visit `/app/campagnes`, `/app/logistique`, `/app/explorer` while online, go offline and reload: each shows its offline copy.
+6. Automated check of the worker itself: `npx vitest run test/engagement-sw.test.ts` (runs the real `public/sw.js` in a simulated worker; it fails on the old broken file).

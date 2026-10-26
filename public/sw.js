@@ -5,7 +5,7 @@
 // - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
 //   "clear-user-data"), so private data never outlives the session on a shared phone.
 // Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
-const VERSION = "v19";
+const VERSION = "v20";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const PAGES_CACHE = `thirdeye-pages-${VERSION}`;
@@ -18,6 +18,8 @@ const OFFLINE_URL = "/offline";
 const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
 const OFFLINE_CAMPAIGNS = "/offline/campagnes";
+// Module 6 (Engagement client): assisted survey capture keeps working from what the phone saved.
+const OFFLINE_ENGAGEMENT = "/offline/engagement";
 // Pages opened from a link without an account (lot 2/4): one copy each, told the link's token with ?t=.
 const LINK_PAGES = ["/livraison", "/reception"];
 
@@ -38,13 +40,11 @@ self.addEventListener("install", (event) => {
       .open(SHELL_CACHE)
       .then(async (cache) => {
         await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
-        // Never blocks the install: without it, logistics offline falls back to the plain offline page.
-        await cache.add(OFFLINE_PLANS).then(() => precacheLogistics(cache, OFFLINE_PLANS));
-        await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
-        await cache.add(OFFLINE_CAMPAIGNS).then(() => precacheLogistics(cache, OFFLINE_CAMPAIGNS)).catch(() => {});
         await precachePage(cache, OFFLINE_PLANS);
         // Never blocks the install: without them, these pages fall back to the plain offline page.
-        await Promise.all([OFFLINE_LOGISTICS, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
+        // (They used to call a `precacheLogistics` that does not exist: the ReferenceError made the whole install fail,
+        // so the worker never activated and nothing worked offline. `precachePage` keeps the page and its build files.)
+        await Promise.all([OFFLINE_LOGISTICS, OFFLINE_CAMPAIGNS, OFFLINE_ENGAGEMENT, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
       })
       .then(() => self.skipWaiting()),
   );
@@ -136,6 +136,10 @@ self.addEventListener("fetch", (event) => {
         const campaigns = await caches.match(OFFLINE_CAMPAIGNS);
         if (campaigns && url.pathname === OFFLINE_CAMPAIGNS) return campaigns;
         if (campaigns && /^\/app\/(campagnes|contrats|paiements)(\/|$)/.test(url.pathname)) return Response.redirect(`${self.location.origin}${OFFLINE_CAMPAIGNS}`, 302);
+        // Engagement client: its offline page lists what was saved on this phone (the page it replaces is passed in ?from=).
+        const engagement = await caches.match(OFFLINE_ENGAGEMENT);
+        if (engagement && url.pathname === OFFLINE_ENGAGEMENT) return engagement;
+        if (engagement && url.pathname.startsWith("/app/engagement")) return Response.redirect(`${self.location.origin}${OFFLINE_ENGAGEMENT}?from=${encodeURIComponent(url.pathname)}`, 302);
         return caches.match(OFFLINE_URL);
       }),
     );

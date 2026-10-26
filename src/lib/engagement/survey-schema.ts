@@ -18,6 +18,12 @@ const conditionSchema = z.strictObject({
   value: z.union([z.string().min(1).max(40), z.number().int()]),
 });
 
+/** An image shown with a question: the key of an uploaded EngagementImage of the same brand, and its alt text (required: screen readers). */
+export const imageRefSchema = z.strictObject({ key: z.string().regex(/^[a-f\d]{32}$/), alt: z.string().trim().min(1).max(160) });
+export type ImageRef = z.infer<typeof imageRefSchema>;
+/** Where a question image is served from (public: the customer's page needs no login). */
+export const imageUrl = (key: string) => `/api/engagement/public/images/${key}`;
+
 export const questionSchema = z.strictObject({
   id: slugId,
   type: z.enum(QUESTION_TYPES),
@@ -31,6 +37,8 @@ export const questionSchema = z.strictObject({
   /** The single rating question analytics treats as the satisfaction score. */
   metric: z.literal('overall_rating').optional(),
   showIf: conditionSchema.optional(),
+  /** Optional picture shown above the question (a product, a shelf, a packaging to react to). */
+  image: imageRefSchema.optional(),
 });
 export type Question = z.infer<typeof questionSchema>;
 

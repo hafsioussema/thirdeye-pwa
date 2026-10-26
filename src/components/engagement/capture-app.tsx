@@ -9,12 +9,34 @@ import { api } from "@/lib/client/api";
 import type { AssistedResult, CaptureDefinition } from "@/lib/engagement/assisted";
 import { addEntry, applyResults, type CaptureState, counts, discardEntry, emptyState, toUpload } from "@/lib/engagement/capture-store";
 import { LIMITS, type VariantKey } from "@/lib/engagement/constants";
-import type { RawAnswers } from "@/lib/engagement/survey-schema";
-import { clearCaptureSession, clearEngagementCaptureData, loadCapture, saveCapture } from "./capture-storage";
+import { imageUrl, type RawAnswers } from "@/lib/engagement/survey-schema";
+import { clearCaptureSession, clearEngagementCaptureData, loadCapture, loadCaptureAny, saveCapture } from "./capture-storage";
 import { SurveyForm } from "./survey-form";
 import { ErrorText, Section, useApiError } from "./ui";
 
-const randomVariant = (variants: CaptureDefinition["variants"]) => variants[variants.length > 1 ? crypto.getRandomValues(new Uint8Array(1))[0] % variants.length : 0];
+/** Keeps every question picture of the survey as a data URL, so the form still shows them with no network. Fails soft. */
+async function saveImages(def: CaptureDefinition, have: Record<string, string>): Promise<Record<string, string>> {
+  const out = { ...have };
+  const keys = new Set(def.variants.flatMap((v) => v.survey.questions.flatMap((q) => (q.image ? [q.image.key] : []))));
+  for (const key of keys) {
+    if (out[key]) continue;
+    try {
+      const blob = await (await fetch(imageUrl(key))).blob();
+      out[key] = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      /* without it the picture is just missing offline */
+    }
+  }
+  for (const key of Object.keys(out)) if (!keys.has(key)) delete out[key];
+  return out;
+}
+
+const randomVariant =(variants: CaptureDefinition["variants"]) => variants[variants.length > 1 ? crypto.getRandomValues(new Uint8Array(1))[0] % variants.length : 0];
 
 /**
  * A promoter types a customer's answers on their own device. Entries are kept in IndexedDB (scoped to the signed-in
@@ -22,11 +44,12 @@ const randomVariant = (variants: CaptureDefinition["variants"]) => variants[vari
  * the survey version that was on screen. Nothing here issues, promises or redeems a coupon: that stays an online, customer-held
  * flow. The page itself must have been opened online once; after that, typing and keeping entries works with no network.
  */
-export function CaptureApp({ sessionId, accountId }: { sessionId: string; accountId: string }) {
+export function CaptureApp({ sessionId, accountId }: { sessionId: string; accountId: string | null }) {
   const t = useTranslations("Engagement.capture");
   const f = useFormatter();
   const apiError = useApiError();
-  const [state, setState] = React.useState<CaptureState>(() => emptyState(accountId, sessionId));
+  // `accountId` is null on the offline page (no server to ask who is signed in): it opens what this device kept.
+  const [state, setState] = React.useState<CaptureState>(() => emptyState(accountId ?? "", sessionId));
   const [ready, setReady] = React.useState(false);
   const [online, setOnline] = React.useState(true);
   const [syncing, setSyncing] = React.useState(false);
@@ -72,10 +95,10 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
   React.useEffect(() => {
     let live = true;
     (async () => {
-      let s = await loadCapture(accountId, sessionId);
+      let s = accountId ? await loadCapture(accountId, sessionId) : ((await loadCaptureAny(sessionId)) ?? emptyState("", sessionId));
       if (navigator.onLine) {
         const r = await api<CaptureDefinition>(`/api/engagement/sessions/${sessionId}/capture`);
-        if (r.ok) s = { ...s, definition: r.data };
+        if (r.ok) s = { ...s, definition: r.data, images: await saveImages(r.data, s.images ?? {}) };
         else if (!s.definition) setError(apiError(r));
       }
       if (!live) return;
@@ -123,7 +146,7 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
   async function wipe() {
     if (!window.confirm(t("confirmWipe"))) return;
     await clearCaptureSession(sessionId);
-    const fresh = { ...emptyState(accountId, sessionId), definition: stateRef.current.definition };
+    const fresh = { ...emptyState(stateRef.current.accountId, sessionId), definition: stateRef.current.definition, images: stateRef.current.images };
     stateRef.current = fresh;
     setState(fresh);
   }
@@ -150,7 +173,7 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
       {notice && <p role="status" className="text-sm font-medium text-success">{notice}</p>}
 
       {!ready ? <p role="status" className="text-muted-foreground">{t("loading")}</p> : !def || !variant ? <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("noDefinition")}</p> : (
-        <Card className="p-4 sm:p-6"><SurveyForm key={formKey} survey={variant.survey} onSubmit={(a) => void save(a)} /></Card>
+        <Card className="p-4 sm:p-6"><SurveyForm key={formKey} survey={variant.survey} onSubmit={(a) => void save(a)} resolveImage={(k) => state.images?.[k]} /></Card>
       )}
 
       {state.entries.length > 0 && (
