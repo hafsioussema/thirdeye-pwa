@@ -77,7 +77,7 @@ describe('the copy as the pages show it', () => {
   const site: Place = { id: 's1', kind: 'site', name: 'Hypermarché Nord', address: '', city: '', location: null, archived: false, assets: 0 };
   const piece = (code: string, over: Partial<Asset> = {}): Asset => ({
     id: code, code, name: `Roll-up ${code}`, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'Dépôt', kind: 'depot' },
-    valueCents: null, note: '', retiredAt: null, updatedAt: '2026-10-20T10:00:00Z', ...over,
+    valueCents: null, note: '', load: null, retiredAt: null, updatedAt: '2026-10-20T10:00:00Z', ...over,
   });
   const copy = { at: '2026-10-24T09:00:00Z', user: { name: 'Leila' }, places: [depot, site], assets: [piece('AAAAAA'), piece('BBBBBB')], history: { AAAAAA: [] }, orders: [], tours: [] };
 
@@ -121,7 +121,7 @@ describe('the copy as the pages show it', () => {
 describe('picking offline', () => {
   const place = (id: string, kind: 'depot' | 'site') => ({ id, name: id, kind, address: '', city: '', location: null });
   const asset = (code: string, over: Partial<Asset> = {}): Asset => ({
-    id: code, code, name: code, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'd1', kind: 'depot' }, valueCents: null, note: '', retiredAt: null, updatedAt: '', ...over,
+    id: code, code, name: code, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'd1', kind: 'depot' }, valueCents: null, note: '', load: null, retiredAt: null, updatedAt: '', ...over,
   });
   const order = (id: string, over: Partial<Order> = {}): Order => ({
     id, number: id, status: 'confirmed', site: place('s1', 'site'), depot: place('d1', 'depot'), from: '', to: '', note: '', lines: [{ category: 'rollup', quantity: 2, picked: 0 }],

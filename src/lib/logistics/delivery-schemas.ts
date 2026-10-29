@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, objectId, snapshotResponse, text } from './schemas';
+import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, loadSpec, objectId, snapshotResponse, text } from './schemas';
 
 // Lot 2 (orders and delivery runs) and lot 4 (reception on site). No server-only imports: client components read these.
 
@@ -60,12 +60,21 @@ export const pickBody = z.strictObject({
 
 // ---- Tours ----
 
+/** The van's load space in cm (lot 3): a model of the catalogue (vehicles.ts), or one typed in with its size. */
+export const cargoBody = z.strictObject({
+  model: text(80).nullable().describe('A catalogue id (vehicles.ts) or the model as typed; null: size only'),
+  l: z.number().int().min(50).max(1400),
+  w: z.number().int().min(50).max(300),
+  h: z.number().int().min(50).max(400),
+});
+
 export const createTourBody = z.strictObject({
   date: day,
   depotId: objectId,
   vehicle: text(60).min(1),
   driverName: text(80).min(1),
   driverPhone: phone.optional(),
+  cargo: cargoBody.optional().describe('The van, for the load plan'),
   orderIds: z.array(objectId).min(1).max(30).describe('Ready orders prepared in this depot; their stops are ordered to drive the least'),
 });
 
@@ -74,6 +83,7 @@ export const updateTourBody = z
     vehicle: text(60).min(1).optional(),
     driverName: text(80).min(1).optional(),
     driverPhone: phone.optional(),
+    cargo: cargoBody.nullable().optional().describe('The van, for the load plan; null: none chosen'),
     costCents: z.number().int().min(0).max(100_000_000).nullable().optional().describe('Transport cost in TND cents, shared between its orders'),
     orderIds: z.array(objectId).min(1).max(30).optional().describe('The stops in a new order (the same orders)'),
     action: z.enum(['optimize', 'start', 'finish']).optional(),
@@ -179,6 +189,7 @@ export const tourResponse = z.object({
   status: z.enum(TOUR_STATUSES),
   depot: placeBrief,
   vehicle: z.string(),
+  cargo: z.object({ model: z.string().nullable(), l: z.number(), w: z.number(), h: z.number() }).nullable(),
   driverName: z.string(),
   driverPhone: z.string(),
   stops: z.array(stopResponse),
@@ -231,6 +242,20 @@ export const tourPathResponse = z.object({ full: roadResponse.nullable().describ
 /** The copy kept on the phone for offline use: the pieces, places and histories, plus the orders and runs. */
 export const fullSnapshotResponse = snapshotResponse.extend({ orders: z.array(orderResponse), tours: z.array(tourResponse) });
 export type FullSnapshot = z.infer<typeof fullSnapshotResponse>;
+
+/** What the load plan needs (lot 3): the van and each piece with its stop and size; the plan itself is made on the phone. */
+export const loadResponse = z.object({
+  cargo: tourResponse.shape.cargo,
+  items: z.array(z.object({ code: z.string(), name: z.string(), category: z.enum(ASSET_CATEGORIES), stop: z.number().describe('Its stop\'s seq'), load: loadSpec })),
+});
+export type LoadInput = z.infer<typeof loadResponse>;
+
+export const vehicleLookupBody = z.strictObject({ model: text(80).min(2).describe('Make and model as typed, e.g. "Peugeot Boxer L3H2"') });
+export const vehicleLookupResponse = z.object({
+  l: z.number(), w: z.number(), h: z.number(),
+  note: z.string().describe('What the size stands for, as the model said it'),
+  model: z.string().describe('The AI model that proposed it'),
+});
 
 export type Road = z.infer<typeof roadResponse>;
 export type DriverPath = z.infer<typeof driverPathResponse>;

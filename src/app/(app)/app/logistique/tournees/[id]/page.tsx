@@ -4,7 +4,8 @@ import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
 import { HttpError } from "@/lib/http/errors";
-import { getTour } from "@/lib/logistics/tours";
+import { aiAvailable } from "@/lib/ai/gemini";
+import { getTour, tourLoad } from "@/lib/logistics/tours";
 
 export const instant = false; // per-user page, see layout.tsx
 
@@ -15,9 +16,9 @@ export default async function Page({ params }: PageProps<"/app/logistique/tourne
   const user = await requireRole([Role.COMPANY], { next: `/app/logistique/tournees/${id}` });
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
   await connectDb();
-  const tour = await getTour(user, id).catch((e) => {
+  const [tour, load] = await Promise.all([getTour(user, id), tourLoad(user, id)]).catch((e) => {
     if (e instanceof HttpError && e.status === 404) notFound();
     throw e;
   });
-  return <TourView tour={tour} />;
+  return <TourView tour={tour} load={load} ai={aiAvailable()} />;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, List, LoaderCircle, MapPin, Navigation, PackageCheck, Play, Radio, Smartphone } from "lucide-react";
+import { Boxes, CircleCheck, List, LoaderCircle, MapPin, Navigation, PackageCheck, Play, Radio, Smartphone } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import type { DriverPath, DriverTour } from "@/lib/logistics/delivery-schemas";
+import type { DriverPath, DriverTour, LoadInput } from "@/lib/logistics/delivery-schemas";
 import { haversineKm, type LatLng } from "@/lib/logistics/route-plan";
 import { cn } from "@/lib/utils";
 import { OrderBadge } from "../badges";
+import { LoadPlanView } from "../load/load-view";
 import { MapBoundary } from "../map/map-boundary";
 import { useLinkToken } from "../public-shell";
 import { distanceText, instruction, sentence } from "../road-instructions";
@@ -23,6 +24,7 @@ const LiveMap = dynamic(() => import("../map/live-map"), { ssr: false, loading: 
 const timeFmt = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
 const cacheKey = (token: string) => `driver.tour.${token}`;
 const queueKey = (token: string) => `driver.queue.${token}`;
+const loadKey = (token: string) => `driver.load.${token}`;
 /** "Démarrer" and "Je suis arrivé" made without network: kept on the phone, sent in order when it is back. */
 type DriverAction = { path: string; at: string };
 const readQueue = (token: string): DriverAction[] => { try { return JSON.parse(localStorage.getItem(queueKey(token)) ?? "[]"); } catch { return []; } };
@@ -60,7 +62,8 @@ export function DriverApp() {
   const [tour, setTour] = React.useState<DriverTour | null>(null);
   const [state, setState] = React.useState<"loading" | "ready" | "invalid" | "expired">("loading");
   const [busy, setBusy] = React.useState(false);
-  const [mode, setMode] = React.useState<"drive" | "stops">("drive");
+  const [mode, setMode] = React.useState<"drive" | "stops" | "load">("drive");
+  const [load, setLoad] = React.useState<LoadInput | null>(null);
   const [gps, setGps] = React.useState<"waiting" | "on" | "denied">("waiting");
   const [fix, setFix] = React.useState<Fix | null>(null);
   const [path, setPath] = React.useState<(DriverPath & { from: LatLng; at: number }) | null>(null);
@@ -191,7 +194,20 @@ export function DriverApp() {
 
   const delivered = (s: DriverTour["stops"][number]) => s.status === "delivered" || s.status === "delivered_issues";
   const next = tour.stops.find((s) => s.orderId === nextId) ?? null;
-  const view = started ? mode : "stops"; // offline the map shows the areas already seen (tiles kept by the service worker)
+  // Offline the map shows the areas already seen (tiles kept by the service worker).
+  const view = mode === "load" ? "load" : started ? mode : "stops";
+  const modes = started ? (["drive", "stops", "load"] as const) : (["stops", "load"] as const);
+  const openLoad = async () => {
+    setMode("load");
+    if (load) return;
+    const r = await api<LoadInput>(`/api/logistics/driver/${token}/load`);
+    if (r.ok) {
+      setLoad(r.data);
+      try { localStorage.setItem(loadKey(token), JSON.stringify(r.data)); } catch { /* not kept */ }
+    } else {
+      try { setLoad(JSON.parse(localStorage.getItem(loadKey(token)) ?? "null")); } catch { /* nothing kept */ }
+    }
+  };
   const road = path?.road ?? null;
   const manoeuvre = road?.steps[step];
   const toNext = fix && manoeuvre ? metres(fix, manoeuvre.location) : null;
@@ -214,22 +230,23 @@ export function DriverApp() {
       )}
       {tour.status === "done" && <p className="flex items-center gap-2 font-semibold text-success"><CircleCheck className="size-5" aria-hidden="true" />{t("done")}</p>}
 
-      {started && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <fieldset className="grid min-w-0 grid-cols-2 gap-1 rounded-md bg-muted p-1">
-            <legend className="sr-only">{t("modeDrive")}</legend>
-            {(["drive", "stops"] as const).map((m) => (
-              <label key={m} className={cn("flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-4 text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring", view === m ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground")}>
-                <input type="radio" name="driver-mode" value={m} checked={view === m} onChange={() => setMode(m)} className="sr-only" />
-                {m === "drive" ? <Navigation className="size-4" aria-hidden="true" /> : <List className="size-4" aria-hidden="true" />}{m === "drive" ? t("modeDrive") : t("modeStops")}
-              </label>
-            ))}
-          </fieldset>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <fieldset className={cn("grid min-w-0 gap-1 rounded-md bg-muted p-1", modes.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
+          <legend className="sr-only">{t("modeLabel")}</legend>
+          {modes.map((m) => (
+            <label key={m} className={cn("flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-4 text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring", view === m ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground")}>
+              <input type="radio" name="driver-mode" value={m} checked={view === m} onChange={() => (m === "load" ? void openLoad() : setMode(m))} className="sr-only" />
+              {m === "drive" ? <Navigation className="size-4" aria-hidden="true" /> : m === "stops" ? <List className="size-4" aria-hidden="true" /> : <Boxes className="size-4" aria-hidden="true" />}
+              {m === "drive" ? t("modeDrive") : m === "stops" ? t("modeStops") : t("modeLoad")}
+            </label>
+          ))}
+        </fieldset>
+        {started && (
           <p className={cn("flex items-center gap-1.5 text-sm font-medium", gps === "on" ? "text-success" : "text-warning")}>
             <Radio className="size-4" aria-hidden="true" />{gps === "on" ? t("sharing") : gps === "denied" ? t("locationDenied") : t("waitingGps")}
           </p>
-        </div>
-      )}
+        )}
+      </div>
 
       {view === "drive" && started && (
         <div className="relative -mx-4 h-[calc(100dvh-15rem)] min-h-[26rem] overflow-hidden border-y border-border sm:mx-0 sm:rounded-lg sm:border">
@@ -276,6 +293,12 @@ export function DriverApp() {
             </div>
           )}
         </div>
+      )}
+
+      {view === "load" && (
+        !load ? <p className="flex items-center gap-2 text-muted-foreground"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("loading")}</p>
+          : load.cargo ? <LoadPlanView input={{ ...load, cargo: load.cargo }} stops={tour.stops.map((s) => ({ seq: s.seq, name: s.site.name }))} />
+            : <p className="rounded-lg border border-dashed border-input bg-card p-4">{t("noVan")}</p>
       )}
 
       {view === "stops" && (

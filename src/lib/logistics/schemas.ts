@@ -54,6 +54,15 @@ export const updatePlaceBody = z
 
 // ---- Assets ----
 
+/** A piece's own size for loading, in cm (lot 3); null goes back to its category's (sizes.ts). */
+export const loadSpec = z.strictObject({
+  l: z.number().int().min(1).max(1400),
+  w: z.number().int().min(1).max(1400),
+  h: z.number().int().min(1).max(1400),
+  upright: z.boolean().describe('Never laid down'),
+  top: z.boolean().describe('Something may be put on it'),
+});
+
 /** Several identical pieces at once (e.g. 5 roll-ups), each with its own code and label. */
 export const createAssetsBody = z.strictObject({
   name: text(80).min(1),
@@ -70,6 +79,7 @@ export const updateAssetBody = z
     category: z.enum(ASSET_CATEGORIES).optional(),
     valueCents: z.number().int().min(0).max(100_000_000).nullable().optional().describe('null clears it'),
     note: text(280).optional(),
+    load: loadSpec.nullable().optional().describe('Size for loading; null: the category\'s'),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nothing to change' });
 
@@ -152,6 +162,7 @@ export const assetResponse = z.object({
   place: placeRef,
   valueCents: z.number().nullable(),
   note: z.string(),
+  load: loadSpec.nullable().describe('Its own size for loading; null: its category\'s'),
   retiredAt: z.string().nullable(),
   updatedAt: z.string(),
 });

@@ -1,7 +1,7 @@
 // DEV/DEMO. Demo data for the logistics module (module 5) on one brand account, so every screen has something to show:
 // depots and stores in Tunisia with map pins, ~55 pieces in every status and condition with their history, orders at
 // every step (draft, to prepare, being prepared, ready, on the road, delivered, delivered with issues), a run on the road
-// with a live position, a planned run and a finished one with receptions and incidents.
+// with a live position, a planned run and a finished one with receptions and incidents, each with its van (load plan).
 // Run: npm run seed:logistics [-- someone@example.com]   (default: demo.marque@thirdeye.local; reads MONGODB_URI from .env)
 // It goes through the module's own services, so everything is consistent. It only ever adds to that one account, and
 // runs once: a second run stops (pass --force to add another set).
@@ -14,6 +14,7 @@ import { linkToken } from '../src/lib/logistics/tokens';
 import { asCompany, createTour, driverLink, driverPosition, updateTour } from '../src/lib/logistics/tours';
 import { LogisticsPlace } from '../src/models/LogisticsPlace';
 import { User } from '../src/models/User';
+import { vehicleById } from '../src/lib/logistics/vehicles';
 
 try {
   process.loadEnvFile(); // .env; never overrides variables already set
@@ -36,6 +37,7 @@ if (!force && (await LogisticsPlace.exists({ companyId: user._id, name: MARKER }
   process.exit(0);
 }
 
+const van = (id: string) => { const v = vehicleById(id)!; return { model: v.id, ...v.cargo }; };
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 const uuid = () => crypto.randomUUID();
 
@@ -112,7 +114,7 @@ await updateOrder(company, deliveredIssues.id, { status: 'confirmed' });
 await pick(deliveredIssues.id, [tablets[2], tablets[3], counters[0]]);
 
 // ---- Runs: one finished yesterday (with receptions), one on the road now, one planned for tomorrow ----
-const done = await createTour(company, { date: day(-1), depotId: depot.id, vehicle: 'Kangoo blanc 214 TU 8812', driverName: 'Ali Ben Ahmed', driverPhone: '22123456', orderIds: [deliveredClean.id, deliveredIssues.id] });
+const done = await createTour(company, { date: day(-1), depotId: depot.id, vehicle: 'Kangoo blanc 214 TU 8812', cargo: van('kangoo'), driverName: 'Ali Ben Ahmed', driverPhone: '22123456', orderIds: [deliveredClean.id, deliveredIssues.id] });
 await updateTour(company, done.id, { action: 'start' });
 await confirmReception(linkToken('reception', deliveredClean.id), { batchId: uuid(), checked: stools.slice(0, 4), extra: [], damaged: [], photoIds: [], by: 'Mme Jlassi', gps: { lat: 36.846, lng: 10.272 } });
 await confirmReception(linkToken('reception', deliveredIssues.id), {
@@ -120,12 +122,12 @@ await confirmReception(linkToken('reception', deliveredIssues.id), {
 });
 await updateTour(company, done.id, { costCents: 18000, action: 'finish' });
 
-const live = await createTour(company, { date: day(0), depotId: depot.id, vehicle: 'Master 12 m³ 187 TU 4410', driverName: 'Sami Gharbi', driverPhone: '98765432', orderIds: [onRoadLac.id, onRoadMarsa.id] });
+const live = await createTour(company, { date: day(0), depotId: depot.id, vehicle: 'Master 187 TU 4410', cargo: van('master-l2h2'), driverName: 'Sami Gharbi', driverPhone: '98765432', orderIds: [onRoadLac.id, onRoadMarsa.id] });
 await updateTour(company, live.id, { action: 'start', costCents: 24000 });
 const token = (await driverLink(company, live.id)).path.split('/').pop()!;
 await driverPosition(token, { lat: 36.8452, lng: 10.2398, heading: 85, speed: 11, accuracy: 9 }); // on the way from Charguia to the Lac
 
-await createTour(company, { date: day(1), depotId: depot.id, vehicle: 'Kangoo blanc 214 TU 8812', driverName: 'Ali Ben Ahmed', driverPhone: '22123456', orderIds: [planned.id] });
+await createTour(company, { date: day(1), depotId: depot.id, vehicle: 'Kangoo blanc 214 TU 8812', cargo: van('kangoo'), driverName: 'Ali Ben Ahmed', driverPhone: '22123456', orderIds: [planned.id] });
 
 console.log(`Logistics demo added to ${email}: 2 depots, 6 stores, 55 pieces, 8 orders, 3 runs (one on the road now).`);
 console.log(`The live run's driver link: /livraison/${token}`);

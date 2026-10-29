@@ -1523,7 +1523,7 @@
           "close": "Fermer",
           "date": "Date",
           "depot": "Dépôt de départ",
-          "vehicle": "Véhicule",
+          "vehicle": "Nom ou immatriculation",
           "vehicleHint": "Par exemple : Kangoo blanc, 123 TU 4567",
           "driver": "Chauffeur",
           "phone": "Téléphone du chauffeur",
@@ -1637,7 +1637,10 @@
         "screenOff": "L'écran peut s'éteindre : gardez le téléphone déverrouillé",
         "mapLabel": "Carte de conduite : votre camion et l'itinéraire jusqu'au prochain arrêt",
         "speed": "{kmh} km/h",
-        "queued": "Enregistré sur le téléphone : envoi au retour du réseau."
+        "queued": "Enregistré sur le téléphone : envoi au retour du réseau.",
+        "modeLabel": "Affichage",
+        "modeLoad": "Chargement",
+        "noVan": "Le véhicule de la tournée n'est pas encore choisi : le plan de chargement apparaîtra ici."
       },
       "reception": {
         "title": "Réception {number}",
@@ -1695,6 +1698,78 @@
         "phoneHint": "8 chiffres, sans le +216.",
         "phoneError": "Le numéro doit avoir exactement 8 chiffres.",
         "moneyError": "Montant invalide : un nombre avec 2 décimales au plus, par exemple 120,50."
+      },
+      "load": {
+        "title": "Plan de chargement",
+        "noCargo": "Choisissez le véhicule de la tournée pour calculer où ranger chaque pièce.",
+        "noCargoLate": "Aucun véhicule n'a été choisi pour cette tournée.",
+        "changeVan": "Changer de véhicule",
+        "saveVan": "Enregistrer le véhicule",
+        "estimate": "Remplissage estimé",
+        "tooMuch": "{count, plural, one {# pièce ne rentre pas. Prenez un véhicule plus grand ou une seconde tournée.} other {# pièces ne rentrent pas. Prenez un véhicule plus grand ou une seconde tournée.}}",
+        "fill": "Volume occupé",
+        "floor": "Plancher utilisé",
+        "van": "Espace de chargement : {l} × {w} × {h} cm, {m3} m³. Largeur prise entre les passages de roues.",
+        "sceneLabel": "Vue 3D du chargement : {count, plural, one {# pièce} other {# pièces}} dans le véhicule",
+        "stepsLabel": "Étapes du chargement",
+        "prev": "Étape précédente",
+        "next": "Étape suivante",
+        "step": "Étape {n} sur {total}",
+        "all": "Tout voir",
+        "viewLabel": "Angle de vue",
+        "views": {
+          "doors": "Portes",
+          "top": "Dessus",
+          "side": "Côté"
+        },
+        "legend": "Couleur de chaque arrêt",
+        "stopName": "Arrêt {n} : {name}",
+        "order": "Ordre de chargement ({count, plural, one {# pièce} other {# pièces}})",
+        "orderHint": "Chargez dans cet ordre : le dernier arrêt au fond, contre la cabine, le premier près des portes. Touchez une ligne pour la voir dans le véhicule.",
+        "empty": "Aucune pièce n'est encore préparée pour cette tournée.",
+        "where": "{along}, {side}, {level}",
+        "cargo": {
+          "legend": "Véhicule",
+          "label": "Modèle du véhicule",
+          "none": "Choisir plus tard",
+          "option": "{name}, {m3} m³",
+          "other": "Autre modèle",
+          "hint": "Sert à calculer le plan de chargement.",
+          "model": "Nom du modèle",
+          "modelPlaceholder": "Par exemple : Hyundai H350 fourgon",
+          "ai": "Proposer les dimensions (IA)",
+          "aiNeedsModel": "Écrivez d'abord le nom du modèle.",
+          "aiImplausible": "L'IA n'a pas trouvé de dimensions crédibles. Saisissez-les à la main.",
+          "aiError": "L'IA ne répond pas pour le moment. Saisissez les dimensions à la main.",
+          "aiProposal": "Proposé par l'IA ({note}). Vérifiez avec la fiche du véhicule : la largeur se mesure entre les passages de roues.",
+          "length": "Longueur utile (cm)",
+          "width": "Largeur entre passages de roues (cm)",
+          "height": "Hauteur utile (cm)",
+          "check": "Volume : {m3} m³."
+        },
+        "size": {
+          "title": "Taille pour le chargement",
+          "category": "Taille habituelle de la catégorie ({l} × {w} × {h} cm)",
+          "l": "Longueur (cm)",
+          "w": "Largeur (cm)",
+          "h": "Hauteur (cm)",
+          "upright": "Toujours debout, ne jamais coucher",
+          "top": "On peut poser d'autres pièces dessus"
+        },
+        "along": {
+          "back": "au fond",
+          "middle": "au milieu",
+          "doors": "près des portes"
+        },
+        "side": {
+          "left": "à gauche",
+          "centre": "au centre",
+          "right": "à droite"
+        },
+        "level": {
+          "floor": "au sol",
+          "high": "posé sur une autre pièce"
+        }
       }
     },
     "notificationsEmpty": "Aucune notification.",

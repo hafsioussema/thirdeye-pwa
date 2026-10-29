@@ -1,5 +1,6 @@
 import { ACTIVE_ORDER, type FullSnapshot as Snapshot, type Order } from "@/lib/logistics/delivery-schemas";
 import type { Asset, AssetCategory, AssetCondition, AssetEventView, AssetSort, AssetStatus, Place } from "@/lib/logistics/schemas";
+import type { LoadSpec } from "@/lib/logistics/sizes";
 
 /**
  * What the phone keeps for working without a network: changes waiting to be sent, and the last copy of everything the
@@ -17,7 +18,7 @@ export type QueuedMove = {
   at: string;
 };
 export type QueuedCondition = { kind: "condition"; batchId: string; code: string; condition: AssetCondition; note?: string; gps?: Gps; at: string };
-export type AssetChanges = { name: string; category: AssetCategory; valueCents: number | null; note: string };
+export type AssetChanges = { name: string; category: AssetCategory; valueCents: number | null; note: string; load?: LoadSpec | null };
 export type QueuedEdit = { kind: "edit"; batchId: string; code: string; changes: AssetChanges; at: string };
 export type QueuedRetire = { kind: "retire"; batchId: string; code: string; note?: string; at: string };
 /** A picking scan made offline (lot 2): sent with its batchId, which the server applies once. */
@@ -133,7 +134,7 @@ export function withQueue(s: Snapshot, queue: QueuedAction[]): Omit<Snapshot, "h
         line(code, { type: "condition", condition: q.condition, note: q.note ?? "", gps, at: q.at });
         assets.set(code, { ...a, condition: q.condition, updatedAt: q.at });
       } else if (q.kind === "edit") {
-        assets.set(code, { ...a, ...q.changes, updatedAt: q.at });
+        assets.set(code, { ...a, ...q.changes, load: q.changes.load === undefined ? a.load : q.changes.load, updatedAt: q.at });
       } else {
         line(code, { type: "retired", from: { status: a.status, place: a.place }, note: q.note ?? "", at: q.at });
         assets.set(code, { ...a, retiredAt: q.at, updatedAt: q.at });

@@ -1,5 +1,5 @@
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { APICallError, generateText, Output } from 'ai';
+import { APICallError, generateText, Output, type ModelMessage } from 'ai';
 import { z } from 'zod';
 import { env } from '../env';
 import { HttpError } from '../http/errors';
@@ -11,6 +11,32 @@ import { HttpError } from '../http/errors';
  * but the kind of failure.
  */
 export const aiAvailable = () => Boolean(env().geminiApiKey);
+
+/** The first model in GEMINI_MODELS that answers in `schema`. */
+async function firstAnswer<T>(task: string, schema: z.ZodType<T>, messages: ModelMessage[]): Promise<T & { model: string }> {
+  const { geminiApiKey: apiKey, geminiModels } = env();
+  if (!apiKey) throw new HttpError(503, 'AI is not set up on this server', 'AI_UNAVAILABLE');
+  const google = createGoogleGenerativeAI({ apiKey });
+  for (const model of geminiModels) {
+    try {
+      const { output } = await generateText({
+        model: google(model),
+        messages,
+        output: Output.object({ schema }),
+        temperature: 0,
+        maxRetries: 1, // one more try on a passing server error, then the next model
+        abortSignal: AbortSignal.timeout(20_000),
+      });
+      return { ...output, model };
+    } catch (e) {
+      if (APICallError.isInstance(e) && (e.statusCode === 401 || e.statusCode === 403)) throw new HttpError(503, 'The AI key was refused', 'AI_UNAVAILABLE');
+      console.error(`${task} failed`, model, e instanceof Error ? e.name : 'unknown');
+    }
+  }
+  throw new HttpError(503, `No AI model could do it right now (${task})`, 'AI_UNAVAILABLE');
+}
+
+// ---- Lot 4: reading a delivery note ----
 
 // The answer's shape: Gemini is held to it (structured output) and the SDK checks it again with this schema.
 const read = z.object({
@@ -25,29 +51,33 @@ const read = z.object({
 });
 export type ReadNote = z.infer<typeof read> & { model: string };
 
-const PROMPT = `Tu lis la photo d'un bon de livraison de matériel de stand promotionnel (comptoirs, roll-ups, totems, écrans, frigos...).
+const NOTE_PROMPT = `Tu lis la photo d'un bon de livraison de matériel de stand promotionnel (comptoirs, roll-ups, totems, écrans, frigos...).
 Une ligne par article livré, écrite à la main ou imprimée. N'invente rien : chaîne vide si illisible.
 Ignore les signatures, les adresses, les téléphones et les noms de personnes.`;
 
-export async function readDeliveryNote(image: Buffer, mimeType: string): Promise<ReadNote> {
-  const { geminiApiKey: apiKey, geminiModels } = env();
-  if (!apiKey) throw new HttpError(503, 'AI is not set up on this server', 'AI_UNAVAILABLE');
-  const google = createGoogleGenerativeAI({ apiKey });
-  for (const model of geminiModels) {
-    try {
-      const { output } = await generateText({
-        model: google(model),
-        messages: [{ role: 'user', content: [{ type: 'file', data: image, mediaType: mimeType },{ type: 'text', text: PROMPT }] }],
-        output: Output.object({ schema: read }),
-        temperature: 0,
-        maxRetries: 1, // one more try on a passing server error, then the next model
-        abortSignal: AbortSignal.timeout(20_000),
-      });
-      return { ...output, model };
-    } catch (e) {
-      if (APICallError.isInstance(e) && (e.statusCode === 401 || e.statusCode === 403)) throw new HttpError(503, 'The AI key was refused', 'AI_UNAVAILABLE');
-      console.error('Delivery note reading failed', model, e instanceof Error ? e.name : 'unknown');
-    }
-  }
-  throw new HttpError(503, 'No AI model could read the note right now', 'AI_UNAVAILABLE');
+export const readDeliveryNote = (image: Buffer, mimeType: string): Promise<ReadNote> =>
+  firstAnswer('Delivery note reading', read, [{ role: 'user', content: [{ type: 'file', data: image, mediaType: mimeType }, { type: 'text', text: NOTE_PROMPT }] }]);
+
+// ---- Lot 3: the load space of a van missing from the catalogue ----
+
+// Asked in mm, as the makers' sheets give it (asked in cm, models still answer in mm half the time).
+const cargo = z.object({
+  l: z.number().describe('longueur utile au plancher, en mm'),
+  w: z.number().describe('largeur entre les passages de roues, en mm'),
+  h: z.number().describe('hauteur utile, en mm'),
+  note: z.string().describe('version retenue (empattement, toit) en une phrase courte'),
+});
+// What a van's load space can be: anything outside is a wrong answer, not a big van.
+const PLAUSIBLE = { l: [100, 1400], w: [80, 260], h: [80, 300] } as const;
+
+export async function vehicleCargo(name: string) {
+  const out = await firstAnswer('Vehicle size', cargo, [{
+    role: 'user',
+    content: `Dimensions intérieures de l'espace de chargement du véhicule utilitaire « ${name.replace(/[«»"]/g, '')} », d'après la fiche du constructeur.
+Si plusieurs versions existent, prends la plus courante. Réponds en millimètres entiers.`,
+  }]);
+  const cm = { l: Math.round(out.l / 10), w: Math.round(out.w / 10), h: Math.round(out.h / 10) };
+  const ok = (Object.keys(PLAUSIBLE) as (keyof typeof PLAUSIBLE)[]).every((k) => cm[k] >= PLAUSIBLE[k][0] && cm[k] <= PLAUSIBLE[k][1]);
+  if (!ok) throw new HttpError(422, 'The proposed size does not look like a van: type it in', 'AI_IMPLAUSIBLE');
+  return { ...cm, note: out.note.slice(0, 200), model: out.model };
 }

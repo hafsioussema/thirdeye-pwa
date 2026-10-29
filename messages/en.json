@@ -1208,7 +1208,7 @@
           "close": "Close",
           "date": "Date",
           "depot": "Depot it leaves from",
-          "vehicle": "Vehicle",
+          "vehicle": "Name or plate",
           "vehicleHint": "For example: white Kangoo, 123 TU 4567",
           "driver": "Driver",
           "phone": "Driver's phone",
@@ -1322,7 +1322,10 @@
         "screenOff": "The screen may turn off: keep the phone unlocked",
         "mapLabel": "Drive map: your truck and the way to the next stop",
         "speed": "{kmh} km/h",
-        "queued": "Saved on the phone: sent when the network is back."
+        "queued": "Saved on the phone: sent when the network is back.",
+        "modeLabel": "View",
+        "modeLoad": "Loading",
+        "noVan": "The van for this run is not chosen yet: the load plan will show here."
       },
       "reception": {
         "title": "Reception {number}",
@@ -1380,6 +1383,78 @@
         "phoneHint": "8 digits, without +216.",
         "phoneError": "The number must have exactly 8 digits.",
         "moneyError": "Invalid amount: a number with at most 2 decimals, for example 120.50."
+      },
+      "load": {
+        "title": "Load plan",
+        "noCargo": "Choose the van for this run to work out where each piece goes.",
+        "noCargoLate": "No van was chosen for this run.",
+        "changeVan": "Change van",
+        "saveVan": "Save the van",
+        "estimate": "Estimated fill",
+        "tooMuch": "{count, plural, one {# piece does not fit. Take a bigger van or a second run.} other {# pieces do not fit. Take a bigger van or a second run.}}",
+        "fill": "Volume used",
+        "floor": "Floor used",
+        "van": "Load space: {l} × {w} × {h} cm, {m3} m³. Width taken between the wheel arches.",
+        "sceneLabel": "3D view of the load: {count, plural, one {# piece} other {# pieces}} in the van",
+        "stepsLabel": "Loading steps",
+        "prev": "Previous step",
+        "next": "Next step",
+        "step": "Step {n} of {total}",
+        "all": "See all",
+        "viewLabel": "View angle",
+        "views": {
+          "doors": "Doors",
+          "top": "Top",
+          "side": "Side"
+        },
+        "legend": "Colour of each stop",
+        "stopName": "Stop {n}: {name}",
+        "order": "Loading order ({count, plural, one {# piece} other {# pieces}})",
+        "orderHint": "Load in this order: the last stop at the back, against the cab, the first by the doors. Tap a line to see it in the van.",
+        "empty": "No piece is prepared for this run yet.",
+        "where": "{along}, {side}, {level}",
+        "cargo": {
+          "legend": "Van",
+          "label": "Van model",
+          "none": "Choose later",
+          "option": "{name}, {m3} m³",
+          "other": "Another model",
+          "hint": "Used to work out the load plan.",
+          "model": "Model name",
+          "modelPlaceholder": "For example: Hyundai H350 panel van",
+          "ai": "Propose the size (AI)",
+          "aiNeedsModel": "Type the model name first.",
+          "aiImplausible": "The AI found no believable size. Type it in.",
+          "aiError": "The AI is not answering right now. Type the size in.",
+          "aiProposal": "Proposed by the AI ({note}). Check it against the van's spec sheet: the width is measured between the wheel arches.",
+          "length": "Load length (cm)",
+          "width": "Width between wheel arches (cm)",
+          "height": "Load height (cm)",
+          "check": "Volume: {m3} m³."
+        },
+        "size": {
+          "title": "Size for loading",
+          "category": "The category's usual size ({l} × {w} × {h} cm)",
+          "l": "Length (cm)",
+          "w": "Width (cm)",
+          "h": "Height (cm)",
+          "upright": "Always upright, never laid down",
+          "top": "Other pieces may go on it"
+        },
+        "along": {
+          "back": "at the back",
+          "middle": "in the middle",
+          "doors": "by the doors"
+        },
+        "side": {
+          "left": "on the left",
+          "centre": "in the centre",
+          "right": "on the right"
+        },
+        "level": {
+          "floor": "on the floor",
+          "high": "on top of another piece"
+        }
       }
     },
     "notificationsEmpty": "No notifications.",

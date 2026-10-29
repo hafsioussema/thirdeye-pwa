@@ -1,5 +1,6 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
 import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, type AssetCategory, type AssetCondition, type AssetStatus } from '@/lib/logistics/schemas';
+import type { LoadSpec } from '@/lib/logistics/sizes';
 
 /**
  * One physical piece of stand equipment (a roll-up, a kiosk, a tablet...), followed on its own from depot to stand and
@@ -17,6 +18,8 @@ export interface AssetDoc {
   placeId?: Types.ObjectId | null;
   valueCents?: number | null;
   note: string;
+  /** Its own size for loading (lot 3); empty: its category's (sizes.ts). */
+  load?: LoadSpec | null;
   /** Retired from the fleet (sold, scrapped, given away): kept for its history, never moved again. */
   retiredAt?: Date | null;
   createdAt: Date;
@@ -34,6 +37,7 @@ const schema = new Schema<AssetDoc>(
     placeId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', default: null },
     valueCents: { type: Number, min: 0, default: null },
     note: { type: String, trim: true, maxlength: 280, default: '' },
+    load: { type: { _id: false, l: Number, w: Number, h: Number, upright: Boolean, top: Boolean }, default: null },
     retiredAt: { type: Date, default: null },
   },
   { timestamps: true },

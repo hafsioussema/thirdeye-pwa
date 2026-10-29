@@ -8,9 +8,11 @@ import { LogisticsOrder } from '@/models/LogisticsOrder';
 import { LogisticsPlace } from '@/models/LogisticsPlace';
 import { LogisticsTour, type LogisticsTourDoc } from '@/models/LogisticsTour';
 import { moveAssets, NOT_FOUND, scopeFor } from './assets';
-import type { DriverPath, DriverTour, Tour, TourPath } from './delivery-schemas';
+import type { DriverPath, DriverTour, LoadInput, Tour, TourPath } from './delivery-schemas';
 import { placeBrief, type PlaceBrief } from './orders';
 import { roadRoute } from './road';
+import { loadOf } from './sizes';
+import type { Cargo } from './vehicles';
 import { etas, planRoute, routeKm, type LatLng } from './route-plan';
 import { linkId, linkToken, verifyLink } from './tokens';
 
@@ -51,6 +53,7 @@ async function toTours(rows: LogisticsTourDoc[]): Promise<Tour[]> {
       status: t.status,
       depot,
       vehicle: t.vehicle,
+      cargo: t.cargo ? { model: t.cargo.model ?? null, l: t.cargo.l, w: t.cargo.w, h: t.cargo.h } : null,
       driverName: t.driverName,
       driverPhone: t.driverPhone ?? '',
       stops: stops.map(({ s, o, site }) => ({
@@ -87,7 +90,7 @@ async function plan(depotId: Types.ObjectId | string, orderIds: (Types.ObjectId 
   return { stops: route.order.map((orderId, i) => ({ orderId: new Types.ObjectId(orderId), seq: i + 1, arrivedAt: null })), distanceKm: route.distanceKm };
 }
 
-export async function createTour(company: Principal, b: { date: string; depotId: string; vehicle: string; driverName: string; driverPhone?: string; orderIds: string[] }) {
+export async function createTour(company: Principal, b: { date: string; depotId: string; vehicle: string; cargo?: Cargo; driverName: string; driverPhone?: string; orderIds: string[] }) {
   const depot = await LogisticsPlace.findOne({ $and: [scopeFor(company), { _id: b.depotId, kind: 'depot', archivedAt: null }] }).lean();
   if (!depot) throw new HttpError(400, 'depotId: must be one of your depots');
   const ids = [...new Set(b.orderIds)];
@@ -98,7 +101,7 @@ export async function createTour(company: Principal, b: { date: string; depotId:
 
   const { stops, distanceKm } = await plan(depot._id, ids);
   const tour = await LogisticsTour.create({
-    ...scopeFor(company), date: new Date(`${b.date}T00:00:00.000Z`), depotId: depot._id, vehicle: b.vehicle, driverName: b.driverName, driverPhone: b.driverPhone ?? '', stops, distanceKm,
+    ...scopeFor(company), date: new Date(`${b.date}T00:00:00.000Z`), depotId: depot._id, vehicle: b.vehicle, cargo: b.cargo ?? null, driverName: b.driverName, driverPhone: b.driverPhone ?? '', stops, distanceKm,
   });
   await LogisticsOrder.updateMany({ _id: { $in: ids } }, { $set: { tourId: tour._id } });
   audit('logistics.tour_created', { actorId: company.id, tourId: String(tour._id), stops: stops.length });
@@ -123,11 +126,12 @@ async function start(company: Principal, tour: LogisticsTourDoc, by: string) {
 export async function updateTour(
   company: Principal,
   id: string,
-  b: { vehicle?: string; driverName?: string; driverPhone?: string; costCents?: number | null; orderIds?: string[]; action?: 'optimize' | 'start' | 'finish' },
+  b: { vehicle?: string; cargo?: Cargo | null; driverName?: string; driverPhone?: string; costCents?: number | null; orderIds?: string[]; action?: 'optimize' | 'start' | 'finish' },
 ) {
   const tour = await findTour(company, id);
   const $set: Record<string, unknown> = {};
   if (b.vehicle) $set.vehicle = b.vehicle;
+  if (b.cargo !== undefined) $set.cargo = b.cargo;
   if (b.driverName) $set.driverName = b.driverName;
   if (b.driverPhone !== undefined) $set.driverPhone = b.driverPhone;
 
@@ -240,3 +244,20 @@ export async function tourPath(company: Principal, id: string): Promise<TourPath
   ]);
   return { full, remaining };
 }
+
+// ---- Load plan (lot 3) ----
+
+/** The van and every piece the run carries, each with its stop and size: what the load plan is made from. */
+async function loadInput(tour: LogisticsTourDoc): Promise<LoadInput> {
+  const orders = await LogisticsOrder.find({ _id: { $in: tour.stops.map((s) => s.orderId) } }, { picked: 1 }).lean();
+  const seq = new Map(tour.stops.map((s) => [String(s.orderId), s.seq]));
+  const stopOf = new Map(orders.flatMap((o) => o.picked.map((a) => [String(a), seq.get(String(o._id)) ?? 0] as const)));
+  const assets = await AssetModel.find({ _id: { $in: [...stopOf.keys()] }, companyId: tour.companyId }, { code: 1, name: 1, category: 1, load: 1 }).lean();
+  return {
+    cargo: tour.cargo ? { model: tour.cargo.model ?? null, l: tour.cargo.l, w: tour.cargo.w, h: tour.cargo.h } : null,
+    items: assets.map((a) => ({ code: a.code, name: a.name, category: a.category, stop: stopOf.get(String(a._id)) ?? 0, load: loadOf(a) })),
+  };
+}
+
+export const tourLoad = async (company: Principal, id: string) => loadInput(await findTour(company, id));
+export const driverLoad = async (token: string) => loadInput(await tourFromLink(token));

@@ -7,6 +7,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { Role } from "@/lib/auth/roles";
 import { codeFrom } from "@/lib/logistics/codes";
 import { listOrdersQuery } from "@/lib/logistics/delivery-schemas";
+import { loadFromOrders } from "@/lib/logistics/load-plan";
 import { ASSET_STATUSES, listAssetsQuery, type AssetStatus } from "@/lib/logistics/schemas";
 import { navFor } from "@/lib/nav";
 import { offlineHref, OfflineNavProvider } from "./nav";
@@ -114,7 +115,9 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   const tour = path.match(/^\/app\/logistique\/tournees\/([a-f\d]{24})$/i);
   if (tour) {
     const found = data.tours.find((x) => x.id === tour[1]);
-    return found ? <TourView key={found.id} tour={found} /> : missing;
+    if (!found) return missing;
+    const load = loadFromOrders(found.cargo ?? null, found.stops.map((s) => ({ orderId: s.orderId, seq: s.seq })), data.orders);
+    return <TourView key={found.id} tour={{ ...found, cargo: found.cargo ?? null }} load={load} />;
   }
 
   // Home, filtered like the server would. An exact code in the search opens its passport, as online.

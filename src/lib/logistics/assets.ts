@@ -8,6 +8,7 @@ import { AssetEvent, type AssetEventDoc } from '@/models/AssetEvent';
 import { LogisticsPlace, type LogisticsPlaceDoc } from '@/models/LogisticsPlace';
 import { User } from '@/models/User';
 import { newCode } from './codes';
+import type { LoadSpec } from './sizes';
 import {
   PLACE_FOR_STATUS,
   type Asset,
@@ -51,6 +52,7 @@ export async function toAssets(rows: AssetDoc[]): Promise<Asset[]> {
     place: ref(r.placeId ? byId.get(String(r.placeId)) : undefined),
     valueCents: r.valueCents ?? null,
     note: r.note ?? '',
+    load: r.load ?? null,
     retiredAt: r.retiredAt ? r.retiredAt.toISOString() : null,
     updatedAt: r.updatedAt.toISOString(),
   }));
@@ -314,7 +316,7 @@ export async function undoMoves(company: Principal, batchId: string) {
 }
 
 /** Rename, recategorise, revalue or annotate a piece (not its place or condition: those have their own history lines). */
-export async function updateAsset(company: Principal, code: string, b: { name?: string; category?: AssetCategory; valueCents?: number | null; note?: string }) {
+export async function updateAsset(company: Principal, code: string, b: { name?: string; category?: AssetCategory; valueCents?: number | null; note?: string; load?: LoadSpec | null }) {
   const asset = await AssetModel.findOneAndUpdate({ $and: [scopeFor(company), { code, retiredAt: null }] }, { $set: b }, { returnDocument: 'after', runValidators: true }).lean();
   if (!asset) throw NOT_FOUND();
   audit('logistics.asset_updated', { actorId: company.id, assetId: String(asset._id), fields: Object.keys(b) });

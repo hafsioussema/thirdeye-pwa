@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowLeft, ArrowUp, ChevronRight, Copy, Crosshair, Flag, Link2, Map as MapIcon, MapPin, Play, Plus, Radio, Route, Truck, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Boxes, ChevronRight, Copy, Crosshair, Flag, Link2, Map as MapIcon, MapPin, Play, Plus, Radio, Route, Truck, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -10,11 +10,14 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import { TOUR_STATUSES, type Order, type Tour, type TourPath, type TourStatus } from "@/lib/logistics/delivery-schemas";
+import { TOUR_STATUSES, type LoadInput, type Order, type Tour, type TourPath, type TourStatus } from "@/lib/logistics/delivery-schemas";
+import { loadFromOrders } from "@/lib/logistics/load-plan";
 import { cn } from "@/lib/utils";
 import { OrderBadge, TourBadge } from "../badges";
 import { MapBoundary } from "../map/map-boundary";
 import { isPhone, ListTools, MoneyField, PhoneField, plain, toCents } from "../inputs";
+import { CargoField, type CargoValue } from "../load/cargo-field";
+import { LoadEstimate, LoadPlanView } from "../load/load-view";
 import { LLink, useLogisticsNav } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { useOnline, useOnlineOnly } from "../use-offline";
@@ -33,7 +36,7 @@ const TOUR_SORT: Record<TourSort, (a: Tour, b: Tour) => number> = {
   driver: (a, b) => a.driverName.localeCompare(b.driverName, "fr") || b.date.localeCompare(a.date),
 };
 
-export function ToursView({ tours: all, readyOrders, depots }: { tours: Tour[]; readyOrders: Order[]; depots: PlaceOption[] }) {
+export function ToursView({ tours: all, readyOrders, depots, ai = false }: { tours: Tour[]; readyOrders: Order[]; depots: PlaceOption[]; ai?: boolean }) {
   const t = useTranslations("App.logistics");
   const [query, setQuery] = React.useState("");
   const [status, setStatus] = React.useState<TourStatus | "">("");
@@ -45,7 +48,7 @@ export function ToursView({ tours: all, readyOrders, depots }: { tours: Tour[]; 
   return (
     <div className="grid max-w-5xl gap-6">
       <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href="/app/logistique"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("title")}</LLink></Button>
-      <PageHeader className="mb-0" title={t("tours.title")} lead={t("tours.lead")} action={<NewTourDialog readyOrders={readyOrders} depots={depots} />} />
+      <PageHeader className="mb-0" title={t("tours.title")} lead={t("tours.lead")} action={<NewTourDialog readyOrders={readyOrders} depots={depots} ai={ai} />} />
       {all.length > 0 && (
         <ListTools id="tours" query={query} onQuery={setQuery} searchLabel={t("tours.search")} sort={sort} onSort={setSort} sortLabel={t("tours.sortLabel")}
           sorts={(["recent", "oldest", "driver"] as const).map((v) => ({ value: v, label: t(`tours.sorts.${v}`) }))}>
@@ -88,8 +91,11 @@ export function ToursView({ tours: all, readyOrders, depots }: { tours: Tour[]; 
   );
 }
 
-/** "New run": a date, the depot, the vehicle and driver, and the ready orders of that depot. */
-function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: PlaceOption[] }) {
+/** The cargo as sent: an empty typed model is no model. */
+const cargoBody = (c: CargoValue) => ({ ...c, model: c.model?.trim() || null });
+
+/** "New run": a date, the depot, the van and driver, and the ready orders of that depot, with how full the van gets. */
+function NewTourDialog({ readyOrders, depots, ai }: { readyOrders: Order[]; depots: PlaceOption[]; ai: boolean }) {
   const t = useTranslations("App.logistics");
   const go = useLogisticsNav();
   const ifOnline = useOnlineOnly();
@@ -100,12 +106,16 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
   const [error, setError] = React.useState<string | null>(null);
   const [phoneError, setPhoneError] = React.useState(false);
   const [pending, setPending] = React.useState(false);
+  const [cargo, setCargo] = React.useState<CargoValue | null>(null);
   const today = new Date().toISOString().slice(0, 10);
   const here = readyOrders.filter((o) => o.depot.id === depotId && !o.tour);
+  // The stops are put in order on creation; until then each chosen order counts as its own stop.
+  const estimate = loadFromOrders(cargo, [...chosen].map((orderId, i) => ({ orderId, seq: i + 1 })), here);
 
   function open() {
     setDepotId(depots[0]?.id ?? "");
     setChosen(new Set(readyOrders.filter((o) => o.depot.id === depots[0]?.id && !o.tour).map((o) => o.id)));
+    setCargo(null);
     setError(null);
     setRound((n) => n + 1);
     dialog.current?.showModal();
@@ -120,7 +130,7 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
     setPending(true);
     const r = await api<Tour>("/api/logistics/tours", {
       method: "POST",
-      body: { date: f.get("date"), depotId, vehicle: String(f.get("vehicle") ?? "").trim(), driverName: String(f.get("driverName") ?? "").trim(), ...(phone && { driverPhone: phone }), orderIds: [...chosen] },
+      body: { date: f.get("date"), depotId, vehicle: String(f.get("vehicle") ?? "").trim(), ...(cargo && { cargo: cargoBody(cargo) }), driverName: String(f.get("driverName") ?? "").trim(), ...(phone && { driverPhone: phone }), orderIds: [...chosen] },
     });
     setPending(false);
     if (!r.ok) return setError(t("tours.form.error"));
@@ -146,6 +156,7 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
             </label>
           </div>
           <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.vehicle")}<input name="vehicle" required maxLength={60} aria-describedby="vehicle-hint" className={inputClass} /><span id="vehicle-hint" className="font-normal text-muted-foreground">{t("tours.form.vehicleHint")}</span></label>
+          <CargoField id="tour-cargo" value={cargo} onChange={setCargo} ai={ai} />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.driver")}<input name="driverName" required maxLength={80} autoComplete="off" className={inputClass} /></label>
             <PhoneField id="tour-phone" name="driverPhone" label={t("tours.form.phone")} error={phoneError ? t("inputs.phoneError") : undefined} />
@@ -160,6 +171,7 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
               </label>
             ))}
           </fieldset>
+          <LoadEstimate input={estimate} />
           {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => dialog.current?.close()}>{t("tours.form.cancel")}</Button>
@@ -175,7 +187,7 @@ function NewTourDialog({ readyOrders, depots }: { readyOrders: Order[]; depots: 
  * One run: the live 3D map with the depot, the stops along the roads and the driver's truck (refreshed every 5 s while
  * the run is on), the arrival estimates, the driver link, the cost, and starting or finishing the run.
  */
-export function TourView({ tour: initial }: { tour: Tour }) {
+export function TourView({ tour: initial, load, ai = false }: { tour: Tour; load: LoadInput; ai?: boolean }) {
   const t = useTranslations("App.logistics");
   const router = useRouter();
   const toast = useToast();
@@ -189,6 +201,8 @@ export function TourView({ tour: initial }: { tour: Tour }) {
   const [busy, setBusy] = React.useState(false);
   const [cost, setCost] = React.useState(initial.costCents === null ? "" : String(initial.costCents / 100).replace(".", ","));
   const [costError, setCostError] = React.useState(false);
+  const [cargo, setCargo] = React.useState<CargoValue | null>(initial.cargo);
+  const [changingVan, setChangingVan] = React.useState(false);
 
   // While the run is on: the truck every 5 s (it glides over those 5 s), the way along the roads every 30 s.
   React.useEffect(() => {
@@ -209,10 +223,11 @@ export function TourView({ tour: initial }: { tour: Tour }) {
     setBusy(true);
     const r = await api<Tour>(`/api/logistics/tours/${tour.id}`, { method: "PATCH", body });
     setBusy(false);
-    if (!r.ok) return toast({ tone: "error", text: t("tours.detail.error") });
+    if (!r.ok) { toast({ tone: "error", text: t("tours.detail.error") }); return false; }
     setTour(r.data);
     if (ok) toast({ text: ok });
     router.refresh();
+    return true;
   }
 
   async function makeLink() {
@@ -313,6 +328,31 @@ export function TourView({ tour: initial }: { tour: Tour }) {
                 </li>
               ))}
             </ol>
+          </section>
+
+          <section aria-labelledby="load-title" className="grid gap-3">
+            <h2 id="load-title" className="flex items-center gap-2 text-lg font-semibold"><Boxes className="size-5" aria-hidden="true" />{t("load.title")}</h2>
+            {load.cargo && !changingVan ? (
+              <>
+                <LoadPlanView input={{ ...load, cargo: load.cargo }} stops={tour.stops.map((s) => ({ seq: s.seq, name: s.site.name }))} />
+                {planned && <Button variant="outline" className="justify-self-start" onClick={() => setChangingVan(true)}><Truck aria-hidden="true" />{t("load.changeVan")}</Button>}
+              </>
+            ) : planned ? (
+              <form onSubmit={(e) => {
+                e.preventDefault();
+                if (cargo) ifOnline(() => void patch({ cargo: cargoBody(cargo) }, t("tours.detail.saved")).then((done) => done && setChangingVan(false)));
+              }} className="grid gap-3 rounded-lg border border-border bg-card p-4">
+                {!load.cargo && <p className="text-sm text-muted-foreground">{t("load.noCargo")}</p>}
+                <CargoField id="tour-van" value={cargo} onChange={setCargo} ai={ai} />
+                <LoadEstimate input={{ ...load, cargo }} />
+                <div className="flex flex-wrap gap-2">
+                  <Button type="submit" disabled={busy || !cargo}>{t("load.saveVan")}</Button>
+                  {load.cargo && <Button type="button" variant="ghost" onClick={() => { setCargo(tour.cargo); setChangingVan(false); }}>{t("tours.form.cancel")}</Button>}
+                </div>
+              </form>
+            ) : (
+              <p className="rounded-lg border border-dashed border-input bg-card p-4 text-muted-foreground">{t("load.noCargoLate")}</p>
+            )}
           </section>
         </div>
 

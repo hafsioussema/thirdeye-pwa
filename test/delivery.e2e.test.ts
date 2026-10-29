@@ -2,11 +2,12 @@ import mongoose from 'mongoose';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
-import { GET as passportRoute } from '@/app/api/logistics/assets/[code]/route';
+import { GET as passportRoute, PATCH as editAssetRoute } from '@/app/api/logistics/assets/[code]/route';
 import { POST as retireRoute } from '@/app/api/logistics/assets/[code]/retire/route';
 import { POST as createAssetsRoute } from '@/app/api/logistics/assets/route';
 import { POST as arriveRoute } from '@/app/api/logistics/driver/[token]/stops/[orderId]/arrive/route';
 import { POST as positionRoute } from '@/app/api/logistics/driver/[token]/position/route';
+import { GET as driverLoadRoute } from '@/app/api/logistics/driver/[token]/load/route';
 import { GET as driverPathRoute } from '@/app/api/logistics/driver/[token]/path/route';
 import { GET as driverRoute } from '@/app/api/logistics/driver/[token]/route';
 import { POST as driverStartRoute } from '@/app/api/logistics/driver/[token]/start/route';
@@ -24,6 +25,7 @@ import { POST as linkRoute } from '@/app/api/logistics/tours/[id]/link/route';
 import { GET as tourPathRoute } from '@/app/api/logistics/tours/[id]/path/route';
 import { GET as tourRoute, PATCH as editTourRoute } from '@/app/api/logistics/tours/[id]/route';
 import { GET as toursRoute, POST as createTourRoute } from '@/app/api/logistics/tours/route';
+import { POST as vehicleLookupRoute } from '@/app/api/logistics/vehicles/lookup/route';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { Asset } from '@/models/Asset';
@@ -63,6 +65,9 @@ const tourPath = (c: Client, id: string) => c.call(tourPathRoute, 'GET', `/api/l
 const driverPath = (token: string, qs = '') => anon().call(driverPathRoute, 'GET', `/api/logistics/driver/${token}/path${qs}`, { params: { token } });
 const photo = (c: Client, id: string) => c.call(photoRoute, 'GET', `/api/logistics/photos/${id}`, { params: { id } });
 const tokenOf = (path: string) => path.split('/').pop()!;
+const editAsset = (c: Client, code: string, body: Record<string, unknown>) => c.call(editAssetRoute, 'PATCH', `/api/logistics/assets/${code}`, { params: { code }, body });
+const driverLoad = (token: string) => anon().call(driverLoadRoute, 'GET', `/api/logistics/driver/${token}/load`, { params: { token } });
+const vehicleLookup = (c: Client, model: string) => c.call(vehicleLookupRoute, 'POST', '/api/logistics/vehicles/lookup', { body: { model } });
 const driver = (token: string) => anon().call(driverRoute, 'GET', `/api/logistics/driver/${token}`, { params: { token } });
 const driverStart = (token: string) => anon().call(driverStartRoute, 'POST', `/api/logistics/driver/${token}/start`, { params: { token } });
 const position = (token: string, body: Record<string, unknown>) => anon().call(positionRoute, 'POST', `/api/logistics/driver/${token}/position`, { params: { token }, body });
@@ -119,6 +124,7 @@ describe('delivery: access', () => {
         await order(c, id), await editOrder(c, id, { note: 'x' }), await pick(c, id, { codes: ['K7QX3M'], batchId: uuid(9) }),
         await tours(c), await addTour(c, { date: today, depotId: id, vehicle: 'Kangoo', driverName: 'Ali', orderIds: [id] }),
         await tour(c, id), await editTour(c, id, { action: 'optimize' }), await link(c, id), await photo(c, id), await tourPath(c, id),
+        await vehicleLookup(c, 'Peugeot Boxer L3H2'),
       ]) expect(res.status).toBe(403);
     }
   });
@@ -129,6 +135,7 @@ describe('delivery: access', () => {
       expect((await orders(c)).status).toBe(403);
       expect((await tours(c)).status).toBe(403);
       expect((await tourPath(c, String(new mongoose.Types.ObjectId()))).status).toBe(403);
+      expect((await vehicleLookup(c, 'Peugeot Boxer L3H2')).status).toBe(403);
     }
   });
 
@@ -342,5 +349,50 @@ describe('delivery: reception on site', () => {
     const res = await confirm(tokenOf(r.order.receptionPath), { batchId: uuid(7), checked: [r.rollups[0], r.rollups[1], r.counter] });
     expect(res.body.status).toBe('delivered');
     expect((await order(r.b, r.order.id)).body.incidents).toEqual([]);
+  });
+});
+
+describe('delivery: load plan (lot 3)', () => {
+  const kangoo = { model: 'kangoo', l: 181, w: 122, h: 121 };
+
+  it('keeps the van of a run: set on creation, changed, cleared, and only a believable size', async () => {
+    const r = await readyOrder();
+    for (const cargo of [{ ...kangoo, l: 20 }, { ...kangoo, w: 900 }, { ...kangoo, extra: 1 }, { l: 181, w: 122, h: 121 }]) {
+      expect((await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', cargo, driverName: 'Ali', orderIds: [r.order.id] })).status).toBe(400);
+    }
+    const t = await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo 214 TU 8812', cargo: kangoo, driverName: 'Ali', orderIds: [r.order.id] });
+    expect(t.body.cargo).toEqual(kangoo);
+    const typed = { model: 'Hyundai H350', l: 378, w: 138, h: 196 };
+    expect((await editTour(r.b, t.body.id, { cargo: typed })).body.cargo).toEqual(typed);
+    expect((await editTour(r.b, t.body.id, { cargo: null })).body.cargo).toBeNull();
+  });
+
+  it('gives the driver link what goes in the van: each piece with its stop and size, a piece\'s own size first', async () => {
+    const r = await readyOrder();
+    const own = { l: 200, w: 60, h: 110, upright: true, top: false };
+    expect((await editAsset(r.b, r.counter, { load: { ...own, l: 0 } })).status).toBe(400);
+    expect((await editAsset(r.b, r.counter, { load: own })).body.load).toEqual(own);
+    const t = (await addTour(r.b, { date: today, depotId: r.depot.id, vehicle: 'Kangoo', cargo: kangoo, driverName: 'Ali', orderIds: [r.order.id] })).body;
+    const old = tokenOf((await link(r.b, t.id)).body.path);
+    const token = tokenOf((await link(r.b, t.id)).body.path);
+
+    const load = await driverLoad(token);
+    expect(load.status).toBe(200);
+    expect(load.body.cargo).toEqual(kangoo);
+    expect(load.body.items).toHaveLength(3);
+    expect(load.body.items.find((i: { code: string }) => i.code === r.counter)).toMatchObject({ stop: 1, category: 'counter', load: own });
+    expect(load.body.items.find((i: { code: string }) => i.code === r.rollups[0])).toMatchObject({ stop: 1, load: { l: 90, w: 15, h: 15, upright: false, top: true } });
+    expect((await driverLoad(old)).status).toBe(404); // a new link stops the previous one
+    expect((await driverLoad(`${t.id}.${'x'.repeat(32)}`)).status).toBe(404);
+
+    // Back to the category's size.
+    expect((await editAsset(r.b, r.counter, { load: null })).body.load).toBeNull();
+    expect((await driverLoad(token)).body.items.find((i: { code: string }) => i.code === r.counter).load).toMatchObject({ l: 120, w: 50, h: 100 });
+  });
+
+  it('says AI is not set up instead of guessing a van size', async () => {
+    const b = await brand();
+    expect((await vehicleLookup(b, 'Peugeot Boxer L3H2')).status).toBe(503);
+    expect((await vehicleLookup(b, 'x')).status).toBe(400);
   });
 });

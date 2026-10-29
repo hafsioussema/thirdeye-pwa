@@ -117,6 +117,8 @@ import * as logisticsReceptionNote from '@/app/api/logistics/reception/[token]/d
 import * as logisticsReceptionConfirm from '@/app/api/logistics/reception/[token]/confirm/route';
 import * as logisticsDriverPath from '@/app/api/logistics/driver/[token]/path/route';
 import * as logisticsTourPath from '@/app/api/logistics/tours/[id]/path/route';
+import * as logisticsDriverLoad from '@/app/api/logistics/driver/[token]/load/route';
+import * as logisticsVehicleLookup from '@/app/api/logistics/vehicles/lookup/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/stores/mine/layout', module: storeLayout },
@@ -236,4 +238,6 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/reception/[token]/confirm', module: logisticsReceptionConfirm },
   { path: '/api/logistics/driver/[token]/path', module: logisticsDriverPath },
   { path: '/api/logistics/tours/[id]/path', module: logisticsTourPath },
+  { path: '/api/logistics/driver/[token]/load', module: logisticsDriverLoad },
+  { path: '/api/logistics/vehicles/lookup', module: logisticsVehicleLookup },
 ];

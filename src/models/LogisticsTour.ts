@@ -11,6 +11,8 @@ export interface LogisticsTourDoc {
   date: Date;
   depotId: Types.ObjectId;
   vehicle: string;
+  /** The van's load space in cm (lot 3); `model`: a catalogue id (vehicles.ts) or the model as typed. */
+  cargo?: { model: string | null; l: number; w: number; h: number } | null;
   driverName: string;
   driverPhone: string;
   stops: { orderId: Types.ObjectId; seq: number; arrivedAt?: Date | null }[];
@@ -30,6 +32,7 @@ const schema = new Schema<LogisticsTourDoc>(
     date: { type: Date, required: true },
     depotId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', required: true },
     vehicle: { type: String, trim: true, maxlength: 60, required: true },
+    cargo: { type: { _id: false, model: String, l: Number, w: Number, h: Number }, default: null },
     driverName: { type: String, trim: true, maxlength: 80, required: true },
     driverPhone: { type: String, trim: true, maxlength: 30, default: '' },
     stops: [{ _id: false, orderId: { type: Schema.Types.ObjectId, ref: 'LogisticsOrder', required: true }, seq: Number, arrivedAt: { type: Date, default: null } }],

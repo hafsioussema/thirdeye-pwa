@@ -61,7 +61,7 @@ export default function LiveMap({ depot, stops, truck, path, remaining, follow, 
     });
     foldAttribution(m);
     m.on("load", () => {
-      const color = token("--color-primary") || "#0F6B63";
+      const color = token("--primary") || "#0F6B63";
       m.addSource("path", { type: "geojson", data: line(null) });
       m.addSource("remaining", { type: "geojson", data: line(null) });
       m.addLayer({ id: "path", type: "line", source: "path", paint: { "line-color": color, "line-width": 4, "line-opacity": 0.35 }, layout: { "line-cap": "round", "line-join": "round" } });
@@ -112,7 +112,7 @@ export default function LiveMap({ depot, stops, truck, path, remaining, follow, 
     const heading = truck.heading ?? (moved && prev ? bearing(prev, truck) : (layer.current?.current().heading ?? 0));
     lastTruck.current = truck;
     if (!layer.current) {
-      layer.current = new TruckLayer({ lng: truck.lng, lat: truck.lat, heading }, token("--color-primary") || "#0F6B63", reducedMotion());
+      layer.current = new TruckLayer({ lng: truck.lng, lat: truck.lat, heading }, token("--primary") || "#0F6B63", reducedMotion());
       m.addLayer(layer.current);
     } else layer.current.moveTo({ lng: truck.lng, lat: truck.lat, heading }, moveMs);
     if (follow) {
