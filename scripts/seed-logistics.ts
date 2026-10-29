@@ -3,6 +3,7 @@
 // every step (draft, to prepare, being prepared, ready, on the road, delivered, delivered with issues), a run on the road
 // with a live position, a planned run and a finished one with receptions and incidents, each with its van (load plan).
 // Run: npm run seed:logistics [-- someone@example.com]   (default: demo.marque@thirdeye.local; reads MONGODB_URI from .env)
+// More ready orders, not on a run yet (to plan runs and their load): npm run seed:logistics -- --ready   (as often as wanted)
 // It goes through the module's own services, so everything is consistent. It only ever adds to that one account, and
 // runs once: a second run stops (pass --force to add another set).
 import mongoose from 'mongoose';
@@ -24,6 +25,7 @@ try {
 
 const email = (process.argv.slice(2).find((a) => a.includes('@')) ?? 'demo.marque@thirdeye.local').toLowerCase();
 const force = process.argv.includes('--force');
+const readyOnly = process.argv.includes('--ready');
 if (!process.env.MONGODB_URI) throw new Error('Set MONGODB_URI');
 const MARKER = 'Dépôt Charguia';
 
@@ -31,6 +33,39 @@ await mongoose.connect(process.env.MONGODB_URI);
 const user = await User.findOne({ email }).lean();
 if (!user || user.role !== Role.COMPANY) throw new Error(`${email}: no brand (COMPANY) account with this email`);
 const company = asCompany(user._id);
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+const uuid = () => crypto.randomUUID();
+
+if (readyOnly) {
+  // New pieces in the depot for each order, so nothing is taken from another one; then confirmed and fully picked.
+  const places = await LogisticsPlace.find({ companyId: user._id, archived: { $ne: true } }).lean();
+  const byName = (name: string) => places.find((p) => p.name === name);
+  const tunis = byName(MARKER);
+  const sfax = byName('Dépôt Sfax');
+  if (!tunis) throw new Error(`${email}: run the demo first (npm run seed:logistics)`);
+  type Line = [Parameters<typeof createAssets>[1]['category'], string, number, number];
+  const ready = async (depotId: string, site: string, from: number, lines: Line[], note?: string) => {
+    const siteId = byName(site)?._id;
+    if (!siteId) return null;
+    const codes: string[] = [];
+    for (const [category, name, quantity, tnd] of lines) codes.push(...(await createAssets(company, { name, category, quantity, placeId: depotId, valueCents: tnd * 100 })).map((a) => a.code));
+    const o = await createOrder(company, { siteId: String(siteId), depotId, from: day(from), to: day(from + 10), lines: lines.map(([category, , quantity]) => ({ category, quantity })), ...(note && { note }) });
+    await updateOrder(company, o.id, { status: 'confirmed' });
+    await pickAssets(company, o.id, { codes, batchId: uuid() });
+    return `${o.number} ${site}`;
+  };
+  const made = (await Promise.all([
+    ready(String(tunis._id), 'Carrefour La Marsa', 1, [['rollup', 'Roll-up « Rentrée »', 2, 120], ['counter', 'Comptoir lumineux 120 cm', 1, 850], ['totem', 'Totem LED', 1, 600]], 'Animation rentrée'),
+    ready(String(tunis._id), 'Géant Tunis City', 1, [['fridge', 'Frigo vitrine 2 portes', 1, 2200], ['tablet', 'Tablette Samsung Tab A9', 2, 900], ['lighting', 'Spot LED sur pince', 2, 90]]),
+    ready(String(tunis._id), 'Monoprix Lac 2', 2, [['furniture', 'Tabouret haut', 4, 70], ['screen', 'Écran 43 pouces', 1, 1300], ['rollup', 'Roll-up « Rentrée »', 2, 120]], 'Dégustation week-end'),
+    ready(String(tunis._id), 'Carrefour Market Ennasr', 2, [['rollup', 'Roll-up « Rentrée »', 2, 120], ['tablet', 'Tablette Samsung Tab A9', 1, 900], ['lighting', 'Spot LED sur pince', 2, 90]]),
+    ...(sfax ? [ready(String(sfax._id), 'MG Maxi Sousse', 3, [['rollup', 'Roll-up « Rentrée »', 2, 120], ['counter', 'Comptoir lumineux 120 cm', 1, 850]])] : []),
+  ])).filter(Boolean);
+  console.log(`${made.length} ready orders added to ${email}, not on a run yet: ${made.join(', ')}`);
+  await mongoose.disconnect();
+  process.exit(0);
+}
+
 if (!force && (await LogisticsPlace.exists({ companyId: user._id, name: MARKER }))) {
   console.log(`${email} already has the logistics demo (${MARKER}). Pass --force to add another set.`);
   await mongoose.disconnect();
@@ -38,8 +73,6 @@ if (!force && (await LogisticsPlace.exists({ companyId: user._id, name: MARKER }
 }
 
 const van = (id: string) => { const v = vehicleById(id)!; return { model: v.id, ...v.cargo }; };
-const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
-const uuid = () => crypto.randomUUID();
 
 // ---- Places (real areas, approximate pins) ----
 const depot = await createPlace(company, { kind: 'depot', name: MARKER, address: 'Zone industrielle Charguia 2', city: 'Tunis', location: { lat: 36.8437, lng: 10.2105 } });
