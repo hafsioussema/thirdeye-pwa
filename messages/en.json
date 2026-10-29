@@ -1216,7 +1216,8 @@
           "noOrders": "No ready order in this depot. Prepare an order first.",
           "create": "Create the run",
           "cancel": "Cancel",
-          "error": "Could not create the run: check the fields."
+          "error": "Could not create the run: check the fields.",
+          "depotOption": "{name} ({count, plural, one {# ready order} other {# ready orders}})"
         },
         "detail": {
           "back": "Runs",

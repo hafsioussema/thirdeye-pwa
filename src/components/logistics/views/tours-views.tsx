@@ -101,20 +101,23 @@ function NewTourDialog({ readyOrders, depots, ai }: { readyOrders: Order[]; depo
   const ifOnline = useOnlineOnly();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [round, setRound] = React.useState(0);
-  const [depotId, setDepotId] = React.useState(depots[0]?.id ?? "");
+  // Ready orders not on a run yet, per depot; the form opens on the first depot that has some.
+  const readyIn = (id: string) => readyOrders.filter((o) => o.depot.id === id && !o.tour);
+  const firstDepot = (depots.find((d) => readyIn(d.id).length) ?? depots[0])?.id ?? "";
+  const [depotId, setDepotId] = React.useState(firstDepot);
   const [chosen, setChosen] = React.useState<Set<string>>(new Set());
   const [error, setError] = React.useState<string | null>(null);
   const [phoneError, setPhoneError] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [cargo, setCargo] = React.useState<CargoValue | null>(null);
   const today = new Date().toISOString().slice(0, 10);
-  const here = readyOrders.filter((o) => o.depot.id === depotId && !o.tour);
+  const here = readyIn(depotId);
   // The stops are put in order on creation; until then each chosen order counts as its own stop.
   const estimate = loadFromOrders(cargo, [...chosen].map((orderId, i) => ({ orderId, seq: i + 1 })), here);
 
   function open() {
-    setDepotId(depots[0]?.id ?? "");
-    setChosen(new Set(readyOrders.filter((o) => o.depot.id === depots[0]?.id && !o.tour).map((o) => o.id)));
+    setDepotId(firstDepot);
+    setChosen(new Set(readyIn(firstDepot).map((o) => o.id)));
     setCargo(null);
     setError(null);
     setRound((n) => n + 1);
@@ -150,8 +153,8 @@ function NewTourDialog({ readyOrders, depots, ai }: { readyOrders: Order[]; depo
           <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.date")}<input type="date" name="date" required min={today} defaultValue={today} className={inputClass} /></label>
             <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.depot")}
-              <select value={depotId} onChange={(e) => { setDepotId(e.target.value); setChosen(new Set(readyOrders.filter((o) => o.depot.id === e.target.value && !o.tour).map((o) => o.id))); }} className={inputClass}>
-                {depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              <select value={depotId} onChange={(e) => { setDepotId(e.target.value); setChosen(new Set(readyIn(e.target.value).map((o) => o.id))); }} className={inputClass}>
+                {depots.map((d) => <option key={d.id} value={d.id}>{t("tours.form.depotOption", { name: d.name, count: readyIn(d.id).length })}</option>)}
               </select>
             </label>
           </div>

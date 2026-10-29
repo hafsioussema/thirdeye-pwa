@@ -1531,7 +1531,8 @@
           "noOrders": "Aucune commande prête dans ce dépôt. Préparez une commande d'abord.",
           "create": "Créer la tournée",
           "cancel": "Annuler",
-          "error": "Impossible de créer la tournée : vérifiez les champs."
+          "error": "Impossible de créer la tournée : vérifiez les champs.",
+          "depotOption": "{name} ({count, plural, one {# commande prête} other {# commandes prêtes}})"
         },
         "detail": {
           "back": "Tournées",
