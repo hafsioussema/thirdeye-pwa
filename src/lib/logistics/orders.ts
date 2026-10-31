@@ -14,7 +14,9 @@ import { linkToken } from './tokens';
 
 /**
  * Lot 2: equipment orders. A brand asks for quantities per category for a site and a period; the pieces are chosen by
- * scanning them in the depot (pick), travel with a tour (tours.ts) and are checked on arrival (reception.ts).
+ * scanning them in the depot (pick), travel with a tour (tours.ts) and are checked on arrival (reception.ts). A return
+ * (lot 6) is an order going back: made from a delivered order with the pieces still on site, it is ready at once, goes on
+ * a return run, and is checked at the depot.
  */
 
 export type PlaceBrief = { id: string; name: string; kind: PlaceKind; address: string; city: string; location: { lat: number; lng: number } | null };
@@ -50,6 +52,8 @@ export async function toOrders(rows: LogisticsOrderDoc[]): Promise<Order[]> {
     const picked = o.picked.flatMap((id) => asset.get(String(id)) ?? []);
     return {
       id: String(o._id),
+      kind: o.kind ?? 'delivery',
+      returnOf: o.returnOf ? String(o.returnOf) : null,
       number: o.number,
       status: o.status,
       site: place.get(String(o.siteId)) ?? missingPlace,
@@ -96,7 +100,7 @@ export async function listOrders(company: Principal, q: { status?: OrderStatus }
 }
 
 /** A place of the caller's of the given kind, not archived, or a 400 naming the field. */
-async function placeOf(company: Principal, id: string, kind: PlaceKind, field: string) {
+export async function placeOf(company: Principal, id: string, kind: PlaceKind, field: string) {
   const p = await LogisticsPlace.findOne({ $and: [scopeFor(company), { _id: id, kind, archivedAt: null }] }).lean();
   if (!p) throw new HttpError(400, `${field}: must be one of your ${kind === 'site' ? 'sites' : 'depots'}`);
   return p;
@@ -109,20 +113,43 @@ function progressOf(lines: LogisticsOrderDoc['lines'], pickedCategories: AssetCa
   return full ? 'ready' : 'preparing';
 }
 
-export async function createOrder(company: Principal, b: { siteId: string; depotId: string; from: string; to: string; lines: { category: AssetCategory; quantity: number }[]; note?: string }) {
-  await Promise.all([placeOf(company, b.siteId, 'site', 'siteId'), placeOf(company, b.depotId, 'depot', 'depotId')]);
+/** A new order with a number of its own. */
+async function insertOrder(company: Principal, fields: Partial<LogisticsOrderDoc>) {
   for (let attempt = 0; ; attempt++) {
     try {
-      const order = await LogisticsOrder.create({
-        ...scopeFor(company), number: newCode(), siteId: b.siteId, depotId: b.depotId, from: fromDay(b.from), to: fromDay(b.to), lines: b.lines, note: b.note ?? '',
-      });
-      audit('logistics.order_created', { actorId: company.id, orderId: String(order._id) });
+      const order = await LogisticsOrder.create({ ...scopeFor(company), number: newCode(), ...fields });
+      audit('logistics.order_created', { actorId: company.id, orderId: String(order._id), kind: order.kind });
       return getOrder(company, String(order._id));
     } catch (e) {
       // A number already used (about 1 in a billion): draw another.
       if ((e as { code?: number }).code !== 11000 || attempt >= 4) throw e;
     }
   }
+}
+
+export async function createOrder(company: Principal, b: { siteId: string; depotId: string; from: string; to: string; lines: { category: AssetCategory; quantity: number }[]; note?: string }) {
+  await Promise.all([placeOf(company, b.siteId, 'site', 'siteId'), placeOf(company, b.depotId, 'depot', 'depotId')]);
+  return insertOrder(company, { siteId: new Types.ObjectId(b.siteId), depotId: new Types.ObjectId(b.depotId), from: fromDay(b.from), to: fromDay(b.to), lines: b.lines, note: b.note ?? '' });
+}
+
+/**
+ * Lot 6: bring a delivered order's pieces back. Takes those still on its site and not already on another return (or only
+ * `codes`, all of which must be), and makes a return, ready for a return run.
+ */
+export async function createReturn(company: Principal, id: string, b: { date: string; depotId?: string; codes?: string[] }) {
+  const order = await findOrder(company, id);
+  if ((order.kind ?? 'delivery') !== 'delivery' || !['delivered', 'delivered_issues'].includes(order.status)) throw new HttpError(409, 'Only a delivered order can come back', 'ORDER_NOT_DELIVERED');
+  const depotId = b.depotId ? (await placeOf(company, b.depotId, 'depot', 'depotId'))._id : order.depotId;
+  const onSite = await AssetModel.find({ $and: [scopeFor(company), { _id: { $in: order.picked }, status: 'site', placeId: order.siteId, retiredAt: null }] }).lean();
+  const held = new Set((await LogisticsOrder.find({ $and: [scopeFor(company), { kind: 'return', status: { $in: ACTIVE_ORDER }, picked: { $in: onSite.map((a) => a._id) } }] }, { picked: 1 }).lean()).flatMap((o) => o.picked.map(String)));
+  const free = onSite.filter((a) => !held.has(String(a._id)));
+  const pieces = b.codes ? free.filter((a) => b.codes!.includes(a.code)) : free;
+  if (b.codes && pieces.length !== new Set(b.codes).size) throw new HttpError(409, 'Some of these pieces are not on site, or already on a return', 'PIECE_NOT_RETURNABLE');
+  if (!pieces.length) throw new HttpError(409, 'Nothing left to bring back from this order', 'NOTHING_TO_RETURN');
+  const lines = [...new Set(pieces.map((a) => a.category))].map((category) => ({ category, quantity: pieces.filter((a) => a.category === category).length }));
+  return insertOrder(company, {
+    kind: 'return', returnOf: order._id, siteId: order.siteId, depotId, from: fromDay(b.date), to: fromDay(b.date), lines, picked: pieces.map((a) => a._id), status: 'ready', note: '',
+  });
 }
 
 const EDITABLE: readonly OrderStatus[] = ['draft', 'confirmed', 'preparing', 'ready'];
@@ -134,6 +161,7 @@ export async function updateOrder(
 ) {
   const order = await findOrder(company, id);
   const $set: Record<string, unknown> = {};
+  if (order.kind === 'return' && b.status !== 'cancelled') throw new HttpError(409, 'A return can only be cancelled', 'ORDER_IS_RETURN');
 
   if (b.status === 'cancelled') {
     if (!EDITABLE.includes(order.status)) throw new HttpError(409, 'This order has left the depot', 'ORDER_LEFT');
@@ -190,6 +218,7 @@ export async function updateOrder(
  */
 export async function pickAssets(company: Principal, id: string, b: { codes: string[]; batchId: string; remove?: boolean; here?: boolean }) {
   const order = await findOrder(company, id);
+  if (order.kind === 'return') throw new HttpError(409, 'A return is not prepared', 'ORDER_NOT_PREPARING');
   if (order.pickBatches.includes(b.batchId)) return { order: await getOrder(company, id), picked: [], removed: [], refused: [], alreadyApplied: true };
   if (!['confirmed', 'preparing', 'ready'].includes(order.status)) throw new HttpError(409, 'This order is not being prepared', 'ORDER_NOT_PREPARING');
 
@@ -227,6 +256,7 @@ export async function pickAssets(company: Principal, id: string, b: { codes: str
       if (!a) { refused.push({ code, reason: 'not_found' }); continue; }
       if (pickedNow.has(String(a._id))) continue; // already in this order: nothing to do
       if (a.retiredAt) { refused.push({ code, reason: 'retired' }); continue; }
+      if (a.inRepair) { refused.push({ code, reason: 'in_repair' }); continue; }
       if (held.has(String(a._id))) { refused.push({ code, reason: 'taken' }); continue; }
       if (a.status !== 'depot' || String(a.placeId) !== String(order.depotId)) {
         refused.push({ code, reason: 'wrong_place', status: a.status, ...(a.placeId && placeNames.has(String(a.placeId)) && { place: placeNames.get(String(a.placeId)) }) });

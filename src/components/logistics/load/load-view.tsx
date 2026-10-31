@@ -34,7 +34,7 @@ function Gauge({ label, pct }: { label: string; pct: number }) {
 /** "Fill estimate: 64 %" while a run is being planned, and what would not fit. */
 export function LoadEstimate({ input }: { input: LoadInput }) {
   const t = useTranslations("App.logistics.load");
-  const plan = React.useMemo(() => (input.cargo && input.items.length ? planLoad(input.cargo, input.items) : null), [input]);
+  const plan = React.useMemo(() => (input.cargo && input.items.length ? planLoad(input.cargo, input.items, input.kind) : null), [input]);
   if (!plan) return null;
   return (
     <div className="grid gap-2 rounded-md border border-border bg-muted/40 p-3" aria-live="polite">
@@ -50,7 +50,7 @@ export function LoadEstimate({ input }: { input: LoadInput }) {
  */
 export function LoadPlanView({ input, stops }: { input: LoadInput & { cargo: NonNullable<LoadInput["cargo"]> }; stops: { seq: number; name: string }[] }) {
   const t = useTranslations("App.logistics.load");
-  const plan = React.useMemo(() => planLoad(input.cargo, input.items), [input]);
+  const plan = React.useMemo(() => planLoad(input.cargo, input.items, input.kind), [input]);
   const total = plan.placements.length;
   const [step, setStep] = React.useState(total);
   const [view, setView] = React.useState<LoadView>("doors");
@@ -134,7 +134,7 @@ export function LoadPlanView({ input, stops }: { input: LoadInput & { cargo: Non
 
       <section aria-labelledby="load-order" className="grid gap-2">
         <h3 id="load-order" className="font-semibold">{t("order", { count: total })}</h3>
-        <p className="text-sm text-muted-foreground">{t("orderHint")}</p>
+        <p className="text-sm text-muted-foreground">{t(input.kind === "return" ? "orderHintReturn" : "orderHint")}</p>
         <ol className="grid gap-1">
           {plan.placements.map((p) => (
             <li key={p.code}>

@@ -1,5 +1,5 @@
 import type { AssetCategory } from './schemas';
-import type { LoadInput } from './delivery-schemas';
+import type { LoadInput, OrderKind } from './delivery-schemas';
 import { loadOf, type LoadSpec } from './sizes';
 import type { Cargo } from './vehicles';
 
@@ -43,11 +43,12 @@ function fits(b: Box, cargo: Cargo, placed: Placed[], stop: number) {
 
 /**
  * Greedy "extreme points" packing: the last stop's pieces go in first, against the cab wall; within a stop the biggest
- * first. Each piece takes the free spot nearest the cab, then lowest, then leftmost, in its steadiest way.
+ * first. Each piece takes the free spot nearest the cab, then lowest, then leftmost, in its steadiest way. A return run
+ * fills up the other way round (first pick-up against the cab), and everything comes off at the depot.
  * ponytail: a greedy heuristic, not an optimal packing; plenty for a run's few dozen pieces.
  */
-export function planLoad(cargo: Cargo, items: LoadItem[]): LoadPlan {
-  const order = [...items].sort((a, b) => b.stop - a.stop || b.load.l * b.load.w * b.load.h - a.load.l * a.load.w * a.load.h || a.code.localeCompare(b.code));
+export function planLoad(cargo: Cargo, items: LoadItem[], kind: OrderKind = 'delivery'): LoadPlan {
+  const order = [...items].sort((a, b) => (kind === 'return' ? a.stop - b.stop : b.stop - a.stop) || b.load.l * b.load.w * b.load.h - a.load.l * a.load.w * a.load.h || a.code.localeCompare(b.code));
   const placed: Placed[] = [];
   const placements: Placement[] = [];
   const unplaced: LoadItem[] = [];
@@ -83,12 +84,14 @@ export function planLoad(cargo: Cargo, items: LoadItem[]): LoadPlan {
 
 /** The plan's input from orders already on the phone (offline copy, a run being planned): stop `seq` for each order. */
 export function loadFromOrders(
+  kind: OrderKind,
   cargo: LoadInput['cargo'],
   stops: { orderId: string; seq: number }[],
   orders: { id: string; picked: { code: string; name: string; category: AssetCategory; load?: LoadSpec | null }[] }[],
 ): LoadInput {
   const byId = new Map(orders.map((o) => [o.id, o]));
   return {
+    kind,
     cargo,
     items: stops.flatMap((s) => (byId.get(s.orderId)?.picked ?? []).map((a) => ({ code: a.code, name: a.name, category: a.category, stop: s.seq, load: loadOf(a) }))),
   };

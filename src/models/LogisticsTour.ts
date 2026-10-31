@@ -1,5 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { TOUR_STATUSES, type TourStatus } from '@/lib/logistics/delivery-schemas';
+import { ORDER_KINDS, TOUR_STATUSES, type OrderKind, type TourStatus } from '@/lib/logistics/delivery-schemas';
 
 /**
  * A delivery run (lot 2): one vehicle and driver, one day, its stops in driving order. The driver opens it from a link
@@ -8,6 +8,8 @@ import { TOUR_STATUSES, type TourStatus } from '@/lib/logistics/delivery-schemas
 export interface LogisticsTourDoc {
   _id: Types.ObjectId;
   companyId: Types.ObjectId;
+  /** Empty on runs made before lot 6: a delivery. A return run picks pieces up at its stops and brings them to the depot. */
+  kind?: OrderKind;
   date: Date;
   depotId: Types.ObjectId;
   vehicle: string;
@@ -29,6 +31,7 @@ export interface LogisticsTourDoc {
 const schema = new Schema<LogisticsTourDoc>(
   {
     companyId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    kind: { type: String, enum: ORDER_KINDS, default: 'delivery' },
     date: { type: Date, required: true },
     depotId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', required: true },
     vehicle: { type: String, trim: true, maxlength: 60, required: true },

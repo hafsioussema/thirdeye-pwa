@@ -4,6 +4,7 @@ import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { HttpError } from '../http/errors';
 import { Asset as AssetModel, type AssetDoc } from '@/models/Asset';
+import { AssetRepair, type AssetRepairDoc } from '@/models/AssetRepair';
 import { AssetEvent, type AssetEventDoc } from '@/models/AssetEvent';
 import { LogisticsPlace, type LogisticsPlaceDoc } from '@/models/LogisticsPlace';
 import { User } from '@/models/User';
@@ -20,6 +21,7 @@ import {
   type Passport,
   type Place,
   type PlaceKind,
+  type Repair,
   type Snapshot,
 } from './schemas';
 
@@ -53,9 +55,24 @@ export async function toAssets(rows: AssetDoc[]): Promise<Asset[]> {
     valueCents: r.valueCents ?? null,
     note: r.note ?? '',
     load: r.load ?? null,
+    inRepair: r.inRepair ?? false,
     retiredAt: r.retiredAt ? r.retiredAt.toISOString() : null,
     updatedAt: r.updatedAt.toISOString(),
   }));
+}
+
+/** Repair files + their pieces, in two queries. */
+export async function toRepairs(rows: AssetRepairDoc[]): Promise<Repair[]> {
+  const assets = new Map((await AssetModel.find({ _id: { $in: rows.map((r) => r.assetId) } }, { code: 1, name: 1, category: 1 }).lean()).map((a) => [String(a._id), a]));
+  return rows.flatMap((r) => {
+    const a = assets.get(String(r.assetId));
+    if (!a) return [];
+    return [{
+      id: String(r._id), code: a.code, name: a.name, category: a.category, status: r.status, problem: r.problem, photoId: r.photoId ? String(r.photoId) : null,
+      repairer: r.repairer ?? '', costCents: r.costCents ?? null, note: r.note ?? '', orderId: r.orderId ? String(r.orderId) : null,
+      openedAt: r.openedAt.toISOString(), closedAt: r.closedAt ? r.closedAt.toISOString() : null,
+    }];
+  });
 }
 
 async function toEvents(rows: AssetEventDoc[]): Promise<AssetEventView[]> {
@@ -223,9 +240,12 @@ export async function createAssets(
 export async function getPassport(company: Principal, code: string): Promise<Passport> {
   const asset = await AssetModel.findOne({ $and: [scopeFor(company), { code }] }).lean();
   if (!asset) throw NOT_FOUND();
-  const events = await AssetEvent.find({ $and: [scopeFor(company), { assetId: asset._id }] }).sort({ at: -1, _id: -1 }).limit(200).lean();
+  const [events, repairs] = await Promise.all([
+    AssetEvent.find({ $and: [scopeFor(company), { assetId: asset._id }] }).sort({ at: -1, _id: -1 }).limit(200).lean(),
+    AssetRepair.find({ $and: [scopeFor(company), { assetId: asset._id }] }).sort({ openedAt: -1 }).limit(50).lean(),
+  ]);
   const [view] = await toAssets([asset]);
-  return { asset: view, events: await toEvents(events) };
+  return { asset: view, events: await toEvents(events), repairs: await toRepairs(repairs) };
 }
 
 /**

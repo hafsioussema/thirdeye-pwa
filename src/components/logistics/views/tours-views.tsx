@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import { TOUR_STATUSES, type LoadInput, type Order, type Tour, type TourPath, type TourStatus } from "@/lib/logistics/delivery-schemas";
+import { ORDER_KINDS, TOUR_STATUSES, type LoadInput, type Order, type OrderKind, type Tour, type TourPath, type TourStatus } from "@/lib/logistics/delivery-schemas";
 import { loadFromOrders } from "@/lib/logistics/load-plan";
 import { cn } from "@/lib/utils";
 import { OrderBadge, TourBadge } from "../badges";
@@ -80,7 +80,7 @@ export function ToursView({ tours: all, readyOrders, depots, ai = false }: { tou
                   </LLink>
                 </h2>
                 <p className="text-sm text-muted-foreground">{tour.vehicle} · {t("tours.stops", { count: tour.stops.length })} · <span className="tabular-nums">{t("tours.km", { km: tour.distanceKm })}</span></p>
-                <div><TourBadge status={tour.status} label={t(`tours.status.${tour.status}`)} /></div>
+                <div className="flex flex-wrap items-center gap-2"><TourBadge status={tour.status} label={t(`tours.status.${tour.status}`)} />{tour.kind === "return" && <span className="text-sm font-medium">{t("tours.form.kinds.return")}</span>}</div>
                 <ChevronRight className="absolute end-3 top-4 size-5 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
               </Card>
             </li>
@@ -102,7 +102,8 @@ function NewTourDialog({ readyOrders, depots, ai }: { readyOrders: Order[]; depo
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [round, setRound] = React.useState(0);
   // Ready orders not on a run yet, per depot; the form opens on the first depot that has some.
-  const readyIn = (id: string) => readyOrders.filter((o) => o.depot.id === id && !o.tour);
+  const [kind, setKind] = React.useState<OrderKind>("delivery");
+  const readyIn = (id: string, k = kind) => readyOrders.filter((o) => o.depot.id === id && !o.tour && (o.kind ?? "delivery") === k);
   const firstDepot = (depots.find((d) => readyIn(d.id).length) ?? depots[0])?.id ?? "";
   const [depotId, setDepotId] = React.useState(firstDepot);
   const [chosen, setChosen] = React.useState<Set<string>>(new Set());
@@ -113,11 +114,13 @@ function NewTourDialog({ readyOrders, depots, ai }: { readyOrders: Order[]; depo
   const today = new Date().toISOString().slice(0, 10);
   const here = readyIn(depotId);
   // The stops are put in order on creation; until then each chosen order counts as its own stop.
-  const estimate = loadFromOrders(cargo, [...chosen].map((orderId, i) => ({ orderId, seq: i + 1 })), here);
+  const estimate = loadFromOrders(kind, cargo, [...chosen].map((orderId, i) => ({ orderId, seq: i + 1 })), here);
 
   function open() {
-    setDepotId(firstDepot);
-    setChosen(new Set(readyIn(firstDepot).map((o) => o.id)));
+    setKind("delivery");
+    const depot = (depots.find((d) => readyIn(d.id, "delivery").length) ?? depots[0])?.id ?? "";
+    setDepotId(depot);
+    setChosen(new Set(readyIn(depot, "delivery").map((o) => o.id)));
     setCargo(null);
     setError(null);
     setRound((n) => n + 1);
@@ -150,11 +153,25 @@ function NewTourDialog({ readyOrders, depots, ai }: { readyOrders: Order[]; depo
             <h2 id="new-tour-title" className="text-xl font-semibold">{t("tours.form.title")}</h2>
             <Button type="button" variant="ghost" size="icon" aria-label={t("tours.form.close")} onClick={() => dialog.current?.close()}><X /></Button>
           </div>
+          <fieldset className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1">
+            <legend className="sr-only">{t("tours.form.kind")}</legend>
+            {ORDER_KINDS.map((k) => (
+              <label key={k} className={cn("flex min-h-11 cursor-pointer items-center justify-center rounded-sm px-3 text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring", kind === k ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground")}>
+                <input type="radio" name="tour-kind" value={k} checked={kind === k} onChange={() => {
+                  setKind(k);
+                  const depot = (depots.find((d) => readyIn(d.id, k).length) ?? depots[0])?.id ?? "";
+                  setDepotId(depot);
+                  setChosen(new Set(readyIn(depot, k).map((o) => o.id)));
+                }} className="sr-only" />
+                {t(`tours.form.kinds.${k}`)}
+              </label>
+            ))}
+          </fieldset>
           <div className="grid grid-cols-2 gap-3">
             <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.date")}<input type="date" name="date" required min={today} defaultValue={today} className={inputClass} /></label>
             <label className="grid gap-1.5 text-sm font-medium">{t("tours.form.depot")}
               <select value={depotId} onChange={(e) => { setDepotId(e.target.value); setChosen(new Set(readyIn(e.target.value).map((o) => o.id))); }} className={inputClass}>
-                {depots.map((d) => <option key={d.id} value={d.id}>{t("tours.form.depotOption", { name: d.name, count: readyIn(d.id).length })}</option>)}
+                {depots.map((d) => <option key={d.id} value={d.id}>{t(kind === "return" ? "tours.form.depotReturns" : "tours.form.depotOption", { name: d.name, count: readyIn(d.id).length })}</option>)}
               </select>
             </label>
           </div>
@@ -166,7 +183,7 @@ function NewTourDialog({ readyOrders, depots, ai }: { readyOrders: Order[]; depo
           </div>
           <fieldset className="grid min-w-0 gap-2">
             <legend className="mb-1.5 text-sm font-medium">{t("tours.form.orders")}</legend>
-            {here.length === 0 ? <p className="text-sm text-muted-foreground">{t("tours.form.noOrders")}</p> : here.map((o) => (
+            {here.length === 0 ? <p className="text-sm text-muted-foreground">{t(kind === "return" ? "tours.form.noReturns" : "tours.form.noOrders")}</p> : here.map((o) => (
               <label key={o.id} className="flex min-h-11 cursor-pointer items-center gap-3 rounded-md border border-input bg-card px-3 has-[:checked]:border-primary">
                 <input type="checkbox" checked={chosen.has(o.id)} onChange={() => setChosen((s) => { const n = new Set(s); if (n.has(o.id)) n.delete(o.id); else n.add(o.id); return n; })} className="size-5 accent-[var(--color-primary)]" />
                 <span className="min-w-0 flex-1 truncate">{o.site.name}</span>
@@ -263,6 +280,7 @@ export function TourView({ tour: initial, load, ai = false }: { tour: Tour; load
         <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight">{t("driver.title", { date: shortDay(tour.date) })}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <TourBadge status={tour.status} label={t(`tours.status.${tour.status}`)} />
+          {tour.kind === "return" && <span className="text-sm font-semibold">{t("tours.form.kinds.return")}</span>}
           <span className="inline-flex items-center gap-1.5 text-muted-foreground"><Truck className="size-4" aria-hidden="true" />{t("tours.detail.driver", { name: tour.driverName, vehicle: tour.vehicle })}</span>
           <span className="tabular-nums text-muted-foreground">· {t("tours.detail.distance", { km: tour.distanceKm })}</span>
         </div>

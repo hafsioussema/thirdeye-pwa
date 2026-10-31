@@ -150,6 +150,10 @@ export function DriverApp() {
     });
   }, [fix, nextId, online, started, token]);
 
+  const isReturn = tour?.kind === "return";
+  // On a return run the driver's step at a stop is "the pieces are in the van".
+  const stopPath = (orderId: string) => `/stops/${orderId}/${isReturn ? "loaded" : "arrive"}`;
+
   async function post(path: string, ok?: string) {
     if (!token || !tour) return;
     setBusy(true);
@@ -159,7 +163,7 @@ export function DriverApp() {
       // No network: shown at once on this phone, sent (once) when it is back.
       writeQueue(token, [...readQueue(token), { path, at: new Date().toISOString() }]);
       const now = new Date().toISOString();
-      keep(path === "/start" ? { ...tour, status: "started", stops: tour.stops.map((s) => (s.status === "ready" ? { ...s, status: "in_transit" } : s)) } : { ...tour, stops: tour.stops.map((s) => (path.includes(s.orderId) ? { ...s, arrivedAt: s.arrivedAt ?? now } : s)) });
+      keep(path === "/start" ? { ...tour, status: "started", stops: tour.stops.map((s) => (s.status === "ready" && !isReturn ? { ...s, status: "in_transit" } : s)) } : { ...tour, stops: tour.stops.map((s) => (path.includes(s.orderId) ? { ...s, arrivedAt: s.arrivedAt ?? now } : s)) });
       return toast({ text: t("queued") });
     }
     if (!r.ok) return toast({ tone: "error", text: t("error") });
@@ -220,6 +224,7 @@ export function DriverApp() {
       <header className="grid gap-1">
         <h1 className="text-2xl font-bold leading-tight">{t("title", { date: shortDay(tour.date) })}</h1>
         <p className="text-muted-foreground">{t("subtitle", { vehicle: tour.vehicle, stops: tt("stops", { count: tour.stops.length }) })}</p>
+        {isReturn && <p className="text-sm font-medium">{t("returnRun", { depot: tour.depot.name })}</p>}
       </header>
 
       {tour.status === "planned" && (
@@ -284,7 +289,7 @@ export function DriverApp() {
               </div>
               {near && <p className="text-sm font-medium text-success">{t("near")}</p>}
               <div className="grid grid-cols-2 gap-2">
-                <Button variant={near ? "default" : "outline"} disabled={busy || Boolean(next.arrivedAt)} onClick={() => void post(`/stops/${next.orderId}/arrive`)}><MapPin aria-hidden="true" />{t("arrived")}</Button>
+                <Button variant={near ? "default" : "outline"} disabled={busy || Boolean(next.arrivedAt)} onClick={() => void post(stopPath(next.orderId))}>{isReturn ? <PackageCheck aria-hidden="true" /> : <MapPin aria-hidden="true" />}{t(isReturn ? "loaded" : "arrived")}</Button>
                 {next.receptionPath && <Button variant={near ? "outline" : "default"} asChild><a href={next.receptionPath}><PackageCheck aria-hidden="true" />{t("receive")}</a></Button>}
               </div>
               <p className={cn("flex items-center gap-1.5 text-xs", wake.state === "on" ? "text-muted-foreground" : "text-warning")}>
@@ -323,7 +328,7 @@ export function DriverApp() {
                   {!delivered(s) && (
                     <div className="grid gap-2 sm:grid-cols-3">
                       <Button variant="outline" asChild><a href={directions(s.site)} target="_blank" rel="noopener noreferrer"><Navigation aria-hidden="true" />{t("directions")}</a></Button>
-                      {started && !s.arrivedAt && <Button variant="outline" disabled={busy} onClick={() => void post(`/stops/${s.orderId}/arrive`)}><MapPin aria-hidden="true" />{t("arrived")}</Button>}
+                      {started && !s.arrivedAt && <Button variant="outline" disabled={busy} onClick={() => void post(stopPath(s.orderId))}>{isReturn ? <PackageCheck aria-hidden="true" /> : <MapPin aria-hidden="true" />}{t(isReturn ? "loaded" : "arrived")}</Button>}
                       {s.receptionPath && <Button asChild><a href={s.receptionPath}><PackageCheck aria-hidden="true" />{t("receive")}</a></Button>}
                     </div>
                   )}

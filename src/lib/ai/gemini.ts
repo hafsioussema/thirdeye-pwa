@@ -3,6 +3,7 @@ import { APICallError, generateText, Output, type ModelMessage } from 'ai';
 import { z } from 'zod';
 import { env } from '../env';
 import { HttpError } from '../http/errors';
+import { ASSET_CONDITIONS } from '../logistics/schemas';
 
 /**
  * The one door to an AI model for logistics (Google Gemini, free tier first), through the Vercel AI SDK like the rest
@@ -57,6 +58,20 @@ Ignore les signatures, les adresses, les téléphones et les noms de personnes.`
 
 export const readDeliveryNote = (image: Buffer, mimeType: string): Promise<ReadNote> =>
   firstAnswer('Delivery note reading', read, [{ role: 'user', content: [{ type: 'file', data: image, mediaType: mimeType }, { type: 'text', text: NOTE_PROMPT }] }]);
+
+// ---- Lot 6: what a photo of a piece says about its condition ----
+
+const damage = z.object({
+  condition: z.enum(ASSET_CONDITIONS).describe("good : intact ; worn : usure normale, utilisable ; damaged : cassé, fissuré, enfoncé, à réparer"),
+  summary: z.string().describe('ce qui se voit, en une phrase courte, sans inventer'),
+});
+const DAMAGE_PROMPT = `Tu regardes la photo d'une pièce de matériel de stand promotionnel (comptoir, roll-up, totem, écran, frigo...) au retour d'une campagne.
+Dis dans quel état elle est d'après ce qui se voit. Si la photo ne permet pas de juger, réponds good et dis-le dans la phrase.
+Ignore les personnes, les visages et les textes qui ne concernent pas la pièce.`;
+
+/** A proposal for the person checking the piece: they keep the last word. */
+export const assessDamage = (image: Buffer, mimeType: string) =>
+  firstAnswer('Damage check', damage, [{ role: 'user', content: [{ type: 'file', data: image, mediaType: mimeType }, { type: 'text', text: DAMAGE_PROMPT }] }]);
 
 // ---- Lot 3: the load space of a van missing from the catalogue ----
 

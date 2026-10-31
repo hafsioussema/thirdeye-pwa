@@ -20,6 +20,8 @@ export interface AssetDoc {
   note: string;
   /** Its own size for loading (lot 3); empty: its category's (sizes.ts). */
   load?: LoadSpec | null;
+  /** An open repair file (AssetRepair): it cannot be picked for an order. */
+  inRepair?: boolean;
   /** Retired from the fleet (sold, scrapped, given away): kept for its history, never moved again. */
   retiredAt?: Date | null;
   createdAt: Date;
@@ -38,6 +40,7 @@ const schema = new Schema<AssetDoc>(
     valueCents: { type: Number, min: 0, default: null },
     note: { type: String, trim: true, maxlength: 280, default: '' },
     load: { type: { _id: false, l: Number, w: Number, h: Number, upright: Boolean, top: Boolean }, default: null },
+    inRepair: { type: Boolean, default: false },
     retiredAt: { type: Date, default: null },
   },
   { timestamps: true },

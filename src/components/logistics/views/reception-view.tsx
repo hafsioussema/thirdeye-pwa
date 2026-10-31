@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/toast";
 import { api, retryLater } from "@/lib/client/api";
 import { idbDel, idbGet, idbSet } from "@/lib/client/idb";
 import type { DeliveryNote, PhotoKind, ReceptionView } from "@/lib/logistics/delivery-schemas";
+import type { AssetCondition } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { currentGps } from "../passport-actions";
 import { shrinkPhoto, useLinkToken } from "../public-shell";
@@ -81,6 +82,7 @@ export function ReceptionApp() {
   const [sending, setSending] = React.useState(false);
   const [waiting, setWaiting] = React.useState(false); // a reception kept on the phone
   const [last, setLast] = React.useState<ScanFeedback | null>(null);
+  const [checks, setChecks] = React.useState<Map<string, "busy" | "error" | { condition: AssetCondition; summary: string }>>(new Map());
 
   const load = React.useCallback(async () => {
     if (!token) return; // shown as invalid below
@@ -173,14 +175,35 @@ export function ReceptionApp() {
     else { await idbDel(pendingKey(token)); toast({ tone: "error", text: t("error") }); }
   }
 
+  /** The AI looks at a piece's damage photo (sent first) and proposes; the note stays the person's to change. */
+  async function assess(code: string) {
+    const d = damaged.get(code);
+    if (!d?.photo || !token) return;
+    setChecks((m) => new Map(m).set(code, "busy"));
+    const failed = () => setChecks((m) => new Map(m).set(code, "error"));
+    let id = d.photo.serverId;
+    if (!id) {
+      const up = await api<{ id: string }>(`/api/logistics/reception/${token}/photos`, { method: "POST", body: { kind: "damage", contentType: "image/jpeg", data: d.photo.dataUrl.split(",")[1] } });
+      if (!up.ok) return failed();
+      id = up.data.id;
+      const photo = { ...d.photo, serverId: id };
+      setDamaged((m) => { const c = m.get(code); return c ? new Map(m).set(code, { ...c, photo }) : m; });
+    }
+    const r = await api<{ condition: AssetCondition; summary: string }>(`/api/logistics/reception/${token}/damage`, { method: "POST", body: { photoId: id } });
+    if (!r.ok) return failed();
+    setChecks((m) => new Map(m).set(code, r.data));
+    setDamaged((m) => { const c = m.get(code); return c && !c.note.trim() ? new Map(m).set(code, { ...c, note: r.data.summary }) : m; });
+  }
+
   if (token && state === "loading") return <p className="flex items-center gap-2 text-muted-foreground"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("loading")}</p>;
   if (!token || state === "invalid" || !view) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("invalid")}</p>;
 
+  const isReturn = view.kind === "return";
   const header = (
     <header className="grid gap-1">
-      <h1 className="text-2xl font-bold leading-tight">{t("title", { number: view.number })}</h1>
+      <h1 className="text-2xl font-bold leading-tight">{t(isReturn ? "returnTitle" : "title", { number: view.number })}</h1>
       <p className="font-medium">{view.site.name}{view.site.address && `, ${view.site.address}`}</p>
-      <p className="text-sm text-muted-foreground">{t("period", { from: shortDay(view.from), to: shortDay(view.to) })}</p>
+      <p className="text-sm text-muted-foreground">{isReturn ? t("returnPeriod", { date: shortDay(view.from) }) : t("period", { from: shortDay(view.from), to: shortDay(view.to) })}</p>
     </header>
   );
 
@@ -189,7 +212,7 @@ export function ReceptionApp() {
       <>
         {header}
         <Card className="grid gap-2 p-4">
-          <p className="flex items-center gap-2 font-semibold text-success"><CircleCheck className="size-5" aria-hidden="true" />{t("receivedOn", { date: whenFmt.format(new Date(view.reception.at)), by: view.reception.by })}</p>
+          <p className="flex items-center gap-2 font-semibold text-success"><CircleCheck className="size-5" aria-hidden="true" />{t(isReturn ? "returnedOn" : "receivedOn", { date: whenFmt.format(new Date(view.reception.at)), by: view.reception.by })}</p>
           {view.reception.missing.length > 0 && <p className="text-sm">{ti("orders.incident.missing")} : <span className="font-mono">{view.reception.missing.join(", ")}</span></p>}
           {view.reception.damaged.length > 0 && <p className="text-sm">{ti("orders.incident.damaged")} : <span className="font-mono">{view.reception.damaged.join(", ")}</span></p>}
           {view.reception.extra.length > 0 && <p className="text-sm">{ti("orders.incident.extra")} : <span className="font-mono">{view.reception.extra.join(", ")}</span></p>}
@@ -205,7 +228,7 @@ export function ReceptionApp() {
   return (
     <>
       {header}
-      <p className="text-muted-foreground">{t("lead")}</p>
+      <p className="text-muted-foreground">{t(isReturn ? "returnLead" : "lead")}</p>
       {waiting && <p role="status" className="rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{online ? t("sending") : t("offline")}</p>}
 
       <QrScanBox onCode={onCode} addLabel={t("add")} feedback={last} />
@@ -240,7 +263,20 @@ export function ReceptionApp() {
                       <input value={d.note} maxLength={280} onChange={(ev) => setDamaged((m) => new Map(m).set(e.code, { ...d, note: ev.target.value }))} className={inputClass} />
                     </label>
                     <PhotoButton label={t("damagePhoto")} onFile={(f) => void addPhoto("damage", f, e.code)} />
-                    {d.photo && <Thumb src={d.photo.dataUrl} alt={t("damagePhoto")} onRemove={() => setDamaged((m) => new Map(m).set(e.code, { note: d.note }))} removeLabel={t("removePhoto")} />}
+                    {d.photo && <Thumb src={d.photo.dataUrl} alt={t("damagePhoto")} onRemove={() => { setChecks((m) => { const n = new Map(m); n.delete(e.code); return n; }); setDamaged((m) => new Map(m).set(e.code, { note: d.note })); }} removeLabel={t("removePhoto")} />}
+                    {d.photo && view.ai && online && (
+                      <div className="grid gap-1.5" aria-live="polite">
+                        <Button type="button" variant="outline" disabled={checks.get(e.code) === "busy"} onClick={() => void assess(e.code)}>
+                          {checks.get(e.code) === "busy" ? <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+                          {t(checks.get(e.code) === "busy" ? "assessing" : "assess")}
+                        </Button>
+                        {checks.get(e.code) === "error" && <p role="alert" className="text-sm text-danger">{t("aiUnavailable")}</p>}
+                        {typeof checks.get(e.code) === "object" && (() => {
+                          const c = checks.get(e.code) as { condition: AssetCondition; summary: string };
+                          return <p className="text-sm"><strong>{t("assessResult", { condition: ti(`condition.${c.condition}`) })}</strong> {c.summary} {t("assessHint")}</p>;
+                        })()}
+                      </div>
+                    )}
                   </div>
                 )}
               </li>
@@ -262,7 +298,7 @@ export function ReceptionApp() {
         )}
       </section>
 
-      <section aria-labelledby="photos-title" className="grid gap-3">
+      {!isReturn && <section aria-labelledby="photos-title" className="grid gap-3">
         <h2 id="photos-title" className="text-lg font-semibold">{t("photos")}</h2>
         <div className="grid gap-2 sm:grid-cols-2">
           <PhotoButton label={t("standPhoto")} onFile={(f) => void addPhoto("stand", f)} />
@@ -296,7 +332,7 @@ export function ReceptionApp() {
             )}
           </Card>
         )}
-      </section>
+      </section>}
 
       <section className="grid gap-3">
         <label className="grid gap-1.5 text-sm font-medium">{t("by")}<input value={by} onChange={(e) => setBy(e.target.value)} maxLength={80} placeholder={t("byHint")} autoComplete="name" className={inputClass} /></label>

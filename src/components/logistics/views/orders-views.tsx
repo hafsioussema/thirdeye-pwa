@@ -30,6 +30,9 @@ const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 tex
 const inputClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
 const totalOf = (o: Order) => o.lines.reduce((n, l) => n + l.quantity, 0);
 
+/** Statuses a return reads differently: the pieces come back, they are not delivered. */
+const RETURN_LABELS = { ready: true, in_transit: true, delivered: true, delivered_issues: true, cancelled: true } as const;
+
 /** Lot 2: the orders, searched, filtered by status and sorted on the phone (the status is kept in the URL). */
 type OrderSort = "period" | "recent" | "site" | "status";
 const ORDER_SORT: Record<OrderSort, (a: Order, b: Order) => number> = {
@@ -42,7 +45,8 @@ const ORDER_SORT: Record<OrderSort, (a: Order, b: Order) => number> = {
 export function OrdersView({ orders: every, places, status: initialStatus }: { orders: Order[]; places: PlaceOption[]; status?: OrderStatus }) {
   const t = useTranslations("App.logistics");
   const [status, setStatus] = React.useState(initialStatus);
-  const all = status ? every.filter((o) => o.status === status) : every;
+  const deliveries = every.filter((o) => (o.kind ?? "delivery") === "delivery"); // returns have their own page
+  const all = status ? deliveries.filter((o) => o.status === status) : deliveries;
   const [query, setQuery] = React.useState("");
   const [sort, setSort] = React.useState<OrderSort>("period");
   const q = plain(query.trim());
@@ -233,7 +237,18 @@ export function OrderView({ order }: { order: Order }) {
   const ifOnline = useOnlineOnly();
   const [cancelling, setCancelling] = React.useState(false);
   const [busy, setBusy] = React.useState(false);
-  const preparing = ["confirmed", "preparing", "ready"].includes(order.status);
+  const isReturn = order.kind === "return";
+  const preparing = !isReturn && ["confirmed", "preparing", "ready"].includes(order.status);
+  const cancellable = order.status === "draft" || preparing || (isReturn && order.status === "ready");
+  const label = (status: OrderStatus) => t(isReturn && status in RETURN_LABELS ? `returns.status.${status as keyof typeof RETURN_LABELS}` : `orders.status.${status}`);
+  const [losing, setLosing] = React.useState<string | null>(null);
+
+  async function declareLost(code: string) {
+    const r = await api("/api/logistics/assets/moves", { method: "POST", body: { codes: [code], to: { status: "lost" }, note: t("returns.lostNote", { number: order.number }) } });
+    setLosing(null);
+    toast(r.ok ? { text: t("returns.lostDone", { code }) } : { tone: "error", text: t("orders.detail.error") });
+    if (r.ok) router.refresh();
+  }
 
   async function patch(body: Record<string, unknown>, ok: string) {
     setBusy(true);
@@ -252,30 +267,30 @@ export function OrderView({ order }: { order: Order }) {
 
   return (
     <div className="grid max-w-5xl gap-6">
-      <Button variant="ghost" asChild className="-ms-3 justify-self-start print:hidden"><LLink href="/app/logistique/commandes"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("orders.detail.back")}</LLink></Button>
+      <Button variant="ghost" asChild className="-ms-3 justify-self-start print:hidden"><LLink href={isReturn ? "/app/logistique/retours" : "/app/logistique/commandes"}><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t(isReturn ? "returns.title" : "orders.detail.back")}</LLink></Button>
 
       <header className="grid gap-3 print:hidden">
-        <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight">{order.site.name}</h1>
+        <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight">{isReturn ? t("returns.detailTitle", { site: order.site.name }) : order.site.name}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded-md border border-border bg-card px-3 py-1 font-mono text-lg font-semibold tracking-[0.2em]">{order.number}</span>
-          <OrderBadge status={order.status} label={t(`orders.status.${order.status}`)} />
-          <span className="inline-flex items-center gap-1.5 text-muted-foreground"><CalendarDays className="size-4" aria-hidden="true" />{t("orders.period", { from: shortDay(order.from), to: shortDay(order.to) })}</span>
+          <OrderBadge status={order.status} label={label(order.status)} />
+          <span className="inline-flex items-center gap-1.5 text-muted-foreground"><CalendarDays className="size-4" aria-hidden="true" />{isReturn ? t("returns.pickup", { date: shortDay(order.from), depot: order.depot.name }) : t("orders.period", { from: shortDay(order.from), to: shortDay(order.to) })}</span>
         </div>
         {order.note && <p className="text-muted-foreground">{order.note}</p>}
         <div className="flex flex-wrap gap-2">
           {order.status === "draft" && <Button disabled={busy} onClick={() => ifOnline(() => patch({ status: "confirmed" }, t("orders.detail.confirmed")))}><ClipboardCheck aria-hidden="true" />{t("orders.detail.confirm")}</Button>}
           {preparing && <Button asChild><LLink href={`/app/logistique/commandes/${order.id}/preparer`}><ScanLine aria-hidden="true" />{t("orders.detail.prepare")}</LLink></Button>}
           {order.tour && <Button variant="outline" asChild><LLink href={`/app/logistique/tournees/${order.tour.id}`}><Truck aria-hidden="true" />{t("orders.detail.tour", { date: shortDay(order.tour.date) })}</LLink></Button>}
-          {(order.status === "draft" || preparing) && (cancelling
-            ? <Button variant="destructive" disabled={busy} onClick={() => ifOnline(() => patch({ status: "cancelled" }, t("orders.detail.cancelled")))}>{t("orders.detail.cancelSure")}</Button>
-            : <Button variant="ghost" className="text-danger" onClick={() => setCancelling(true)}>{t("orders.detail.cancel")}</Button>)}
+          {cancellable && (cancelling
+            ? <Button variant="destructive" disabled={busy} onClick={() => ifOnline(() => patch({ status: "cancelled" }, t(isReturn ? "returns.cancelled" : "orders.detail.cancelled")))}>{t("orders.detail.cancelSure")}</Button>
+            : <Button variant="ghost" className="text-danger" onClick={() => setCancelling(true)}>{t(isReturn ? "returns.cancel" : "orders.detail.cancel")}</Button>)}
         </div>
       </header>
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start print:block">
         <div className="grid gap-6 print:hidden">
           <section aria-labelledby="lines-title" className="grid gap-3">
-            <h2 id="lines-title" className="text-lg font-semibold">{preparing ? t("orders.detail.lines") : t("orders.form.lines")}</h2>
+            <h2 id="lines-title" className="text-lg font-semibold">{isReturn ? t("returns.lines") : preparing ? t("orders.detail.lines") : t("orders.form.lines")}</h2>
             <ul className="grid gap-2">
               {order.lines.map((l) => {
                 const done = l.picked >= l.quantity;
@@ -290,7 +305,7 @@ export function OrderView({ order }: { order: Order }) {
           </section>
 
           <section aria-labelledby="picked-title" className="grid gap-3">
-            <h2 id="picked-title" className="flex items-baseline gap-2 text-lg font-semibold">{t("orders.detail.picked")}<span className="tabular-nums text-sm font-medium text-muted-foreground">{order.picked.length}</span></h2>
+            <h2 id="picked-title" className="flex items-baseline gap-2 text-lg font-semibold">{t(isReturn ? "returns.pieces" : "orders.detail.picked")}<span className="tabular-nums text-sm font-medium text-muted-foreground">{order.picked.length}</span></h2>
             {order.picked.length === 0 ? <p className="text-muted-foreground">{t("orders.detail.nonePicked")}</p> : (
               <ul className="grid gap-1.5 sm:grid-cols-2">
                 {order.picked.map((a) => (
@@ -305,19 +320,27 @@ export function OrderView({ order }: { order: Order }) {
 
           {order.reception && (
             <section aria-labelledby="reception-title" className="grid gap-3">
-              <h2 id="reception-title" className="text-lg font-semibold">{t("orders.detail.reception")}</h2>
+              <h2 id="reception-title" className="text-lg font-semibold">{t(isReturn ? "returns.check" : "orders.detail.reception")}</h2>
               <p className="text-muted-foreground">{t("orders.detail.receivedBy", { date: whenFmt.format(new Date(order.reception.at)), by: order.reception.by })}</p>
               {order.incidents.length === 0 ? <p className="font-medium text-success">{t("orders.detail.noIncident")}</p> : (
                 <ul className="grid gap-1.5" aria-label={t("orders.detail.incidents")}>
-                  {order.incidents.map((i, n) => (
+                  {order.incidents.map((i, n) => {
+                    const piece = i.type === "missing" ? order.picked.find((a) => a.code === i.code) : undefined;
+                    const lost = piece && piece.status !== "lost" && piece.status !== "depot" && !piece.retiredAt;
+                    return (
                     <li key={n} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm">
                       <span className="font-semibold text-danger">{t(`orders.incident.${i.type}`)}</span>
                       <span className="font-mono tracking-wider">{i.code}</span>
                       {i.name && <span>{i.name}</span>}
                       {i.note && <span className="text-muted-foreground">{i.note}</span>}
                       {i.photoId && <a href={`/api/logistics/photos/${i.photoId}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-4 sm:min-h-0">{t("orders.detail.incidentPhoto")}</a>}
+                      {piece?.status === "lost" && <span className="font-medium">{t("status.lost")}</span>}
+                      {lost && (losing === i.code
+                        ? <Button size="sm" variant="destructive" onClick={() => ifOnline(() => void declareLost(i.code))}>{piece.valueCents === null ? t("returns.lostSure") : t("returns.lostSureValue", { amount: money.format(piece.valueCents / 100) })}</Button>
+                        : <Button size="sm" variant="outline" onClick={() => setLosing(i.code)}>{t("returns.lost")}</Button>)}
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
               {order.reception.photoIds.length > 0 && (
@@ -344,21 +367,21 @@ export function OrderView({ order }: { order: Order }) {
           <aside aria-labelledby="note-title" className="grid content-start gap-3">
             {/* On paper only the delivery note prints: the rest of the page carries print:hidden. */}
             <Card className="grid gap-3 p-4 print:border-0 print:p-0">
-              <h2 id="note-title" className="text-lg font-semibold">{t("orders.detail.deliveryNote")} <span className="font-mono tracking-wider">{order.number}</span></h2>
+              <h2 id="note-title" className="text-lg font-semibold">{t(isReturn ? "returns.check" : "orders.detail.deliveryNote")} <span className="font-mono tracking-wider">{order.number}</span></h2>
               <dl className="grid gap-1 text-sm">
                 <div className="flex gap-2"><dt className="shrink-0 text-muted-foreground">{t("orders.detail.site")}</dt><dd className="font-medium">{order.site.name}{order.site.address && `, ${order.site.address}`}{order.site.city && `, ${order.site.city}`}</dd></div>
                 <div className="flex gap-2"><dt className="shrink-0 text-muted-foreground">{t("orders.detail.depot")}</dt><dd>{order.depot.name}</dd></div>
                 <div className="flex gap-2"><dt className="shrink-0 text-muted-foreground"><CalendarDays className="inline size-4" aria-label={t("orders.form.from")} /></dt><dd>{t("orders.period", { from: shortDay(order.from), to: shortDay(order.to) })}</dd></div>
               </dl>
               <ReceptionQr path={order.receptionPath} className="mx-auto size-44 rounded-md p-1" />
-              <p className="text-sm text-muted-foreground">{t("orders.detail.qrHint")}</p>
+              <p className="text-sm text-muted-foreground">{t(isReturn ? "returns.qrHint" : "orders.detail.qrHint")}</p>
               <ul className="hidden gap-1 border-t border-border pt-2 text-sm print:grid">
                 {order.picked.map((a) => <li key={a.id}><span className="font-mono">{a.code}</span> {a.name}</li>)}
               </ul>
               <p className="hidden pt-8 text-sm print:block">{t("orders.detail.signature")} : ______________________</p>
               <div className="flex flex-wrap gap-2 print:hidden">
-                <PrintButton label={t("orders.detail.print")} />
-                <Button variant="outline" asChild><a href={order.receptionPath} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />{t("orders.detail.openReception")}</a></Button>
+                {!isReturn && <PrintButton label={t("orders.detail.print")} />}
+                <Button variant="outline" asChild><a href={order.receptionPath} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" />{t(isReturn ? "returns.openCheck" : "orders.detail.openReception")}</a></Button>
               </div>
             </Card>
           </aside>

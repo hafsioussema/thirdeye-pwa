@@ -19,6 +19,8 @@ import { LabelsView } from "./views/labels-view";
 import { OrdersView, OrderView, PickView } from "./views/orders-views";
 import { PassportView } from "./views/passport-view";
 import { PlacesPageView, PlaceView } from "./views/places-views";
+import { RepairsView } from "./views/repairs-views";
+import { ReturnsView } from "./views/returns-views";
 import { ScanView } from "./views/scan-view";
 import { ToursView, TourView } from "./views/tours-views";
 
@@ -77,7 +79,7 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   const passport = (code: string | null) => {
     const asset = code ? data.assets.find((a) => a.code === code) : undefined;
     if (!asset) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("notInCopy", { code: code ?? "" })}</p>;
-    return <PassportView asset={asset} events={data.history[asset.code] ?? []} places={data.places} pending={data.pending.has(asset.code)} />;
+    return <PassportView asset={asset} events={data.history[asset.code] ?? []} repairs={data.repairs.filter((r) => r.code === asset.code)} places={data.places} pending={data.pending.has(asset.code)} />;
   };
 
   const m = path.match(/^\/app\/logistique\/m\/([^/]+)$/);
@@ -98,6 +100,8 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
 
   // Lot 2 pages: orders (with picking, which works offline) and runs, from the copy.
   const missing = <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("itemNotInCopy")}</p>;
+  if (path === "/app/logistique/retours") return <ReturnsView orders={data.orders} depots={options.filter((p) => p.kind === "depot")} />;
+  if (path === "/app/logistique/reparations") return <RepairsView repairs={data.repairs} depots={options.filter((p) => p.kind === "depot")} />;
   if (path === "/app/logistique/commandes") {
     const parsed = listOrdersQuery.safeParse({ status: sp.get("status") || undefined });
     const status = parsed.success ? parsed.data.status : undefined;
@@ -116,8 +120,8 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   if (tour) {
     const found = data.tours.find((x) => x.id === tour[1]);
     if (!found) return missing;
-    const load = loadFromOrders(found.cargo ?? null, found.stops.map((s) => ({ orderId: s.orderId, seq: s.seq })), data.orders);
-    return <TourView key={found.id} tour={{ ...found, cargo: found.cargo ?? null }} load={load} />;
+    const load = loadFromOrders(found.kind ?? "delivery", found.cargo ?? null, found.stops.map((s) => ({ orderId: s.orderId, seq: s.seq })), data.orders);
+    return <TourView key={found.id} tour={{ ...found, kind: found.kind ?? "delivery", cargo: found.cargo ?? null }} load={load} />;
   }
 
   // Home, filtered like the server would. An exact code in the search opens its passport, as online.

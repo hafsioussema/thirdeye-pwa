@@ -10,6 +10,11 @@ export const ASSET_CONDITIONS = ['good', 'worn', 'damaged'] as const;
 /** Where a piece is. `depot` and `site` need a place of that kind; `transit` may name where it is going. */
 export const ASSET_STATUSES = ['depot', 'transit', 'site', 'maintenance', 'lost'] as const;
 
+/** A repair file (lot 6): to repair, at the repairer, repaired, or beyond repair (the piece is retired). */
+export const REPAIR_STATUSES = ['todo', 'at_repairer', 'done', 'scrapped'] as const;
+export type RepairStatus = (typeof REPAIR_STATUSES)[number];
+export const OPEN_REPAIR: readonly RepairStatus[] = ['todo', 'at_repairer'];
+
 export const ASSET_SORTS = ['recent', 'name', 'code', 'category', 'value'] as const;
 export type AssetSort = (typeof ASSET_SORTS)[number];
 export type PlaceKind = (typeof PLACE_KINDS)[number];
@@ -82,6 +87,19 @@ export const updateAssetBody = z
     load: loadSpec.nullable().optional().describe('Size for loading; null: the category\'s'),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nothing to change' });
+
+export const openRepairBody = z.strictObject({ problem: text(280).min(1).describe('What is wrong'), repairer: text(80).optional() });
+
+export const updateRepairBody = z
+  .strictObject({
+    repairer: text(80).optional(),
+    costCents: z.number().int().min(0).max(100_000_000).nullable().optional().describe('What the repair costs, TND cents'),
+    note: text(280).optional(),
+    action: z.enum(['send', 'done', 'scrap']).optional().describe('send: the piece goes to maintenance; done: repaired, back to `depotId`; scrap: beyond repair, retired'),
+    depotId: objectId.optional().describe('Where a repaired piece goes back to'),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nothing to change' })
+  .refine((b) => b.action !== 'done' || b.depotId, { path: ['depotId'], message: 'is required when the repair is done' });
 
 export const retireBody = z.strictObject({ note: text(280).optional().describe('Why: sold, scrapped, lost for good...') });
 
@@ -163,6 +181,7 @@ export const assetResponse = z.object({
   valueCents: z.number().nullable(),
   note: z.string(),
   load: loadSpec.nullable().describe('Its own size for loading; null: its category\'s'),
+  inRepair: z.boolean().describe('An open repair file: it cannot be picked for an order'),
   retiredAt: z.string().nullable(),
   updatedAt: z.string(),
 });
@@ -179,7 +198,23 @@ export const assetEventResponse = z.object({
   at: z.string(),
 });
 
-export const passportResponse = z.object({ asset: assetResponse, events: z.array(assetEventResponse) });
+export const repairResponse = z.object({
+  id: z.string(),
+  code: z.string(),
+  name: z.string(),
+  category: z.enum(ASSET_CATEGORIES),
+  status: z.enum(REPAIR_STATUSES),
+  problem: z.string(),
+  photoId: z.string().nullable(),
+  repairer: z.string(),
+  costCents: z.number().nullable(),
+  note: z.string(),
+  orderId: z.string().nullable().describe('The return it came from, if any'),
+  openedAt: z.string(),
+  closedAt: z.string().nullable(),
+});
+
+export const passportResponse = z.object({ asset: assetResponse, events: z.array(assetEventResponse), repairs: z.array(repairResponse) });
 export const snapshotResponse = z.object({
   at: z.string(),
   user: z.object({ name: z.string() }),
@@ -198,6 +233,7 @@ export const undoResponse = z.object({ reverted: z.array(assetResponse), skipped
 
 export type Place = z.infer<typeof placeResponse>;
 export type Asset = z.infer<typeof assetResponse>;
+export type Repair = z.infer<typeof repairResponse>;
 export type AssetEventView = z.infer<typeof assetEventResponse>;
 export type Passport = z.infer<typeof passportResponse>;
 export type Snapshot = z.infer<typeof snapshotResponse>;

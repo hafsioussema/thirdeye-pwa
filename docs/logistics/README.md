@@ -23,7 +23,7 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
 | **3. Plan de chargement 3D** | Rangement des pièces d'une tournée dans son véhicule (catalogue d'utilitaires ou autre modèle), vue 3D étape par étape, taux de remplissage, pièces qui ne rentrent pas, pour la marque et le chauffeur | 🎯 3D · 🤖 dimensions d'un véhicule absent du catalogue | **Fait** |
 | **4. Réception sur place** | QR du bon de livraison (sans compte), pièces cochées par scan, photos du stand et des dégâts, GPS, écarts transformés en incidents, hors ligne complet | 🎯 scan + photo · 🤖 lecture du bon de livraison (Gemini) | **Fait** |
 | 5. Consommables & inventaire | Stock de produits, échantillons et flyers par lieu, comptage hors ligne | 🤖 comptage assisté sur photo · 🤖 prévision de rupture | À faire |
-| 6. Retours, casse & maintenance | Retour de fin de campagne, état à l'arrivée, maintenance, pièce perdue | 🤖 détection de dégâts sur photo | À faire |
+| **6. Retours, casse & maintenance** | Matériel à récupérer, retour en tournée avec chauffeur, contrôle au dépôt par scan, dossiers de réparation, pièce perdue | 🎯 scan, carte 3D, plan de chargement · 🤖 détection de dégâts sur photo | **Fait** |
 | 7. Prestataires | Rôle `SUPPLIER` (transport, impression, montage), devis, commande, note | 🤖 score et résumé des devis | À faire |
 | 8. Tableau de bord & intégrations | Utilisation du matériel, pièces immobilisées, coût par campagne, branchements avec les modules 1, 2 et 4 | 🤖 alertes | À faire |
 
@@ -108,6 +108,18 @@ Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tu
 | **Pièces** | Une taille par catégorie (`sizes.ts`), corrigible sur la fiche d'une pièce (`load`), avec « toujours debout » et « on peut poser dessus ». |
 | **Calcul** | `planLoad` (`load-plan.ts`, pur, testé) : le dernier arrêt est chargé d'abord, contre la cabine ; chaque pièce prend la place libre la plus au fond, puis la plus basse, dans son sens le plus stable ; une pièce en hauteur repose sur au moins 70 % de sa base, jamais sur une pièce « rien dessus », et jamais derrière une pièce d'un arrêt plus lointain. Heuristique gloutonne : environ 50 ms pour 200 pièces. |
 | **Écrans** | Page de la tournée (marque) : choix du véhicule tant que la tournée est prévue, estimation en direct, vue 3D (three.js) avec les étapes, trois vues, la liste textuelle et la couleur de chaque arrêt (jetons `--stop-1…6`, numéro toujours écrit). Création d'une tournée : remplissage estimé et alerte si des pièces ne rentrent pas. Lien chauffeur : onglet « Chargement » (`GET /api/logistics/driver/{token}/load`), gardé sur le téléphone pour le hors ligne. Page de la marque hors ligne : le plan est calculé depuis la copie. |
+
+### Lot 6 : retours, casse et maintenance
+
+| Sujet | Comment |
+|---|---|
+| **Un retour est une commande** | `LogisticsOrder` avec `kind: 'return'` et `returnOf`, du site vers le dépôt, ses pièces connues dès le départ, `ready` tout de suite. Il profite des tournées, du lien chauffeur, de la carte, du plan de chargement, de la page de réception et du hors ligne. |
+| **À récupérer** | `returnable()` (`returns.ts`, pur, testé) : les commandes livrées dont des pièces sont encore sur le site et pas déjà dans un retour actif, les périodes finies en premier. `POST /api/logistics/orders/{id}/return` crée le retour, avec toutes les pièces restantes ou seulement `codes`. |
+| **Tournée de retour** | Une tournée porte `kind`, et une tournée mixte est refusée (409 `MIXED_RUN`). Au départ les pièces ne bougent pas. À chaque arrêt, le chauffeur confirme « Matériel chargé » (`POST .../stops/{orderId}/loaded`, compté une fois, gardé sur le téléphone hors ligne) : les pièces passent en route vers le dépôt. Le chargement s'inverse : le premier ramassage au fond. |
+| **Contrôle au dépôt** | La page de réception en mode retour, sans compte, par le QR de la page du retour : les pièces cochées rentrent au dépôt, les écarts deviennent des incidents, une pièce abîmée ouvre un dossier de réparation. Une pièce manquante reste enregistrée où elle était, et « Déclarer perdue » la passe en `lost` en affichant sa valeur. |
+| **IA dégâts** | Sur la photo d'une pièce abîmée, au retour comme à la réception sur site : « Analyser la photo (IA) » (`POST /api/logistics/reception/{token}/damage`) propose un état et une phrase, qui préremplit la note. La personne décide. Sans clé ou hors ligne, le bouton n'apparaît pas. |
+| **Réparations** | `AssetRepair`, un dossier ouvert par pièce (`todo`, `at_repairer`, `done`, `scrapped`) avec problème, photo, réparateur et coût. Tant qu'il est ouvert, `Asset.inRepair` refuse la pièce à la préparation (`in_repair`), y compris hors ligne. `send` passe la pièce en maintenance, `done` la remet en bon état au dépôt choisi, `scrap` la retire du parc. Page `/app/logistique/reparations`, et section sur la fiche d'une pièce. |
+| **Démo** | `npm run seed:logistics -- --returns` : un retour prêt et des dossiers de réparation dans chaque état. |
 
 ### Tests
 * `npm test` : `src/lib/logistics/{codes,geocode}.test.ts`, `src/lib/client/field-errors.test.ts`, `src/components/logistics/{vendor,offline-store}.test.ts`, `src/lib/logistics/{route-plan,note-match}.test.ts`.

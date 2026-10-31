@@ -59,6 +59,13 @@ describe('planLoad', () => {
     expect(planLoad({ l: 100, w: 100, h: 40 }, [item('R', 1, { l: 15, w: 15, h: 90 })]).placements[0].dz).toBe(15);
   });
 
+  it('loads a return the other way round: the first pick-up against the cab', () => {
+    const back = planLoad(master, run, 'return');
+    expect(back.unplaced).toEqual([]);
+    expect(back.placements.slice(0, 7).every((p) => p.stop === 1)).toBe(true);
+    for (const a of back.placements) for (const b of back.placements) if (a !== b) expect(collide(a, b)).toBe(false);
+  });
+
   it('stacks only on enough support', () => {
     const plan2 = planLoad({ l: 100, w: 100, h: 100 }, [item('BIG', 1, { l: 100, w: 100, h: 50 }), item('SMALL', 1, { l: 40, w: 40, h: 40 })]);
     expect(plan2.placements.find((p) => p.code === 'SMALL')).toMatchObject({ z: 50 });

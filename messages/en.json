@@ -775,7 +775,9 @@
         "labels": "QR labels",
         "scan": "Scan",
         "orders": "Orders",
-        "tours": "Runs"
+        "tours": "Runs",
+        "returns": "Returns",
+        "repairs": "Repairs"
       },
       "summary": "Where the equipment is",
       "filters": {
@@ -1171,7 +1173,8 @@
             "retired": "Retired from the fleet",
             "wrong_place": "Not in this depot",
             "taken": "Already taken by another order",
-            "not_needed": "Not asked for, or already enough"
+            "not_needed": "Not asked for, or already enough",
+            "in_repair": "In repair"
           },
           "error": "Could not save this scan. Try again.",
           "recorded": "Recorded elsewhere: {where}",
@@ -1217,7 +1220,14 @@
           "create": "Create the run",
           "cancel": "Cancel",
           "error": "Could not create the run: check the fields.",
-          "depotOption": "{name} ({count, plural, one {# ready order} other {# ready orders}})"
+          "depotOption": "{name} ({count, plural, one {# ready order} other {# ready orders}})",
+          "kind": "Type of run",
+          "kinds": {
+            "delivery": "Delivery",
+            "return": "Return"
+          },
+          "noReturns": "No return to pick up for this depot. Create one from the Returns page.",
+          "depotReturns": "{name} ({count, plural, one {# return} other {# returns}})"
         },
         "detail": {
           "back": "Runs",
@@ -1326,7 +1336,9 @@
         "queued": "Saved on the phone: sent when the network is back.",
         "modeLabel": "View",
         "modeLoad": "Loading",
-        "noVan": "The van for this run is not chosen yet: the load plan will show here."
+        "noVan": "The van for this run is not chosen yet: the load plan will show here.",
+        "loaded": "Equipment loaded",
+        "returnRun": "Return run: load the equipment at each stop, then head back to {depot}."
       },
       "reception": {
         "title": "Reception {number}",
@@ -1376,7 +1388,15 @@
         "error": "Could not save. Try again.",
         "loading": "Loading the delivery…",
         "offline": "Offline: the reception will be sent when the network is back.",
-        "back": "Back to the run"
+        "back": "Back to the run",
+        "returnTitle": "Check of return {number}",
+        "returnedOn": "Back at the depot on {date} ({by})",
+        "returnLead": "Scan each piece coming back and report damaged ones: a repair file will open.",
+        "assess": "Assess the photo (AI)",
+        "assessing": "Assessing",
+        "assessResult": "The AI proposes: {condition}.",
+        "assessHint": "The decision is yours.",
+        "returnPeriod": "Pick-up on {date}"
       },
       "inputs": {
         "decrease": "Decrease: {label}",
@@ -1455,7 +1475,106 @@
         "level": {
           "floor": "on the floor",
           "high": "on top of another piece"
-        }
+        },
+        "orderHintReturn": "Load in this order: the first pick-up at the back, against the cab, the last by the doors. Everything comes off at the depot. Tap a line to see it in the van."
+      },
+      "returns": {
+        "title": "Returns",
+        "lead": "What should come back from the stores, returns on their way, and those back at the depot.",
+        "search": "Search a store or a number",
+        "sortLabel": "Sort by",
+        "sorts": {
+          "due": "To collect first",
+          "site": "Store (A to Z)",
+          "pieces": "Number of pieces"
+        },
+        "noMatch": "No return matches.",
+        "empty": "Nothing to collect yet: delivered equipment will show here.",
+        "toCollect": "To collect",
+        "active": "Returns under way",
+        "back": "Back at the depot",
+        "count": "{count, plural, one {# piece} other {# pieces}}",
+        "ended": "Period ended on {date}",
+        "until": "On site until {date}",
+        "create": "Create the return",
+        "createTitle": "Return from {site}",
+        "createConfirm": "Create the return",
+        "date": "Pick-up date",
+        "depot": "Depot it comes back to",
+        "error": "This return could not be created. Refresh the page and try again.",
+        "status": {
+          "ready": "To pick up",
+          "in_transit": "On its way to the depot",
+          "delivered": "Back at the depot",
+          "delivered_issues": "Back with issues",
+          "cancelled": "Cancelled"
+        },
+        "pickup": "Pick-up on {date}, to {depot}",
+        "detailTitle": "Return from {site}",
+        "lines": "Equipment to bring back",
+        "pieces": "Pieces of the return",
+        "check": "Check at the depot",
+        "qrHint": "At the depot, scanning this QR opens the check of this return, with no account.",
+        "openCheck": "Check at the depot",
+        "lost": "Declare lost",
+        "lostSure": "Confirm the loss",
+        "lostSureValue": "Confirm the loss ({amount} TND)",
+        "lostNote": "Declared lost after {number}",
+        "lostDone": "{code} is declared lost.",
+        "cancel": "Cancel the return",
+        "cancelled": "Return cancelled: the pieces stay at the store."
+      },
+      "repairs": {
+        "title": "Repairs",
+        "lead": "Damaged equipment: what is wrong, who repairs it, what it costs.",
+        "total": "Total cost: {amount} TND",
+        "inRepair": "In repair",
+        "empty": "No repairs",
+        "emptyText": "A file opens by itself when a piece comes back damaged, or from a piece's passport.",
+        "search": "Search a piece, a problem or a repairer",
+        "sortLabel": "Sort by",
+        "sorts": {
+          "recent": "Latest",
+          "oldest": "Oldest",
+          "cost": "Highest cost"
+        },
+        "statusLabel": "State",
+        "open_filter": "Under way",
+        "all": "All",
+        "noMatch": "No repair matches.",
+        "status": {
+          "todo": "To repair",
+          "at_repairer": "At the repairer",
+          "done": "Repaired",
+          "scrapped": "Beyond repair"
+        },
+        "open": "Open a repair",
+        "openTitle": "Repair of {code}",
+        "problem": "What is wrong",
+        "problemError": "Describe the problem.",
+        "repairer": "Repairer",
+        "cancel": "Cancel",
+        "openConfirm": "Open the file",
+        "opened": "File opened: the piece can no longer be picked for an order.",
+        "error": "Could not save. Try again.",
+        "openedOn": "Opened on {date}",
+        "closedOn": "Closed on {date}",
+        "photo": "See the photo",
+        "fromReturn": "See the return",
+        "cost": "Cost",
+        "costError": "Invalid amount.",
+        "save": "Save",
+        "saved": "Saved.",
+        "send": "Send for repair",
+        "repaired": "Repaired",
+        "repairedConfirm": "Put back in the depot",
+        "backTo": "Back to depot",
+        "scrap": "Beyond repair",
+        "scrapWarning": "The piece will be retired from the fleet, for good.",
+        "scrapConfirm": "Retire the piece",
+        "done_send": "The piece is in maintenance.",
+        "done_done": "The piece is repaired and back at the depot.",
+        "done_scrap": "The piece is retired from the fleet."
       }
     },
     "notificationsEmpty": "No notifications.",

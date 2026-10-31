@@ -58,7 +58,7 @@ export function parseSnapshot(raw: string | null | undefined): Snapshot | null {
   // shown, without them, until the next page seen online replaces it.
   return {
     at: v.at, assets: v.assets, places: v.places, history: v.history && typeof v.history === "object" ? v.history : {}, user: { name: v.user?.name ?? "" },
-    orders: Array.isArray(v.orders) ? v.orders : [], tours: Array.isArray(v.tours) ? v.tours : [],
+    orders: Array.isArray(v.orders) ? v.orders : [], tours: Array.isArray(v.tours) ? v.tours : [], repairs: Array.isArray(v.repairs) ? v.repairs : [],
   };
 }
 
@@ -165,7 +165,7 @@ export function filterAssets(assets: Asset[], f: { retired?: "1"; status?: Asset
     .sort(SORTS[f.sort ?? "recent"]);
 }
 
-export type LocalRefusal = { code: string; reason: "not_found" | "retired" | "taken" | "wrong_place" | "not_needed"; status?: AssetStatus; place?: string };
+export type LocalRefusal = { code: string; reason: "not_found" | "retired" | "in_repair" | "taken" | "wrong_place" | "not_needed"; status?: AssetStatus; place?: string };
 
 /**
  * A picking scan applied to the copy, with the server's rules (pickAssets in lib/logistics/orders.ts): the piece is in
@@ -183,6 +183,7 @@ export function pickInCopy(o: Order, q: QueuedPick, all: Order[], assets: Map<st
       if (picked.some((p) => p.code === code)) continue;
       if (!a) { refused.push({ code, reason: "not_found" }); continue; }
       if (a.retiredAt) { refused.push({ code, reason: "retired" }); continue; }
+      if (a.inRepair) { refused.push({ code, reason: "in_repair" }); continue; }
       if (held.has(code)) { refused.push({ code, reason: "taken" }); continue; }
       if (!q.here && (a.status !== "depot" || a.place?.id !== o.depot.id)) { refused.push({ code, reason: "wrong_place", status: a.status, ...(a.place && { place: a.place.name }) }); continue; }
       const wanted = o.lines.find((l) => l.category === a.category)?.quantity ?? 0;

@@ -1090,7 +1090,9 @@
         "labels": "Étiquettes QR",
         "scan": "Scanner",
         "orders": "Commandes",
-        "tours": "Tournées"
+        "tours": "Tournées",
+        "returns": "Retours",
+        "repairs": "Réparations"
       },
       "summary": "Où est le matériel",
       "filters": {
@@ -1486,7 +1488,8 @@
             "retired": "Retirée du parc",
             "wrong_place": "N'est pas dans ce dépôt",
             "taken": "Déjà prise par une autre commande",
-            "not_needed": "Pas demandée, ou déjà en nombre"
+            "not_needed": "Pas demandée, ou déjà en nombre",
+            "in_repair": "En réparation"
           },
           "error": "Impossible d'enregistrer ce scan. Réessayez.",
           "recorded": "Enregistrée ailleurs : {where}",
@@ -1532,7 +1535,14 @@
           "create": "Créer la tournée",
           "cancel": "Annuler",
           "error": "Impossible de créer la tournée : vérifiez les champs.",
-          "depotOption": "{name} ({count, plural, one {# commande prête} other {# commandes prêtes}})"
+          "depotOption": "{name} ({count, plural, one {# commande prête} other {# commandes prêtes}})",
+          "kind": "Type de tournée",
+          "kinds": {
+            "delivery": "Livraison",
+            "return": "Retour"
+          },
+          "noReturns": "Aucun retour à ramasser pour ce dépôt. Créez-en un depuis la page Retours.",
+          "depotReturns": "{name} ({count, plural, one {# retour} other {# retours}})"
         },
         "detail": {
           "back": "Tournées",
@@ -1641,7 +1651,9 @@
         "queued": "Enregistré sur le téléphone : envoi au retour du réseau.",
         "modeLabel": "Affichage",
         "modeLoad": "Chargement",
-        "noVan": "Le véhicule de la tournée n'est pas encore choisi : le plan de chargement apparaîtra ici."
+        "noVan": "Le véhicule de la tournée n'est pas encore choisi : le plan de chargement apparaîtra ici.",
+        "loaded": "Matériel chargé",
+        "returnRun": "Tournée de retour : chargez le matériel à chaque arrêt, puis rentrez à {depot}."
       },
       "reception": {
         "title": "Réception {number}",
@@ -1691,7 +1703,15 @@
         "error": "Impossible d'enregistrer. Réessayez.",
         "loading": "Chargement de la livraison…",
         "offline": "Hors ligne : la réception partira au retour du réseau.",
-        "back": "Revenir à la tournée"
+        "back": "Revenir à la tournée",
+        "returnTitle": "Contrôle du retour {number}",
+        "returnedOn": "Rentré au dépôt le {date} ({by})",
+        "returnLead": "Scannez chaque pièce qui revient, et signalez celles qui sont abîmées : un dossier de réparation s'ouvrira.",
+        "assess": "Analyser la photo (IA)",
+        "assessing": "Analyse en cours",
+        "assessResult": "L'IA propose : {condition}.",
+        "assessHint": "C'est à vous de décider.",
+        "returnPeriod": "Ramassage du {date}"
       },
       "inputs": {
         "decrease": "Diminuer : {label}",
@@ -1770,7 +1790,106 @@
         "level": {
           "floor": "au sol",
           "high": "posé sur une autre pièce"
-        }
+        },
+        "orderHintReturn": "Chargez dans cet ordre : le premier ramassage au fond, contre la cabine, le dernier près des portes. Tout se décharge au dépôt. Touchez une ligne pour la voir dans le véhicule."
+      },
+      "returns": {
+        "title": "Retours",
+        "lead": "Ce qui doit revenir des magasins, les retours en route et ceux rentrés au dépôt.",
+        "search": "Rechercher un magasin ou un numéro",
+        "sortLabel": "Trier par",
+        "sorts": {
+          "due": "À récupérer en premier",
+          "site": "Magasin (A à Z)",
+          "pieces": "Nombre de pièces"
+        },
+        "noMatch": "Aucun retour ne correspond.",
+        "empty": "Rien à récupérer pour l'instant : le matériel livré apparaîtra ici.",
+        "toCollect": "À récupérer",
+        "active": "Retours en cours",
+        "back": "Rentrés au dépôt",
+        "count": "{count, plural, one {# pièce} other {# pièces}}",
+        "ended": "Période finie le {date}",
+        "until": "Sur site jusqu'au {date}",
+        "create": "Créer le retour",
+        "createTitle": "Retour de {site}",
+        "createConfirm": "Créer le retour",
+        "date": "Date de ramassage",
+        "depot": "Dépôt d'arrivée",
+        "error": "Impossible de créer ce retour. Actualisez la page et réessayez.",
+        "status": {
+          "ready": "À ramasser",
+          "in_transit": "En route vers le dépôt",
+          "delivered": "Rentré au dépôt",
+          "delivered_issues": "Rentré avec écarts",
+          "cancelled": "Annulé"
+        },
+        "pickup": "Ramassage le {date}, vers {depot}",
+        "detailTitle": "Retour de {site}",
+        "lines": "Matériel à ramener",
+        "pieces": "Pièces du retour",
+        "check": "Contrôle au dépôt",
+        "qrHint": "Au dépôt, scanner ce QR ouvre le contrôle de ce retour, sans compte.",
+        "openCheck": "Contrôler au dépôt",
+        "lost": "Déclarer perdue",
+        "lostSure": "Confirmer la perte",
+        "lostSureValue": "Confirmer la perte ({amount} TND)",
+        "lostNote": "Déclarée perdue après {number}",
+        "lostDone": "{code} est déclarée perdue.",
+        "cancel": "Annuler le retour",
+        "cancelled": "Retour annulé : les pièces restent au magasin."
+      },
+      "repairs": {
+        "title": "Réparations",
+        "lead": "Le matériel abîmé : ce qui ne va pas, qui répare, ce que ça coûte.",
+        "total": "Coût total : {amount} TND",
+        "inRepair": "En réparation",
+        "empty": "Aucune réparation",
+        "emptyText": "Un dossier s'ouvre tout seul quand une pièce revient abîmée, ou depuis la fiche d'une pièce.",
+        "search": "Rechercher une pièce, un problème ou un réparateur",
+        "sortLabel": "Trier par",
+        "sorts": {
+          "recent": "Plus récentes",
+          "oldest": "Plus anciennes",
+          "cost": "Coût le plus élevé"
+        },
+        "statusLabel": "État",
+        "open_filter": "En cours",
+        "all": "Toutes",
+        "noMatch": "Aucune réparation ne correspond.",
+        "status": {
+          "todo": "À réparer",
+          "at_repairer": "Chez le réparateur",
+          "done": "Réparée",
+          "scrapped": "Irréparable"
+        },
+        "open": "Ouvrir une réparation",
+        "openTitle": "Réparation de {code}",
+        "problem": "Ce qui ne va pas",
+        "problemError": "Décrivez le problème.",
+        "repairer": "Réparateur",
+        "cancel": "Annuler",
+        "openConfirm": "Ouvrir le dossier",
+        "opened": "Dossier ouvert : la pièce ne peut plus être préparée pour une commande.",
+        "error": "Impossible d'enregistrer. Réessayez.",
+        "openedOn": "Ouvert le {date}",
+        "closedOn": "Clos le {date}",
+        "photo": "Voir la photo",
+        "fromReturn": "Voir le retour",
+        "cost": "Coût",
+        "costError": "Montant invalide.",
+        "save": "Enregistrer",
+        "saved": "Enregistré.",
+        "send": "Envoyer en réparation",
+        "repaired": "Réparée",
+        "repairedConfirm": "Remettre au dépôt",
+        "backTo": "Retour au dépôt",
+        "scrap": "Irréparable",
+        "scrapWarning": "La pièce sera retirée du parc, pour de bon.",
+        "scrapConfirm": "Retirer la pièce",
+        "done_send": "La pièce est en maintenance.",
+        "done_done": "La pièce est réparée et de retour au dépôt.",
+        "done_scrap": "La pièce est retirée du parc."
       }
     },
     "notificationsEmpty": "Aucune notification.",

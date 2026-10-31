@@ -52,7 +52,7 @@ describe('offline copy', () => {
   it('saves, reads and clears the last list', () => {
     const s = memory();
     expect(loadSnapshot(s)).toBeNull();
-    saveSnapshot(s, { at: '2026-10-24T10:00:00Z', user: { name: 'Leila' }, assets: [], places: [], history: {}, orders: [], tours: [] });
+    saveSnapshot(s, { at: '2026-10-24T10:00:00Z', user: { name: 'Leila' }, assets: [], places: [], history: {}, orders: [], tours: [], repairs: [] });
     expect(loadSnapshot(s)?.at).toBe('2026-10-24T10:00:00Z');
     clearSnapshot(s);
     expect(loadSnapshot(s)).toBeNull();
@@ -77,9 +77,9 @@ describe('the copy as the pages show it', () => {
   const site: Place = { id: 's1', kind: 'site', name: 'Hypermarché Nord', address: '', city: '', location: null, archived: false, assets: 0 };
   const piece = (code: string, over: Partial<Asset> = {}): Asset => ({
     id: code, code, name: `Roll-up ${code}`, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'Dépôt', kind: 'depot' },
-    valueCents: null, note: '', load: null, retiredAt: null, updatedAt: '2026-10-20T10:00:00Z', ...over,
+    valueCents: null, note: '', load: null, inRepair: false, retiredAt: null, updatedAt: '2026-10-20T10:00:00Z', ...over,
   });
-  const copy = { at: '2026-10-24T09:00:00Z', user: { name: 'Leila' }, places: [depot, site], assets: [piece('AAAAAA'), piece('BBBBBB')], history: { AAAAAA: [] }, orders: [], tours: [] };
+  const copy = { at: '2026-10-24T09:00:00Z', user: { name: 'Leila' }, places: [depot, site], assets: [piece('AAAAAA'), piece('BBBBBB')], history: { AAAAAA: [] }, orders: [], tours: [], repairs: [] };
 
   it('applies waiting changes: the piece moves, gets a pending history line, and place counts follow', () => {
     const v = withQueue(copy, [
@@ -121,13 +121,19 @@ describe('the copy as the pages show it', () => {
 describe('picking offline', () => {
   const place = (id: string, kind: 'depot' | 'site') => ({ id, name: id, kind, address: '', city: '', location: null });
   const asset = (code: string, over: Partial<Asset> = {}): Asset => ({
-    id: code, code, name: code, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'd1', kind: 'depot' }, valueCents: null, note: '', load: null, retiredAt: null, updatedAt: '', ...over,
+    id: code, code, name: code, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'd1', kind: 'depot' }, valueCents: null, note: '', load: null, inRepair: false, retiredAt: null, updatedAt: '', ...over,
   });
   const order = (id: string, over: Partial<Order> = {}): Order => ({
-    id, number: id, status: 'confirmed', site: place('s1', 'site'), depot: place('d1', 'depot'), from: '', to: '', note: '', lines: [{ category: 'rollup', quantity: 2, picked: 0 }],
+    id, kind: 'delivery', returnOf: null, number: id, status: 'confirmed', site: place('s1', 'site'), depot: place('d1', 'depot'), from: '', to: '', note: '', lines: [{ category: 'rollup', quantity: 2, picked: 0 }],
     picked: [], tour: null, receptionPath: null, reception: null, incidents: [], costCents: null, createdAt: '', ...over,
   });
   const assets = new Map([['A1', asset('A1')], ['A2', asset('A2')], ['A3', asset('A3')], ['SITE', asset('SITE', { status: 'site', place: { id: 's1', name: 's1', kind: 'site' } })], ['CPT', asset('CPT', { category: 'counter' })]]);
+
+  it('refuses a piece with an open repair, like the server', () => {
+    const o = order('o1');
+    const copy = new Map([['BAD', asset('BAD', { inRepair: true })]]);
+    expect(pickInCopy(o, { kind: 'pick', batchId: 'b', orderId: 'o1', codes: ['BAD'], at: '' }, [o], copy).refused).toEqual([{ code: 'BAD', reason: 'in_repair' }]);
+  });
 
   it('takes what the server would take: right depot, needed category, free, until the order is ready', () => {
     const o = order('o1');

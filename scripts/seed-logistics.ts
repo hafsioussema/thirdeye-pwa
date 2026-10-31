@@ -4,15 +4,19 @@
 // with a live position, a planned run and a finished one with receptions and incidents, each with its van (load plan).
 // Run: npm run seed:logistics [-- someone@example.com]   (default: demo.marque@thirdeye.local; reads MONGODB_URI from .env)
 // More ready orders, not on a run yet (to plan runs and their load): npm run seed:logistics -- --ready   (as often as wanted)
+// A return ready for a run, and repair files in each state: npm run seed:logistics -- --returns   (as often as wanted)
 // It goes through the module's own services, so everything is consistent. It only ever adds to that one account, and
 // runs once: a second run stops (pass --force to add another set).
 import mongoose from 'mongoose';
 import { Role } from '../src/lib/auth/roles';
 import { createAssets, createPlace, moveAssets, retireAsset, setCondition } from '../src/lib/logistics/assets';
-import { createOrder, pickAssets, updateOrder } from '../src/lib/logistics/orders';
+import { createOrder, createReturn, listOrders, pickAssets, updateOrder } from '../src/lib/logistics/orders';
+import { openRepair, updateRepair } from '../src/lib/logistics/repairs';
+import { returnable } from '../src/lib/logistics/returns';
 import { confirmReception } from '../src/lib/logistics/reception';
 import { linkToken } from '../src/lib/logistics/tokens';
 import { asCompany, createTour, driverLink, driverPosition, updateTour } from '../src/lib/logistics/tours';
+import { Asset } from '../src/models/Asset';
 import { LogisticsPlace } from '../src/models/LogisticsPlace';
 import { User } from '../src/models/User';
 import { vehicleById } from '../src/lib/logistics/vehicles';
@@ -26,6 +30,7 @@ try {
 const email = (process.argv.slice(2).find((a) => a.includes('@')) ?? 'demo.marque@thirdeye.local').toLowerCase();
 const force = process.argv.includes('--force');
 const readyOnly = process.argv.includes('--ready');
+const returnsOnly = process.argv.includes('--returns');
 if (!process.env.MONGODB_URI) throw new Error('Set MONGODB_URI');
 const MARKER = 'Dépôt Charguia';
 
@@ -35,6 +40,27 @@ if (!user || user.role !== Role.COMPANY) throw new Error(`${email}: no brand (CO
 const company = asCompany(user._id);
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 const uuid = () => crypto.randomUUID();
+
+if (returnsOnly) {
+  // A delivered order with pieces still on site becomes a return; damaged or worn pieces at the depot get repair files.
+  const orders = await listOrders(company);
+  const toCollect = returnable(orders, day(0));
+  const back = toCollect[0] ? await createReturn(company, toCollect[0].order.id, { date: day(1) }) : null;
+  const atDepot = await Asset.find({ companyId: user._id, status: 'depot', retiredAt: null, inRepair: { $ne: true } }).limit(3).lean();
+  const [first, second, third] = atDepot;
+  if (first) await openRepair(company, first.code, { problem: 'Fixation abîmée pendant le transport' });
+  if (second) {
+    const r = await openRepair(company, second.code, { problem: 'Structure fissurée', repairer: 'Atelier Ben Salah' });
+    await updateRepair(company, r.id, { costCents: 8500, action: 'send' });
+  }
+  if (third) {
+    const r = await openRepair(company, third.code, { problem: 'Pièce de fixation à remplacer', repairer: 'Atelier Ben Salah' });
+    await updateRepair(company, r.id, { costCents: 3500, action: 'done', depotId: String(third.placeId) });
+  }
+  console.log(`${email}: ${back ? `return ${back.number} ready for a run` : 'nothing to bring back'}, ${atDepot.length} repair files. ${Math.max(0, toCollect.length - 1)} more orders to collect on the Returns page.`);
+  await mongoose.disconnect();
+  process.exit(0);
+}
 
 if (readyOnly) {
   // New pieces in the depot for each order, so nothing is taken from another one; then confirmed and fully picked.

@@ -1,5 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { INCIDENT_TYPES, ORDER_STATUSES, type IncidentType, type OrderStatus } from '@/lib/logistics/delivery-schemas';
+import { INCIDENT_TYPES, ORDER_KINDS, ORDER_STATUSES, type IncidentType, type OrderKind, type OrderStatus } from '@/lib/logistics/delivery-schemas';
 import { ASSET_CATEGORIES, type AssetCategory } from '@/lib/logistics/schemas';
 
 type Gps = { lat: number; lng: number; accuracy?: number | null };
@@ -7,11 +7,15 @@ type Gps = { lat: number; lng: number; accuracy?: number | null };
 /**
  * An equipment order (lot 2): what a site needs for a period, by category and quantity. The real pieces are chosen by
  * scanning them in the depot (`picked`), travel with a tour, and are checked on arrival (`reception`, lot 4). Anything
- * that did not arrive as expected becomes an incident.
+ * that did not arrive as expected becomes an incident. A return (lot 6) is an order going back: `kind: 'return'`, from
+ * `siteId` to `depotId`, its pieces known from the start, checked at the depot.
  */
 export interface LogisticsOrderDoc {
   _id: Types.ObjectId;
   companyId: Types.ObjectId;
+  /** Empty on orders made before lot 6: a delivery. */
+  kind?: OrderKind;
+  returnOf?: Types.ObjectId | null;
   number: string;
   siteId: Types.ObjectId;
   depotId: Types.ObjectId;
@@ -48,6 +52,8 @@ const gps = { type: { _id: false, lat: Number, lng: Number, accuracy: Number }, 
 const schema = new Schema<LogisticsOrderDoc>(
   {
     companyId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    kind: { type: String, enum: ORDER_KINDS, default: 'delivery' },
+    returnOf: { type: Schema.Types.ObjectId, ref: 'LogisticsOrder', default: null },
     number: { type: String, required: true, uppercase: true, minlength: 6, maxlength: 6 },
     siteId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', required: true },
     depotId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', required: true },
