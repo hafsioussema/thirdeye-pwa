@@ -1338,7 +1338,8 @@
         "modeLoad": "Loading",
         "noVan": "The van for this run is not chosen yet: the load plan will show here.",
         "loaded": "Equipment loaded",
-        "returnRun": "Return run: load the equipment at each stop, then head back to {depot}."
+        "returnRun": "Return run: load the equipment at each stop, then head back to {depot}.",
+        "allLoaded": "Everything is loaded. Head back to {depot}."
       },
       "reception": {
         "title": "Reception {number}",

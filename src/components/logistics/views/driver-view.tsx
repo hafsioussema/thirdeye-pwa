@@ -239,7 +239,7 @@ export function DriverApp() {
         <fieldset className={cn("grid min-w-0 gap-1 rounded-md bg-muted p-1", modes.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
           <legend className="sr-only">{t("modeLabel")}</legend>
           {modes.map((m) => (
-            <label key={m} className={cn("flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-sm px-4 text-sm font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring", view === m ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground")}>
+            <label key={m} className={cn("flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-sm px-2 text-sm font-semibold sm:px-4 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring", view === m ? "bg-card text-foreground ring-1 ring-border" : "text-muted-foreground")}>
               <input type="radio" name="driver-mode" value={m} checked={view === m} onChange={() => (m === "load" ? void openLoad() : setMode(m))} className="sr-only" />
               {m === "drive" ? <Navigation className="size-4" aria-hidden="true" /> : m === "stops" ? <List className="size-4" aria-hidden="true" /> : <Boxes className="size-4" aria-hidden="true" />}
               {m === "drive" ? t("modeDrive") : m === "stops" ? t("modeStops") : t("modeLoad")}
@@ -266,7 +266,7 @@ export function DriverApp() {
           {/* The next turn, large: readable at a glance in a cab. */}
           <div className="pointer-events-none absolute inset-x-2 top-2">
             {!next ? (
-              <p className="rounded-lg bg-card p-3 text-lg font-semibold shadow-lg">{t("allDone")}</p>
+              <p className="rounded-lg bg-card p-3 text-lg font-semibold shadow-lg">{isReturn ? t("allLoaded", { depot: tour.depot.name }) : t("allDone")}</p>
             ) : !fix ? (
               <p className="flex items-center gap-2 rounded-lg bg-card p-3 font-medium shadow-lg"><LoaderCircle className="size-5 animate-spin motion-reduce:animate-none" aria-hidden="true" />{t("waitingGps")}</p>
             ) : manoeuvre && toNext !== null ? (

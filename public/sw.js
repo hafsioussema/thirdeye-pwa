@@ -5,7 +5,7 @@
 // - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
 //   "clear-user-data"), so private data never outlives the session on a shared phone.
 // Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
-const VERSION = "v25";
+const VERSION = "v26";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const PAGES_CACHE = `thirdeye-pages-${VERSION}`;

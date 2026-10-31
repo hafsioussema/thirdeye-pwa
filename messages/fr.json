@@ -1653,7 +1653,8 @@
         "modeLoad": "Chargement",
         "noVan": "Le véhicule de la tournée n'est pas encore choisi : le plan de chargement apparaîtra ici.",
         "loaded": "Matériel chargé",
-        "returnRun": "Tournée de retour : chargez le matériel à chaque arrêt, puis rentrez à {depot}."
+        "returnRun": "Tournée de retour : chargez le matériel à chaque arrêt, puis rentrez à {depot}.",
+        "allLoaded": "Tout est chargé. Rentrez à {depot}."
       },
       "reception": {
         "title": "Réception {number}",

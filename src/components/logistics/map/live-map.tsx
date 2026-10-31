@@ -60,7 +60,9 @@ export default function LiveMap({ depot, stops, truck, path, remaining, follow, 
       cooperativeGestures: mode === "overview", attributionControl: { compact: true },
     });
     foldAttribution(m);
+    let loaded = false;
     m.on("load", () => {
+      loaded = true;
       const color = token("--primary") || "#0F6B63";
       m.addSource("path", { type: "geojson", data: line(null) });
       m.addSource("remaining", { type: "geojson", data: line(null) });
@@ -68,7 +70,8 @@ export default function LiveMap({ depot, stops, truck, path, remaining, follow, 
       m.addLayer({ id: "remaining", type: "line", source: "remaining", paint: { "line-color": color, "line-width": 7, "line-opacity": 0.9 }, layout: { "line-cap": "round", "line-join": "round" } });
       setReady(true);
     });
-    m.on("error", () => latest.current());
+    // Only a map that never loaded is unavailable: a tile failing later just leaves a gap (offline, areas not seen yet).
+    m.on("error", () => { if (!loaded) latest.current(); });
     map.current = m;
     return () => { m.remove(); map.current = null; layer.current = null; setReady(false); };
   }, [mode]);

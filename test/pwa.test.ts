@@ -91,6 +91,13 @@ describe("PWA", () => {
     expect(await (await open('/app/reservations')).text()).toBe('offline screen');
   });
 
+  // The worker runs under the policy served with sw.js: a host missing here is a map that never loads.
+  it('lets the worker reach every host it fetches', () => {
+    const origin = readFileSync(pub('sw.js'), 'utf8').match(/TILE_ORIGIN = "([^"]+)"/)?.[1];
+    expect(origin).toBeTruthy();
+    expect(readFileSync(join(process.cwd(), 'next.config.ts'), 'utf8')).toMatch(new RegExp(`connect-src[^"]*${origin}`));
+  });
+
   // A service worker whose install throws is thrown away by the browser: nothing offline works, and no test page shows it.
   it('installs: the offline pages and the files they name are kept', async () => {
     const stores = new Map<string, Map<string, string>>();
