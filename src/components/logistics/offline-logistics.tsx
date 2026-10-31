@@ -8,12 +8,14 @@ import { Role } from "@/lib/auth/roles";
 import { codeFrom } from "@/lib/logistics/codes";
 import { listOrdersQuery } from "@/lib/logistics/delivery-schemas";
 import { loadFromOrders } from "@/lib/logistics/load-plan";
+import { PERIODS, type Period } from "@/lib/logistics/stats";
 import { ASSET_STATUSES, listAssetsQuery, type AssetStatus } from "@/lib/logistics/schemas";
 import { navFor } from "@/lib/nav";
 import { offlineHref, OfflineNavProvider } from "./nav";
 import { filterAssets } from "./offline-store";
 import { OfflineSync } from "./offline-sync";
 import { useHeldOnReconnect, useOfflineData } from "./use-offline";
+import { DashboardView } from "./views/dashboard-view";
 import { HomeView } from "./views/home-view";
 import { LabelsView } from "./views/labels-view";
 import { OrdersView, OrderView, PickView } from "./views/orders-views";
@@ -100,6 +102,10 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
 
   // Lot 2 pages: orders (with picking, which works offline) and runs, from the copy.
   const missing = <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("itemNotInCopy")}</p>;
+  if (path === "/app/logistique/tableau-de-bord") {
+    const p = sp.get("p") as Period;
+    return <DashboardView data={data} period={PERIODS.includes(p) ? p : "90"} today={new Date().toISOString().slice(0, 10)} copyAt={data.at} />;
+  }
   if (path === "/app/logistique/retours") return <ReturnsView orders={data.orders} depots={options.filter((p) => p.kind === "depot")} />;
   if (path === "/app/logistique/reparations") return <RepairsView repairs={data.repairs} depots={options.filter((p) => p.kind === "depot")} />;
   if (path === "/app/logistique/commandes") {

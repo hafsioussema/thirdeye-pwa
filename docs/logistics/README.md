@@ -25,7 +25,7 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
 | 5. Consommables & inventaire | Stock de produits, échantillons et flyers par lieu, comptage hors ligne | 🤖 comptage assisté sur photo · 🤖 prévision de rupture | À faire |
 | **6. Retours, casse & maintenance** | Matériel à récupérer, retour en tournée avec chauffeur, contrôle au dépôt par scan, dossiers de réparation, pièce perdue | 🎯 scan, carte 3D, plan de chargement · 🤖 détection de dégâts sur photo | **Fait** |
 | 7. Prestataires | Rôle `SUPPLIER` (transport, impression, montage), devis, commande, note | 🤖 score et résumé des devis | À faire |
-| 8. Tableau de bord & intégrations | Utilisation du matériel, pièces immobilisées, coût par campagne, branchements avec les modules 1, 2 et 4 | 🤖 alertes | À faire |
+| 8. Tableau de bord & intégrations | **Fait :** tableau de bord du module (utilisation, pièces immobilisées, coûts, qualité, alertes). **À faire :** coût par campagne et branchements avec les modules 1, 2 et 4 | 🤖 alertes | En cours |
 
 **Principes IA :**
 * Gemini en offre gratuite, via le Vercel AI SDK (`ai` + `@ai-sdk/google`) comme le reste de l'application, dans un adaptateur unique (`src/lib/ai/`) : changer de fournisseur (Claude, OpenAI, Groq) ne touche que ce fichier.
@@ -120,6 +120,16 @@ Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tu
 | **IA dégâts** | Sur la photo d'une pièce abîmée, au retour comme à la réception sur site : « Analyser la photo (IA) » (`POST /api/logistics/reception/{token}/damage`) propose un état et une phrase, qui préremplit la note. La personne décide. Sans clé ou hors ligne, le bouton n'apparaît pas. |
 | **Réparations** | `AssetRepair`, un dossier ouvert par pièce (`todo`, `at_repairer`, `done`, `scrapped`) avec problème, photo, réparateur et coût. Tant qu'il est ouvert, `Asset.inRepair` refuse la pièce à la préparation (`in_repair`), y compris hors ligne. `send` passe la pièce en maintenance, `done` la remet en bon état au dépôt choisi, `scrap` la retire du parc. Page `/app/logistique/reparations`, et section sur la fiche d'une pièce. |
 | **Démo** | `npm run seed:logistics -- --returns` : un retour prêt et des dossiers de réparation dans chaque état. |
+
+### Lot 8, étape 1 : tableau de bord
+
+| Sujet | Comment |
+|---|---|
+| **Où** | `/app/logistique/tableau-de-bord`, bouton sur l'accueil Logistique. Uniquement les données du module : aucun fichier ni aucune donnée des autres modules. |
+| **Calcul** | `logisticsStats()` (`stats.ts`, pur, testé) tourne sur le téléphone, sur les données de la page ou la copie hors ligne : changer de période ne recharge rien, et il n'y a pas de route en plus. La page n'envoie de l'historique que les dates et les statuts (`statsHistory`), jamais les notes, les noms ou les positions. |
+| **Utilisation** | Part du temps passé sur site sur le temps où la pièce existait dans la période, d'après ses déplacements. L'historique de la copie est plafonné à 5000 lignes : à recalculer côté serveur si un parc l'atteint. |
+| **Coûts** | Transport à la date de la tournée, réparation à l'ouverture du dossier, perte à la date du passage en `lost` (une pièce retrouvée ne compte plus). Le graphique utilise les jetons `--chart-1…3`, validés pour les daltoniens dans chaque thème, avec un tableau de données. |
+| **Alertes** | Matériel à récupérer après la fin de période, retours à contrôler, commandes prêtes pour demain sans tournée, réparations ouvertes depuis plus de 14 jours, pièces manquantes non traitées. Chacune mène à la bonne page. |
 
 ### Tests
 * `npm test` : `src/lib/logistics/{codes,geocode}.test.ts`, `src/lib/client/field-errors.test.ts`, `src/components/logistics/{vendor,offline-store}.test.ts`, `src/lib/logistics/{route-plan,note-match}.test.ts`.

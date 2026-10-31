@@ -777,7 +777,8 @@
         "orders": "Orders",
         "tours": "Runs",
         "returns": "Returns",
-        "repairs": "Repairs"
+        "repairs": "Repairs",
+        "dashboard": "Dashboard"
       },
       "summary": "Where the equipment is",
       "filters": {
@@ -1576,6 +1577,64 @@
         "done_send": "The piece is in maintenance.",
         "done_done": "The piece is repaired and back at the depot.",
         "done_scrap": "The piece is retired from the fleet."
+      },
+      "dashboard": {
+        "title": "Dashboard",
+        "lead": "What needs doing, how the equipment works, and what it costs.",
+        "copy": "Data saved on this phone on {date}.",
+        "empty": "No data yet",
+        "emptyText": "Add equipment and make a first delivery: the figures will show here.",
+        "alertsTitle": "To do",
+        "noAlert": "Nothing urgent for now.",
+        "alerts": {
+          "toCollect": "{count, plural, one {# order to collect: period over} other {# orders to collect: period over}}",
+          "toCheck": "{count, plural, one {# return to check at the depot} other {# returns to check at the depot}}",
+          "unplanned": "{count, plural, one {# ready order with no run} other {# ready orders with no run}}",
+          "oldRepairs": "{count, plural, one {# repair open for more than 14 days} other {# repairs open for more than 14 days}}",
+          "missing": "{count, plural, one {# missing piece to find or declare lost} other {# missing pieces to find or declare lost}}"
+        },
+        "periodLabel": "Period",
+        "periods": {
+          "p30": "30 days",
+          "p90": "90 days",
+          "p365": "12 months",
+          "pall": "All"
+        },
+        "figures": "Key figures",
+        "use": "Equipment use",
+        "useDetail": "{count} pieces out today of {total}",
+        "tied": "Value tied up",
+        "tiedDetail": "{count, plural, one {# piece unavailable} other {# pieces unavailable}}",
+        "cost": "Costs of the period",
+        "costDetail": "Transport, repairs and losses",
+        "clean": "Deliveries with no issue",
+        "cleanDetail": "{count} received, {late} late",
+        "noDelivery": "No delivery received in the period",
+        "costsTitle": "Costs per month",
+        "noCost": "No cost recorded in the period.",
+        "legend": "Kinds of cost",
+        "kinds": {
+          "transport": "Transport",
+          "repair": "Repairs",
+          "loss": "Losses"
+        },
+        "table": "See the table",
+        "month": "Month",
+        "fleetTitle": "Fleet: {count, plural, one {# piece} other {# pieces}}",
+        "fleetValue": "Fleet value: {amount}",
+        "tiedTitle": "Equipment tied up",
+        "noTied": "All the equipment is available.",
+        "tiedKinds": {
+          "overdue": "{count, plural, one {# to collect, period over} other {# to collect, period over}}",
+          "repair": "{count, plural, one {# in repair} other {# in repair}}",
+          "lost": "{count, plural, one {# lost} other {# lost}}"
+        },
+        "storesTitle": "Costliest stores",
+        "noStore": "No cost per store in the period.",
+        "watchTitle": "Pieces to watch",
+        "noWatch": "No repair in the period.",
+        "files": "{count, plural, one {# repair} other {# repairs}}",
+        "incidents": "Issues in the period: {missing} missing, {extra} extra, {damaged} damaged."
       }
     },
     "notificationsEmpty": "No notifications.",

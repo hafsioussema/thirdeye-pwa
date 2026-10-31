@@ -33,6 +33,7 @@ import { GET as tourPathRoute } from '@/app/api/logistics/tours/[id]/path/route'
 import { GET as tourRoute, PATCH as editTourRoute } from '@/app/api/logistics/tours/[id]/route';
 import { GET as toursRoute, POST as createTourRoute } from '@/app/api/logistics/tours/route';
 import { POST as vehicleLookupRoute } from '@/app/api/logistics/vehicles/lookup/route';
+import { logisticsStats, statsHistory } from '@/lib/logistics/stats';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { Asset } from '@/models/Asset';
@@ -552,6 +553,27 @@ describe('delivery: returns and repairs (lot 6)', () => {
     expect((await loaded(s.token, s.back.id)).status).toBe(404); // a new link stops the previous one
     expect((await loaded(fresh, String(new mongoose.Types.ObjectId()))).status).toBe(404);
     expect((await assess(`${s.back.id}.${'x'.repeat(32)}`, String(new mongoose.Types.ObjectId()))).status).toBe(404);
+  });
+
+  it('the dashboard adds up the real offline copy: costs, repairs, quality and what needs doing', async () => {
+    const s = await delivered();
+    expect((await openRepair(s.b, s.rollups[2], { problem: 'Toile déchirée' })).status).toBe(201);
+    const file = (await repairs(s.b)).body[0];
+    await editRepair(s.b, file.id, { costCents: 4500 });
+    const run = (await tours(s.b)).body[0];
+    await editTour(s.b, run.id, { costCents: 12000 });
+
+    const copy = (await s.b.call(snapshotRoute, 'GET', '/api/logistics/snapshot')).body;
+    const stats = logisticsStats({ ...copy, history: statsHistory(copy.history) }, null, today);
+    expect(stats.fleet.pieces).toBe(4);
+    expect(stats.fleet.out).toBe(3);
+    expect(stats.costs).toMatchObject({ transport: 12000, repair: 4500, loss: 0, total: 16500 });
+    expect(stats.tied).toMatchObject({ count: 1, repair: { count: 1 } });
+    expect(stats.quality).toMatchObject({ received: 1, cleanPct: 100, late: 0 });
+    expect(stats.watch.map((w) => w.code)).toEqual([s.rollups[2]]);
+    expect(stats.stores).toEqual([{ name: 'Carrefour La Marsa', cents: 12000 }]);
+    // Notes, names and positions stay out of what the page sends.
+    expect(JSON.stringify(statsHistory(copy.history))).not.toContain('Tournée');
   });
 
   it('only a return run loads at its stops, and reads older orders and runs as deliveries', async () => {

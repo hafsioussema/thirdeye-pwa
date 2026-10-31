@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, ClipboardList, MapPinned, QrCode, RotateCcw, ScanLine, Truck, Wrench } from "lucide-react";
+import { Boxes, ChartColumn, ClipboardList, MapPinned, QrCode, RotateCcw, ScanLine, Truck, Wrench } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { PageHeader } from "@/components/app/page-header";
@@ -72,6 +72,7 @@ export function HomeView({ assets: every, counts, places, done, filters: initial
       />
 
       <nav aria-label={t("title")} className="-mt-2 flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/tableau-de-bord"><ChartColumn aria-hidden="true" />{t("nav.dashboard")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/commandes"><ClipboardList aria-hidden="true" />{t("nav.orders")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/tournees"><Truck aria-hidden="true" />{t("nav.tours")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/retours"><RotateCcw aria-hidden="true" />{t("nav.returns")}</LLink></Button>

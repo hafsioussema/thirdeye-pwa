@@ -56,6 +56,13 @@ export const stops = {
   ],
 };
 
+// Series of a chart, in this fixed order, checked with the dataviz validator (colour-blind separation, lightness, chroma)
+// for each theme: a theme's own steps, not a flip. Identical for every direction.
+export const charts = {
+  light: ['#0A8A5C', '#5148B0', '#C04A22'],
+  dark: ['#129688', '#857EE6', '#DF6A39'],
+};
+
 // --- derived tokens ---------------------------------------------------------------------------------------
 const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));

@@ -35,6 +35,9 @@
   --stop-5-fg: #FFFFFF;
   --stop-6: #9B2C6B;
   --stop-6-fg: #FFFFFF;
+  --chart-1: #0A8A5C;
+  --chart-2: #5148B0;
+  --chart-3: #C04A22;
 }
 .dark {
   --bg: #0C1211;
@@ -72,4 +75,7 @@
   --stop-5-fg: #0C1211;
   --stop-6: #F28DC4;
   --stop-6-fg: #0C1211;
+  --chart-1: #129688;
+  --chart-2: #857EE6;
+  --chart-3: #DF6A39;
 }

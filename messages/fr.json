@@ -1092,7 +1092,8 @@
         "orders": "Commandes",
         "tours": "Tournées",
         "returns": "Retours",
-        "repairs": "Réparations"
+        "repairs": "Réparations",
+        "dashboard": "Tableau de bord"
       },
       "summary": "Où est le matériel",
       "filters": {
@@ -1891,6 +1892,64 @@
         "done_send": "La pièce est en maintenance.",
         "done_done": "La pièce est réparée et de retour au dépôt.",
         "done_scrap": "La pièce est retirée du parc."
+      },
+      "dashboard": {
+        "title": "Tableau de bord",
+        "lead": "Ce qui demande une action, comment le matériel travaille, et ce qu'il coûte.",
+        "copy": "Données enregistrées sur ce téléphone le {date}.",
+        "empty": "Pas encore de données",
+        "emptyText": "Ajoutez du matériel et faites une première livraison : les chiffres apparaîtront ici.",
+        "alertsTitle": "À faire",
+        "noAlert": "Rien ne presse pour le moment.",
+        "alerts": {
+          "toCollect": "{count, plural, one {# commande à récupérer : période finie} other {# commandes à récupérer : période finie}}",
+          "toCheck": "{count, plural, one {# retour à contrôler au dépôt} other {# retours à contrôler au dépôt}}",
+          "unplanned": "{count, plural, one {# commande prête sans tournée} other {# commandes prêtes sans tournée}}",
+          "oldRepairs": "{count, plural, one {# réparation ouverte depuis plus de 14 jours} other {# réparations ouvertes depuis plus de 14 jours}}",
+          "missing": "{count, plural, one {# pièce manquante à retrouver ou déclarer perdue} other {# pièces manquantes à retrouver ou déclarer perdues}}"
+        },
+        "periodLabel": "Période",
+        "periods": {
+          "p30": "30 jours",
+          "p90": "90 jours",
+          "p365": "12 mois",
+          "pall": "Tout"
+        },
+        "figures": "Chiffres clés",
+        "use": "Utilisation du matériel",
+        "useDetail": "{count} pièces dehors aujourd'hui sur {total}",
+        "tied": "Valeur immobilisée",
+        "tiedDetail": "{count, plural, one {# pièce indisponible} other {# pièces indisponibles}}",
+        "cost": "Coûts de la période",
+        "costDetail": "Transport, réparations et pertes",
+        "clean": "Livraisons sans écart",
+        "cleanDetail": "{count} reçues, {late} en retard",
+        "noDelivery": "Aucune livraison reçue sur la période",
+        "costsTitle": "Coûts par mois",
+        "noCost": "Aucun coût enregistré sur la période.",
+        "legend": "Types de coûts",
+        "kinds": {
+          "transport": "Transport",
+          "repair": "Réparations",
+          "loss": "Pertes"
+        },
+        "table": "Voir le tableau",
+        "month": "Mois",
+        "fleetTitle": "Parc : {count, plural, one {# pièce} other {# pièces}}",
+        "fleetValue": "Valeur du parc : {amount}",
+        "tiedTitle": "Matériel immobilisé",
+        "noTied": "Tout le matériel est disponible.",
+        "tiedKinds": {
+          "overdue": "{count, plural, one {# à récupérer, période finie} other {# à récupérer, période finie}}",
+          "repair": "{count, plural, one {# en réparation} other {# en réparation}}",
+          "lost": "{count, plural, one {# perdue} other {# perdues}}"
+        },
+        "storesTitle": "Magasins les plus coûteux",
+        "noStore": "Aucun coût par magasin sur la période.",
+        "watchTitle": "Pièces à surveiller",
+        "noWatch": "Aucune réparation sur la période.",
+        "files": "{count, plural, one {# réparation} other {# réparations}}",
+        "incidents": "Écarts sur la période : {missing} manquantes, {extra} en trop, {damaged} abîmées."
       }
     },
     "notificationsEmpty": "Aucune notification.",
