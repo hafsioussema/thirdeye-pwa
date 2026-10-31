@@ -72,4 +72,50 @@ describe("PWA", () => {
     expect(await navigate('/api/stores/mine/layout')).toBeUndefined();
   });
 
+  it('offline, sends each kind of page to its copy: saved agent pages, driver and reception links, the rest to the offline screen', async () => {
+    const listeners: Record<string, (event: { request: Request; respondWith: (response: Promise<Response>) => void }) => void> = {};
+    const copies: Record<string, string> = { '/offline': 'offline screen', '/reception/offline': 'reception copy', '/livraison/offline': 'driver copy', '/app/profil': 'saved profile' };
+    runInNewContext(readFileSync(pub('sw.js'), 'utf8'), {
+      self: { location: { origin: 'https://example.test' }, addEventListener: (name: string, callback: typeof listeners[string]) => { listeners[name] = callback; } },
+      URL, Response,
+      fetch: () => Promise.reject(new Error('offline')),
+      caches: { match: async (path: string) => (copies[path] ? new Response(copies[path]) : undefined) },
+    });
+    const open = (path: string) => new Promise<Response>((resolve) => {
+      listeners.fetch({ request: { url: `https://example.test${path}`, method: 'GET', mode: 'navigate' } as Request, respondWith: (r) => { void r.then(resolve); } });
+    });
+    expect((await open('/reception/abc.def')).headers.get('location')).toBe('https://example.test/reception/offline?t=abc.def');
+    expect((await open('/livraison/abc.def')).headers.get('location')).toBe('https://example.test/livraison/offline?t=abc.def');
+    expect(await (await open('/reception/offline')).text()).toBe('reception copy');
+    expect(await (await open('/app/profil')).text()).toBe('saved profile');
+    expect(await (await open('/app/reservations')).text()).toBe('offline screen');
+  });
+
+  // A service worker whose install throws is thrown away by the browser: nothing offline works, and no test page shows it.
+  it('installs: the offline pages and the files they name are kept', async () => {
+    const stores = new Map<string, Map<string, string>>();
+    const fake = (name: string) => {
+      const store = stores.get(name) ?? new Map<string, string>();
+      stores.set(name, store);
+      const html = (path: string) => `<script src="/_next/static/chunks${path.replaceAll('/', '-')}.js"></script>`;
+      return {
+        add: async (path: string) => { store.set(path, html(path)); },
+        addAll: async (paths: string[]) => { for (const path of paths) store.set(path, html(path)); },
+        match: async (path: string) => new Response(store.get(path)),
+      };
+    };
+    const listeners: Record<string, (event: { waitUntil: (p: Promise<unknown>) => void }) => void> = {};
+    let done: Promise<unknown> = Promise.resolve();
+    runInNewContext(readFileSync(pub('sw.js'), 'utf8'), {
+      self: { location: { origin: 'https://example.test' }, addEventListener: (name: string, callback: typeof listeners[string]) => { listeners[name] = callback; }, skipWaiting: async () => {} },
+      URL, Response, fetch: () => Promise.reject(new Error('offline')),
+      caches: { open: async (name: string) => fake(name) },
+    });
+    listeners.install({ waitUntil: (p) => { done = p; } });
+    await done;
+    const [shell, assets] = [...stores.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, store]) => store);
+    expect([...shell.keys()]).toEqual(expect.arrayContaining(['/offline', '/offline/plans', '/offline/logistique', '/offline/campagnes', '/livraison/offline', '/reception/offline']));
+    expect([...assets.keys()].some((path) => path.includes('-offline-logistique'))).toBe(true);
+  });
+
 });

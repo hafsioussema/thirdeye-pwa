@@ -5,7 +5,7 @@
 // - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
 //   "clear-user-data"), so private data never outlives the session on a shared phone.
 // Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
-const VERSION = "v21";
+const VERSION = "v25";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const PAGES_CACHE = `thirdeye-pages-${VERSION}`;
@@ -38,13 +38,9 @@ self.addEventListener("install", (event) => {
       .open(SHELL_CACHE)
       .then(async (cache) => {
         await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
-        // Never blocks the install: without it, logistics offline falls back to the plain offline page.
-        await cache.add(OFFLINE_PLANS).then(() => precacheLogistics(cache, OFFLINE_PLANS));
-        await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
-        await cache.add(OFFLINE_CAMPAIGNS).then(() => precacheLogistics(cache, OFFLINE_CAMPAIGNS)).catch(() => {});
         await precachePage(cache, OFFLINE_PLANS);
         // Never blocks the install: without them, these pages fall back to the plain offline page.
-        await Promise.all([OFFLINE_LOGISTICS, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
+        await Promise.all([OFFLINE_LOGISTICS, OFFLINE_CAMPAIGNS, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
       })
       .then(() => self.skipWaiting()),
   );
@@ -123,7 +119,12 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     const savable = OFFLINE_PAGES.includes(url.pathname);
     event.respondWith(
-      fetch(request).catch(async () => {
+      fetch(request).then((res) => {
+        if (savable && res.ok && !res.redirected && res.type === "basic") event.waitUntil(savePage(url.pathname, res.clone()));
+        return res;
+      }).catch(async () => {
+        const saved = savable && (await caches.match(url.pathname, { cacheName: PAGES_CACHE }));
+        if (saved) return saved;
         const plans = await caches.match(OFFLINE_PLANS);
         if (plans && url.pathname === OFFLINE_PLANS) return plans;
         if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
@@ -136,6 +137,10 @@ self.addEventListener("fetch", (event) => {
         const campaigns = await caches.match(OFFLINE_CAMPAIGNS);
         if (campaigns && url.pathname === OFFLINE_CAMPAIGNS) return campaigns;
         if (campaigns && /^\/app\/(campagnes|contrats|paiements)(\/|$)/.test(url.pathname)) return Response.redirect(`${self.location.origin}${OFFLINE_CAMPAIGNS}`, 302);
+        const link = LINK_PAGES.find((p) => url.pathname.startsWith(`${p}/`));
+        const copy = link && (await caches.match(`${link}/offline`));
+        if (copy && url.pathname === `${link}/offline`) return copy;
+        if (copy) return Response.redirect(`${self.location.origin}${link}/offline?t=${encodeURIComponent(url.pathname.slice(link.length + 1))}`, 302);
         return caches.match(OFFLINE_URL);
       }),
     );
