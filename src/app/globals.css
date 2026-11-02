@@ -3,6 +3,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Studio-specific styles are imported separately in layout.tsx so changes are tracked by Next.js. */
 @custom-variant dark (&:is(.dark *));
 
 /* Design tokens (docs/design/01-direction.md) -> shadcn + Tailwind names.

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
+import { StudioHeaderContext } from "./studio-header-slot";
 
 
 /**
@@ -25,6 +26,9 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
   const router = useRouter();
+  const [headerTarget, setHeaderTarget] = React.useState<HTMLDivElement | null>(null);
+  // Cached routes remain in the DOM under Activity. Only the current route may change the shell.
+  const spacesRoute = pathname === "/app/espaces" ? "spaces" : pathname === "/app/espaces/atelier" ? "atelier" : undefined;
   const isActive = (href: string) => (href === "/app" ? pathname === "/app" : pathname.startsWith(href));
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 
@@ -59,7 +63,8 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   };
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
+    <StudioHeaderContext.Provider value={{ target: headerTarget, route: spacesRoute }}>
+    <div data-spaces-route={spacesRoute} className="app-shell min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
       <aside className="sticky top-0 hidden h-dvh print:!hidden flex-col gap-6 border-e border-border bg-card p-4 lg:flex">
         <Link href="/app" className="px-3 pt-2" aria-label="ThirdEye"><Logo /></Link>
         <nav aria-label={t("navLabel")} className="grid gap-1">{items.map((i) => link(i, "side"))}</nav>
@@ -79,7 +84,8 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
       <div className="flex min-w-0 flex-col">
         <header className="sticky top-0 z-20 flex print:hidden items-center justify-between gap-3 border-b border-border bg-background px-4 pb-3 pt-[env(safe-area-inset-top)] lg:px-8">
           <Link href="/app" className="lg:hidden" aria-label="ThirdEye"><Logo markOnly /></Link>
-          <div className="ms-auto flex items-center gap-1 py-2">
+          <div ref={setHeaderTarget} data-active-route={spacesRoute} className="app-header-slot min-w-0 flex-1" />
+          <div className="app-header-actions ms-auto flex shrink-0 items-center gap-1 py-2">
             <Button variant="ghost" size="icon" aria-label={t("search")}><Search /></Button>
             <Button variant="ghost" size="icon" aria-label={t("notifications")}><Bell /></Button>
             <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} className="lg:hidden"><LogOut /></Button>
@@ -93,5 +99,6 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
         {items.length > 5 && <span className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><MoreHorizontal className="size-5" aria-hidden="true" />{t("menuMore")}</span>}
       </nav>
     </div>
+    </StudioHeaderContext.Provider>
   );
 }

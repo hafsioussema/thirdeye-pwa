@@ -56,14 +56,15 @@ interface SpaceData {
 }
 
 interface SpacesViewProps {
+  initialView?: '3D' | 'LIST';
   initialStore: StoreData;
   initialZones: ZoneData[];
   initialSpaces: SpaceData[];
 }
 
-export function SpacesView({ initialStore, initialZones, initialSpaces }: SpacesViewProps) {
+export function SpacesView({ initialStore, initialZones, initialSpaces, initialView = '3D' }: SpacesViewProps) {
   const store = initialStore;
-  const [viewMode, setViewMode] = useState<'3D' | 'LIST'>('3D');
+  const [viewMode, setViewMode] = useState<'3D' | 'LIST'>(initialView);
   const [zones, setZones] = useState<ZoneData[]>(initialZones);
   const [spaces, setSpaces] = useState<SpaceData[]>(initialSpaces);
   const [selectedZone, setSelectedZone] = useState<string>('all');
@@ -188,6 +189,18 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
     }
   };
 
+  if (viewMode === '3D') return <LayoutEditor
+    headerRoute="spaces"
+    storeId={store.id}
+    storeName={store.name}
+    zones={zones}
+    spaces={spaces}
+    onManageSpaces={() => setViewMode('LIST')}
+    onSpacesUpdated={() => {
+      fetch('/api/spaces').then(res => res.ok ? res.json() : null).then(data => { if (Array.isArray(data)) setSpaces(data); }).catch(() => {});
+    }}
+  />;
+
   return (
     <div className="grid gap-6">
       {/* Store overview card */}
@@ -249,11 +262,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
         <button
           type="button"
           onClick={() => setViewMode('3D')}
-          className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center gap-2 ${
-            viewMode === '3D'
-              ? 'bg-primary text-primary-foreground shadow-sm'
-              : 'text-muted-foreground hover:bg-muted'
-          }`}
+          className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-bold rounded-lg transition-colors flex items-center gap-2 text-muted-foreground hover:bg-muted"
         >
           <Box className="size-4 shrink-0" />
           <span>Studio 3D & plan du magasin</span>
@@ -276,22 +285,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
         </button>
       </div>
 
-      {viewMode === '3D' ? (
-        <LayoutEditor
-          storeId={store.id}
-          zones={zones}
-          spaces={spaces}
-          onSpacesUpdated={() => {
-            // Re-fetch spaces if updated from 3D studio
-            fetch('/api/spaces')
-              .then((res) => (res.ok ? res.json() : null))
-              .then((data) => {
-                if (Array.isArray(data)) setSpaces(data);
-              })
-              .catch(() => {});
-          }}
-        />
-      ) : (
+      {
         <>
           {/* Zone filter tabs */}
           <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-input -mx-4 px-4 sm:mx-0 sm:px-0">
@@ -412,7 +406,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
             </div>
           )}
         </>
-      )}
+      }
 
       {/* Modal / Form: Add Stand */}
       {showAddSpace && (

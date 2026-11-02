@@ -1,7 +1,4 @@
-import Link from 'next/link';
-import { getTranslations } from 'next-intl/server';
-import { Button } from '@/components/ui/button';
-import { PageHeader } from '@/components/app/page-header';
+import { Suspense } from 'react';
 import { SpacesView } from '@/components/spaces/spaces-view';
 import { requireRole } from '@/lib/auth/server';
 import { Role } from '@/lib/auth/roles';
@@ -16,8 +13,12 @@ export const instant = false;
 
 export const metadata = { title: 'Gestion des espaces' };
 
-export default async function EspacesPage() {
-  const t = await getTranslations('Twin');
+type PageProps = { searchParams: Promise<{ view?: string }> };
+
+export default function EspacesPage({ searchParams }: PageProps) { return <Suspense fallback={null}><SpacesContent searchParams={searchParams} /></Suspense>; }
+
+async function SpacesContent({ searchParams }: PageProps) {
+  const inventory = (await searchParams).view === 'inventory';
   const user = await requireRole([Role.HYPERMARKET], { next: '/app/espaces' });
   await connectDb();
 
@@ -28,13 +29,9 @@ export default async function EspacesPage() {
   ]);
 
   return (
-    <div className="max-w-6xl space-y-6">
-      <PageHeader
-        title="Gestion des espaces promotionnels"
-        lead="Organisez vos zones, stands, dimensions et publiez vos disponibilités pour les marques."
-      />
-      <Button asChild><Link href="/app/espaces/atelier">{t('title')}</Link></Button>
+    <div className="spaces-page" data-spaces-page="spaces">
       <SpacesView
+        initialView={inventory ? 'LIST' : '3D'}
         initialStore={store}
         initialZones={zones}
         initialSpaces={spaces}
