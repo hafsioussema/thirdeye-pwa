@@ -899,8 +899,8 @@
       "users": "Utilisateurs",
       "explore": "Explorer les magasins",
       "logistics": "Logistique",
-      "offers": "Mes offres",
-      "available": "Offres disponibles",
+      "offers": "Mes offres d'emploi",
+      "available": "Offres d'emploi disponibles",
       "myApplications": "Mes candidatures"
     },
     "dash": {
@@ -1006,7 +1006,9 @@
       "payments": "Paiements",
       "applicants": "Candidats",
       "myApplications": "Mes candidatures",
-      "profile": "Profil"
+      "profile": "Profil",
+      "offers": "Offres d'emploi",
+      "available": "Offres d'emploi"
     },
     "spaces": {
       "title": "Gestion des espaces",
@@ -1791,19 +1793,19 @@
   },
   "recruitment": {
     "offers": {
-      "title": "Mes offres",
-      "titleAvailable": "Offres disponibles",
-      "create": "Créer une offre",
-      "edit": "Modifier l'offre",
-      "empty": "Aucune offre pour le moment.",
-      "emptyHint": "Créez votre première offre pour commencer à recruter.",
-      "emptyAvailable": "Aucune offre disponible pour le moment.",
+      "title": "Mes offres d'emploi",
+      "titleAvailable": "Offres d'emploi disponibles",
+      "create": "Créer une offre d'emploi",
+      "edit": "Modifier l'offre d'emploi",
+      "empty": "Aucune offre d'emploi pour le moment.",
+      "emptyHint": "Créez votre première offre d'emploi pour commencer à recruter.",
+      "emptyAvailable": "Aucune offre d'emploi disponible pour le moment.",
       "targetRole": {
         "SALES_PROMOTER": "Offre pour les agents terrain",
         "PROJECT_MANAGER": "Offre pour les chefs de projet"
       },
       "form": {
-        "title": "Titre de l'offre",
+        "title": "Titre de l'offre d'emploi",
         "description": "Description",
         "headcount": "Nombre de postes",
         "city": "Ville",
@@ -1839,9 +1841,9 @@
         "FILLED": "Pourvue"
       },
       "actions": {
-        "publish": "Publier l'offre",
+        "publish": "Publier l'offre d'emploi",
         "publishing": "Publication…",
-        "close": "Fermer l'offre",
+        "close": "Fermer l'offre d'emploi",
         "closing": "Fermeture…",
         "edit": "Modifier",
         "view": "Voir le détail",
@@ -1946,7 +1948,7 @@
         "title": "Mes candidatures",
         "lead": "Toutes vos candidatures aux offres de missions.",
         "empty": "Vous n'avez postulé à aucune offre.",
-        "emptyHint": "Consultez les offres disponibles pour postuler.",
+        "emptyHint": "Consultez les offres d'emploi disponibles pour postuler.",
         "period": "Période",
         "pay": "Rémunération",
         "score": "Score de correspondance",
@@ -1967,7 +1969,7 @@
         "offline": "Hors ligne : voici vos candidatures telles qu'elles étaient à votre dernière connexion."
       },
       "offerApplications": {
-        "title": "Candidatures de l'offre",
+        "title": "Candidatures de l'offre d'emploi",
         "lead": "Liste des candidats classés par score de correspondance.",
         "empty": "Aucune candidature pour cette offre.",
         "emptyHint": "Les candidatures apparaîtront ici dès qu'un candidat postule.",
@@ -2005,7 +2007,7 @@
           "acceptedPartly": "Candidat accepté et ajouté à votre équipe ({periods}). Jours sautés, déjà réservé : {busy}.",
           "acceptedNoDays": "Candidat accepté. Il est déjà réservé sur tous les jours restants ({busy}) : ajoutez-le à votre équipe quand il sera libre."
         },
-        "back": "Retour à mes offres",
+        "back": "Retour à mes offres d'emploi",
         "ok": "OK",
         "cancel": "Annuler"
       },

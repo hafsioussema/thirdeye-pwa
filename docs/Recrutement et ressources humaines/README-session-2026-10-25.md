@@ -61,7 +61,7 @@ Sur un téléphone, `http://192.168…` est refusé par Chrome : passer par un c
 - **Pages du chef de projet** : retrait du bouton « My applications » et du bloc « Opportunities for me » ; lien
   « Retour » sur la page des candidatures d'une offre.
 - **Vocabulaire** : « Offer » devient « Job offer » et « Offre » devient « Offre d'emploi » dans le menu, les titres,
-  les boutons et les états vides (traductions FR et EN). *Non commité au moment de ce document.*
+  les boutons et les états vides (traductions FR et EN).
 
 ## 4. Traitement des candidatures
 

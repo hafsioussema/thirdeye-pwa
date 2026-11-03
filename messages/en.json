@@ -50,8 +50,8 @@
       "map": "Team map",
       "explore": "Explore stores",
       "logistics": "Logistics",
-      "offers": "Offers",
-      "available": "Available offers",
+      "offers": "Job offers",
+      "available": "Available job offers",
       "myApplications": "My applications"
     },
     "dash": {
@@ -158,7 +158,9 @@
       "applicants": "Applicants",
       "map": "Map",
       "myApplications": "Applications",
-      "profile": "Profile"
+      "profile": "Profile",
+      "offers": "Job offers",
+      "available": "Job offers"
     },
     "teams": {
       "title": "My team",
@@ -1487,19 +1489,19 @@
   },
   "recruitment": {
     "offers": {
-      "title": "My offers",
-      "titleAvailable": "Available offers",
-      "create": "New offer",
-      "edit": "Edit offer",
-      "empty": "No offers created yet.",
-      "emptyHint": "Create your first offer to start recruiting promoters.",
-      "emptyAvailable": "No offers available at the moment.",
+      "title": "My job offers",
+      "titleAvailable": "Available job offers",
+      "create": "New job offer",
+      "edit": "Edit job offer",
+      "empty": "No job offers created yet.",
+      "emptyHint": "Create your first job offer to start recruiting promoters.",
+      "emptyAvailable": "No job offers available at the moment.",
       "targetRole": {
         "SALES_PROMOTER": "Offer for promoters",
         "PROJECT_MANAGER": "Offer for project managers"
       },
       "form": {
-        "title": "Offer title",
+        "title": "Job offer title",
         "description": "Description",
         "headcount": "Number of positions",
         "city": "City",
@@ -1535,9 +1537,9 @@
         "FILLED": "Filled"
       },
       "actions": {
-        "publish": "Publish offer",
+        "publish": "Publish job offer",
         "publishing": "Publishing…",
-        "close": "Close offer",
+        "close": "Close job offer",
         "closing": "Closing…",
         "edit": "Edit",
         "view": "View details",
@@ -1642,7 +1644,7 @@
         "title": "My applications",
         "lead": "All your applications for mission offers.",
         "empty": "You have not applied for any offers yet.",
-        "emptyHint": "Browse available offers to apply.",
+        "emptyHint": "Browse available job offers to apply.",
         "period": "Period",
         "pay": "Pay",
         "score": "Match score",
@@ -1663,7 +1665,7 @@
         "offline": "Offline: these are your applications as they were when you were last online."
       },
       "offerApplications": {
-        "title": "Offer applications",
+        "title": "Job offer applications",
         "lead": "List of applicants ranked by match score.",
         "empty": "No applications for this offer yet.",
         "emptyHint": "Applications will appear here as soon as candidates apply.",
@@ -1701,7 +1703,7 @@
           "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, already booked: {busy}.",
           "acceptedNoDays": "Applicant accepted. They are already booked on every remaining day ({busy}): add them to your team when they are free."
         },
-        "back": "Back to my offers",
+        "back": "Back to my job offers",
         "ok": "OK",
         "cancel": "Cancel"
       },

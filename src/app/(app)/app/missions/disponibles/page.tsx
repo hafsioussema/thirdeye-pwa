@@ -9,7 +9,7 @@ import { localeFor } from "@/i18n/locale";
 
 export const instant = false;
 
-export const metadata = { title: "Offres disponibles" };
+export const metadata = { title: "Offres d'emploi disponibles" };
 
 export default async function Page() {
   const user = await requireRole([Role.SALES_PROMOTER, Role.PROJECT_MANAGER], { allowRestricted: true, next: "/app/missions/disponibles" });
