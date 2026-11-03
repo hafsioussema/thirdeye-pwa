@@ -352,6 +352,7 @@ export function ReceptionApp() {
             {ai && typeof ai === "object" && (
               <div className="grid gap-1.5" aria-live="polite">
                 <p className="font-medium">{t("aiResult")}{ai.number && ` ${ai.number}`}</p>
+                {ai.number && ai.number !== view.number && <p className="text-sm font-medium text-warning">{t("aiOtherNumber", { number: view.number })}</p>}
                 <ul className="grid gap-1">
                   {ai.lines.map((l, i) => (
                     <li key={i} className={cn("flex flex-wrap justify-between gap-2 rounded-md px-3 py-1.5 text-sm", !l.category ? "bg-muted" : l.quantity === l.expected ? "bg-success-soft text-success" : "bg-warning-soft text-warning")}>

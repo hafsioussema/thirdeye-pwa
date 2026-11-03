@@ -53,7 +53,8 @@ const read = z.object({
 export type ReadNote = z.infer<typeof read> & { model: string };
 
 const NOTE_PROMPT = `Tu lis la photo d'un bon de livraison de matériel de stand promotionnel (comptoirs, roll-ups, totems, écrans, frigos...).
-Une ligne par article livré, écrite à la main ou imprimée. N'invente rien : chaîne vide si illisible.
+Une ligne par ligne du bon, écrite à la main ou imprimée, dans l'ordre : si le bon répète un article sur plusieurs lignes, recopie chaque ligne.
+La référence est le code imprimé devant ou après l'article (souvent 6 caractères). N'invente rien : chaîne vide si illisible.
 Ignore les signatures, les adresses, les téléphones et les noms de personnes.`;
 
 export const readDeliveryNote = (image: Buffer, mimeType: string): Promise<ReadNote> =>

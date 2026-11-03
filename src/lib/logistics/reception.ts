@@ -10,7 +10,7 @@ import { LogisticsPlace } from '@/models/LogisticsPlace';
 import { LogisticsTour } from '@/models/LogisticsTour';
 import { moveAssets, NOT_FOUND, scopeFor, setCondition } from './assets';
 import type { DeliveryNote, PhotoKind, ReceptionView } from './delivery-schemas';
-import { matchNote } from './note-match';
+import { matchNote, noteNumber } from './note-match';
 import { placeBrief, toOrders } from './orders';
 import { openRepair } from './repairs';
 import { outBatch, saveMoves } from './supplies';
@@ -84,7 +84,7 @@ export async function readNote(token: string, photoId: string): Promise<Delivery
   if (!photo) throw NOT_FOUND();
   const note = await readDeliveryNote(bytesOf(photo.data), photo.contentType);
   audit('logistics.note_read', { orderId: String(order._id), model: note.model, lines: note.lines.length });
-  return { number: note.number, date: note.date, supplier: note.supplier, lines: matchNote(note.lines, order.lines), model: note.model };
+  return { number: noteNumber(note.number, order.number), date: note.date, supplier: note.supplier, lines: matchNote(note.lines, order.lines), model: note.model };
 }
 
 /** The AI looks at a photo of a damaged piece and proposes its condition. The person decides. */

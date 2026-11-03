@@ -1425,7 +1425,8 @@
         "supplySent": "{n} sent",
         "supplyCounted": "{name}: received",
         "supplyGaps": "{count, plural, one {# consumable with a difference} other {# consumables with a difference}}",
-        "supplyReceived": "{name}: {n} received out of {sent}"
+        "supplyReceived": "{name}: {n} received out of {sent}",
+        "aiOtherNumber": "This is not this delivery's number ({number}): check the note."
       },
       "inputs": {
         "decrease": "Decrease: {label}",

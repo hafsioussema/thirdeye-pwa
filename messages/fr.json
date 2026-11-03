@@ -1740,7 +1740,8 @@
         "supplySent": "{n} envoyés",
         "supplyCounted": "{name} : reçus",
         "supplyGaps": "{count, plural, one {# consommable avec un écart} other {# consommables avec un écart}}",
-        "supplyReceived": "{name} : {n} reçus sur {sent}"
+        "supplyReceived": "{name} : {n} reçus sur {sent}",
+        "aiOtherNumber": "Ce n'est pas le numéro de cette livraison ({number}) : vérifiez le bon."
       },
       "inputs": {
         "decrease": "Diminuer : {label}",
