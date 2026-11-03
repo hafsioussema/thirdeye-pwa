@@ -122,6 +122,18 @@ export async function saveMoves(
   return docs.length;
 }
 
+/** The batchId of a consumable leaving with an order: the same at the run's start and at reception, so it leaves once. */
+export const outBatch = (orderId: Oid, consumableId: Oid) => `out:${orderId}:${consumableId}`;
+
+/** The stock of these products in one place now. */
+export async function stockAt(companyId: Oid, placeId: Oid, consumableIds: Oid[]) {
+  const rows = await ConsumableMove.aggregate<{ _id: Oid; n: number }>([
+    { $match: { companyId, placeId, consumableId: { $in: consumableIds } } },
+    { $group: { _id: '$consumableId', n: { $sum: '$delta' } } },
+  ]);
+  return new Map(rows.map((r) => [String(r._id), r.n]));
+}
+
 const nameOf = async (company: Principal) => (await User.findById(company.id, { name: 1 }).lean())?.name ?? '';
 
 /** Stocked in a depot (`in`), or counted in any place (`count`) by the brand. */

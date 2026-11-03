@@ -13,6 +13,7 @@ import type { DeliveryNote, PhotoKind, ReceptionView } from './delivery-schemas'
 import { matchNote } from './note-match';
 import { placeBrief, toOrders } from './orders';
 import { openRepair } from './repairs';
+import { outBatch, saveMoves } from './supplies';
 import { asCompany } from './tours';
 import { linkId, verifyLink } from './tokens';
 
@@ -46,6 +47,7 @@ async function view(order: LogisticsOrderDoc): Promise<ReceptionView> {
     from: full.from,
     to: full.to,
     expected: full.picked.map((a) => ({ code: a.code, name: a.name, category: a.category, condition: a.condition, status: a.status })),
+    supplies: full.supplies,
     reception: full.reception,
     ai: aiAvailable(),
   };
@@ -104,7 +106,10 @@ export async function photoFor(company: Principal, id: string) {
 
 export async function confirmReception(
   token: string,
-  b: { batchId: string; checked: string[]; extra: string[]; damaged: { code: string; note?: string; photoId?: string }[]; photoIds: string[]; gps?: { lat: number; lng: number; accuracy?: number }; by?: string; note?: string },
+  b: {
+    batchId: string; checked: string[]; extra: string[]; damaged: { code: string; note?: string; photoId?: string }[]; photoIds: string[];
+    supplies?: { supplyId: string; counted: number }[]; gps?: { lat: number; lng: number; accuracy?: number }; by?: string; note?: string;
+  },
 ) {
   const order = await orderFromLink(token);
   // Sent again (offline queue, flaky network): already saved, nothing changes.
@@ -132,6 +137,17 @@ export async function confirmReception(
     if (isReturn) await openRepair(company, d.code, { problem: d.note || `Abîmé au retour ${order.number}`, orderId: String(order._id), ...(d.photoId && photos.has(d.photoId) && { photoId: d.photoId }) }).catch(alreadyOpen);
   }
 
+  // Consumables (lot 5): what was counted enters the stock where it arrived. What was sent leaves where it came from (the
+  // depot at the run's start, already done then; the site for a return), once. Fewer or more are incidents, with how many.
+  const counted = new Map((b.supplies ?? []).map((s) => [s.supplyId, s.counted]));
+  const supplies = (order.supplies ?? []).map((s) => ({ ...s, received: counted.get(String(s.consumableId)) ?? 0 }));
+  const names = new Map((await toOrders([order]))[0].supplies.map((s) => [s.id, s.name]));
+  const here = isReturn ? order.depotId : order.siteId;
+  await saveMoves(order.companyId, supplies.flatMap((s) => [
+    { consumableId: s.consumableId, placeId: isReturn ? order.siteId : order.depotId, type: 'out' as const, quantity: s.prepared, batchId: outBatch(order._id, s.consumableId), by: who, orderId: order._id },
+    { consumableId: s.consumableId, placeId: here, type: 'received' as const, quantity: s.received, batchId: `rcv:${b.batchId}:${s.consumableId}`, by: who, orderId: order._id },
+  ]).filter((m) => m.quantity > 0));
+
   const now = new Date();
   const incidents = [
     ...missing.map((a) => ({ type: 'missing' as const, code: a.code, name: a.name, note: '', photoId: null, at: now })),
@@ -140,10 +156,15 @@ export async function confirmReception(
       type: 'damaged' as const, code: d.code, name: expected.find((a) => a.code === d.code)?.name ?? '', note: d.note ?? '',
       photoId: d.photoId && photos.has(d.photoId) ? new Types.ObjectId(d.photoId) : null, at: now,
     })),
+    ...supplies.filter((s) => s.received !== s.prepared).map((s) => ({
+      type: s.received < s.prepared ? ('missing' as const) : ('extra' as const), code: '', name: names.get(String(s.consumableId)) ?? '', note: '', photoId: null, at: now,
+      consumableId: s.consumableId, quantity: Math.abs(s.prepared - s.received),
+    })),
   ];
   await LogisticsOrder.updateOne({ _id: order._id }, {
     $set: {
       status: incidents.length ? 'delivered_issues' : 'delivered',
+      supplies,
       reception: {
         batchId: b.batchId, at: now, by: who, checked, missing: missing.map((a) => a.code), extra: extraCodes, damaged: damaged.map((d) => d.code),
         photoIds: b.photoIds.filter((p) => photos.has(p)).map((p) => new Types.ObjectId(p)), gps: b.gps ?? null, note: b.note ?? '',

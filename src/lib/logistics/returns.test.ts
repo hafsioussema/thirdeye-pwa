@@ -8,7 +8,7 @@ const piece = (code: string, over: Partial<Asset> = {}): Asset => ({
   id: code, code, name: code, category: 'rollup', condition: 'good', status: 'site', place: { id: 's1', name: 's1', kind: 'site' }, valueCents: null, note: '', load: null, inRepair: false, retiredAt: null, updatedAt: '', ...over,
 });
 const order = (id: string, over: Partial<Order> = {}): Order => ({
-  id, kind: 'delivery', returnOf: null, number: id, status: 'delivered', site: place('s1', 'site'), depot: place('d1', 'depot'), from: '2026-10-01', to: '2026-10-20', note: '', lines: [],
+  id, kind: 'delivery', returnOf: null, number: id, status: 'delivered', site: place('s1', 'site'), depot: place('d1', 'depot'), from: '2026-10-01', to: '2026-10-20', note: '', lines: [], supplies: [],
   picked: [], tour: null, receptionPath: null, reception: null, incidents: [], costCents: null, createdAt: '', ...over,
 });
 

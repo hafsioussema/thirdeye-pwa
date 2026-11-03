@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, ClipboardCheck, PackagePlus, Pencil, Plus, RotateCcw, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, Ban, ClipboardCheck, ClipboardList, PackagePlus, Pencil, Plus, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -90,6 +90,11 @@ export function SuppliesView({ supplies, moves, orders, places, filters, today }
               <li key={`${f.supply.id}-${f.place.id}`} className="grid gap-0.5 rounded-md bg-card p-3">
                 <span><strong>{f.supply.name}</strong> · <LLink href={`/app/logistique/lieux/${f.place.id}`} className="underline underline-offset-4">{f.place.name}</LLink> · {t("supplies.left", { n: num.format(f.stock) })}</span>
                 <ForecastText f={f} minStock={f.supply.minStock} />
+                {f.suggest > 0 && (
+                  <Button variant="outline" size="sm" asChild className="mt-1 justify-self-start">
+                    <LLink href={`/app/logistique/commandes?site=${f.place.id}&supply=${f.supply.id}:${f.suggest}`}><ClipboardList aria-hidden="true" />{t("supplies.order")}</LLink>
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

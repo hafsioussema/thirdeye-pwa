@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { supplyMoveResponse, supplyResponse } from './supply-schemas';
+import { SUPPLY_KINDS, supplyMoveResponse, supplyResponse } from './supply-schemas';
 import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, loadSpec, objectId, repairResponse, snapshotResponse, text } from './schemas';
 
 // Lot 2 (orders and delivery runs), lot 4 (reception on site) and lot 6 (returns). No server-only imports: client
@@ -25,9 +25,14 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a date (YYYY-MM-DD)
 const phone = z.string().transform((s) => s.replace(/\s/g, '')).pipe(z.string().regex(/^(\d{8})?$/, 'must be 8 digits'));
 const lines = z
   .array(z.strictObject({ category: z.enum(ASSET_CATEGORIES), quantity: z.number().int().min(1).max(200) }))
-  .min(1)
   .max(ASSET_CATEGORIES.length)
   .refine((l) => new Set(l.map((x) => x.category)).size === l.length, { message: 'one line per category' });
+/** Consumables (lot 5): a quantity per product. */
+const supplyLines = z
+  .array(z.strictObject({ supplyId: objectId, quantity: z.number().int().min(1).max(100_000) }))
+  .max(50)
+  .refine((l) => new Set(l.map((x) => x.supplyId)).size === l.length, { message: 'one line per product' });
+const somethingAsked = (b: { lines?: unknown[]; supplies?: unknown[] }) => (b.lines?.length ?? 0) + (b.supplies?.length ?? 0) > 0;
 
 // ---- Orders ----
 
@@ -38,9 +43,11 @@ export const createOrderBody = z
     from: day.describe('First day on site'),
     to: day.describe('Last day on site'),
     lines: lines.describe('What is needed: a quantity per category, the pieces are chosen by scanning them'),
+    supplies: supplyLines.optional().describe('Consumables (lot 5): a quantity per product'),
     note: text(280).optional(),
   })
-  .refine((b) => b.from <= b.to, { message: 'to: must not be before from', path: ['to'] });
+  .refine((b) => b.from <= b.to, { message: 'to: must not be before from', path: ['to'] })
+  .refine(somethingAsked, { message: 'lines: ask for at least one piece or one consumable', path: ['lines'] });
 
 export const updateOrderBody = z
   .strictObject({
@@ -49,6 +56,7 @@ export const updateOrderBody = z
     from: day.optional(),
     to: day.optional(),
     lines: lines.optional(),
+    supplies: supplyLines.optional(),
     note: text(280).optional(),
     status: z.enum(['confirmed', 'cancelled']).optional().describe('confirmed: a draft goes to preparation; cancelled: releases the picked pieces'),
   })
@@ -58,6 +66,11 @@ export const createReturnBody = z.strictObject({
   date: day.describe('The day it should be picked up'),
   depotId: objectId.optional().describe('Where it comes back to; default: the depot it left from'),
   codes: z.array(code).min(1).max(200).optional().describe('Only these pieces; default: every piece still on site'),
+});
+
+export const prepareSuppliesBody = z.strictObject({
+  prepared: z.array(z.strictObject({ supplyId: objectId, quantity: z.number().int().min(0).max(100_000) })).min(1).max(50)
+    .describe('How many of each product are set aside now (not added: the same call twice changes nothing)'),
 });
 
 export const listOrdersQuery = z.strictObject({ status: z.enum(ORDER_STATUSES).optional() });
@@ -128,6 +141,8 @@ export const confirmReceptionBody = z.strictObject({
   extra: z.array(code).max(50).default([]).describe('Codes scanned that were not expected'),
   damaged: z.array(z.strictObject({ code, note: text(280).optional(), photoId: objectId.optional() })).max(200).default([]),
   photoIds: z.array(objectId).max(20).default([]),
+  supplies: z.array(z.strictObject({ supplyId: objectId, counted: z.number().int().min(0).max(100_000) })).max(50).default([])
+    .describe('Consumables counted on arrival; one not listed counts as none arrived'),
   gps: gps.optional(),
   by: text(80).optional().describe('Who received it (name)'),
   note: text(280).optional(),
@@ -137,7 +152,14 @@ export const confirmReceptionBody = z.strictObject({
 
 const placeBrief = z.object({ id: z.string(), name: z.string(), kind: z.enum(PLACE_KINDS), address: z.string(), city: z.string(), location: z.object({ lat: z.number(), lng: z.number() }).nullable() });
 
-export const incidentResponse = z.object({ type: z.enum(INCIDENT_TYPES), code: z.string(), name: z.string(), note: z.string(), photoId: z.string().nullable(), at: z.string() });
+export const incidentResponse = z.object({
+  type: z.enum(INCIDENT_TYPES), code: z.string(), name: z.string(), note: z.string(), photoId: z.string().nullable(), at: z.string(),
+  supplyId: z.string().nullable().describe('A consumable: its product (no code)'), quantity: z.number().nullable().describe('A consumable: how many are missing or extra'),
+});
+const orderSupply = z.object({
+  id: z.string(), name: z.string(), kind: z.enum(SUPPLY_KINDS), ean: z.string().nullable(),
+  quantity: z.number(), prepared: z.number().describe('Set aside in the depot'), received: z.number().nullable().describe('Counted on arrival'),
+});
 
 export const receptionResponse = z.object({
   at: z.string(),
@@ -163,6 +185,7 @@ export const orderResponse = z.object({
   to: z.string(),
   note: z.string(),
   lines: z.array(z.object({ category: z.enum(ASSET_CATEGORIES), quantity: z.number(), picked: z.number() })),
+  supplies: z.array(orderSupply).describe('Consumables (lot 5)'),
   picked: z.array(assetResponse),
   tour: z.object({ id: z.string(), date: z.string(), status: z.enum(TOUR_STATUSES) }).nullable(),
   receptionPath: z.string().nullable().describe('The link of the QR on the delivery note (once the order is ready)'),
@@ -227,6 +250,7 @@ export const receptionViewResponse = z.object({
   from: z.string(),
   to: z.string(),
   expected: z.array(z.object({ code: z.string(), name: z.string(), category: z.enum(ASSET_CATEGORIES), condition: z.enum(ASSET_CONDITIONS), status: z.enum(ASSET_STATUSES) })),
+  supplies: z.array(orderSupply).describe('Consumables to count; `prepared` is what left'),
   reception: receptionResponse.nullable(),
   ai: z.boolean().describe('Whether "read the delivery note" is available'),
 });

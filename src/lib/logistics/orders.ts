@@ -3,6 +3,7 @@ import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { HttpError } from '../http/errors';
 import { Asset as AssetModel } from '@/models/Asset';
+import { Consumable } from '@/models/Consumable';
 import { LogisticsOrder, type LogisticsOrderDoc } from '@/models/LogisticsOrder';
 import { LogisticsPlace, type LogisticsPlaceDoc } from '@/models/LogisticsPlace';
 import { LogisticsTour } from '@/models/LogisticsTour';
@@ -10,13 +11,15 @@ import { moveAssets, NOT_FOUND, scopeFor, toAssets } from './assets';
 import { newCode } from './codes';
 import { ACTIVE_ORDER, PICK_REFUSALS, type Order, type OrderStatus } from './delivery-schemas';
 import type { AssetCategory, AssetStatus, PlaceKind } from './schemas';
+import { stockAt } from './supplies';
 import { linkToken } from './tokens';
 
 /**
  * Lot 2: equipment orders. A brand asks for quantities per category for a site and a period; the pieces are chosen by
  * scanning them in the depot (pick), travel with a tour (tours.ts) and are checked on arrival (reception.ts). A return
  * (lot 6) is an order going back: made from a delivered order with the pieces still on site, it is ready at once, goes on
- * a return run, and is checked at the depot.
+ * a return run, and is checked at the depot. Consumables (lot 5) travel with an order by quantity: set aside in the depot
+ * (prepareSupplies), out of the depot's stock when the run starts, counted on arrival.
  */
 
 export type PlaceBrief = { id: string; name: string; kind: PlaceKind; address: string; city: string; location: { lat: number; lng: number } | null };
@@ -39,11 +42,14 @@ export async function toOrders(rows: LogisticsOrderDoc[]): Promise<Order[]> {
   const placeIds = [...new Set(rows.flatMap((o) => [String(o.siteId), String(o.depotId)]))];
   const assetIds = rows.flatMap((o) => o.picked);
   const tourIds = [...new Set(rows.flatMap((o) => (o.tourId ? [String(o.tourId)] : [])))];
-  const [places, assets, tours] = await Promise.all([
+  const supplyIds = rows.flatMap((o) => (o.supplies ?? []).map((s) => s.consumableId));
+  const [places, assets, tours, products] = await Promise.all([
     LogisticsPlace.find({ _id: { $in: placeIds } }).lean(),
     assetIds.length ? AssetModel.find({ _id: { $in: assetIds } }).lean().then(toAssets) : [],
     tourIds.length ? LogisticsTour.find({ _id: { $in: tourIds } }, { date: 1, status: 1 }).lean() : [],
+    supplyIds.length ? Consumable.find({ _id: { $in: supplyIds } }, { name: 1, kind: 1, ean: 1 }).lean() : [],
   ]);
+  const product = new Map(products.map((p) => [String(p._id), p]));
   const place = new Map(places.map((p) => [String(p._id), placeBrief(p)]));
   const asset = new Map(assets.map((a) => [a.id, a]));
   const tour = new Map(tours.map((t) => [String(t._id), { id: String(t._id), date: day(t.date), status: t.status }]));
@@ -62,6 +68,10 @@ export async function toOrders(rows: LogisticsOrderDoc[]): Promise<Order[]> {
       to: day(o.to),
       note: o.note ?? '',
       lines: o.lines.map((l) => ({ category: l.category, quantity: l.quantity, picked: picked.filter((a) => a.category === l.category).length })),
+      supplies: (o.supplies ?? []).flatMap((s) => {
+        const p = product.get(String(s.consumableId));
+        return p ? [{ id: String(p._id), name: p.name, kind: p.kind, ean: p.ean ?? null, quantity: s.quantity, prepared: s.prepared ?? 0, received: s.received ?? null }] : [];
+      }),
       picked,
       tour: o.tourId ? (tour.get(String(o.tourId)) ?? null) : null,
       receptionPath: RECEIVABLE.includes(o.status) ? `/reception/${linkToken('reception', String(o._id))}` : null,
@@ -78,7 +88,10 @@ export async function toOrders(rows: LogisticsOrderDoc[]): Promise<Order[]> {
             note: o.reception.note ?? '',
           }
         : null,
-      incidents: (o.incidents ?? []).map((i) => ({ type: i.type, code: i.code, name: i.name, note: i.note, photoId: i.photoId ? String(i.photoId) : null, at: i.at.toISOString() })),
+      incidents: (o.incidents ?? []).map((i) => ({
+        type: i.type, code: i.code, name: i.name, note: i.note, photoId: i.photoId ? String(i.photoId) : null, at: i.at.toISOString(),
+        supplyId: i.consumableId ? String(i.consumableId) : null, quantity: i.quantity ?? null,
+      })),
       costCents: o.costCents ?? null,
       createdAt: o.createdAt.toISOString(),
     };
@@ -106,11 +119,20 @@ export async function placeOf(company: Principal, id: string, kind: PlaceKind, f
   return p;
 }
 
-/** confirmed -> preparing -> ready as pieces are picked (and back when some are put back or lines grow). */
-function progressOf(lines: LogisticsOrderDoc['lines'], pickedCategories: AssetCategory[]): OrderStatus {
-  if (!pickedCategories.length) return 'confirmed';
-  const full = lines.every((l) => pickedCategories.filter((c) => c === l.category).length >= l.quantity);
+type Supplies = NonNullable<LogisticsOrderDoc['supplies']>;
+
+/** confirmed -> preparing -> ready as pieces are picked and consumables set aside (and back when some are put back or lines grow). */
+function progressOf(lines: LogisticsOrderDoc['lines'], pickedCategories: AssetCategory[], supplies: Supplies = []): OrderStatus {
+  if (!pickedCategories.length && !supplies.some((s) => s.prepared > 0)) return 'confirmed';
+  const full = lines.every((l) => pickedCategories.filter((c) => c === l.category).length >= l.quantity) && supplies.every((s) => s.prepared >= s.quantity);
   return full ? 'ready' : 'preparing';
+}
+
+/** The caller's products in use, or a 400 naming the field. */
+async function ownSupplies(company: Principal, list: { supplyId: string; quantity: number }[], field: string) {
+  const ids = list.map((s) => s.supplyId);
+  const found = await Consumable.countDocuments({ $and: [scopeFor(company), { _id: { $in: ids }, retiredAt: null }] });
+  if (found !== new Set(ids).size) throw new HttpError(400, `${field}: must be your products, still in use`);
 }
 
 /** A new order with a number of its own. */
@@ -127,9 +149,38 @@ async function insertOrder(company: Principal, fields: Partial<LogisticsOrderDoc
   }
 }
 
-export async function createOrder(company: Principal, b: { siteId: string; depotId: string; from: string; to: string; lines: { category: AssetCategory; quantity: number }[]; note?: string }) {
-  await Promise.all([placeOf(company, b.siteId, 'site', 'siteId'), placeOf(company, b.depotId, 'depot', 'depotId')]);
-  return insertOrder(company, { siteId: new Types.ObjectId(b.siteId), depotId: new Types.ObjectId(b.depotId), from: fromDay(b.from), to: fromDay(b.to), lines: b.lines, note: b.note ?? '' });
+type SupplyLine = { supplyId: string; quantity: number };
+const toSupplyDocs = (list: SupplyLine[], before: Supplies = []): Supplies => list.map((s) => {
+  const was = before.find((x) => String(x.consumableId) === s.supplyId);
+  // What was already set aside stays, up to the new quantity (the rest goes back on the shelf).
+  return { consumableId: new Types.ObjectId(s.supplyId), quantity: s.quantity, prepared: Math.min(was?.prepared ?? 0, s.quantity), received: null };
+});
+
+export async function createOrder(
+  company: Principal,
+  b: { siteId: string; depotId: string; from: string; to: string; lines: { category: AssetCategory; quantity: number }[]; supplies?: SupplyLine[]; note?: string },
+) {
+  await Promise.all([placeOf(company, b.siteId, 'site', 'siteId'), placeOf(company, b.depotId, 'depot', 'depotId'), b.supplies?.length && ownSupplies(company, b.supplies, 'supplies')]);
+  return insertOrder(company, {
+    siteId: new Types.ObjectId(b.siteId), depotId: new Types.ObjectId(b.depotId), from: fromDay(b.from), to: fromDay(b.to), lines: b.lines, supplies: toSupplyDocs(b.supplies ?? []), note: b.note ?? '',
+  });
+}
+
+/** Consumables set aside in the depot: the quantity of each listed product now (set, not added, so a retry changes nothing). */
+export async function prepareSupplies(company: Principal, id: string, b: { prepared: SupplyLine[] }) {
+  const order = await findOrder(company, id);
+  if (order.kind === 'return' || !['confirmed', 'preparing', 'ready'].includes(order.status)) throw new HttpError(409, 'This order is not being prepared', 'ORDER_NOT_PREPARING');
+  const supplies = (order.supplies ?? []).map((s) => ({ ...s }));
+  for (const p of b.prepared) {
+    const line = supplies.find((s) => String(s.consumableId) === p.supplyId);
+    if (!line) throw new HttpError(400, `prepared: ${p.supplyId} is not in this order`);
+    if (p.quantity > line.quantity) throw new HttpError(400, 'prepared: more than the order asks for');
+    line.prepared = p.quantity;
+  }
+  const categories = (await AssetModel.find({ _id: { $in: order.picked } }, { category: 1 }).lean()).map((a) => a.category);
+  await LogisticsOrder.updateOne({ _id: order._id }, { $set: { supplies, status: progressOf(order.lines, categories, supplies) } });
+  audit('logistics.order_supplies_prepared', { actorId: company.id, orderId: id, products: b.prepared.length });
+  return getOrder(company, id);
 }
 
 /**
@@ -145,10 +196,17 @@ export async function createReturn(company: Principal, id: string, b: { date: st
   const free = onSite.filter((a) => !held.has(String(a._id)));
   const pieces = b.codes ? free.filter((a) => b.codes!.includes(a.code)) : free;
   if (b.codes && pieces.length !== new Set(b.codes).size) throw new HttpError(409, 'Some of these pieces are not on site, or already on a return', 'PIECE_NOT_RETURNABLE');
-  if (!pieces.length) throw new HttpError(409, 'Nothing left to bring back from this order', 'NOTHING_TO_RETURN');
+  // The consumables of this delivery still on site come back too (not when only some pieces are chosen).
+  const delivered = (order.supplies ?? []).map((s) => s.consumableId);
+  const left = b.codes || !delivered.length ? new Map<string, number>() : await stockAt(order.companyId, order.siteId, delivered);
+  const supplies = delivered.flatMap((id) => {
+    const n = left.get(String(id)) ?? 0;
+    return n > 0 ? [{ consumableId: id, quantity: n, prepared: n, received: null }] : [];
+  });
+  if (!pieces.length && !supplies.length) throw new HttpError(409, 'Nothing left to bring back from this order', 'NOTHING_TO_RETURN');
   const lines = [...new Set(pieces.map((a) => a.category))].map((category) => ({ category, quantity: pieces.filter((a) => a.category === category).length }));
   return insertOrder(company, {
-    kind: 'return', returnOf: order._id, siteId: order.siteId, depotId, from: fromDay(b.date), to: fromDay(b.date), lines, picked: pieces.map((a) => a._id), status: 'ready', note: '',
+    kind: 'return', returnOf: order._id, siteId: order.siteId, depotId, from: fromDay(b.date), to: fromDay(b.date), lines, supplies, picked: pieces.map((a) => a._id), status: 'ready', note: '',
   });
 }
 
@@ -157,7 +215,7 @@ const EDITABLE: readonly OrderStatus[] = ['draft', 'confirmed', 'preparing', 're
 export async function updateOrder(
   company: Principal,
   id: string,
-  b: { siteId?: string; depotId?: string; from?: string; to?: string; lines?: { category: AssetCategory; quantity: number }[]; note?: string; status?: 'confirmed' | 'cancelled' },
+  b: { siteId?: string; depotId?: string; from?: string; to?: string; lines?: { category: AssetCategory; quantity: number }[]; supplies?: SupplyLine[]; note?: string; status?: 'confirmed' | 'cancelled' },
 ) {
   const order = await findOrder(company, id);
   const $set: Record<string, unknown> = {};
@@ -172,7 +230,7 @@ export async function updateOrder(
     return getOrder(company, id);
   }
 
-  const changes = b.siteId || b.depotId || b.from || b.to || b.lines || b.note !== undefined;
+  const changes = b.siteId || b.depotId || b.from || b.to || b.lines || b.supplies || b.note !== undefined;
   if (changes && !EDITABLE.includes(order.status)) throw new HttpError(409, 'This order has left the depot', 'ORDER_LEFT');
   if (b.siteId) { await placeOf(company, b.siteId, 'site', 'siteId'); $set.siteId = b.siteId; }
   if (b.depotId && b.depotId !== String(order.depotId)) {
@@ -196,13 +254,20 @@ export async function updateOrder(
     }
     $set.lines = lines;
   }
+  let supplies = order.supplies ?? [];
+  if (b.supplies) {
+    if (b.supplies.length) await ownSupplies(company, b.supplies, 'supplies');
+    supplies = toSupplyDocs(b.supplies, supplies);
+    $set.supplies = supplies;
+  }
+  if (!lines.length && !supplies.length) throw new HttpError(400, 'lines: ask for at least one piece or one consumable');
 
   let status = order.status;
   if (b.status === 'confirmed') {
     if (order.status !== 'draft') throw new HttpError(409, 'Only a draft can be confirmed', 'ORDER_NOT_DRAFT');
     status = 'confirmed';
   }
-  if (status !== 'draft') status = progressOf(lines, pickedCategories);
+  if (status !== 'draft') status = progressOf(lines, pickedCategories, supplies);
   $set.status = status;
 
   await LogisticsOrder.updateOne({ _id: order._id }, { $set });
@@ -273,7 +338,7 @@ export async function pickAssets(company: Principal, id: string, b: { codes: str
   const ids = [...pickedNow].map((x) => new Types.ObjectId(x));
   const categories = (await AssetModel.find({ _id: { $in: ids } }, { category: 1 }).lean()).map((a) => a.category);
   // ponytail: last write wins if two people pick the same order at the same second; a per-order lock if that happens.
-  await LogisticsOrder.updateOne({ _id: order._id }, { $set: { picked: ids, status: progressOf(order.lines, categories) }, $push: { pickBatches: { $each: [b.batchId], $slice: -200 } } });
+  await LogisticsOrder.updateOne({ _id: order._id }, { $set: { picked: ids, status: progressOf(order.lines, categories, order.supplies) }, $push: { pickBatches: { $each: [b.batchId], $slice: -200 } } });
   if (picked.length || removed.length) audit('logistics.order_picked', { actorId: company.id, orderId: id, picked: picked.length, removed: removed.length });
   return { order: await getOrder(company, id), picked, removed, refused, alreadyApplied: false };
 }

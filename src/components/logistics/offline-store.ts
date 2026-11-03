@@ -58,7 +58,7 @@ export function parseSnapshot(raw: string | null | undefined): Snapshot | null {
   // shown, without them, until the next page seen online replaces it.
   return {
     at: v.at, assets: v.assets, places: v.places, history: v.history && typeof v.history === "object" ? v.history : {}, user: { name: v.user?.name ?? "" },
-    orders: Array.isArray(v.orders) ? v.orders : [], tours: Array.isArray(v.tours) ? v.tours : [], repairs: Array.isArray(v.repairs) ? v.repairs : [],
+    orders: Array.isArray(v.orders) ? v.orders.map((o) => ({ ...o, supplies: o.supplies ?? [] })) : [], tours: Array.isArray(v.tours) ? v.tours : [], repairs: Array.isArray(v.repairs) ? v.repairs : [],
     supplies: Array.isArray(v.supplies) ? v.supplies : [], supplyMoves: Array.isArray(v.supplyMoves) ? v.supplyMoves : [],
   };
 }
@@ -193,6 +193,7 @@ export function pickInCopy(o: Order, q: QueuedPick, all: Order[], assets: Map<st
     }
   }
   const lines = o.lines.map((l) => ({ ...l, picked: picked.filter((a) => a.category === l.category).length }));
-  const status = !picked.length ? "confirmed" : lines.every((l) => l.picked >= l.quantity) ? "ready" : "preparing";
+  const supplies = o.supplies ?? []; // a copy saved before lot 5 has none
+  const status = !picked.length && !supplies.some((s) => s.prepared > 0) ? "confirmed" : lines.every((l) => l.picked >= l.quantity) && supplies.every((s) => s.prepared >= s.quantity) ? "ready" : "preparing";
   return { order: { ...o, picked, lines, status }, refused };
 }

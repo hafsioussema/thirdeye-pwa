@@ -9,7 +9,7 @@ const piece = (code: string, over: Partial<Asset> = {}): Asset => ({
   id: code, code, name: code, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'd1', kind: 'depot' }, valueCents: 10000, note: '', load: null, inRepair: false, retiredAt: null, updatedAt: '2026-10-01T00:00:00.000Z', ...over,
 });
 const order = (id: string, over: Partial<Order> = {}): Order => ({
-  id, kind: 'delivery', returnOf: null, number: id, status: 'delivered', site: place('Lac', 'site'), depot: place('d1', 'depot'), from: '2026-10-10', to: '2026-10-20', note: '', lines: [],
+  id, kind: 'delivery', returnOf: null, number: id, status: 'delivered', site: place('Lac', 'site'), depot: place('d1', 'depot'), from: '2026-10-10', to: '2026-10-20', note: '', lines: [], supplies: [],
   picked: [], tour: null, receptionPath: null, reception: null, incidents: [], costCents: null, createdAt: '', ...over,
 });
 const reception = (at: string): Order['reception'] => ({ at, by: '', checked: [], missing: [], extra: [], damaged: [], photoIds: [], gps: null, note: '' });
@@ -73,7 +73,7 @@ describe('logistics stats', () => {
 
   it('measures quality on deliveries received in the period, and survives none', () => {
     const late = order('o1', { reception: reception('2026-10-12T08:00:00.000Z') });
-    const issues = order('o2', { status: 'delivered_issues', from: '2026-10-15', reception: reception('2026-10-15T08:00:00.000Z'), incidents: [{ type: 'damaged', code: 'A', name: '', note: '', photoId: null, at: '' }] });
+    const issues = order('o2', { status: 'delivered_issues', from: '2026-10-15', reception: reception('2026-10-15T08:00:00.000Z'), incidents: [{ type: 'damaged', code: 'A', name: '', note: '', photoId: null, at: '', supplyId: null, quantity: null }] });
     const old = order('o3', { reception: reception('2026-01-01T08:00:00.000Z') });
     expect(logisticsStats(input({ orders: [late, issues, old] }), '2026-10-02', today).quality).toMatchObject({ received: 2, cleanPct: 50, late: 1, damaged: 1, missing: 0 });
     expect(logisticsStats(input(), null, today).quality).toMatchObject({ received: 0, cleanPct: null, late: 0 });
@@ -101,7 +101,7 @@ describe('logistics stats', () => {
     expect(keys({ repairs: [repair({ openedAt: '2026-10-20T10:00:00.000Z' })] })).toEqual([]);
     expect(keys({ repairs: [repair({ openedAt: '2026-10-10T10:00:00.000Z', status: 'done' })] })).toEqual([]);
     // A missing piece nobody closed; once lost or found, nothing.
-    const missing = (status: Asset['status']) => order('o1', { to: '2026-11-20', picked: [piece('A', { status, place: null })], incidents: [{ type: 'missing', code: 'A', name: '', note: '', photoId: null, at: '' }] });
+    const missing = (status: Asset['status']) => order('o1', { to: '2026-11-20', picked: [piece('A', { status, place: null })], incidents: [{ type: 'missing', code: 'A', name: '', note: '', photoId: null, at: '', supplyId: null, quantity: null }] });
     const alert = logisticsStats(input({ orders: [missing('transit')] }), null, today).alerts[0];
     expect(alert).toMatchObject({ key: 'missing', count: 1, href: '/app/logistique/commandes/o1' });
     expect(keys({ orders: [missing('lost')] })).toEqual([]);

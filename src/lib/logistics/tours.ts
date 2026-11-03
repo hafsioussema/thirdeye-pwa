@@ -11,6 +11,7 @@ import { moveAssets, NOT_FOUND, scopeFor } from './assets';
 import type { DriverPath, DriverTour, LoadInput, Tour, TourPath } from './delivery-schemas';
 import { placeBrief, type PlaceBrief } from './orders';
 import { roadRoute } from './road';
+import { outBatch, saveMoves } from './supplies';
 import { loadOf } from './sizes';
 import type { Cargo } from './vehicles';
 import { etas, planRoute, routeKm, type LatLng } from './route-plan';
@@ -122,6 +123,10 @@ async function start(company: Principal, tour: LogisticsTourDoc, by: string) {
     for (const o of orders) {
       const codes = (await AssetModel.find({ _id: { $in: o.picked } }, { code: 1 }).lean()).map((a) => a.code);
       await moveAssets(company, { batchId: `tour:${tour._id}:${o._id}`, codes, to: { status: 'transit', placeId: String(o.siteId) }, note: `Tournée ${o.number}, ${tour.vehicle} (${by})` });
+      // The consumables set aside leave the depot's stock (lot 5); they enter the site's when counted there.
+      await saveMoves(o.companyId, (o.supplies ?? []).filter((s) => s.prepared > 0).map((s) => ({
+        consumableId: s.consumableId, placeId: o.depotId, type: 'out' as const, quantity: s.prepared, batchId: outBatch(o._id, s.consumableId), by, orderId: o._id, note: `Tournée ${o.number}`,
+      })));
     }
     await LogisticsOrder.updateMany({ _id: { $in: orders.map((o) => o._id) } }, { $set: { status: 'in_transit' } });
   }

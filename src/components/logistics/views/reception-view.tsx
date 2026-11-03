@@ -16,12 +16,17 @@ import { shrinkPhoto, useLinkToken } from "../public-shell";
 import { QrScanBox, type Beep, type ScanFeedback } from "../qr-camera";
 import { useOnline } from "../use-offline";
 import { useGpsPreference } from "../use-stored";
+import { NumberStepper } from "../inputs";
 import { shortDay } from "./orders-views";
 
 type LocalPhoto = { localId: string; kind: PhotoKind; dataUrl: string; serverId?: string };
 type Damage = { note: string; photo?: LocalPhoto };
 /** A reception waiting on the phone (made offline): its photos are sent first, then the confirmation, once. */
-type Pending = { batchId: string; photos: LocalPhoto[]; checked: string[]; extra: string[]; damaged: { code: string; note: string; photo?: string }[]; by: string; note: string; gps?: { lat: number; lng: number; accuracy?: number } };
+type Pending = {
+  batchId: string; photos: LocalPhoto[]; checked: string[]; extra: string[]; damaged: { code: string; note: string; photo?: string }[];
+  supplies?: { supplyId: string; counted: number }[]; by: string; note: string; gps?: { lat: number; lng: number; accuracy?: number };
+};
+const num = new Intl.NumberFormat("fr-FR");
 
 const whenFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
 const inputClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
@@ -48,6 +53,7 @@ async function sendPending(token: string, p: Pending): Promise<{ ok: true; view:
       batchId: p.batchId, checked: p.checked, extra: p.extra,
       damaged: p.damaged.map((d) => ({ code: d.code, ...(d.note && { note: d.note }), ...(id(d.photo) && { photoId: id(d.photo) }) })),
       photoIds: p.photos.filter((x) => x.kind !== "damage").flatMap((x) => x.serverId ?? []),
+      ...(p.supplies?.length && { supplies: p.supplies }),
       ...(p.gps && { gps: p.gps }), ...(p.by && { by: p.by }), ...(p.note && { note: p.note }),
     },
   });
@@ -82,6 +88,7 @@ export function ReceptionApp() {
   const [sending, setSending] = React.useState(false);
   const [waiting, setWaiting] = React.useState(false); // a reception kept on the phone
   const [last, setLast] = React.useState<ScanFeedback | null>(null);
+  const [counted, setCounted] = React.useState<Map<string, number>>(new Map()); // consumables (lot 5), by product
   const [checks, setChecks] = React.useState<Map<string, "busy" | "error" | { condition: AssetCondition; summary: string }>>(new Map());
 
   const load = React.useCallback(async () => {
@@ -166,6 +173,7 @@ export function ReceptionApp() {
     const p: Pending = {
       batchId: crypto.randomUUID(), photos: [...photos, ...damagePhotos], checked: [...checked], extra,
       damaged: [...damaged].map(([code, d]) => ({ code, note: d.note.trim(), photo: d.photo?.localId })), by: by.trim(), note: note.trim(), ...(gps && { gps }),
+      supplies: [...counted].map(([supplyId, n]) => ({ supplyId, counted: n })),
     };
     await idbSet(pendingKey(token), p);
     const out = await sendPending(token, p);
@@ -216,13 +224,16 @@ export function ReceptionApp() {
           {view.reception.missing.length > 0 && <p className="text-sm">{ti("orders.incident.missing")} : <span className="font-mono">{view.reception.missing.join(", ")}</span></p>}
           {view.reception.damaged.length > 0 && <p className="text-sm">{ti("orders.incident.damaged")} : <span className="font-mono">{view.reception.damaged.join(", ")}</span></p>}
           {view.reception.extra.length > 0 && <p className="text-sm">{ti("orders.incident.extra")} : <span className="font-mono">{view.reception.extra.join(", ")}</span></p>}
+          {(view.supplies ?? []).map((s) => <p key={s.id} className="text-sm">{t("supplyReceived", { name: s.name, n: num.format(s.received ?? 0), sent: num.format(s.prepared) })}</p>)}
         </Card>
       </>
     );
   }
 
+  const supplies = view.supplies ?? [];
   const missing = view.expected.filter((e) => !checked.has(e.code)).length;
-  const issues = missing + extra.length + damaged.size;
+  const supplyGaps = supplies.filter((s) => (counted.get(s.id) ?? 0) !== s.prepared).length;
+  const issues = missing + extra.length + damaged.size + supplyGaps;
   const notePhoto = photos.findLast((p) => p.kind === "delivery_note");
 
   return (
@@ -231,9 +242,30 @@ export function ReceptionApp() {
       <p className="text-muted-foreground">{t(isReturn ? "returnLead" : "lead")}</p>
       {waiting && <p role="status" className="rounded-lg border border-warning/30 bg-warning-soft px-4 py-3 text-sm font-medium text-warning">{online ? t("sending") : t("offline")}</p>}
 
-      <QrScanBox onCode={onCode} addLabel={t("add")} feedback={last} />
+      {view.expected.length > 0 && <QrScanBox onCode={onCode} addLabel={t("add")} feedback={last} />}
 
-      <section aria-labelledby="expected-title" className="grid gap-2">
+      {supplies.length > 0 && (
+        <section aria-labelledby="supplies-title" className="grid gap-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="supplies-title" className="text-lg font-semibold">{t("supplies")}</h2>
+            <Button variant="outline" size="sm" onClick={() => setCounted(new Map(supplies.map((s) => [s.id, s.prepared])))}>{t("allSupplies")}</Button>
+          </div>
+          <p className="text-sm text-muted-foreground">{t("suppliesHint")}</p>
+          <ul className="grid gap-2">
+            {supplies.map((s) => {
+              const n = counted.get(s.id);
+              return (
+                <li key={s.id} className={cn("grid gap-2 rounded-lg border bg-card p-3", n === s.prepared ? "border-success/40" : "border-border")}>
+                  <span className="flex flex-wrap justify-between gap-2"><span className="font-medium">{s.name}</span><span className="text-sm text-muted-foreground">{t("supplySent", { n: num.format(s.prepared) })}</span></span>
+                  <NumberStepper id={`rcv-${s.id}`} label={t("supplyCounted", { name: s.name })} min={0} max={100000} value={n ?? 0} onChange={(v) => setCounted((m) => new Map(m).set(s.id, v))} />
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {view.expected.length > 0 && <section aria-labelledby="expected-title" className="grid gap-2">
         <h2 id="expected-title" className="flex items-baseline justify-between gap-2 text-lg font-semibold">
           {t("expected")}<span className="tabular-nums text-sm font-medium text-muted-foreground" aria-live="polite">{t("count", { count: checked.size, total: view.expected.length })}</span>
         </h2>
@@ -296,7 +328,7 @@ export function ReceptionApp() {
             </ul>
           </div>
         )}
-      </section>
+      </section>}
 
       {!isReturn && <section aria-labelledby="photos-title" className="grid gap-3">
         <h2 id="photos-title" className="text-lg font-semibold">{t("photos")}</h2>
@@ -341,6 +373,7 @@ export function ReceptionApp() {
           <input type="checkbox" checked={withGps} onChange={(e) => setWithGps(e.target.checked)} className="size-5 accent-[var(--color-primary)]" />{t("gps")}
         </label>
         {missing > 0 && <p className="text-sm text-warning">{t("missing", { count: missing })}</p>}
+        {supplyGaps > 0 && <p className="text-sm text-warning">{t("supplyGaps", { count: supplyGaps })}</p>}
         <Button size="lg" disabled={sending || waiting} onClick={() => void confirm()} variant={issues ? "outline" : "default"}>
           {sending && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}
           {issues ? t("confirmIssues", { count: issues }) : t("confirm")}

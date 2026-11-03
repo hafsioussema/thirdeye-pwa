@@ -10,7 +10,7 @@ import { listOrdersQuery } from "@/lib/logistics/delivery-schemas";
 import { loadFromOrders } from "@/lib/logistics/load-plan";
 import { PERIODS, type Period } from "@/lib/logistics/stats";
 import { ASSET_STATUSES, listAssetsQuery, type AssetStatus } from "@/lib/logistics/schemas";
-import { SUPPLY_KINDS, SUPPLY_SORTS, type SupplyKind } from "@/lib/logistics/supply-schemas";
+import { orderPreset, SUPPLY_KINDS, SUPPLY_SORTS, supplyOptions, type SupplyKind } from "@/lib/logistics/supply-schemas";
 import { navFor } from "@/lib/nav";
 import { offlineHref, OfflineNavProvider } from "./nav";
 import { filterAssets } from "./offline-store";
@@ -121,7 +121,7 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   if (path === "/app/logistique/commandes") {
     const parsed = listOrdersQuery.safeParse({ status: sp.get("status") || undefined });
     const status = parsed.success ? parsed.data.status : undefined;
-    return <OrdersView orders={data.orders} places={options} status={status} />;
+    return <OrdersView orders={data.orders} places={options} status={status} supplies={supplyOptions(data.supplies)} preset={orderPreset(sp.get("site"), sp.getAll("supply"))} />;
   }
   const order = path.match(/^\/app\/logistique\/commandes\/([a-f\d]{24})(\/preparer)?$/i);
   if (order) {

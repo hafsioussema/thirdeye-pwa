@@ -4,6 +4,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
 import { GET as countRoute, POST as sendCountRoute } from '@/app/api/logistics/count/[token]/route';
 import { PATCH as editPlaceRoute } from '@/app/api/logistics/places/[id]/route';
+import { POST as createReturnRoute } from '@/app/api/logistics/orders/[id]/return/route';
+import { PATCH as editOrderRoute } from '@/app/api/logistics/orders/[id]/route';
+import { POST as prepareRoute } from '@/app/api/logistics/orders/[id]/supplies/route';
+import { POST as createOrderRoute } from '@/app/api/logistics/orders/route';
+import { POST as confirmRoute } from '@/app/api/logistics/reception/[token]/confirm/route';
+import { GET as receptionRoute } from '@/app/api/logistics/reception/[token]/route';
+import { PATCH as editTourRoute } from '@/app/api/logistics/tours/[id]/route';
+import { POST as createTourRoute } from '@/app/api/logistics/tours/route';
 import { POST as createPlaceRoute } from '@/app/api/logistics/places/route';
 import { GET as snapshotRoute } from '@/app/api/logistics/snapshot/route';
 import { PATCH as editSupplyRoute } from '@/app/api/logistics/supplies/[id]/route';
@@ -14,7 +22,9 @@ import { connectDb } from '@/lib/db';
 import { forecastAll } from '@/lib/logistics/supply-forecast';
 import { Consumable } from '@/models/Consumable';
 import { ConsumableMove } from '@/models/ConsumableMove';
+import { LogisticsOrder } from '@/models/LogisticsOrder';
 import { LogisticsPlace } from '@/models/LogisticsPlace';
+import { LogisticsTour } from '@/models/LogisticsTour';
 import { RateLimit } from '@/models/RateLimit';
 import { Session } from '@/models/Session';
 import { User } from '@/models/User';
@@ -37,6 +47,14 @@ const stock = (c: Client, id: string, body: Record<string, unknown>) => c.call(s
 const countPage = (token: string) => anon().call(countRoute, 'GET', `/api/logistics/count/${token}`, { params: { token } });
 const sendCount = (token: string, body: Record<string, unknown>) => anon().call(sendCountRoute, 'POST', `/api/logistics/count/${token}`, { params: { token }, body });
 const snapshot = (c: Client) => c.call(snapshotRoute, 'GET', '/api/logistics/snapshot');
+const addOrder = (c: Client, body: Record<string, unknown>) => c.call(createOrderRoute, 'POST', '/api/logistics/orders', { body });
+const editOrder = (c: Client, id: string, body: Record<string, unknown>) => c.call(editOrderRoute, 'PATCH', `/api/logistics/orders/${id}`, { params: { id }, body });
+const prepare = (c: Client, id: string, body: Record<string, unknown>) => c.call(prepareRoute, 'POST', `/api/logistics/orders/${id}/supplies`, { params: { id }, body });
+const addTour = (c: Client, body: Record<string, unknown>) => c.call(createTourRoute, 'POST', '/api/logistics/tours', { body });
+const editTour = (c: Client, id: string, body: Record<string, unknown>) => c.call(editTourRoute, 'PATCH', `/api/logistics/tours/${id}`, { params: { id }, body });
+const reception = (token: string) => anon().call(receptionRoute, 'GET', `/api/logistics/reception/${token}`, { params: { token } });
+const confirm = (token: string, body: Record<string, unknown>) => anon().call(confirmRoute, 'POST', `/api/logistics/reception/${token}/confirm`, { params: { token }, body });
+const createReturn = (c: Client, id: string, body: Record<string, unknown>) => c.call(createReturnRoute, 'POST', `/api/logistics/orders/${id}/return`, { params: { id }, body });
 const tokenOf = (path: string) => path.split('/').pop()!;
 const qty = (s: { stock: { place: { id: string }; quantity: number }[] }, placeId: string) => s.stock.find((x) => x.place.id === placeId)?.quantity ?? 0;
 
@@ -59,7 +77,7 @@ beforeAll(async () => {
 });
 afterAll(() => mongoose.disconnect());
 beforeEach(async () => {
-  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), LogisticsPlace.deleteMany({}), Consumable.deleteMany({}), ConsumableMove.deleteMany({})]);
+  await Promise.all([User.deleteMany({}), Session.deleteMany({}), RateLimit.deleteMany({}), LogisticsPlace.deleteMany({}), Consumable.deleteMany({}), ConsumableMove.deleteMany({}), LogisticsOrder.deleteMany({}), LogisticsTour.deleteMany({})]);
 });
 
 describe('supplies: access', () => {
@@ -67,7 +85,7 @@ describe('supplies: access', () => {
     const id = String(new mongoose.Types.ObjectId());
     for (const role of [Role.ADMIN, Role.HYPERMARKET, Role.HR_MANAGER, Role.PROJECT_MANAGER, Role.SALES_PROMOTER]) {
       const c = await loginAs((await makeUser(role, { hired: true })).email);
-      for (const res of [await supplies(c), await addSupply(c, { name: 'x', kind: 'flyer' }), await editSupply(c, id, { name: 'x' }), await stock(c, id, { batchId: randomUUID(), type: 'in', placeId: id, quantity: 1 })]) {
+      for (const res of [await supplies(c), await addSupply(c, { name: 'x', kind: 'flyer' }), await editSupply(c, id, { name: 'x' }), await stock(c, id, { batchId: randomUUID(), type: 'in', placeId: id, quantity: 1 }), await prepare(c, id, { prepared: [{ supplyId: id, quantity: 1 }] })]) {
         expect(res.status).toBe(403);
       }
     }
@@ -78,6 +96,7 @@ describe('supplies: access', () => {
       const c = await loginAs((await makeUser(role, { email: `${role}@unhired.dev` })).email);
       expect((await supplies(c)).status).toBe(403);
       expect((await addSupply(c, { name: 'x', kind: 'flyer' })).status).toBe(403);
+      expect((await prepare(c, String(new mongoose.Types.ObjectId()), { prepared: [{ supplyId: String(new mongoose.Types.ObjectId()), quantity: 1 }] })).status).toBe(403);
     }
   });
 
@@ -168,5 +187,72 @@ describe('supplies: counting on site by link', () => {
   it('refuses a count dated more than a week ago', async () => {
     const { site, flyer } = await stocked();
     expect((await sendCount(tokenOf(site.countPath), { batchId: randomUUID(), at: new Date(Date.now() - 8 * 86_400_000).toISOString(), counts: [{ supplyId: flyer.id, counted: 1 }] })).status).toBe(400);
+  });
+});
+
+describe('supplies: in orders, runs and receptions', () => {
+  const today = () => new Date().toISOString().slice(0, 10);
+
+  it('orders consumables only, prepares them, sends them, and counts them on arrival', async () => {
+    const { b, depot, site, flyer } = await stocked();
+    const other = await brand('other@test.dev');
+    const foreign = (await addSupply(other, { name: 'Pas à moi', kind: 'flyer' })).body;
+    const base = { siteId: site.id, depotId: depot.id, from: today(), to: today() };
+    expect((await addOrder(b, { ...base, lines: [] })).status).toBe(400); // nothing asked
+    expect((await addOrder(b, { ...base, lines: [], supplies: [{ supplyId: foreign.id, quantity: 5 }] })).status).toBe(400);
+    const made = await addOrder(b, { ...base, lines: [], supplies: [{ supplyId: flyer.id, quantity: 200 }] });
+    expect(made.status).toBe(201);
+    expect(made.body.supplies).toEqual([expect.objectContaining({ id: flyer.id, name: 'Flyer été', quantity: 200, prepared: 0, received: null })]);
+    const id = made.body.id;
+    await editOrder(b, id, { status: 'confirmed' });
+
+    // Set aside in the depot: part, then all (a retry with the same numbers changes nothing).
+    expect((await prepare(b, id, { prepared: [{ supplyId: flyer.id, quantity: 250 }] })).status).toBe(400);
+    expect((await prepare(b, id, { prepared: [{ supplyId: flyer.id, quantity: 120 }] })).body.status).toBe('preparing');
+    const ready = await prepare(b, id, { prepared: [{ supplyId: flyer.id, quantity: 200 }] });
+    expect(ready.body).toMatchObject({ status: 'ready', supplies: [{ prepared: 200 }] });
+
+    // The run starts: they leave the depot's stock (once).
+    const t = (await addTour(b, { date: today(), depotId: depot.id, vehicle: 'Kangoo', driverName: 'Sami', orderIds: [id] })).body;
+    expect((await editTour(b, t.id, { action: 'start' })).status).toBe(200);
+    expect(qty((await supplies(b)).body.supplies[0], depot.id)).toBe(300);
+
+    // Counted on arrival: 190 of 200, an incident says 10 are missing; the site has 190.
+    const token = tokenOf(ready.body.receptionPath);
+    expect((await reception(token)).body.supplies).toEqual([expect.objectContaining({ id: flyer.id, prepared: 200, received: null })]);
+    const done = await confirm(token, { batchId: randomUUID(), checked: [], supplies: [{ supplyId: flyer.id, counted: 190 }] });
+    expect(done.status).toBe(200);
+    const order = await LogisticsOrder.findById(id).lean();
+    expect(order).toMatchObject({ status: 'delivered_issues', supplies: [{ received: 190 }] });
+    expect(order!.incidents).toEqual([expect.objectContaining({ type: 'missing', name: 'Flyer été', quantity: 10 })]);
+    const after = (await supplies(b)).body.supplies[0];
+    expect([qty(after, depot.id), qty(after, site.id)]).toEqual([300, 190]);
+
+    // What is left on site comes back with a return, and is counted at the depot.
+    await sendCount(tokenOf(site.countPath), { batchId: randomUUID(), counts: [{ supplyId: flyer.id, counted: 50 }] });
+    const back = await createReturn(b, id, { date: today() });
+    expect(back.status).toBe(201);
+    expect(back.body).toMatchObject({ kind: 'return', status: 'ready', supplies: [{ id: flyer.id, quantity: 50, prepared: 50 }] });
+    await confirm(tokenOf(back.body.receptionPath), { batchId: randomUUID(), checked: [], supplies: [{ supplyId: flyer.id, counted: 50 }] });
+    const end = (await supplies(b)).body.supplies[0];
+    expect([qty(end, depot.id), qty(end, site.id)]).toEqual([350, 0]);
+  });
+
+  it('keeps what was set aside when the quantity changes, and asks again before the order is ready', async () => {
+    const { b, depot, site, flyer } = await stocked();
+    const id = (await addOrder(b, { siteId: site.id, depotId: depot.id, from: today(), to: today(), lines: [], supplies: [{ supplyId: flyer.id, quantity: 100 }] })).body.id;
+    await editOrder(b, id, { status: 'confirmed' });
+    expect((await prepare(b, id, { prepared: [{ supplyId: flyer.id, quantity: 100 }] })).body.status).toBe('ready');
+    const more = await editOrder(b, id, { supplies: [{ supplyId: flyer.id, quantity: 150 }] });
+    expect(more.body).toMatchObject({ status: 'preparing', supplies: [{ quantity: 150, prepared: 100 }] });
+    expect((await editOrder(b, id, { supplies: [{ supplyId: flyer.id, quantity: 60 }] })).body).toMatchObject({ status: 'ready', supplies: [{ prepared: 60 }] });
+
+    // Received with no run (the brand took it there): it still leaves the depot, once.
+    const token = tokenOf((await editOrder(b, id, { note: 'livré par nous' })).body.receptionPath);
+    const body = { batchId: randomUUID(), checked: [], supplies: [{ supplyId: flyer.id, counted: 60 }] };
+    await confirm(token, body);
+    await confirm(token, body);
+    const after = (await supplies(b)).body.supplies[0];
+    expect([qty(after, depot.id), qty(after, site.id)]).toEqual([440, 60]);
   });
 });

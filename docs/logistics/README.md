@@ -22,7 +22,7 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
 | **2. Commandes & transport** | Commande par catégorie et quantité pour un site et une période, préparation au dépôt par scan, tournée dans l'ordre le plus court, lien chauffeur sans compte, position en direct et heure d'arrivée | 🎯 carte en direct · ordre de tournée calculé | **Fait** |
 | **3. Plan de chargement 3D** | Rangement des pièces d'une tournée dans son véhicule (catalogue d'utilitaires ou autre modèle), vue 3D étape par étape, taux de remplissage, pièces qui ne rentrent pas, pour la marque et le chauffeur | 🎯 3D · 🤖 dimensions d'un véhicule absent du catalogue | **Fait** |
 | **4. Réception sur place** | QR du bon de livraison (sans compte), pièces cochées par scan, photos du stand et des dégâts, GPS, écarts transformés en incidents, hors ligne complet | 🎯 scan + photo · 🤖 lecture du bon de livraison (Gemini) | **Fait** |
-| 5. Consommables & inventaire | Stock de produits, échantillons et flyers par lieu, comptage hors ligne | 🤖 comptage assisté sur photo · 🤖 prévision de rupture | À faire |
+| **5. Consommables & inventaire** | Produits, échantillons, flyers et goodies comptés en quantité, stock par lieu, dans les commandes et les tournées, comptage sur site par QR sans compte (code-barres, hors ligne), prévision de rupture | 🎯 scan des codes-barres · prévision par calcul | **Fait** |
 | **6. Retours, casse & maintenance** | Matériel à récupérer, retour en tournée avec chauffeur, contrôle au dépôt par scan, dossiers de réparation, pièce perdue | 🎯 scan, carte 3D, plan de chargement · 🤖 détection de dégâts sur photo | **Fait** |
 | 7. Prestataires | Rôle `SUPPLIER` (transport, impression, montage), devis, commande, note | 🤖 score et résumé des devis | À faire |
 | 8. Tableau de bord & intégrations | **Fait :** tableau de bord du module (utilisation, pièces immobilisées, coûts, qualité, alertes). **À faire :** coût par campagne et branchements avec les modules 1, 2 et 4 | 🤖 alertes | En cours |
@@ -121,6 +121,33 @@ Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tu
 | **Réparations** | `AssetRepair`, un dossier ouvert par pièce (`todo`, `at_repairer`, `done`, `scrapped`) avec problème, photo, réparateur et coût. Tant qu'il est ouvert, `Asset.inRepair` refuse la pièce à la préparation (`in_repair`), y compris hors ligne. `send` passe la pièce en maintenance, `done` la remet en bon état au dépôt choisi, `scrap` la retire du parc. Page `/app/logistique/reparations`, et section sur la fiche d'une pièce. |
 | **Démo** | `npm run seed:logistics -- --returns` : un retour prêt et des dossiers de réparation dans chaque état. |
 
+### Lot 5 : consommables et inventaire
+
+#### Démo en une minute
+1. `npm run seed:logistics -- --supplies` (après la démo de base) : 4 produits avec code-barres, du stock au Dépôt Charguia, des comptages sur Monoprix Lac 2 et Géant Tunis City, et une commande de réassort à préparer. Le script affiche le lien de comptage et les codes-barres.
+2. **Logistique** → **Consommables** : les flyers de Monoprix Lac 2 sont « bientôt en rupture », avec le rythme par jour et la quantité conseillée. **Commander** ouvre une commande déjà remplie.
+3. Ouvrir le lien de comptage sur un téléphone, scanner un code-barres (ou le taper) : chaque scan ajoute 1. **Envoyer le comptage**, même hors ligne.
+4. La commande de réassort : **Préparer** → **Tout est prêt** → tournée → départ : le stock quitte le dépôt. Sur la page de réception : **Tout est arrivé**, ou le nombre compté. Un écart devient un incident avec sa quantité.
+
+| Sujet | Comment |
+|---|---|
+| **Produit** | `Consumable` : nom, type (`product`, `sample`, `flyer`, `goodies`), code-barres EAN facultatif (unique par marque, clé de contrôle vérifiée par `eanFrom`, `ean.ts`), coût unitaire, stock minimum sur un site. Un produit retiré reste dans l'historique. |
+| **Stock** | Jamais stocké : c'est la somme de `ConsumableMove`, un journal jamais modifié (`in` au dépôt, `out` avec une commande, `received`, `count`). Le `batchId` est unique : un comptage ou une réception renvoyé (hors ligne, réseau instable) ne compte qu'une fois. Un comptage garde le nombre vu ; son écart est calculé au moment où il a été fait, et un comptage plus ancien qu'un autre déjà enregistré est gardé pour mémoire, sans effet. |
+| **Comptage sur site** | Chaque site a un QR de comptage (`/comptage/<token>`, signé, sans compte) à imprimer depuis sa fiche ; **Nouveau QR** coupe l'ancien (`countLinkVersion`). Comptage à l'aveugle : aucun nombre n'est proposé, les produits non comptés ne changent pas. Le comptage en cours survit à un rechargement, et un comptage fait hors ligne part au retour du réseau. |
+| **Dans les commandes** | Une commande peut demander des pièces, des consommables, ou les deux. Ils sont mis de côté au dépôt par nombre (`POST /api/logistics/orders/{id}/supplies`), la commande n'est prête que si tout l'est, ils quittent le stock du dépôt au départ de la tournée et entrent dans celui du site à la réception, au nombre compté. Un retour reprend ce qui reste de la livraison sur le site, compté au dépôt. |
+| **Prévision** | `forecast()` (`supply-forecast.ts`, pur, testé) : le rythme est mesuré entre les comptages des 60 derniers jours (ce qui est arrivé entre deux comptages n'est pas compté comme consommé), puis le stock du jour est estimé. Rupture prévue avant la fin de la commande en cours sur le site (ou dans la semaine), ou stock sous le minimum : alerte, avec la quantité à renvoyer. Moins de deux comptages : pas de rythme inventé. C'est un calcul, pas de l'IA : il marche hors ligne et se vérifie. |
+| **Où** | `/app/logistique/consommables`, la section « Consommables » de la fiche d'un site, l'alerte « bientôt en rupture » du tableau de bord, et la page hors ligne. |
+| **Pas fait** | Comptage assisté sur photo (non retenu). Les cartons de consommables n'apparaissent pas dans le plan de chargement 3D. Préparation et réception par nombre, pas par scan. |
+
+#### API
+| Méthode | Chemin | Accès | Rôle |
+|---|---|---|---|
+| GET, POST | `/api/logistics/supplies` | COMPANY | Produits, stock par lieu et mouvements des 90 derniers jours ; ajouter un produit (409 `EAN_TAKEN`) |
+| PATCH | `/api/logistics/supplies/{id}` | COMPANY | Modifier, retirer ou réutiliser un produit |
+| POST | `/api/logistics/supplies/{id}/stock` | COMPANY | Entrée au dépôt (`in`) ou comptage dans un lieu (`count`) |
+| POST | `/api/logistics/orders/{id}/supplies` | COMPANY | Consommables mis de côté pour une commande |
+| GET, POST | `/api/logistics/count/{token}` | lien sans compte | La page de comptage d'un site ; envoyer un comptage |
+
 ### Lot 8, étape 1 : tableau de bord
 
 | Sujet | Comment |
@@ -129,11 +156,11 @@ Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tu
 | **Calcul** | `logisticsStats()` (`stats.ts`, pur, testé) tourne sur le téléphone, sur les données de la page ou la copie hors ligne : changer de période ne recharge rien, et il n'y a pas de route en plus. La page n'envoie de l'historique que les dates et les statuts (`statsHistory`), jamais les notes, les noms ou les positions. |
 | **Utilisation** | Part du temps passé sur site sur le temps où la pièce existait dans la période, d'après ses déplacements. L'historique de la copie est plafonné à 5000 lignes : à recalculer côté serveur si un parc l'atteint. |
 | **Coûts** | Transport à la date de la tournée, réparation à l'ouverture du dossier, perte à la date du passage en `lost` (une pièce retrouvée ne compte plus). Le graphique utilise les jetons `--chart-1…3`, validés pour les daltoniens dans chaque thème, avec un tableau de données. |
-| **Alertes** | Matériel à récupérer après la fin de période, retours à contrôler, commandes prêtes pour demain sans tournée, réparations ouvertes depuis plus de 14 jours, pièces manquantes non traitées. Chacune mène à la bonne page. |
+| **Alertes** | Matériel à récupérer après la fin de période, retours à contrôler, commandes prêtes pour demain sans tournée, réparations ouvertes depuis plus de 14 jours, pièces manquantes non traitées, consommables bientôt en rupture (lot 5). Chacune mène à la bonne page. |
 
 ### Tests
 * `npm test` : `src/lib/logistics/{codes,geocode}.test.ts`, `src/lib/client/field-errors.test.ts`, `src/components/logistics/{vendor,offline-store}.test.ts`, `src/lib/logistics/{route-plan,note-match}.test.ts`.
-* `npm run test:e2e` : `test/logistics.e2e.test.ts` et `test/delivery.e2e.test.ts` (commandes, préparation, tournées, liens sans compte, réception, isolation entre marques). Il couvre :
+* `npm run test:e2e` : `test/logistics.e2e.test.ts`, `test/delivery.e2e.test.ts` et `test/supplies.e2e.test.ts` (consommables, comptage par lien, commandes) (commandes, préparation, tournées, liens sans compte, réception, isolation entre marques). Il couvre :
   * l'accès réservé aux marques, et le mot de passe temporaire bloqué ;
   * l'isolation entre marques ;
   * la création en lot ;

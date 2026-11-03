@@ -90,6 +90,22 @@ export const countViewResponse = z.object({
   lastCount: z.object({ at: z.string(), by: z.string() }).nullable(),
 });
 
+/** `?site=<id>&supply=<id>:<qty>` (repeatable): a new order to open filled in, or undefined. */
+export function orderPreset(site: unknown, supply: unknown) {
+  const id = /^[a-f\d]{24}$/i;
+  if (typeof site !== 'string' || !id.test(site)) return undefined;
+  const supplies = (Array.isArray(supply) ? supply : [supply]).flatMap((s) => {
+    const [supplyId, n] = typeof s === 'string' ? s.split(':') : [];
+    const quantity = Math.min(100_000, Math.round(Number(n)));
+    return supplyId && id.test(supplyId) && quantity >= 1 ? [{ supplyId, quantity }] : [];
+  });
+  return supplies.length ? { siteId: site, supplies } : undefined;
+}
+
 export type Supply = z.infer<typeof supplyResponse>;
+/** A product the brand can order, with its stock in each depot (the new-order form leaves from the one that has it). */
+export type SupplyOption = { id: string; name: string; depots?: Record<string, number> };
+export const supplyOptions = (supplies: Supply[]): SupplyOption[] =>
+  supplies.filter((s) => !s.retiredAt).map((s) => ({ id: s.id, name: s.name, depots: Object.fromEntries(s.stock.filter((x) => x.place.kind === 'depot').map((x) => [x.place.id, x.quantity])) }));
 export type SupplyMove = z.infer<typeof supplyMoveResponse>;
 export type CountView = z.infer<typeof countViewResponse>;

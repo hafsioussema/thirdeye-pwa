@@ -1131,7 +1131,11 @@
           "needPlaces": "First add at least one depot and one site in Places.",
           "error": "Could not create the order: check the fields.",
           "datesError": "The end date must be after the start date.",
-          "linesError": "One line per category."
+          "linesError": "One line per category.",
+          "supplies": "Consumables",
+          "supply": "Product",
+          "addSupply": "Add a consumable",
+          "nothing": "Ask for at least one piece or one consumable."
         },
         "detail": {
           "back": "Orders",
@@ -1162,7 +1166,9 @@
           "pieces": "{count, plural, one {# piece} other {# pieces}}",
           "site": "Deliver to",
           "depot": "From",
-          "incidentPhoto": "See the photo"
+          "incidentPhoto": "See the photo",
+          "suppliesReceived": "{n} received on arrival",
+          "howMany": "Quantity: {n}"
         },
         "incident": {
           "missing": "Missing",
@@ -1189,7 +1195,13 @@
           "recorded": "Recorded elsewhere: {where}",
           "here": "It is here: add it",
           "movedHere": "{code} put back in the depot and added",
-          "keptOffline": "{code} added on the phone: sent when the network is back"
+          "keptOffline": "{code} added on the phone: sent when the network is back",
+          "piecesDone": "Every piece is picked. The consumables are left.",
+          "supplies": "Consumables to prepare",
+          "supplyOf": "{name}: prepared out of {total}",
+          "saveSupplies": "Save",
+          "allSupplies": "All ready",
+          "suppliesSaved": "Consumables saved"
         },
         "search": "Search a store or a number",
         "sortLabel": "Sort by",
@@ -1406,7 +1418,14 @@
         "assessing": "Assessing",
         "assessResult": "The AI proposes: {condition}.",
         "assessHint": "The decision is yours.",
-        "returnPeriod": "Pick-up on {date}"
+        "returnPeriod": "Pick-up on {date}",
+        "supplies": "Consumables",
+        "allSupplies": "All arrived",
+        "suppliesHint": "Count what arrived, in units. A product not counted counts as none.",
+        "supplySent": "{n} sent",
+        "supplyCounted": "{name}: received",
+        "supplyGaps": "{count, plural, one {# consumable with a difference} other {# consumables with a difference}}",
+        "supplyReceived": "{name}: {n} received out of {sent}"
       },
       "inputs": {
         "decrease": "Decrease: {label}",
@@ -1717,7 +1736,8 @@
           "perDay": "About {n} a day",
           "noRate": "Count twice for a forecast",
           "suggest": "Advised: send {n} more"
-        }
+        },
+        "order": "Order"
       },
       "count": {
         "title": "Count",

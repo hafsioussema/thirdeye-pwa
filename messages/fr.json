@@ -1446,7 +1446,11 @@
           "needPlaces": "Ajoutez d'abord au moins un dépôt et un site dans Lieux.",
           "error": "Impossible de créer la commande : vérifiez les champs.",
           "datesError": "La date de fin doit être après la date de début.",
-          "linesError": "Une seule ligne par catégorie."
+          "linesError": "Une seule ligne par catégorie.",
+          "supplies": "Consommables",
+          "supply": "Produit",
+          "addSupply": "Ajouter un consommable",
+          "nothing": "Demandez au moins une pièce ou un consommable."
         },
         "detail": {
           "back": "Commandes",
@@ -1477,7 +1481,9 @@
           "pieces": "{count, plural, one {# pièce} other {# pièces}}",
           "site": "Livrer à",
           "depot": "Départ",
-          "incidentPhoto": "Voir la photo"
+          "incidentPhoto": "Voir la photo",
+          "suppliesReceived": "{n} reçus à l'arrivée",
+          "howMany": "Quantité : {n}"
         },
         "incident": {
           "missing": "Manquante",
@@ -1504,7 +1510,13 @@
           "recorded": "Enregistrée ailleurs : {where}",
           "here": "Elle est ici : l'ajouter",
           "movedHere": "{code} remise au dépôt et ajoutée",
-          "keptOffline": "{code} ajoutée sur le téléphone : envoi au retour du réseau"
+          "keptOffline": "{code} ajoutée sur le téléphone : envoi au retour du réseau",
+          "piecesDone": "Toutes les pièces sont prises. Reste les consommables.",
+          "supplies": "Consommables à préparer",
+          "supplyOf": "{name} : préparés sur {total}",
+          "saveSupplies": "Enregistrer",
+          "allSupplies": "Tout est prêt",
+          "suppliesSaved": "Consommables enregistrés"
         },
         "search": "Rechercher un magasin ou un numéro",
         "sortLabel": "Trier par",
@@ -1721,7 +1733,14 @@
         "assessing": "Analyse en cours",
         "assessResult": "L'IA propose : {condition}.",
         "assessHint": "C'est à vous de décider.",
-        "returnPeriod": "Ramassage du {date}"
+        "returnPeriod": "Ramassage du {date}",
+        "supplies": "Consommables",
+        "allSupplies": "Tout est arrivé",
+        "suppliesHint": "Comptez ce qui est arrivé, en unités. Un produit non compté compte pour aucun.",
+        "supplySent": "{n} envoyés",
+        "supplyCounted": "{name} : reçus",
+        "supplyGaps": "{count, plural, one {# consommable avec un écart} other {# consommables avec un écart}}",
+        "supplyReceived": "{name} : {n} reçus sur {sent}"
       },
       "inputs": {
         "decrease": "Diminuer : {label}",
@@ -2032,7 +2051,8 @@
           "perDay": "Environ {n} par jour",
           "noRate": "Comptez 2 fois pour une prévision",
           "suggest": "Conseillé : en renvoyer {n}"
-        }
+        },
+        "order": "Commander"
       },
       "count": {
         "title": "Comptage",

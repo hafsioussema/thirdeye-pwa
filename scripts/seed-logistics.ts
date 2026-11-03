@@ -5,7 +5,8 @@
 // Run: npm run seed:logistics [-- someone@example.com]   (default: demo.marque@thirdeye.local; reads MONGODB_URI from .env)
 // More ready orders, not on a run yet (to plan runs and their load): npm run seed:logistics -- --ready   (as often as wanted)
 // A return ready for a run, and repair files in each state: npm run seed:logistics -- --returns   (as often as wanted)
-// Consumables with barcodes, their stock and counts on two stores (one about to run out): npm run seed:logistics -- --supplies   (once)
+// Consumables with barcodes, their stock and counts on two stores (one about to run out), and an order of consumables to
+// prepare: npm run seed:logistics -- --supplies   (once)
 // It goes through the module's own services, so everything is consistent. It only ever adds to that one account, and
 // runs once: a second run stops (pass --force to add another set).
 import mongoose from 'mongoose';
@@ -103,8 +104,11 @@ if (suppliesOnly) {
   add(flyer.id, geant._id, 'count', 650, 2, 'Karim'); add(product.id, geant._id, 'count', 48, 2, 'Karim');
   // In date order: each count is measured against the stock at its own time.
   for (const m of moves.sort((a, b) => a.at!.getTime() - b.at!.getTime())) await saveMoves(user._id, [m]);
+  // An order of consumables for Géant, confirmed: to prepare in the depot, send and count on arrival.
+  const refill = await createOrder(company, { siteId: String(geant._id), depotId: String(depot._id), from: day(1), to: day(15), lines: [], supplies: [{ supplyId: flyer.id, quantity: 500 }, { supplyId: goodies.id, quantity: 20 }], note: 'Réassort flyers' });
+  await updateOrder(company, refill.id, { status: 'confirmed' });
   const lacPlace = await LogisticsPlace.findById(lac._id).lean();
-  console.log(`Consumables demo added to ${email}: 4 products with barcodes, stock in ${MARKER}, counts on Monoprix Lac 2 (flyers running out) and Géant Tunis City.`);
+  console.log(`Consumables demo added to ${email}: 4 products with barcodes, stock in ${MARKER}, counts on Monoprix Lac 2 (flyers running out) and Géant Tunis City, order ${refill.number} to prepare.`);
   console.log(`Count page of Monoprix Lac 2: /comptage/${linkToken('count', String(lac._id), lacPlace?.countLinkVersion ?? 0)}`);
   console.log(`Barcodes to type: ${[flyer, sample, product, goodies].map((s) => `${s.name} ${s.ean}`).join(' · ')}`);
   await mongoose.disconnect();
