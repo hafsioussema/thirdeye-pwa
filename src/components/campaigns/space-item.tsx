@@ -25,6 +25,8 @@ export function SpaceItem({ campaignId, space: s, readOnly }: { campaignId: stri
   const [, startTransition] = React.useTransition();
   const base = `/api/campaigns/${campaignId}/spaces/${s.id}`;
   const open = OPEN_SPACE_STATUSES.includes(s.status);
+  const isConfirmed = Boolean(s.confirmedAt || s.expenseId);
+  const needsConfirmation = s.status === "accepted" && !isConfirmed;
 
   async function run(path: string, body?: unknown) {
     setBusy(true);
@@ -52,10 +54,45 @@ export function SpaceItem({ campaignId, space: s, readOnly }: { campaignId: stri
           )}
           {s.status === "cancelled" && s.expenseId && <p className="text-sm text-muted-foreground">{t("spaces.keptExpenseNote")}</p>}
         </div>
-        <Badge tone={tone[s.status]} icon={icon[s.status]} className="shrink-0">{t(`spaces.status.${s.status}`)}</Badge>
+        {needsConfirmation ? (
+          <Badge tone="warning" icon={<Clock />} className="shrink-0">{t("spaces.waitingConfirmation")}</Badge>
+        ) : (
+          <Badge tone={tone[s.status]} icon={icon[s.status]} className="shrink-0">{t(`spaces.status.${s.status}`)}</Badge>
+        )}
       </div>
+
+      {needsConfirmation && (
+        <div className="grid gap-2 rounded-md border border-warning/40 bg-warning/10 p-3">
+          <p className="text-sm font-medium">
+            {t("spaces.priceConfirmationNotice", { price: formatTnd(s.agreedPrice ?? 0) })}
+          </p>
+          {!readOnly && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => run(`${base}/confirm`)}
+                disabled={busy}
+                aria-busy={busy}
+              >
+                <CircleCheck className="size-4" aria-hidden="true" />
+                {t("spaces.confirmPrice", { price: formatTnd(s.agreedPrice ?? 0) })}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setConfirming(true)}
+                disabled={busy}
+              >
+                {t("spaces.refuseOffer")}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
-      {!readOnly && open && (
+      {!readOnly && open && !needsConfirmation && (
         <div className="flex flex-wrap items-center gap-2">
           {confirming ? (
             <div role="group" aria-label={t("spaces.cancelQuestion")} className="flex flex-wrap items-center gap-2">
@@ -73,6 +110,13 @@ export function SpaceItem({ campaignId, space: s, readOnly }: { campaignId: stri
               </Button>
             </>
           )}
+        </div>
+      )}
+      {!readOnly && needsConfirmation && confirming && (
+        <div role="group" aria-label={t("spaces.cancelQuestion")} className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+          <span className="text-sm font-medium">{t("spaces.cancelQuestion")}</span>
+          <Button variant="destructive" size="sm" onClick={() => run(`${base}/cancel`)} disabled={busy} aria-busy={busy}>{t("spaces.cancelConfirm")}</Button>
+          <Button variant="ghost" size="sm" onClick={() => setConfirming(false)} disabled={busy}>{t("spaces.keep")}</Button>
         </div>
       )}
     </li>

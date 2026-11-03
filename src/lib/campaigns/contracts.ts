@@ -146,7 +146,8 @@ async function backfillContracts(company: Principal, campaignId?: string): Promi
   const bySpace = new Map(ready.map((c) => [String(c.spaceId), c]));
   for (const space of spaces) {
     const contract = bySpace.get(String(space._id));
-    if (space.status === 'accepted' && space.agreedPrice && !contract?.documentHash) await prepareContract(space, space.agreedPrice);
+    const confirmed = Boolean(space.confirmedAt || space.expenseId);
+    if (space.status === 'accepted' && space.agreedPrice && confirmed && !contract?.documentHash) await prepareContract(space, space.agreedPrice);
     else if (!contract) await openContract(space);
   }
 }

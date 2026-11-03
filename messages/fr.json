@@ -196,7 +196,13 @@
       "cancelConfirm": "Oui, annuler",
       "keep": "Garder",
       "failedNotice": "{count, plural, one {Un stand n'a pas pu être demandé} other {# stands n'ont pas pu être demandés}} : déjà réservé ou indisponible. Réservez un autre stand ci-dessous.",
-      "answerCounter": "Répondre à la contre-proposition"
+      "answerCounter": "Répondre à la contre-proposition",
+      "waitingConfirmation": "En attente de votre confirmation",
+      "priceConfirmationNotice": "L'hypermarché a accepté cette réservation à {price}. Confirmez-vous ce prix pour engager la dépense et générer le contrat ?",
+      "confirmPrice": "Confirmer le prix ({price})",
+      "confirmingPrice": "Confirmation…",
+      "priceConfirmed": "Prix confirmé",
+      "refuseOffer": "Refuser l'offre"
     },
     "stands": {
       "titleFor": "Réserver un stand : {name}",

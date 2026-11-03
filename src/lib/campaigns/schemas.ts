@@ -253,6 +253,7 @@ export const spaceResponse = z.object({
   estimatedPrice: nullablePrice,
   agreedPrice: nullablePrice.describe('Set at acceptance'),
   expenseId: z.string().nullable().describe('The "espaces" expense created at acceptance'),
+  confirmedAt: z.string().nullable().describe('Set when the brand confirms the accepted price'),
   createdAt: z.string(),
 });
 
