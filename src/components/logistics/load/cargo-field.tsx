@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
-import type { Tour } from "@/lib/logistics/delivery-schemas";
+import { vehicleLookupBody, type Tour } from "@/lib/logistics/delivery-schemas";
 import { VEHICLES, vehicleById, volumeM3 } from "@/lib/logistics/vehicles";
 import { NumberStepper } from "../inputs";
 
@@ -36,10 +36,11 @@ export function CargoField({ id, value, onChange, ai }: { id: string; value: Car
   }
 
   async function propose() {
-    if (!custom.model || custom.model.trim().length < 2) return setAiError(t("aiNeedsModel"));
+    const model = (custom.model ?? "").trim();
+    if (!vehicleLookupBody.safeParse({ model }).success) return setAiError(t("aiNeedsModel"));
     setAsking(true);
     setAiError(null);
-    const r = await api<{ l: number; w: number; h: number; note: string; model: string }>("/api/logistics/vehicles/lookup", { method: "POST", body: { model: custom.model.trim() } });
+    const r = await api<{ l: number; w: number; h: number; note: string; model: string }>("/api/logistics/vehicles/lookup", { method: "POST", body: { model } });
     setAsking(false);
     if (!r.ok) return setAiError(r.status === 422 ? t("aiImplausible") : t("aiError"));
     onChange({ ...custom, l: r.data.l, w: r.data.w, h: r.data.h });

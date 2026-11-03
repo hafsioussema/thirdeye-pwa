@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { api, retryLater } from "@/lib/client/api";
-import { fieldErrors } from "@/lib/client/field-errors";
-import { ASSET_CATEGORIES, type Asset, type AssetCategory } from "@/lib/logistics/schemas";
+import { ASSET_CATEGORIES, updateAssetBody, type Asset, type AssetCategory } from "@/lib/logistics/schemas";
 import { CATEGORY_LOAD, type LoadSpec } from "@/lib/logistics/sizes";
 import { MoneyField, NumberStepper, toCents } from "./inputs";
+import type { AssetChanges } from "./offline-store";
 import { queueAction } from "./use-offline";
+import { useChecks } from "./validation";
 
 const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
 
@@ -27,7 +28,8 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
   const toast = useToast();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [round, setRound] = React.useState(0);
-  const [invalid, setInvalid] = React.useState<Set<string>>(new Set());
+  const v = useChecks();
+  const [moneyBad, setMoneyBad] = React.useState(false);
   const [error, setError] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const [ownSize, setOwnSize] = React.useState(Boolean(asset.load));
@@ -35,7 +37,8 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
 
   function open() {
     setOwnSize(Boolean(asset.load));
-    setInvalid(new Set());
+    v.clear();
+    setMoneyBad(false);
     setError(false);
     setRound((n) => n + 1);
     dialog.current?.showModal();
@@ -45,23 +48,22 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const valueCents = toCents(String(f.get("value") ?? ""));
-    if (Number.isNaN(valueCents)) { setInvalid(new Set(["valueCents"])); return setError(true); }
+    setMoneyBad(Number.isNaN(valueCents));
     const n = (k: string) => Math.round(Number(f.get(k)));
     const load: LoadSpec | null = ownSize ? { l: n("load-l"), w: n("load-w"), h: n("load-h"), upright: f.get("upright") === "on", top: f.get("top") === "on" } : null;
-    const changes = { name: String(f.get("name") ?? "").trim(), category: String(f.get("category")) as AssetCategory, valueCents, note: String(f.get("note") ?? ""), load };
+    // Checked here with the API's schema, online or not: a bad edit is never kept for later only to be refused then.
+    const changes = v.check(updateAssetBody, { name: String(f.get("name") ?? "").trim(), category: String(f.get("category")) as AssetCategory, valueCents: Number.isNaN(valueCents) ? null : valueCents, note: String(f.get("note") ?? ""), load }, e.currentTarget) as AssetChanges | null;
+    if (!changes || Number.isNaN(valueCents)) return setError(true);
     setPending(true);
     const r = await api(`/api/logistics/assets/${asset.code}`, { method: "PATCH", body: changes });
     setPending(false);
     if (retryLater(r)) {
-      // Checked here as the server would, so a bad edit is not kept for later only to be refused then.
-      const bad = new Set(changes.name ? [] : ["name"]);
-      if (bad.size) { setInvalid(bad); return setError(true); }
       queueAction({ kind: "edit", batchId: crypto.randomUUID(), code: asset.code, changes, at: new Date().toISOString() });
       dialog.current?.close();
       return toast({ text: t("toast.queued") });
     }
     if (!r.ok) {
-      setInvalid(fieldErrors(r.data));
+      v.fromServer(r.data);
       return setError(true);
     }
     dialog.current?.close();
@@ -82,7 +84,7 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
             <h2 id="edit-asset-title" className="text-xl font-semibold">{t("edit.title", { code: asset.code })}</h2>
             <Button type="button" variant="ghost" size="icon" aria-label={t("add.cancel")} onClick={() => dialog.current?.close()}><X /></Button>
           </div>
-          <Field id="edit-name" name="name" label={t("add.name")} defaultValue={asset.name} required maxLength={80} error={invalid.has("name") ? t("errors.name") : undefined} />
+          <Field id="edit-name" name="name" label={t("add.name")} defaultValue={asset.name} aria-required="true" maxLength={80} error={v.error("name", t("errors.name"))} />
           <label className="grid gap-1.5 text-sm font-medium">
             {t("add.category")}
             <select name="category" defaultValue={asset.category} className={selectClass}>
@@ -90,7 +92,7 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
             </select>
           </label>
           <MoneyField id="edit-value" name="value" label={t("add.value")} hint={t("add.valueHint")}
-            defaultValue={asset.valueCents != null ? String(asset.valueCents / 100).replace(".", ",") : ""} error={invalid.has("valueCents") ? t("inputs.moneyError") : undefined} />
+            defaultValue={asset.valueCents != null ? String(asset.valueCents / 100).replace(".", ",") : ""} error={moneyBad || v.has("valueCents") ? t("inputs.moneyError") : undefined} />
           <Field id="edit-note" name="note" label={t("add.note")} defaultValue={asset.note} maxLength={280} />
           <fieldset className="grid min-w-0 gap-3 rounded-md border border-border p-3">
             <legend className="px-1 text-sm font-medium">{t("load.size.title")}</legend>
@@ -110,7 +112,7 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
               </>
             )}
           </fieldset>
-          {error && <p role="alert" className="text-sm font-medium text-danger">{invalid.size ? t("errors.fix") : t("edit.error")}</p>}
+          {error && <p role="alert" className="text-sm font-medium text-danger">{moneyBad || v.has("name") || v.has("load") || v.has("note") ? t("errors.fix") : t("edit.error")}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => dialog.current?.close()}>{t("add.cancel")}</Button>
             <Button type="submit" disabled={pending}>{t("edit.save")}</Button>

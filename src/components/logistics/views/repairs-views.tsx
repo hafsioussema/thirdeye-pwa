@@ -9,12 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import { OPEN_REPAIR, REPAIR_STATUSES, type Repair, type RepairStatus } from "@/lib/logistics/schemas";
+import { OPEN_REPAIR, REPAIR_STATUSES, updateRepairBody, type Repair, type RepairStatus } from "@/lib/logistics/schemas";
 import { ListTools, MoneyField, plain, toCents } from "../inputs";
 import { LLink } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { RepairBadge } from "../repair-parts";
 import { useOnlineOnly } from "../use-offline";
+import { FieldError, useChecks } from "../validation";
 
 const money = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
 const dayFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Africa/Tunis" });
@@ -79,18 +80,18 @@ function RepairCard({ repair: r, depots }: { repair: Repair; depots: PlaceOption
   const ifOnline = useOnlineOnly();
   const [repairer, setRepairer] = React.useState(r.repairer);
   const [cost, setCost] = React.useState(r.costCents === null ? "" : String(r.costCents / 100).replace(".", ","));
-  const [costError, setCostError] = React.useState(false);
+  const v = useChecks();
+  const form = React.useRef<HTMLFormElement>(null);
   const [depotId, setDepotId] = React.useState(depots[0]?.id ?? "");
   const [closing, setClosing] = React.useState<"done" | "scrap" | null>(null);
   const [busy, setBusy] = React.useState(false);
   const open = OPEN_REPAIR.includes(r.status);
 
   async function save(action?: "send" | "done" | "scrap") {
-    const costCents = toCents(cost);
-    setCostError(Number.isNaN(costCents));
-    if (Number.isNaN(costCents)) return;
+    const body = v.check(updateRepairBody, { repairer: repairer.trim(), costCents: toCents(cost), ...(action && { action }), ...(action === "done" && { depotId }) }, form.current);
+    if (!body) return;
     setBusy(true);
-    const res = await api(`/api/logistics/repairs/${r.id}`, { method: "PATCH", body: { repairer: repairer.trim(), costCents, ...(action && { action }), ...(action === "done" && { depotId }) } });
+    const res = await api(`/api/logistics/repairs/${r.id}`, { method: "PATCH", body });
     setBusy(false);
     setClosing(null);
     if (!res.ok) return toast({ tone: "error", text: t("error") });
@@ -111,10 +112,10 @@ function RepairCard({ repair: r, depots }: { repair: Repair; depots: PlaceOption
       {r.photoId && <a href={`/api/logistics/photos/${r.photoId}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center justify-self-start font-medium text-primary underline underline-offset-4">{t("photo")}</a>}
       {r.orderId && <LLink href={`/app/logistique/commandes/${r.orderId}`} className="inline-flex min-h-11 items-center justify-self-start font-medium text-primary underline underline-offset-4">{t("fromReturn")}</LLink>}
       {open ? (
-        <form onSubmit={(e) => { e.preventDefault(); ifOnline(() => void save()); }} className="grid gap-3">
+        <form ref={form} noValidate onSubmit={(e) => { e.preventDefault(); ifOnline(() => void save()); }} className="grid gap-3">
           <div className="grid gap-3 sm:grid-cols-2">
-            <label className="grid gap-1.5 text-sm font-medium">{t("repairer")}<input value={repairer} onChange={(e) => setRepairer(e.target.value)} maxLength={80} className={inputClass} /></label>
-            <MoneyField id={`repair-cost-${r.id}`} label={t("cost")} value={cost} onChange={setCost} error={costError ? t("costError") : undefined} />
+            <label className="grid gap-1.5 text-sm font-medium">{t("repairer")}<input value={repairer} onChange={(e) => setRepairer(e.target.value)} maxLength={80} aria-invalid={v.has("repairer") || undefined} aria-describedby={`repairer-${r.id}-error`} className={inputClass} /><FieldError id={`repairer-${r.id}-error`} message={v.error("repairer")} /></label>
+            <MoneyField id={`repair-cost-${r.id}`} label={t("cost")} value={cost} onChange={setCost} error={v.error("costCents", t("costError"))} />
           </div>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="outline" disabled={busy}>{t("save")}</Button>
@@ -125,9 +126,10 @@ function RepairCard({ repair: r, depots }: { repair: Repair; depots: PlaceOption
           {closing === "done" && (
             <div className="grid gap-2 rounded-md bg-muted p-3">
               <label className="grid gap-1.5 text-sm font-medium">{t("backTo")}
-                <select value={depotId} onChange={(e) => setDepotId(e.target.value)} className={inputClass}>{depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+                <select value={depotId} onChange={(e) => setDepotId(e.target.value)} aria-required="true" aria-invalid={v.has("depotId") || undefined} aria-describedby={`repair-depot-${r.id}-error`} className={inputClass}>{depots.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
+                <FieldError id={`repair-depot-${r.id}-error`} message={v.error("depotId")} />
               </label>
-              <Button type="button" className="justify-self-start" disabled={busy || !depotId} onClick={() => ifOnline(() => void save("done"))}>{t("repairedConfirm")}</Button>
+              <Button type="button" className="justify-self-start" disabled={busy} onClick={() => ifOnline(() => void save("done"))}>{t("repairedConfirm")}</Button>
             </div>
           )}
           {closing === "scrap" && (

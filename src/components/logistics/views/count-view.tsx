@@ -8,10 +8,11 @@ import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api, retryLater } from "@/lib/client/api";
 import { idbDel, idbGet, idbSet } from "@/lib/client/idb";
-import type { CountView } from "@/lib/logistics/supply-schemas";
+import { countBody, type CountView } from "@/lib/logistics/supply-schemas";
 import { plain } from "../inputs";
 import { useLinkToken } from "../public-shell";
 import { QrScanBox, type Beep, type ScanFeedback } from "../qr-camera";
+import { FieldError, useChecks } from "../validation";
 
 /** A count waiting on the phone (made offline): sent once, when the network is back. */
 type Pending = { batchId: string; at: string; by: string; counts: { supplyId: string; counted: number }[] };
@@ -54,6 +55,8 @@ export function CountApp() {
   const [last, setLast] = React.useState<ScanFeedback | null>(null);
   const [sending, setSending] = React.useState(false);
   const [waiting, setWaiting] = React.useState(false);
+  const v = useChecks();
+  const sendBox = React.useRef<HTMLDivElement>(null);
 
   const load = React.useCallback(async () => {
     if (!token) return setState("invalid");
@@ -111,9 +114,10 @@ export function CountApp() {
   }, [counts, t, view]);
 
   async function submit() {
-    if (!token || !counts.size) return;
-    writeLocal("count.by", by.trim());
+    if (!token) return;
     const p: Pending = { batchId: crypto.randomUUID(), at: new Date().toISOString(), by: by.trim(), counts: [...counts].map(([supplyId, counted]) => ({ supplyId, counted })) };
+    if (!v.check(countBody, { ...p, ...(!p.by && { by: undefined }) }, sendBox.current)) return;
+    writeLocal("count.by", by.trim());
     await idbSet(pendingKey(token), p);
     setSending(true);
     const out = navigator.onLine ? await send(token, p) : { ok: false as const, later: true };
@@ -197,12 +201,14 @@ export function CountApp() {
             </ul>
           </section>
 
-          <Card className="grid gap-3 p-4">
+          <Card ref={sendBox} className="grid gap-3 p-4">
             <label className="grid gap-1.5 text-sm font-medium">{t("by")}
-              <input value={by} onChange={(e) => setBy(e.target.value)} maxLength={80} autoComplete="name" className={inputClass} />
+              <input value={by} onChange={(e) => setBy(e.target.value)} maxLength={80} autoComplete="name" aria-invalid={v.has("by") || undefined} aria-describedby="count-by-error" className={inputClass} />
+              <FieldError id="count-by-error" message={v.error("by")} />
             </label>
+            <FieldError id="count-counts-error" message={v.error("counts", t("nothingCounted"))} />
             <p className="text-sm text-muted-foreground">{t("blind")}</p>
-            <Button disabled={!counts.size || sending} onClick={() => void submit()}><Send aria-hidden="true" />{t("submit", { count: counts.size })}</Button>
+            <Button disabled={sending} onClick={() => void submit()}><Send aria-hidden="true" />{t("submit", { count: counts.size })}</Button>
           </Card>
         </>
       )}

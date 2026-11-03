@@ -212,7 +212,7 @@ export function QrScanBox({ onCode, addLabel, feedback, kind = "asset" }: { onCo
         </Button>
       </div>
 
-      <form onSubmit={submitManual} className="grid gap-1.5">
+      <form onSubmit={submitManual} noValidate className="grid gap-1.5">
         <label className="text-sm font-medium" htmlFor={`${id}-code`}>{t(kind === "ean" ? "manualEan" : "manual")}</label>
         <div className="flex gap-2">
           <input id={`${id}-code`} value={manual} onChange={(e) => setManual(e.target.value)} autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={120}

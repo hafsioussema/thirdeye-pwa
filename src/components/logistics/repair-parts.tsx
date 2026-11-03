@@ -9,8 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import type { RepairStatus } from "@/lib/logistics/schemas";
+import { openRepairBody, type RepairStatus } from "@/lib/logistics/schemas";
 import { useOnlineOnly } from "./use-offline";
+import { useChecks } from "./validation";
 
 const LOOK = {
   todo: { tone: "warning", Icon: CircleDashed },
@@ -34,11 +35,11 @@ export function OpenRepairDialog({ code }: { code: string }) {
   const ifOnline = useOnlineOnly();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [round, setRound] = React.useState(0);
-  const [invalid, setInvalid] = React.useState(false);
+  const v = useChecks();
   const [pending, setPending] = React.useState(false);
 
   function open() {
-    setInvalid(false);
+    v.clear();
     setRound((n) => n + 1);
     dialog.current?.showModal();
   }
@@ -46,11 +47,11 @@ export function OpenRepairDialog({ code }: { code: string }) {
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const problem = String(f.get("problem") ?? "").trim();
     const repairer = String(f.get("repairer") ?? "").trim();
-    if (!problem) return setInvalid(true);
+    const body = v.check(openRepairBody, { problem: String(f.get("problem") ?? ""), ...(repairer && { repairer }) }, e.currentTarget);
+    if (!body) return;
     setPending(true);
-    const r = await api(`/api/logistics/assets/${code}/repairs`, { method: "POST", body: { problem, ...(repairer && { repairer }) } });
+    const r = await api(`/api/logistics/assets/${code}/repairs`, { method: "POST", body });
     setPending(false);
     if (!r.ok) return toast({ tone: "error", text: t("error") });
     dialog.current?.close();
@@ -67,7 +68,7 @@ export function OpenRepairDialog({ code }: { code: string }) {
             <h2 id="open-repair-title" className="text-xl font-semibold">{t("openTitle", { code })}</h2>
             <Button type="button" variant="ghost" size="icon" aria-label={t("cancel")} onClick={() => dialog.current?.close()}><X /></Button>
           </div>
-          <Field id="repair-problem" name="problem" label={t("problem")} required maxLength={280} error={invalid ? t("problemError") : undefined} />
+          <Field id="repair-problem" name="problem" label={t("problem")} aria-required="true" maxLength={280} error={v.error("problem", t("problemError"))} />
           <Field id="repair-repairer" name="repairer" label={t("repairer")} maxLength={80} />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => dialog.current?.close()}>{t("cancel")}</Button>

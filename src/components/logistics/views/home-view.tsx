@@ -110,7 +110,7 @@ export function HomeView({ assets: every, counts, places, done, filters: initial
       </section>
 
       <div role="search" aria-label={t("filters.label")} className="grid gap-3 sm:flex sm:flex-wrap sm:items-end">
-        <form onSubmit={search} className="grid gap-1.5 sm:min-w-64 sm:flex-1">
+        <form onSubmit={search} noValidate className="grid gap-1.5 sm:min-w-64 sm:flex-1">
           <label htmlFor="assets-q" className="text-sm font-medium">{t("filters.search")}</label>
           <input id="assets-q" name="q" type="search" value={filters.q ?? ""} onChange={(e) => apply({ q: e.target.value || undefined })} maxLength={80} aria-describedby="search-hint" enterKeyHint="search"
             className="h-11 min-w-0 rounded-md border border-input bg-card px-3 text-base" />

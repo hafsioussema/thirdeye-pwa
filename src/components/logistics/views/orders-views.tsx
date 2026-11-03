@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api, retryLater } from "@/lib/client/api";
-import { ORDER_STATUSES, type Order, type OrderStatus } from "@/lib/logistics/delivery-schemas";
+import { createOrderBody, ORDER_STATUSES, type Order, type OrderStatus } from "@/lib/logistics/delivery-schemas";
 import { ASSET_CATEGORIES, type AssetCategory } from "@/lib/logistics/schemas";
 import type { SupplyOption } from "@/lib/logistics/supply-schemas";
 import { cn } from "@/lib/utils";
@@ -22,6 +22,7 @@ import { QrScanBox, type Beep, type ScanFeedback } from "../qr-camera";
 import { ListTools, NumberStepper, plain } from "../inputs";
 import { pickInCopy } from "../offline-store";
 import { queueAction, useOfflineData, useOnlineOnly } from "../use-offline";
+import { FieldError, useChecks } from "../validation";
 
 const dayFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
 const whenFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
@@ -139,6 +140,7 @@ function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; s
   const [lines, setLines] = React.useState<{ category: AssetCategory; quantity: number }[]>([{ category: "rollup", quantity: 1 }]);
   const [wanted, setWanted] = React.useState<{ supplyId: string; quantity: number }[]>([]);
   const [siteId, setSiteId] = React.useState("");
+  const v = useChecks();
   const [depotId, setDepotId] = React.useState("");
   const [from, setFrom] = React.useState(today);
   const [error, setError] = React.useState<string | null>(null);
@@ -153,6 +155,7 @@ function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; s
     setDepotId([...depots].sort((a, b) => (stock[b.id] ?? 0) - (stock[a.id] ?? 0))[0]?.id ?? "");
     setFrom(today);
     setError(null);
+    v.clear();
     setRound((n) => n + 1);
     dialog.current?.showModal();
   }
@@ -160,16 +163,14 @@ function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; s
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const from = String(f.get("from"));
-    const to = String(f.get("to"));
-    if (to < from) return setError(t("orders.form.datesError"));
-    if (new Set(lines.map((l) => l.category)).size !== lines.length) return setError(t("orders.form.linesError"));
-    if (!lines.length && !wanted.length) return setError(t("orders.form.nothing"));
-    setPending(true);
     const note = String(f.get("note") ?? "").trim();
-    const r = await api<Order>("/api/logistics/orders", { method: "POST", body: { siteId, depotId, from, to, lines, ...(wanted.length && { supplies: wanted }), ...(note && { note }) } });
+    setError(null);
+    const body = v.check(createOrderBody, { siteId, depotId, from: String(f.get("from") ?? ""), to: String(f.get("to") ?? ""), lines, ...(wanted.length && { supplies: wanted }), ...(note && { note }) }, e.currentTarget);
+    if (!body) return;
+    setPending(true);
+    const r = await api<Order>("/api/logistics/orders", { method: "POST", body });
     setPending(false);
-    if (!r.ok) return setError(t("orders.form.error"));
+    if (!r.ok) { v.fromServer(r.data); return setError(t("orders.form.error")); }
     dialog.current?.close();
     go(`/app/logistique/commandes/${r.data.id}`);
   }
@@ -201,17 +202,20 @@ function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; s
           ) : (
             <form key={round} onSubmit={submit} className="grid gap-4" noValidate>
               <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.site")}
-                <select name="siteId" required value={siteId} onChange={(e) => setSiteId(e.target.value)} className={selectClass}>{sites.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <select name="siteId" aria-required="true" aria-invalid={v.has("siteId") || undefined} aria-describedby="order-site-error" value={siteId} onChange={(e) => setSiteId(e.target.value)} className={selectClass}>{sites.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <FieldError id="order-site-error" message={v.error("siteId")} />
               </label>
               <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.depot")}
-                <select name="depotId" required value={depotId} onChange={(e) => setDepotId(e.target.value)} className={selectClass}>{depots.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <select name="depotId" aria-required="true" aria-invalid={v.has("depotId") || undefined} aria-describedby="order-depot-error" value={depotId} onChange={(e) => setDepotId(e.target.value)} className={selectClass}>{depots.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+                <FieldError id="order-depot-error" message={v.error("depotId")} />
               </label>
               <div className="grid grid-cols-2 gap-3">
-                <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.from")}<input type="date" name="from" required min={today} value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} /></label>
-                <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.to")}<input type="date" name="to" required min={from} defaultValue={from} key={from} className={inputClass} /></label>
+                <label className="grid content-start gap-1.5 text-sm font-medium">{t("orders.form.from")}<input type="date" name="from" aria-required="true" aria-invalid={v.has("from") || undefined} aria-describedby="order-from-error" min={today} value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} /><FieldError id="order-from-error" message={v.error("from")} /></label>
+                <label className="grid content-start gap-1.5 text-sm font-medium">{t("orders.form.to")}<input type="date" name="to" aria-required="true" aria-invalid={v.has("to") || undefined} aria-describedby="order-to-error" min={from} defaultValue={from} key={from} className={inputClass} /><FieldError id="order-to-error" message={v.error("to")} /></label>
               </div>
               <fieldset className="grid min-w-0 gap-2">
                 <legend className="mb-1.5 text-sm font-medium">{t("orders.form.lines")}</legend>
+                <FieldError id="order-lines-error" message={v.error("lines", lines.length ? t("orders.form.linesError") : t("orders.form.nothing"))} />
                 {lines.map((l, i) => (
                   <div key={i} className="flex items-end gap-2">
                     <label className="grid min-w-0 flex-1 gap-1 text-sm"><span className="sr-only">{t("orders.form.category")}</span>
@@ -235,6 +239,7 @@ function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; s
               {supplies.length > 0 && (
                 <fieldset className="grid min-w-0 gap-2">
                   <legend className="mb-1.5 text-sm font-medium">{t("orders.form.supplies")}</legend>
+                  <FieldError id="order-supplies-error" message={v.error("supplies")} />
                   {wanted.map((w, i) => (
                     <div key={i} className="flex items-end gap-2">
                       <label className="grid min-w-0 flex-1 gap-1 text-sm"><span className="sr-only">{t("orders.form.supply")}</span>
@@ -256,7 +261,7 @@ function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; s
                   )}
                 </fieldset>
               )}
-              <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.note")}<input name="note" maxLength={280} className={inputClass} /></label>
+              <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.note")}<input name="note" maxLength={280} aria-invalid={v.has("note") || undefined} aria-describedby="order-note-error" className={inputClass} /><FieldError id="order-note-error" message={v.error("note")} /></label>
               {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="ghost" onClick={() => dialog.current?.close()}>{t("orders.form.cancel")}</Button>

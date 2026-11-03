@@ -1216,7 +1216,8 @@
         "sameDestination": "La pièce y est déjà : choisissez une autre destination.",
         "sameCondition": "C'est déjà son état : choisissez-en un autre, ou ajoutez une note pour un contrôle.",
         "more": "Autres actions",
-        "category": "Catégorie"
+        "category": "Catégorie",
+        "needPlace": "Choisissez le dépôt ou le site de destination."
       },
       "labels": {
         "title": "Étiquettes QR",
@@ -1445,7 +1446,6 @@
           "cancel": "Annuler",
           "needPlaces": "Ajoutez d'abord au moins un dépôt et un site dans Lieux.",
           "error": "Impossible de créer la commande : vérifiez les champs.",
-          "datesError": "La date de fin doit être après la date de début.",
           "linesError": "Une seule ligne par catégorie.",
           "supplies": "Consommables",
           "supply": "Produit",
@@ -2056,7 +2056,8 @@
         "labels": "Imprimer les codes-barres",
         "label": "Code-barres",
         "addedWithCode": "{name} est ajouté, avec son code-barres :",
-        "printLabel": "Imprimer son code-barres"
+        "printLabel": "Imprimer son code-barres",
+        "choose": "Choisir…"
       },
       "count": {
         "title": "Comptage",
@@ -2091,7 +2092,8 @@
         "submit": "Envoyer le comptage : {count, plural, one {# produit} other {# produits}}",
         "unknownEan": "{ean} : aucun produit de la marque n'a ce code-barres",
         "added": "{name} : {n}",
-        "error": "Impossible d'envoyer le comptage. Réessayez."
+        "error": "Impossible d'envoyer le comptage. Réessayez.",
+        "nothingCounted": "Comptez au moins un produit."
       },
       "countSheet": {
         "title": "QR de comptage",
@@ -2115,6 +2117,17 @@
         "print": "Imprimer",
         "copies": "Étiquettes par produit",
         "none": "Aucun produit avec un code-barres."
+      },
+      "validation": {
+        "required": "Ce champ est obligatoire.",
+        "tooShort": "Au moins {min} caractères.",
+        "tooLong": "{max} caractères au plus.",
+        "min": "Au moins {min}.",
+        "max": "{max} au plus.",
+        "format": "Ce format n'est pas valide.",
+        "pickOne": "Choisissez au moins un élément.",
+        "datesOrder": "La date de fin ne peut pas être avant la date de début.",
+        "invalid": "Cette valeur n'est pas valide."
       }
     },
     "notificationsEmpty": "Aucune notification.",

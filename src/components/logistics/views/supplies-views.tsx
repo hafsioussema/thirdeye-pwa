@@ -11,16 +11,15 @@ import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
-import { fieldErrors } from "@/lib/client/field-errors";
 import type { Order } from "@/lib/logistics/delivery-schemas";
-import { eanFrom } from "@/lib/logistics/ean";
 import { forecastAll, type Forecast } from "@/lib/logistics/supply-forecast";
-import { SUPPLY_KINDS, SUPPLY_SORTS, type Supply, type SupplyKind, type SupplyMove, type SupplySort } from "@/lib/logistics/supply-schemas";
+import { createSupplyBody, stockBody, SUPPLY_KINDS, SUPPLY_SORTS, updateSupplyBody, type Supply, type SupplyKind, type SupplyMove, type SupplySort } from "@/lib/logistics/supply-schemas";
 import { cn } from "@/lib/utils";
 import { ListTools, MoneyField, NumberStepper, plain, toCents } from "../inputs";
 import { keepInUrl, LLink } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { useOnlineOnly } from "../use-offline";
+import { FieldError, useChecks } from "../validation";
 import { Barcode } from "./supply-labels";
 
 const num = new Intl.NumberFormat("fr-FR");
@@ -166,6 +165,7 @@ function SupplyCard({ supply: s, forecasts, places }: { supply: Supply; forecast
   const [placeId, setPlaceId] = React.useState("");
   const [quantity, setQuantity] = React.useState(0);
   const [busy, setBusy] = React.useState(false);
+  const v = useChecks();
   const depots = places.filter((p) => p.kind === "depot");
   const toggle = (p: Panel) => {
     setPanel(panel === p ? null : p);
@@ -173,11 +173,15 @@ function SupplyCard({ supply: s, forecasts, places }: { supply: Supply; forecast
     const held = s.stock.filter((x) => x.quantity > 0 && (p !== "in" || x.place.kind === "depot")).sort((a, b) => b.quantity - a.quantity)[0]?.place.id;
     setPlaceId(held ?? (p === "in" ? depots : places)[0]?.id ?? "");
     setQuantity(p === "in" ? 100 : 0);
+    v.clear();
   };
 
-  async function move(type: "in" | "count") {
+  async function move(type: "in" | "count", form: HTMLFormElement) {
+    // A stock-in is at least 1 (the server says so too); the schema checks the place and the number.
+    const body = v.check(stockBody.refine((b) => b.type !== "in" || b.quantity >= 1, { path: ["quantity"], message: "at least 1" }), { batchId: crypto.randomUUID(), type, placeId, quantity }, form);
+    if (!body) return;
     setBusy(true);
-    const r = await api(`/api/logistics/supplies/${s.id}/stock`, { method: "POST", body: { batchId: crypto.randomUUID(), type, placeId, quantity } });
+    const r = await api(`/api/logistics/supplies/${s.id}/stock`, { method: "POST", body });
     setBusy(false);
     if (!r.ok) return toast({ tone: "error", text: t("error") });
     toast({ text: t(type === "in" ? "stockedIn" : "countSaved") });
@@ -236,14 +240,16 @@ function SupplyCard({ supply: s, forecasts, places }: { supply: Supply; forecast
       )}
 
       {(panel === "in" || panel === "count") && (
-        <form onSubmit={(e) => { e.preventDefault(); ifOnline(() => void move(panel)); }} className="grid gap-3 rounded-md bg-muted p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <form noValidate onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; ifOnline(() => void move(panel, form)); }} className="grid gap-3 rounded-md bg-muted p-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <label className="grid gap-1.5 text-sm font-medium">{t(panel === "in" ? "depot" : "place.label")}
-            <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} className={inputClass}>
+            <select value={placeId} onChange={(e) => setPlaceId(e.target.value)} aria-required="true" aria-invalid={v.has("placeId") || undefined} aria-describedby={`stock-place-${s.id}-error`} className={inputClass}>
+              {!placeId && <option value="">{t("choose")}</option>}
               {(panel === "in" ? depots : places).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
+            <FieldError id={`stock-place-${s.id}-error`} message={v.error("placeId")} />
           </label>
-          <NumberStepper id={`supply-qty-${s.id}`} label={t(panel === "in" ? "quantity" : "counted")} value={quantity} onChange={setQuantity} min={panel === "in" ? 1 : 0} max={1_000_000} />
-          <Button type="submit" disabled={busy || !placeId}>{t(panel === "in" ? "stockInSubmit" : "countSubmit")}</Button>
+          <NumberStepper id={`supply-qty-${s.id}`} label={t(panel === "in" ? "quantity" : "counted")} value={quantity} onChange={setQuantity} min={panel === "in" ? 1 : 0} max={1_000_000} error={v.error("quantity")} />
+          <Button type="submit" disabled={busy}>{t(panel === "in" ? "stockInSubmit" : "countSubmit")}</Button>
           {panel === "count" && <p className="text-sm text-muted-foreground sm:col-span-3">{t("countHint")}</p>}
         </form>
       )}
@@ -293,7 +299,7 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: (s: Supply) =
   const router = useRouter();
   const toast = useToast();
   const ifOnline = useOnlineOnly();
-  const [invalid, setInvalid] = React.useState<Set<string>>(new Set());
+  const v = useChecks();
   const [taken, setTaken] = React.useState(false);
   const [pending, setPending] = React.useState(false);
   const id = supply?.id ?? "new";
@@ -301,27 +307,25 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: (s: Supply) =
   async function submit(form: HTMLFormElement) {
     const f = new FormData(form);
     const rawEan = supply ? String(f.get("ean") ?? "").trim() : "";
-    const ean = rawEan ? eanFrom(rawEan) : null;
     const cents = toCents(String(f.get("cost") ?? ""));
     const min = String(f.get("minStock") ?? "").trim();
-    const bad = new Set<string>();
-    if (rawEan && !ean) bad.add("ean");
-    if (Number.isNaN(cents)) bad.add("unitCostCents");
-    if (min && !/^\d{1,7}$/.test(min)) bad.add("minStock");
+    const asNumber = (s: string) => (/^\d+$/.test(s) ? Number(s) : Number.NaN);
     setTaken(false);
-    setInvalid(bad);
-    if (bad.size) return;
-    const body = {
-      name: String(f.get("name") ?? "").trim(), kind: String(f.get("kind")),
+    const raw = {
+      name: String(f.get("name") ?? ""), kind: String(f.get("kind")),
       // A new product gets its barcode from the server; an edit sends one only to replace it (empty keeps it).
-      ...(supply ? { ...(ean && ean !== supply.ean && { ean }), unitCostCents: cents, minStock: min ? Number(min) : null } : { ...(cents !== null && { unitCostCents: cents }), ...(min && { minStock: Number(min) }) }),
+      ...(supply
+        ? { ...(rawEan && rawEan !== supply.ean && { ean: rawEan }), unitCostCents: cents, minStock: min ? asNumber(min) : null }
+        : { ...(cents !== null && { unitCostCents: cents }), ...(min && { minStock: asNumber(min) }) }),
     };
+    const body = v.check(supply ? updateSupplyBody : createSupplyBody, raw, form);
+    if (!body) return;
     setPending(true);
     const r = await api<Supply & { code?: string }>(supply ? `/api/logistics/supplies/${supply.id}` : "/api/logistics/supplies", { method: supply ? "PATCH" : "POST", body });
     setPending(false);
     if (!r.ok) {
       if (r.status === 409) return setTaken(true);
-      setInvalid(fieldErrors(r.data));
+      v.fromServer(r.data);
       return toast({ tone: "error", text: t("error") });
     }
     if (supply) toast({ text: t("saved") });
@@ -331,19 +335,19 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: (s: Supply) =
 
   return (
     <form onSubmit={(e) => { e.preventDefault(); const form = e.currentTarget; ifOnline(() => void submit(form)); }} className="grid gap-4" noValidate>
-      <Field id={`supply-name-${id}`} name="name" label={t("name")} placeholder={t("namePlaceholder")} required maxLength={80} defaultValue={supply?.name}
-        error={invalid.has("name") ? t("nameError") : undefined} />
+      <Field id={`supply-name-${id}`} name="name" label={t("name")} placeholder={t("namePlaceholder")} aria-required="true" maxLength={80} defaultValue={supply?.name}
+        error={v.error("name", t("nameError"))} />
       <label className="grid gap-1.5 text-sm font-medium">{t("kindLabel")}
         <select name="kind" defaultValue={supply?.kind ?? "flyer"} className={inputClass}>{SUPPLY_KINDS.map((k) => <option key={k} value={k}>{t(`kind.${k}`)}</option>)}</select>
       </label>
       {supply ? (
         <Field id={`supply-ean-${id}`} name="ean" label={t("ean")} hint={t("eanHint")} inputMode="numeric" maxLength={20} defaultValue={supply.ean ?? ""}
-          error={invalid.has("ean") ? t("eanError") : taken ? t("eanTaken") : undefined} />
+          error={v.error("ean", t("eanError")) ?? (taken ? t("eanTaken") : undefined)} />
       ) : <p className="text-sm text-muted-foreground">{t("eanAuto")}</p>}
       <MoneyField id={`supply-cost-${id}`} name="cost" label={t("cost")} defaultValue={supply?.unitCostCents != null ? String(supply.unitCostCents / 100).replace(".", ",") : undefined}
-        error={invalid.has("unitCostCents") ? t("costError") : undefined} />
+        error={v.error("unitCostCents", t("costError"))} />
       <Field id={`supply-min-${id}`} name="minStock" label={t("minStock")} hint={t("minStockHint")} inputMode="numeric" maxLength={7} defaultValue={supply?.minStock?.toString() ?? ""}
-        error={invalid.has("minStock") ? t("minStockError") : undefined} />
+        error={v.error("minStock", t("minStockError"))} />
       <Button type="submit" disabled={pending}>{t(supply ? "save" : "submit")}</Button>
     </form>
   );

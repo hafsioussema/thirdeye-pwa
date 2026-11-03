@@ -901,7 +901,8 @@
         "sameDestination": "The piece is already there: choose another destination.",
         "sameCondition": "That is already its condition: choose another, or add a note for a check.",
         "more": "More actions",
-        "category": "Category"
+        "category": "Category",
+        "needPlace": "Choose the destination depot or site."
       },
       "labels": {
         "title": "QR labels",
@@ -1130,7 +1131,6 @@
           "cancel": "Cancel",
           "needPlaces": "First add at least one depot and one site in Places.",
           "error": "Could not create the order: check the fields.",
-          "datesError": "The end date must be after the start date.",
           "linesError": "One line per category.",
           "supplies": "Consumables",
           "supply": "Product",
@@ -1741,7 +1741,8 @@
         "labels": "Print the barcodes",
         "label": "Barcode",
         "addedWithCode": "{name} is added, with its barcode:",
-        "printLabel": "Print its barcode"
+        "printLabel": "Print its barcode",
+        "choose": "Choose…"
       },
       "count": {
         "title": "Count",
@@ -1776,7 +1777,8 @@
         "submit": "Send the count: {count, plural, one {# product} other {# products}}",
         "unknownEan": "{ean}: no product of the brand has this barcode",
         "added": "{name}: {n}",
-        "error": "Could not send the count. Try again."
+        "error": "Could not send the count. Try again.",
+        "nothingCounted": "Count at least one product."
       },
       "countSheet": {
         "title": "Count QR",
@@ -1800,6 +1802,17 @@
         "print": "Print",
         "copies": "Labels per product",
         "none": "No product with a barcode."
+      },
+      "validation": {
+        "required": "This field is required.",
+        "tooShort": "At least {min} characters.",
+        "tooLong": "{max} characters at most.",
+        "min": "At least {min}.",
+        "max": "{max} at most.",
+        "format": "This format is not valid.",
+        "pickOne": "Choose at least one.",
+        "datesOrder": "The end date cannot be before the start date.",
+        "invalid": "This value is not valid."
       }
     },
     "notificationsEmpty": "No notifications.",
