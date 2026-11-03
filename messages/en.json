@@ -1441,6 +1441,48 @@
         "reliability": "Reliability",
         "ratingCount": "Evaluations received"
       }
+    },
+    "interviews": {
+      "schedule": "Schedule an interview",
+      "planned": "Online interview planned",
+      "customLink": "Custom link",
+      "minutes": "{count} min",
+      "join": "Join",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "move": "Move",
+      "markDone": "Mark as done",
+      "cancelInterview": "Cancel interview",
+      "confirmCancel": "Cancel the interview with {name}? The candidate will be told.",
+      "title": "Online interview with {name}",
+      "moveTitle": "Move the interview with {name}",
+      "lead": "The candidate gets a notification and finds the video call link on their page.",
+      "close": "Close",
+      "when": "Date and time",
+      "duration": "Duration",
+      "link": "Video call link (optional)",
+      "linkHint": "Paste a Google Meet, Teams or Zoom link. Left empty, the app creates a Jitsi Meet room.",
+      "linkHintGoogle": "Left empty, the app creates a Google Meet link and Google e-mails the invitation to the candidate. You can also paste a Teams or Zoom link.",
+      "note": "Message to the candidate (optional)",
+      "notePlaceholder": "Prepare a 5-minute overview of your background.",
+      "saving": "Saving…",
+      "saveMove": "Save",
+      "send": "Schedule and notify the candidate",
+      "errors": {
+        "save": "The interview could not be saved. Try again.",
+        "date": "Pick a date and a time.",
+        "past": "Pick a date in the future.",
+        "link": "The link must start with https://",
+        "hired": "This candidate is already hired, or the interview is already closed."
+      },
+      "mine": {
+        "title": "Your online interview",
+        "lead": "The HR team will meet you by video call. The link opens in your browser, on a computer or a phone.",
+        "minutes": "{count} min",
+        "with": "With {name}, HR team",
+        "join": "Join the interview",
+        "linkLabel": "Link:"
+      }
     }
   },
   "recruitment": {

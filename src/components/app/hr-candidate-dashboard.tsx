@@ -18,13 +18,15 @@ import {
   Award,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { HrInterviewPanel } from "@/components/interviews/hr-interview-panel";
 import { api } from "@/lib/client/api";
 import { TUNISIA_REGIONS } from "@/lib/constants/tunisia-regions";
+import type { PublicInterview } from "@/lib/interviews/schemas";
 import { offlineCache } from "@/lib/offline/cache";
 
 export type CandidateRow = {
@@ -45,10 +47,21 @@ export type CandidateRow = {
 interface HrCandidateDashboardProps {
   initialCandidates: CandidateRow[];
   currentUserId?: string;
+  /** Online interviews, newest first (GET /api/interviews). */
+  interviews?: PublicInterview[];
+  /** New interviews get a Google Meet link (Google set up on the server), else a Jitsi Meet room. */
+  googleMeet?: boolean;
 }
 
-export function HrCandidateDashboard({ initialCandidates, currentUserId }: HrCandidateDashboardProps) {
+export function HrCandidateDashboard({ initialCandidates, currentUserId, interviews = [], googleMeet = false }: HrCandidateDashboardProps) {
   const t = useTranslations("App");
+  const locale = useLocale();
+  // The interview still to come for each applicant (the list is newest first, so the first one found wins).
+  const nextInterview = React.useMemo(() => {
+    const map = new Map<string, PublicInterview>();
+    for (const i of interviews) if (i.status === "SCHEDULED" && !map.has(i.candidateId)) map.set(i.candidateId, i);
+    return map;
+  }, [interviews]);
   const router = useRouter();
 
   const [candidates, setCandidates] = React.useState<CandidateRow[]>(initialCandidates);
@@ -418,6 +431,9 @@ export function HrCandidateDashboard({ initialCandidates, currentUserId }: HrCan
 
                   {/* ACTIONS D'EMBAUCHE & GESTION */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0 pt-2 lg:pt-0">
+                    {!isHired && candidate.isActive && candidate.role === "PROJECT_MANAGER" && (
+                      <HrInterviewPanel candidate={candidate} interview={nextInterview.get(candidate.id) ?? null} locale={locale} googleMeet={googleMeet} />
+                    )}
                     {!isHired ? (
                       <Button
                         size="sm"

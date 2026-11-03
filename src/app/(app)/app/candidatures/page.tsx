@@ -2,6 +2,8 @@ import { HrCandidateDashboard } from "@/components/app/hr-candidate-dashboard";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
+import { isGoogleMeetEnabled } from "@/lib/interviews/google-meet";
+import { listInterviews } from "@/lib/interviews/service";
 import { listUsers } from "@/lib/users/service";
 
 export const instant = false; // per-user page, see layout.tsx
@@ -16,11 +18,12 @@ export default async function Page() {
   await connectDb();
   
   // Charge l'ensemble des candidats et collaborateurs pour les statistiques et la validation
-  const candidates = JSON.parse(JSON.stringify(await listUsers(user, {})));
+  const [users, { items: interviews }] = await Promise.all([listUsers(user, {}), listInterviews({})]);
+  const candidates = JSON.parse(JSON.stringify(users));
 
   return (
     <div className="w-full">
-      <HrCandidateDashboard initialCandidates={candidates} currentUserId={user.id} />
+      <HrCandidateDashboard initialCandidates={candidates} currentUserId={user.id} interviews={interviews} googleMeet={isGoogleMeetEnabled()} />
     </div>
   );
 }

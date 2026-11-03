@@ -95,6 +95,9 @@ import * as applicationStatus from '@/app/api/applications/[id]/status/route';
 import * as skills from '@/app/api/skills/route';
 import * as notifications from '@/app/api/notifications/route';
 import * as notificationRead from '@/app/api/notifications/[id]/read/route';
+import * as interviews from '@/app/api/interviews/route';
+import * as interviewById from '@/app/api/interviews/[id]/route';
+import * as interviewsMe from '@/app/api/interviews/me/route';
 import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
 import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/route';
 import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
@@ -213,6 +216,9 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/applications/[id]/status', module: applicationStatus },
   { path: '/api/notifications', module: notifications },
   { path: '/api/notifications/[id]/read', module: notificationRead },
+  { path: '/api/interviews', module: interviews },
+  { path: '/api/interviews/[id]', module: interviewById },
+  { path: '/api/interviews/me', module: interviewsMe },
   { path: '/api/skills', module: skills },
   { path: '/api/logistics/assets/[code]/retire', module: logisticsAssetRetire },
   { path: '/api/logistics/assets/moves/[batchId]/undo', module: logisticsMovesUndo },

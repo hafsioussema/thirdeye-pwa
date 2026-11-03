@@ -8,6 +8,10 @@ export const NotificationType = {
   MISSION_REMINDER: 'MISSION_REMINDER',
   /** To a promoter, once a project manager evaluated one of their assignments. */
   EVALUATION_RECEIVED: 'EVALUATION_RECEIVED',
+  /** To a project manager applicant, when HR schedules (or moves) an online interview. */
+  INTERVIEW_SCHEDULED: 'INTERVIEW_SCHEDULED',
+  /** To a project manager applicant, when HR cancels their interview. */
+  INTERVIEW_CANCELLED: 'INTERVIEW_CANCELLED',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

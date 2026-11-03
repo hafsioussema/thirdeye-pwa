@@ -1745,6 +1745,48 @@
         "reliability": "Fiabilité",
         "ratingCount": "Évaluations reçues"
       }
+    },
+    "interviews": {
+      "schedule": "Planifier un entretien",
+      "planned": "Entretien en ligne prévu",
+      "customLink": "Lien personnalisé",
+      "minutes": "{count} min",
+      "join": "Rejoindre",
+      "copy": "Copier le lien",
+      "copied": "Lien copié",
+      "move": "Déplacer",
+      "markDone": "Marquer comme fait",
+      "cancelInterview": "Annuler l'entretien",
+      "confirmCancel": "Annuler l'entretien avec {name} ? Le candidat sera prévenu.",
+      "title": "Entretien en ligne avec {name}",
+      "moveTitle": "Déplacer l'entretien avec {name}",
+      "lead": "Le candidat reçoit une notification et retrouve le lien de la visioconférence sur sa page.",
+      "close": "Fermer",
+      "when": "Date et heure",
+      "duration": "Durée",
+      "link": "Lien de la visioconférence (facultatif)",
+      "linkHint": "Collez un lien Google Meet, Teams ou Zoom. Laissé vide, l'application crée une salle Jitsi Meet.",
+      "linkHintGoogle": "Laissé vide, l'application crée un lien Google Meet et Google envoie l'invitation par e-mail au candidat. Vous pouvez aussi coller un lien Teams ou Zoom.",
+      "note": "Message au candidat (facultatif)",
+      "notePlaceholder": "Préparez une présentation de votre parcours de 5 minutes.",
+      "saving": "Enregistrement…",
+      "saveMove": "Enregistrer",
+      "send": "Planifier et prévenir le candidat",
+      "errors": {
+        "save": "L'entretien n'a pas pu être enregistré. Réessayez.",
+        "date": "Choisissez une date et une heure.",
+        "past": "Choisissez une date à venir.",
+        "link": "Le lien doit commencer par https://",
+        "hired": "Ce candidat est déjà embauché, ou l'entretien est déjà clôturé."
+      },
+      "mine": {
+        "title": "Votre entretien en ligne",
+        "lead": "L'équipe RH vous attend en visioconférence. Le lien s'ouvre dans votre navigateur, sur ordinateur ou téléphone.",
+        "minutes": "{count} min",
+        "with": "Avec {name}, équipe RH",
+        "join": "Rejoindre l'entretien",
+        "linkLabel": "Lien :"
+      }
     }
   },
   "recruitment": {
