@@ -1,13 +1,16 @@
 import type { Order, Tour } from './delivery-schemas';
 import { returnable } from './returns';
 import type { Asset, AssetStatus, Repair } from './schemas';
+import { forecastAll } from './supply-forecast';
+import type { Supply, SupplyMove } from './supply-schemas';
 
 // Lot 8: the logistics dashboard. Pure (no server import): it runs on what the pages already have, online and on the
 // offline copy, so changing the period is instant. Amounts in TND cents, days as "YYYY-MM-DD".
 
 /** What the numbers need from a history line (the page sends no notes, names or positions). */
 export type StatsEvent = { at: string; type: string; from: { status: AssetStatus } | null; to: { status: AssetStatus } | null };
-export type StatsInput = { assets: Asset[]; orders: Order[]; tours: Tour[]; repairs: Repair[]; history: Record<string, StatsEvent[]> };
+/** `supplies` and `supplyMoves` (lot 5) are absent from a copy saved before them. */
+export type StatsInput = { assets: Asset[]; orders: Order[]; tours: Tour[]; repairs: Repair[]; history: Record<string, StatsEvent[]>; supplies?: Supply[]; supplyMoves?: SupplyMove[] };
 
 /** The history as the page sends it: dates and places of status only, no notes, names or positions. */
 export const statsHistory = (history: Record<string, StatsEvent[]>): StatsInput['history'] =>
@@ -20,7 +23,7 @@ export const periodFrom = (p: Period, today: string) => {
   return new Date(Date.parse(`${today}T00:00:00.000Z`) - (Number(p) - 1) * 86_400_000).toISOString().slice(0, 10);
 };
 
-export type Alert = { key: 'toCollect' | 'oldRepairs' | 'unplanned' | 'toCheck' | 'missing'; count: number; href: string };
+export type Alert = { key: 'toCollect' | 'oldRepairs' | 'unplanned' | 'toCheck' | 'missing' | 'stockout'; count: number; href: string };
 export type LogisticsStats = ReturnType<typeof logisticsStats>;
 
 const STALE_REPAIR_DAYS = 14;
@@ -51,7 +54,7 @@ function onSite(asset: Asset, events: StatsEvent[], start: number, end: number) 
 }
 
 /** Everything the dashboard shows. `from` null: since the beginning. Alerts and "today" figures ignore the period. */
-export function logisticsStats({ assets, orders, tours, repairs: allRepairs, history }: StatsInput, from: string | null, today: string) {
+export function logisticsStats({ assets, orders, tours, repairs: allRepairs, history, supplies, supplyMoves }: StatsInput, from: string | null, today: string) {
   const repairs = allRepairs ?? [];
   const within = (day: string) => (!from || day >= from) && day <= today;
   const live = assets.filter((a) => !a.retiredAt);
@@ -126,6 +129,7 @@ export function logisticsStats({ assets, orders, tours, repairs: allRepairs, his
     { key: 'unplanned' as const, count: orders.filter((o) => (o.kind ?? 'delivery') === 'delivery' && o.status === 'ready' && !o.tour && o.from <= addDay(today, 1)).length, href: '/app/logistique/tournees' },
     { key: 'oldRepairs' as const, count: repairs.filter((r) => (r.status === 'todo' || r.status === 'at_repairer') && dayOf(r.openedAt) < staleBefore).length, href: '/app/logistique/reparations' },
     { key: 'missing' as const, count: lostTrack.length, href: lostTrack[0] ? `/app/logistique/commandes/${lostTrack[0]}` : '/app/logistique/commandes' },
+    { key: 'stockout' as const, count: forecastAll(supplies ?? [], supplyMoves ?? [], orders, today).filter((f) => f.atRisk).length, href: '/app/logistique/consommables' },
   ].filter((a) => a.count > 0);
 
   return {

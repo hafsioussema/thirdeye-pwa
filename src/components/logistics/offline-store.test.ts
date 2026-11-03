@@ -52,7 +52,7 @@ describe('offline copy', () => {
   it('saves, reads and clears the last list', () => {
     const s = memory();
     expect(loadSnapshot(s)).toBeNull();
-    saveSnapshot(s, { at: '2026-10-24T10:00:00Z', user: { name: 'Leila' }, assets: [], places: [], history: {}, orders: [], tours: [], repairs: [] });
+    saveSnapshot(s, { at: '2026-10-24T10:00:00Z', user: { name: 'Leila' }, assets: [], places: [], history: {}, orders: [], tours: [], repairs: [], supplies: [], supplyMoves: [] });
     expect(loadSnapshot(s)?.at).toBe('2026-10-24T10:00:00Z');
     clearSnapshot(s);
     expect(loadSnapshot(s)).toBeNull();
@@ -73,13 +73,13 @@ describe('sending queued changes', () => {
 });
 
 describe('the copy as the pages show it', () => {
-  const depot: Place = { id: 'd1', kind: 'depot', name: 'Dépôt', address: '', city: '', location: null, archived: false, assets: 2 };
-  const site: Place = { id: 's1', kind: 'site', name: 'Hypermarché Nord', address: '', city: '', location: null, archived: false, assets: 0 };
+  const depot: Place = { id: 'd1', kind: 'depot', name: 'Dépôt', address: '', city: '', location: null, archived: false, assets: 2, countPath: null };
+  const site: Place = { id: 's1', kind: 'site', name: 'Hypermarché Nord', address: '', city: '', location: null, archived: false, assets: 0, countPath: null };
   const piece = (code: string, over: Partial<Asset> = {}): Asset => ({
     id: code, code, name: `Roll-up ${code}`, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'Dépôt', kind: 'depot' },
     valueCents: null, note: '', load: null, inRepair: false, retiredAt: null, updatedAt: '2026-10-20T10:00:00Z', ...over,
   });
-  const copy = { at: '2026-10-24T09:00:00Z', user: { name: 'Leila' }, places: [depot, site], assets: [piece('AAAAAA'), piece('BBBBBB')], history: { AAAAAA: [] }, orders: [], tours: [], repairs: [] };
+  const copy = { at: '2026-10-24T09:00:00Z', user: { name: 'Leila' }, places: [depot, site], assets: [piece('AAAAAA'), piece('BBBBBB')], history: { AAAAAA: [] }, orders: [], tours: [], repairs: [], supplies: [], supplyMoves: [] };
 
   it('applies waiting changes: the piece moves, gets a pending history line, and place counts follow', () => {
     const v = withQueue(copy, [

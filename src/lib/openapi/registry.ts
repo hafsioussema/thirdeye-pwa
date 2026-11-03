@@ -125,6 +125,10 @@ import * as logisticsDamage from '@/app/api/logistics/reception/[token]/damage/r
 import * as logisticsRepairs from '@/app/api/logistics/repairs/route';
 import * as logisticsRepair from '@/app/api/logistics/repairs/[id]/route';
 import * as logisticsAssetRepairs from '@/app/api/logistics/assets/[code]/repairs/route';
+import * as logisticsSupplies from '@/app/api/logistics/supplies/route';
+import * as logisticsSupply from '@/app/api/logistics/supplies/[id]/route';
+import * as logisticsSupplyStock from '@/app/api/logistics/supplies/[id]/stock/route';
+import * as logisticsCount from '@/app/api/logistics/count/[token]/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/stores/mine/layout', module: storeLayout },
@@ -252,4 +256,8 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/repairs', module: logisticsRepairs },
   { path: '/api/logistics/repairs/[id]', module: logisticsRepair },
   { path: '/api/logistics/assets/[code]/repairs', module: logisticsAssetRepairs },
+  { path: '/api/logistics/supplies', module: logisticsSupplies },
+  { path: '/api/logistics/supplies/[id]', module: logisticsSupply },
+  { path: '/api/logistics/supplies/[id]/stock', module: logisticsSupplyStock },
+  { path: '/api/logistics/count/[token]', module: logisticsCount },
 ];

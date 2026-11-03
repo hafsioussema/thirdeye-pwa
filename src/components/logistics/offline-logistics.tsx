@@ -10,6 +10,7 @@ import { listOrdersQuery } from "@/lib/logistics/delivery-schemas";
 import { loadFromOrders } from "@/lib/logistics/load-plan";
 import { PERIODS, type Period } from "@/lib/logistics/stats";
 import { ASSET_STATUSES, listAssetsQuery, type AssetStatus } from "@/lib/logistics/schemas";
+import { SUPPLY_KINDS, SUPPLY_SORTS, type SupplyKind } from "@/lib/logistics/supply-schemas";
 import { navFor } from "@/lib/nav";
 import { offlineHref, OfflineNavProvider } from "./nav";
 import { filterAssets } from "./offline-store";
@@ -20,7 +21,9 @@ import { HomeView } from "./views/home-view";
 import { LabelsView } from "./views/labels-view";
 import { OrdersView, OrderView, PickView } from "./views/orders-views";
 import { PassportView } from "./views/passport-view";
+import { CountSheetView } from "./views/count-sheet";
 import { PlacesPageView, PlaceView } from "./views/places-views";
+import { SuppliesView } from "./views/supplies-views";
 import { RepairsView } from "./views/repairs-views";
 import { ReturnsView } from "./views/returns-views";
 import { ScanView } from "./views/scan-view";
@@ -87,11 +90,18 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   const m = path.match(/^\/app\/logistique\/m\/([^/]+)$/);
   if (m) return passport(codeFrom(decodeURIComponent(m[1])));
   if (path === "/app/logistique/lieux") return <PlacesPageView places={data.places} />;
-  const place = path.match(/^\/app\/logistique\/lieux\/([a-f\d]{24})$/i);
+  const today = new Date().toISOString().slice(0, 10);
+  const place = path.match(/^\/app\/logistique\/lieux\/([a-f\d]{24})(\/comptage)?$/i);
   if (place) {
     const p = data.places.find((x) => x.id === place[1]);
     if (!p) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("placeNotInCopy")}</p>;
-    return <PlaceView place={p} assets={filterAssets(live, { placeId: p.id })} places={data.places} pending={data.pending} />;
+    if (place[2]) return <CountSheetView place={p} origin={window.location.origin} />;
+    return <PlaceView place={p} assets={filterAssets(live, { placeId: p.id })} places={data.places} pending={data.pending} stock={{ supplies: data.supplies, moves: data.supplyMoves, orders: data.orders, today }} />;
+  }
+  if (path === "/app/logistique/consommables") {
+    const kind = sp.get("kind") as SupplyKind;
+    const filters = { q: sp.get("q") ?? undefined, kind: SUPPLY_KINDS.includes(kind) ? kind : undefined, sort: SUPPLY_SORTS.find((s) => s === sp.get("sort")) };
+    return <SuppliesView supplies={data.supplies} moves={data.supplyMoves} orders={data.orders} places={options} filters={filters} today={today} />;
   }
   if (path === "/app/logistique/etiquettes") {
     const codes = new Set((sp.get("codes") ?? "").split(",").flatMap((c) => codeFrom(c) ?? []));

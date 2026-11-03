@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, ChartColumn, ClipboardList, MapPinned, QrCode, RotateCcw, ScanLine, Truck, Wrench } from "lucide-react";
+import { Boxes, ChartColumn, ClipboardList, MapPinned, Package, QrCode, RotateCcw, ScanLine, Truck, Wrench } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { PageHeader } from "@/components/app/page-header";
@@ -77,6 +77,7 @@ export function HomeView({ assets: every, counts, places, done, filters: initial
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/tournees"><Truck aria-hidden="true" />{t("nav.tours")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/retours"><RotateCcw aria-hidden="true" />{t("nav.returns")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/reparations"><Wrench aria-hidden="true" />{t("nav.repairs")}</LLink></Button>
+        <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/consommables"><Package aria-hidden="true" />{t("nav.supplies")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/lieux"><MapPinned aria-hidden="true" />{t("nav.places")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/etiquettes"><QrCode aria-hidden="true" />{t("nav.labels")}</LLink></Button>
       </nav>

@@ -54,6 +54,7 @@ export const updatePlaceBody = z
     city: text(60).optional(),
     location: latLng.nullable().optional().describe('null removes the pin'),
     archived: z.boolean().optional(),
+    newCountLink: z.literal(true).optional().describe("A site: a new count QR; the one printed before stops working"),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'nothing to change' });
 
@@ -166,6 +167,7 @@ export const placeResponse = z.object({
   location: z.object({ lat: z.number(), lng: z.number() }).nullable(),
   archived: z.boolean(),
   assets: z.number().describe('Pieces currently there'),
+  countPath: z.string().nullable().describe("A site: the page of its count QR (lot 5), no account needed"),
 });
 
 const placeRef = z.object({ id: z.string(), name: z.string(), kind: z.enum(PLACE_KINDS) }).nullable();

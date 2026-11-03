@@ -59,6 +59,7 @@ export function parseSnapshot(raw: string | null | undefined): Snapshot | null {
   return {
     at: v.at, assets: v.assets, places: v.places, history: v.history && typeof v.history === "object" ? v.history : {}, user: { name: v.user?.name ?? "" },
     orders: Array.isArray(v.orders) ? v.orders : [], tours: Array.isArray(v.tours) ? v.tours : [], repairs: Array.isArray(v.repairs) ? v.repairs : [],
+    supplies: Array.isArray(v.supplies) ? v.supplies : [], supplyMoves: Array.isArray(v.supplyMoves) ? v.supplyMoves : [],
   };
 }
 

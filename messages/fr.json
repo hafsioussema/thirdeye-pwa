@@ -1093,7 +1093,8 @@
         "tours": "Tournées",
         "returns": "Retours",
         "repairs": "Réparations",
-        "dashboard": "Tableau de bord"
+        "dashboard": "Tableau de bord",
+        "supplies": "Consommables"
       },
       "summary": "Où est le matériel",
       "filters": {
@@ -1252,7 +1253,10 @@
         "back": "Matériel",
         "torch": "Lampe",
         "sound": "Son",
-        "toCheck": "À vérifier"
+        "toCheck": "À vérifier",
+        "badEan": "Ce code-barres n'est pas valide (13 ou 8 chiffres).",
+        "manualEan": "Code-barres du produit",
+        "manualEanHint": "Les chiffres sous le code-barres, si la caméra ne le lit pas."
       },
       "placeForm": {
         "add": "Ajouter un lieu",
@@ -1306,7 +1310,11 @@
         "mapLabel": "Carte : {name}",
         "noPin": "Ce lieu n'a pas encore d'épingle. Modifiez-le pour le placer sur la carte.",
         "empty": "Aucun matériel ici pour l'instant.",
-        "here": "Matériel sur place"
+        "here": "Matériel sur place",
+        "supplies": "Consommables",
+        "countQr": "QR de comptage",
+        "countOpen": "Compter maintenant",
+        "noSupplies": "Aucun consommable ici pour l'instant."
       },
       "errors": {
         "name": "Indiquez un nom de 80 caractères au plus.",
@@ -1906,7 +1914,8 @@
           "toCheck": "{count, plural, one {# retour à contrôler au dépôt} other {# retours à contrôler au dépôt}}",
           "unplanned": "{count, plural, one {# commande prête sans tournée} other {# commandes prêtes sans tournée}}",
           "oldRepairs": "{count, plural, one {# réparation ouverte depuis plus de 14 jours} other {# réparations ouvertes depuis plus de 14 jours}}",
-          "missing": "{count, plural, one {# pièce manquante à retrouver ou déclarer perdue} other {# pièces manquantes à retrouver ou déclarer perdues}}"
+          "missing": "{count, plural, one {# pièce manquante à retrouver ou déclarer perdue} other {# pièces manquantes à retrouver ou déclarer perdues}}",
+          "stockout": "{count, plural, one {# produit bientôt en rupture sur un site} other {# produits bientôt en rupture sur un site}}"
         },
         "periodLabel": "Période",
         "periods": {
@@ -1950,6 +1959,130 @@
         "noWatch": "Aucune réparation sur la période.",
         "files": "{count, plural, one {# réparation} other {# réparations}}",
         "incidents": "Écarts sur la période : {missing} manquantes, {extra} en trop, {damaged} abîmées."
+      },
+      "supplies": {
+        "title": "Consommables",
+        "lead": "Produits, échantillons, flyers et goodies : le stock de chaque lieu, compté sur place, et ce qui va manquer.",
+        "risk": "{count, plural, one {# produit bientôt en rupture} other {# produits bientôt en rupture}}",
+        "left": "{n} estimés aujourd'hui",
+        "empty": "Aucun consommable pour l'instant",
+        "emptyText": "Ajoutez un produit avec son code-barres, puis une entrée en stock au dépôt. Sur chaque site, le QR de comptage permet de le compter sur place.",
+        "search": "Rechercher un produit ou un code-barres",
+        "sortLabel": "Trier par",
+        "sorts": {
+          "name": "Nom",
+          "stock": "Stock total",
+          "risk": "Bientôt en rupture"
+        },
+        "kindLabel": "Type",
+        "all": "Tous",
+        "kind": {
+          "product": "Produit",
+          "sample": "Échantillon",
+          "flyer": "Flyer",
+          "goodies": "Goodies"
+        },
+        "noMatch": "Aucun produit ne correspond à ces filtres.",
+        "lastCount": "Dernier comptage le {date}",
+        "error": "Impossible d'enregistrer. Réessayez.",
+        "stockedIn": "Stock ajouté au dépôt",
+        "countSaved": "Comptage enregistré",
+        "retired": "Plus utilisé",
+        "total": "Total : {n}",
+        "noStock": "Pas encore de stock.",
+        "place": {
+          "depot": "dépôt",
+          "site": "site",
+          "label": "Lieu"
+        },
+        "restore": "Réutiliser",
+        "stockIn": "Entrée en stock",
+        "count": "Compter",
+        "edit": "Modifier",
+        "retire": "Ne plus utiliser",
+        "depot": "Dépôt",
+        "quantity": "Quantité reçue",
+        "counted": "Quantité comptée",
+        "stockInSubmit": "Ajouter au stock",
+        "countSubmit": "Enregistrer le comptage",
+        "countHint": "Ce qui est vraiment là. L'écart avec le stock prévu est enregistré.",
+        "add": "Ajouter un produit",
+        "addTitle": "Ajouter un produit",
+        "close": "Fermer",
+        "name": "Nom",
+        "namePlaceholder": "Flyer offre d'été",
+        "nameError": "Donnez un nom au produit.",
+        "ean": "Code-barres (EAN)",
+        "eanHint": "Les chiffres sous le code-barres. On le scanne pour compter. Facultatif.",
+        "eanError": "Ce code-barres n'est pas valide (13 ou 8 chiffres).",
+        "eanTaken": "Un autre produit a déjà ce code-barres.",
+        "cost": "Coût unitaire",
+        "costError": "Montant en TND, 2 décimales au plus.",
+        "minStock": "Stock minimum sur un site",
+        "minStockHint": "En dessous, une alerte. Laissez vide pour aucune.",
+        "minStockError": "Un nombre entier, sans espace.",
+        "save": "Enregistrer",
+        "submit": "Ajouter le produit",
+        "saved": "Produit enregistré",
+        "added": "Produit ajouté",
+        "forecast": {
+          "outToday": "Rupture prévue aujourd'hui",
+          "outIn": "Rupture prévue dans {days, plural, one {# jour} other {# jours}}",
+          "underMin": "Sous le minimum ({min})",
+          "perDay": "Environ {n} par jour",
+          "noRate": "Comptez 2 fois pour une prévision",
+          "suggest": "Conseillé : en renvoyer {n}"
+        }
+      },
+      "count": {
+        "title": "Comptage",
+        "loading": "Chargement…",
+        "invalidTitle": "Lien non valable",
+        "invalid": "Ce QR ne marche plus. Demandez le nouveau QR de comptage à la marque.",
+        "lastCount": "Dernier comptage : {date}, par {by}",
+        "someone": "quelqu'un",
+        "waiting": "Comptage gardé sur le téléphone. Il partira dès le retour du réseau.",
+        "kept": "Comptage gardé sur le téléphone",
+        "done": "Comptage envoyé. Merci.",
+        "again": "Nouveau comptage",
+        "noProducts": "La marque n'a encore aucun produit à compter.",
+        "lead": "Scannez le code-barres de chaque produit : chaque scan ajoute 1. Vous pouvez aussi taper le nombre.",
+        "add": "Ajouter",
+        "products": "Produits : {counted} comptés sur {total}",
+        "search": "Rechercher un produit",
+        "kind": {
+          "product": "Produit",
+          "sample": "Échantillon",
+          "flyer": "Flyer",
+          "goodies": "Goodies"
+        },
+        "countIt": "Compter {name}",
+        "count": "Compter",
+        "less": "Un {name} de moins",
+        "countOf": "Nombre de {name}",
+        "more": "Un {name} de plus",
+        "uncount": "Ne pas compter {name}",
+        "by": "Votre nom",
+        "blind": "Comptez ce qui est vraiment là. Les produits non comptés ne changent pas.",
+        "submit": "Envoyer le comptage : {count, plural, one {# produit} other {# produits}}",
+        "unknownEan": "{ean} : aucun produit de la marque n'a ce code-barres",
+        "added": "{name} : {n}",
+        "error": "Impossible d'envoyer le comptage. Réessayez."
+      },
+      "countSheet": {
+        "title": "QR de comptage",
+        "lead": "À coller sur le stand. Le promoteur ou le magasin le scanne avec l'appareil photo du téléphone et compte les produits, sans compte, même hors ligne.",
+        "print": "Imprimer",
+        "target": "Le QR mène à {origin}. Pour tester avec un téléphone, ouvrez cette page depuis l'adresse que le téléphone peut joindre.",
+        "none": "Seul un site a un QR de comptage.",
+        "sheetTitle": "Comptage des produits",
+        "sheetText": "Scannez ce QR avec l'appareil photo du téléphone pour compter les produits du stand.",
+        "newLink": "Nouveau QR",
+        "newLinkWarning": "Le QR imprimé avant ne marchera plus. Il faudra coller le nouveau sur le stand.",
+        "newLinkConfirm": "Remplacer le QR",
+        "cancel": "Annuler",
+        "error": "Impossible de créer un nouveau QR. Réessayez.",
+        "renewed": "Nouveau QR créé. Imprimez-le."
       }
     },
     "notificationsEmpty": "Aucune notification.",

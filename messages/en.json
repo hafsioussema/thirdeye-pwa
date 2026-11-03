@@ -778,7 +778,8 @@
         "tours": "Runs",
         "returns": "Returns",
         "repairs": "Repairs",
-        "dashboard": "Dashboard"
+        "dashboard": "Dashboard",
+        "supplies": "Consumables"
       },
       "summary": "Where the equipment is",
       "filters": {
@@ -937,7 +938,10 @@
         "back": "Equipment",
         "torch": "Torch",
         "sound": "Sound",
-        "toCheck": "To check"
+        "toCheck": "To check",
+        "badEan": "This barcode is not valid (13 or 8 digits).",
+        "manualEan": "Product barcode",
+        "manualEanHint": "The digits under the barcode, if the camera does not read it."
       },
       "placeForm": {
         "add": "Add a place",
@@ -991,7 +995,11 @@
         "mapLabel": "Map: {name}",
         "noPin": "This place has no pin yet. Edit it to put it on the map.",
         "empty": "No equipment here yet.",
-        "here": "Equipment here"
+        "here": "Equipment here",
+        "supplies": "Consumables",
+        "countQr": "Count QR",
+        "countOpen": "Count now",
+        "noSupplies": "No consumables here yet."
       },
       "errors": {
         "name": "Give a name of 80 characters at most.",
@@ -1591,7 +1599,8 @@
           "toCheck": "{count, plural, one {# return to check at the depot} other {# returns to check at the depot}}",
           "unplanned": "{count, plural, one {# ready order with no run} other {# ready orders with no run}}",
           "oldRepairs": "{count, plural, one {# repair open for more than 14 days} other {# repairs open for more than 14 days}}",
-          "missing": "{count, plural, one {# missing piece to find or declare lost} other {# missing pieces to find or declare lost}}"
+          "missing": "{count, plural, one {# missing piece to find or declare lost} other {# missing pieces to find or declare lost}}",
+          "stockout": "{count, plural, one {# product about to run out on a site} other {# products about to run out on a site}}"
         },
         "periodLabel": "Period",
         "periods": {
@@ -1635,6 +1644,130 @@
         "noWatch": "No repair in the period.",
         "files": "{count, plural, one {# repair} other {# repairs}}",
         "incidents": "Issues in the period: {missing} missing, {extra} extra, {damaged} damaged."
+      },
+      "supplies": {
+        "title": "Consumables",
+        "lead": "Products, samples, flyers and goodies: the stock in each place, counted on site, and what will run out.",
+        "risk": "{count, plural, one {# product about to run out} other {# products about to run out}}",
+        "left": "{n} estimated today",
+        "empty": "No consumables yet",
+        "emptyText": "Add a product with its barcode, then stock it in a depot. On each site, the count QR lets people count it there.",
+        "search": "Search a product or a barcode",
+        "sortLabel": "Sort by",
+        "sorts": {
+          "name": "Name",
+          "stock": "Total stock",
+          "risk": "Running out"
+        },
+        "kindLabel": "Type",
+        "all": "All",
+        "kind": {
+          "product": "Product",
+          "sample": "Sample",
+          "flyer": "Flyer",
+          "goodies": "Goodies"
+        },
+        "noMatch": "No product matches these filters.",
+        "lastCount": "Last counted on {date}",
+        "error": "Could not save. Try again.",
+        "stockedIn": "Stock added to the depot",
+        "countSaved": "Count saved",
+        "retired": "No longer used",
+        "total": "Total: {n}",
+        "noStock": "No stock yet.",
+        "place": {
+          "depot": "depot",
+          "site": "site",
+          "label": "Place"
+        },
+        "restore": "Use again",
+        "stockIn": "Stock in",
+        "count": "Count",
+        "edit": "Edit",
+        "retire": "Stop using",
+        "depot": "Depot",
+        "quantity": "Quantity received",
+        "counted": "Quantity counted",
+        "stockInSubmit": "Add to stock",
+        "countSubmit": "Save the count",
+        "countHint": "What is really there. The difference with the expected stock is saved.",
+        "add": "Add a product",
+        "addTitle": "Add a product",
+        "close": "Close",
+        "name": "Name",
+        "namePlaceholder": "Summer offer flyer",
+        "nameError": "Give the product a name.",
+        "ean": "Barcode (EAN)",
+        "eanHint": "The digits under the barcode. It is scanned to count. Optional.",
+        "eanError": "This barcode is not valid (13 or 8 digits).",
+        "eanTaken": "Another product already has this barcode.",
+        "cost": "Unit cost",
+        "costError": "Amount in TND, 2 decimals at most.",
+        "minStock": "Minimum stock on a site",
+        "minStockHint": "Below it, an alert. Leave empty for none.",
+        "minStockError": "A whole number, no spaces.",
+        "save": "Save",
+        "submit": "Add the product",
+        "saved": "Product saved",
+        "added": "Product added",
+        "forecast": {
+          "outToday": "Expected to run out today",
+          "outIn": "Expected to run out in {days, plural, one {# day} other {# days}}",
+          "underMin": "Under the minimum ({min})",
+          "perDay": "About {n} a day",
+          "noRate": "Count twice for a forecast",
+          "suggest": "Advised: send {n} more"
+        }
+      },
+      "count": {
+        "title": "Count",
+        "loading": "Loading…",
+        "invalidTitle": "Link not valid",
+        "invalid": "This QR no longer works. Ask the brand for the new count QR.",
+        "lastCount": "Last count: {date}, by {by}",
+        "someone": "someone",
+        "waiting": "Count kept on the phone. It will be sent as soon as the network is back.",
+        "kept": "Count kept on the phone",
+        "done": "Count sent. Thank you.",
+        "again": "New count",
+        "noProducts": "The brand has no products to count yet.",
+        "lead": "Scan each product's barcode: each scan adds 1. You can also type the number.",
+        "add": "Add",
+        "products": "Products: {counted} counted out of {total}",
+        "search": "Search a product",
+        "kind": {
+          "product": "Product",
+          "sample": "Sample",
+          "flyer": "Flyer",
+          "goodies": "Goodies"
+        },
+        "countIt": "Count {name}",
+        "count": "Count",
+        "less": "One {name} less",
+        "countOf": "Number of {name}",
+        "more": "One {name} more",
+        "uncount": "Do not count {name}",
+        "by": "Your name",
+        "blind": "Count what is really there. Products not counted do not change.",
+        "submit": "Send the count: {count, plural, one {# product} other {# products}}",
+        "unknownEan": "{ean}: no product of the brand has this barcode",
+        "added": "{name}: {n}",
+        "error": "Could not send the count. Try again."
+      },
+      "countSheet": {
+        "title": "Count QR",
+        "lead": "To stick on the stand. The promoter or the store scans it with the phone's camera and counts the products, with no account, offline too.",
+        "print": "Print",
+        "target": "The QR leads to {origin}. To test with a phone, open this page from the address the phone can reach.",
+        "none": "Only a site has a count QR.",
+        "sheetTitle": "Product count",
+        "sheetText": "Scan this QR with the phone's camera to count the stand's products.",
+        "newLink": "New QR",
+        "newLinkWarning": "The QR printed before will stop working. The new one will need to go on the stand.",
+        "newLinkConfirm": "Replace the QR",
+        "cancel": "Cancel",
+        "error": "Could not make a new QR. Try again.",
+        "renewed": "New QR made. Print it."
       }
     },
     "notificationsEmpty": "No notifications.",

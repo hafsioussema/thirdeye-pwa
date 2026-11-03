@@ -9,6 +9,7 @@ import { AssetEvent, type AssetEventDoc } from '@/models/AssetEvent';
 import { LogisticsPlace, type LogisticsPlaceDoc } from '@/models/LogisticsPlace';
 import { User } from '@/models/User';
 import { newCode } from './codes';
+import { linkToken } from './tokens';
 import type { LoadSpec } from './sizes';
 import {
   PLACE_FOR_STATUS,
@@ -117,6 +118,7 @@ export async function listPlaces(company: Principal, opts: { includeArchived?: b
     location: r.location ? { lat: r.location.lat, lng: r.location.lng } : null,
     archived: Boolean(r.archivedAt),
     assets: n.get(String(r._id)) ?? 0,
+    countPath: r.kind === 'site' ? `/comptage/${linkToken('count', String(r._id), r.countLinkVersion ?? 0)}` : null,
   }));
 }
 
@@ -128,15 +130,15 @@ export async function createPlace(company: Principal, b: { kind: PlaceKind; name
   return (await listPlaces(company)).find((p) => p.id === String(row._id))!;
 }
 
-export async function updatePlace(company: Principal, id: string, b: { name?: string; address?: string; city?: string; location?: LatLng | null; archived?: boolean }) {
+export async function updatePlace(company: Principal, id: string, b: { name?: string; address?: string; city?: string; location?: LatLng | null; archived?: boolean; newCountLink?: true }) {
   const own = { $and: [scopeFor(company), { _id: id }] };
   if (!(await LogisticsPlace.exists(own))) throw NOT_FOUND();
   if (b.archived && (await AssetModel.exists({ ...scopeFor(company), retiredAt: null, placeId: new Types.ObjectId(id) }))) {
     throw new HttpError(409, 'Move the equipment out of this place before archiving it', 'PLACE_NOT_EMPTY');
   }
-  const { archived, ...fields } = b;
-  await LogisticsPlace.updateOne(own, { $set: { ...fields, ...(archived !== undefined && { archivedAt: archived ? new Date() : null }) } }, { runValidators: true });
-  audit('logistics.place_updated', { actorId: company.id, placeId: id, archived: archived ?? null });
+  const { archived, newCountLink, ...fields } = b;
+  await LogisticsPlace.updateOne(own, { $set: { ...fields, ...(archived !== undefined && { archivedAt: archived ? new Date() : null }) }, ...(newCountLink && { $inc: { countLinkVersion: 1 } }) }, { runValidators: true });
+  audit('logistics.place_updated', { actorId: company.id, placeId: id, archived: archived ?? null, newCountLink: newCountLink ?? false });
   return (await listPlaces(company, { includeArchived: true })).find((p) => p.id === id)!;
 }
 

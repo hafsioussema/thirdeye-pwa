@@ -106,6 +106,10 @@ describe('logistics stats', () => {
     expect(alert).toMatchObject({ key: 'missing', count: 1, href: '/app/logistique/commandes/o1' });
     expect(keys({ orders: [missing('lost')] })).toEqual([]);
     expect(keys({ orders: [missing('depot')] })).toEqual([]);
+    // A consumable under its minimum on a site; none without consumables (a copy saved before lot 5).
+    const flyer = (quantity: number) => ({ id: 'F', name: 'Flyer', kind: 'flyer' as const, ean: null, unitCostCents: null, minStock: 50, retiredAt: null, stock: [{ place: site, quantity }] });
+    expect(logisticsStats(input({ supplies: [flyer(10)], supplyMoves: [] }), null, today).alerts).toEqual([{ key: 'stockout', count: 1, href: '/app/logistique/consommables' }]);
+    expect(keys({ supplies: [flyer(80)], supplyMoves: [] })).toEqual([]);
   });
 
   it('reads a copy saved before repairs existed', () => {

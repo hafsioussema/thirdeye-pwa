@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { supplyMoveResponse, supplyResponse } from './supply-schemas';
 import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, loadSpec, objectId, repairResponse, snapshotResponse, text } from './schemas';
 
 // Lot 2 (orders and delivery runs), lot 4 (reception on site) and lot 6 (returns). No server-only imports: client
@@ -260,8 +261,11 @@ export const driverPathResponse = z.object({
 });
 export const tourPathResponse = z.object({ full: roadResponse.nullable().describe('Depot then every stop'), remaining: roadResponse.nullable().describe('From the last position to the next stop, while on the road') });
 
-/** The copy kept on the phone for offline use: the pieces, places and histories, plus the orders, runs and repairs. */
-export const fullSnapshotResponse = snapshotResponse.extend({ orders: z.array(orderResponse), tours: z.array(tourResponse), repairs: z.array(repairResponse) });
+/** The copy kept on the phone for offline use: the pieces, places and histories, plus the orders, runs, repairs and consumables. */
+export const fullSnapshotResponse = snapshotResponse.extend({
+  orders: z.array(orderResponse), tours: z.array(tourResponse), repairs: z.array(repairResponse),
+  supplies: z.array(supplyResponse), supplyMoves: z.array(supplyMoveResponse).describe('The last 90 days, oldest first'),
+});
 export type FullSnapshot = z.infer<typeof fullSnapshotResponse>;
 
 /** What the load plan needs (lot 3): the van and each piece with its stop and size; the plan itself is made on the phone. */

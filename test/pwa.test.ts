@@ -39,7 +39,8 @@ describe("PWA", () => {
     expect(existsSync(join(process.cwd(), "src/app/offline/page.tsx"))).toBe(true);
     expect(existsSync(join(process.cwd(), "src/app/offline/logistique/page.tsx"))).toBe(true);
     expect(sw).toContain('const OFFLINE_LOGISTICS = "/offline/logistique"');
-    expect(sw).toContain('const LINK_PAGES = ["/livraison", "/reception"]');
+    expect(sw).toContain('const LINK_PAGES = ["/livraison", "/reception", "/comptage"]');
+    expect(existsSync(join(process.cwd(), "src/app/comptage/offline/page.tsx"))).toBe(true);
   });
 
   it("caches production build files, whatever their hash looks like", () => {
@@ -74,7 +75,7 @@ describe("PWA", () => {
 
   it('offline, sends each kind of page to its copy: saved agent pages, driver and reception links, the rest to the offline screen', async () => {
     const listeners: Record<string, (event: { request: Request; respondWith: (response: Promise<Response>) => void }) => void> = {};
-    const copies: Record<string, string> = { '/offline': 'offline screen', '/reception/offline': 'reception copy', '/livraison/offline': 'driver copy', '/app/profil': 'saved profile' };
+    const copies: Record<string, string> = { '/offline': 'offline screen', '/reception/offline': 'reception copy', '/livraison/offline': 'driver copy', '/comptage/offline': 'count copy', '/app/profil': 'saved profile' };
     runInNewContext(readFileSync(pub('sw.js'), 'utf8'), {
       self: { location: { origin: 'https://example.test' }, addEventListener: (name: string, callback: typeof listeners[string]) => { listeners[name] = callback; } },
       URL, Response,
@@ -86,6 +87,7 @@ describe("PWA", () => {
     });
     expect((await open('/reception/abc.def')).headers.get('location')).toBe('https://example.test/reception/offline?t=abc.def');
     expect((await open('/livraison/abc.def')).headers.get('location')).toBe('https://example.test/livraison/offline?t=abc.def');
+    expect((await open('/comptage/abc.def')).headers.get('location')).toBe('https://example.test/comptage/offline?t=abc.def');
     expect(await (await open('/reception/offline')).text()).toBe('reception copy');
     expect(await (await open('/app/profil')).text()).toBe('saved profile');
     expect(await (await open('/app/reservations')).text()).toBe('offline screen');
@@ -121,7 +123,7 @@ describe("PWA", () => {
     listeners.install({ waitUntil: (p) => { done = p; } });
     await done;
     const [shell, assets] = [...stores.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, store]) => store);
-    expect([...shell.keys()]).toEqual(expect.arrayContaining(['/offline', '/offline/plans', '/offline/logistique', '/offline/campagnes', '/livraison/offline', '/reception/offline']));
+    expect([...shell.keys()]).toEqual(expect.arrayContaining(['/offline', '/offline/plans', '/offline/logistique', '/offline/campagnes', '/livraison/offline', '/reception/offline', '/comptage/offline']));
     expect([...assets.keys()].some((path) => path.includes('-offline-logistique'))).toBe(true);
   });
 
