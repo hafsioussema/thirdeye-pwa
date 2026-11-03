@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Ban, ClipboardCheck, ClipboardList, PackagePlus, Pencil, Plus, RotateCcw, TriangleAlert, X } from "lucide-react";
+import { ArrowLeft, Ban, Barcode as BarcodeIcon, ClipboardCheck, ClipboardList, PackagePlus, Pencil, Plus, Printer, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -21,6 +21,7 @@ import { ListTools, MoneyField, NumberStepper, plain, toCents } from "../inputs"
 import { keepInUrl, LLink } from "../nav";
 import type { PlaceOption } from "../passport-actions";
 import { useOnlineOnly } from "../use-offline";
+import { Barcode } from "./supply-labels";
 
 const num = new Intl.NumberFormat("fr-FR");
 const dayFmt = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "Africa/Tunis" });
@@ -80,7 +81,12 @@ export function SuppliesView({ supplies, moves, orders, places, filters, today }
   return (
     <div className="grid max-w-5xl gap-6">
       <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href="/app/logistique"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("title")}</LLink></Button>
-      <PageHeader className="mb-0" title={t("supplies.title")} lead={t("supplies.lead")} action={<SupplyDialog />} />
+      <PageHeader className="mb-0" title={t("supplies.title")} lead={t("supplies.lead")} action={
+        <div className="flex flex-wrap gap-2">
+          <SupplyDialog />
+          {supplies.some((s) => !s.retiredAt && s.ean) && <Button variant="outline" asChild><LLink href="/app/logistique/consommables/etiquettes"><Printer aria-hidden="true" />{t("supplies.labels")}</LLink></Button>}
+        </div>
+      } />
 
       {risky.length > 0 && (
         <section aria-labelledby="supplies-risk" className="grid gap-3 rounded-lg border border-warning/50 bg-warning-soft p-4">
@@ -224,6 +230,7 @@ function SupplyCard({ supply: s, forecasts, places }: { supply: Supply; forecast
           <Button variant={panel === "in" ? "default" : "outline"} aria-expanded={panel === "in"} disabled={!depots.length} onClick={() => toggle("in")}><Plus aria-hidden="true" />{t("stockIn")}</Button>
           <Button variant={panel === "count" ? "default" : "outline"} aria-expanded={panel === "count"} disabled={!places.length} onClick={() => toggle("count")}><ClipboardCheck aria-hidden="true" />{t("count")}</Button>
           <Button variant={panel === "edit" ? "default" : "ghost"} aria-expanded={panel === "edit"} onClick={() => toggle("edit")}><Pencil aria-hidden="true" />{t("edit")}</Button>
+          {s.ean && <Button variant="ghost" asChild><LLink href={`/app/logistique/consommables/etiquettes?ids=${s.id}`}><BarcodeIcon aria-hidden="true" />{t("label")}</LLink></Button>}
           <Button variant="ghost" disabled={busy} onClick={() => ifOnline(() => void retire(true))}><Ban aria-hidden="true" />{t("retire")}</Button>
         </div>
       )}
@@ -251,9 +258,10 @@ function SupplyDialog() {
   const dialog = React.useRef<HTMLDialogElement>(null);
   const ifOnline = useOnlineOnly();
   const [round, setRound] = React.useState(0);
+  const [made, setMade] = React.useState<Supply | null>(null);
   return (
     <>
-      <Button variant="outline" onClick={() => ifOnline(() => { setRound((n) => n + 1); dialog.current?.showModal(); })}><PackagePlus aria-hidden="true" />{t("add")}</Button>
+      <Button variant="outline" onClick={() => ifOnline(() => { setMade(null); setRound((n) => n + 1); dialog.current?.showModal(); })}><PackagePlus aria-hidden="true" />{t("add")}</Button>
       <dialog ref={dialog} aria-labelledby="supply-add-title"
         className="m-0 h-dvh max-h-none w-full max-w-none bg-background p-0 text-foreground backdrop:bg-foreground/40 sm:m-auto sm:h-auto sm:max-w-lg sm:rounded-lg sm:border sm:border-border">
         <div className="grid gap-5 p-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
@@ -261,7 +269,18 @@ function SupplyDialog() {
             <h2 id="supply-add-title" className="text-xl font-semibold">{t("addTitle")}</h2>
             <Button variant="ghost" size="icon" aria-label={t("close")} onClick={() => dialog.current?.close()}><X /></Button>
           </div>
-          <SupplyForm key={round} onDone={() => dialog.current?.close()} />
+          {made ? (
+            <div className="grid gap-4">
+              <p role="status" className="font-medium">{t("addedWithCode", { name: made.name })}</p>
+              {made.ean && (
+                <div className="grid justify-items-center gap-1 rounded-md border border-border bg-white p-4 text-black">
+                  <Barcode ean={made.ean} className="h-20 w-full max-w-60" />
+                  <p className="font-mono tracking-[0.2em]">{made.ean}</p>
+                </div>
+              )}
+              <Button asChild><LLink href={`/app/logistique/consommables/etiquettes?ids=${made.id}`}><Printer aria-hidden="true" />{t("printLabel")}</LLink></Button>
+            </div>
+          ) : <SupplyForm key={round} onDone={setMade} />}
         </div>
       </dialog>
     </>
@@ -269,7 +288,7 @@ function SupplyDialog() {
 }
 
 /** A product's name, type, barcode, unit cost and minimum: new, or edited in place. */
-function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void }) {
+function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: (s: Supply) => void }) {
   const t = useTranslations("App.logistics.supplies");
   const router = useRouter();
   const toast = useToast();
@@ -281,7 +300,7 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
 
   async function submit(form: HTMLFormElement) {
     const f = new FormData(form);
-    const rawEan = String(f.get("ean") ?? "").trim();
+    const rawEan = supply ? String(f.get("ean") ?? "").trim() : "";
     const ean = rawEan ? eanFrom(rawEan) : null;
     const cents = toCents(String(f.get("cost") ?? ""));
     const min = String(f.get("minStock") ?? "").trim();
@@ -294,19 +313,20 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
     if (bad.size) return;
     const body = {
       name: String(f.get("name") ?? "").trim(), kind: String(f.get("kind")),
-      ...(supply ? { ean, unitCostCents: cents, minStock: min ? Number(min) : null } : { ...(ean && { ean }), ...(cents !== null && { unitCostCents: cents }), ...(min && { minStock: Number(min) }) }),
+      // A new product gets its barcode from the server; an edit sends one only to replace it (empty keeps it).
+      ...(supply ? { ...(ean && ean !== supply.ean && { ean }), unitCostCents: cents, minStock: min ? Number(min) : null } : { ...(cents !== null && { unitCostCents: cents }), ...(min && { minStock: Number(min) }) }),
     };
     setPending(true);
-    const r = await api<{ code?: string }>(supply ? `/api/logistics/supplies/${supply.id}` : "/api/logistics/supplies", { method: supply ? "PATCH" : "POST", body });
+    const r = await api<Supply & { code?: string }>(supply ? `/api/logistics/supplies/${supply.id}` : "/api/logistics/supplies", { method: supply ? "PATCH" : "POST", body });
     setPending(false);
     if (!r.ok) {
       if (r.status === 409) return setTaken(true);
       setInvalid(fieldErrors(r.data));
       return toast({ tone: "error", text: t("error") });
     }
-    toast({ text: t(supply ? "saved" : "added") });
+    if (supply) toast({ text: t("saved") });
     router.refresh();
-    onDone();
+    onDone(r.data);
   }
 
   return (
@@ -316,8 +336,10 @@ function SupplyForm({ supply, onDone }: { supply?: Supply; onDone: () => void })
       <label className="grid gap-1.5 text-sm font-medium">{t("kindLabel")}
         <select name="kind" defaultValue={supply?.kind ?? "flyer"} className={inputClass}>{SUPPLY_KINDS.map((k) => <option key={k} value={k}>{t(`kind.${k}`)}</option>)}</select>
       </label>
-      <Field id={`supply-ean-${id}`} name="ean" label={t("ean")} hint={t("eanHint")} inputMode="numeric" maxLength={20} defaultValue={supply?.ean ?? ""}
-        error={invalid.has("ean") ? t("eanError") : taken ? t("eanTaken") : undefined} />
+      {supply ? (
+        <Field id={`supply-ean-${id}`} name="ean" label={t("ean")} hint={t("eanHint")} inputMode="numeric" maxLength={20} defaultValue={supply.ean ?? ""}
+          error={invalid.has("ean") ? t("eanError") : taken ? t("eanTaken") : undefined} />
+      ) : <p className="text-sm text-muted-foreground">{t("eanAuto")}</p>}
       <MoneyField id={`supply-cost-${id}`} name="cost" label={t("cost")} defaultValue={supply?.unitCostCents != null ? String(supply.unitCostCents / 100).replace(".", ",") : undefined}
         error={invalid.has("unitCostCents") ? t("costError") : undefined} />
       <Field id={`supply-min-${id}`} name="minStock" label={t("minStock")} hint={t("minStockHint")} inputMode="numeric" maxLength={7} defaultValue={supply?.minStock?.toString() ?? ""}

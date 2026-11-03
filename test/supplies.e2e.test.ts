@@ -109,6 +109,13 @@ describe('supplies: access', () => {
     // The same barcode is fine for another brand.
     expect((await addSupply(other, { name: 'Flyer', kind: 'flyer', ean: EAN })).status).toBe(201);
   });
+
+  it('gives a product without a barcode an in-house one, to print', async () => {
+    const b = await brand();
+    const made = await addSupply(b, { name: 'Goodies', kind: 'goodies' });
+    expect(made.status).toBe(201);
+    expect(made.body.ean).toMatch(/^2\d{12}$/);
+  });
 });
 
 describe('supplies: products and stock', () => {

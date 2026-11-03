@@ -1717,7 +1717,7 @@
         "namePlaceholder": "Summer offer flyer",
         "nameError": "Give the product a name.",
         "ean": "Barcode (EAN)",
-        "eanHint": "The digits under the barcode. It is scanned to count. Optional.",
+        "eanHint": "Made automatically. Replace it with the one printed on the packaging, if the product has one.",
         "eanError": "This barcode is not valid (13 or 8 digits).",
         "eanTaken": "Another product already has this barcode.",
         "cost": "Unit cost",
@@ -1728,7 +1728,6 @@
         "save": "Save",
         "submit": "Add the product",
         "saved": "Product saved",
-        "added": "Product added",
         "forecast": {
           "outToday": "Expected to run out today",
           "outIn": "Expected to run out in {days, plural, one {# day} other {# days}}",
@@ -1737,7 +1736,12 @@
           "noRate": "Count twice for a forecast",
           "suggest": "Advised: send {n} more"
         },
-        "order": "Order"
+        "order": "Order",
+        "eanAuto": "A barcode is made for this product. Print it and stick it on the cartons: on site, it is scanned to count.",
+        "labels": "Print the barcodes",
+        "label": "Barcode",
+        "addedWithCode": "{name} is added, with its barcode:",
+        "printLabel": "Print its barcode"
       },
       "count": {
         "title": "Count",
@@ -1788,6 +1792,14 @@
         "cancel": "Cancel",
         "error": "Could not make a new QR. Try again.",
         "renewed": "New QR made. Print it."
+      },
+      "supplyLabels": {
+        "title": "Consumable barcodes",
+        "lead": "To stick on cartons and products. On site, scanning a barcode counts its product.",
+        "back": "Consumables",
+        "print": "Print",
+        "copies": "Labels per product",
+        "none": "No product with a barcode."
       }
     },
     "notificationsEmpty": "No notifications.",

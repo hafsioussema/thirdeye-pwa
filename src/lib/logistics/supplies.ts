@@ -9,6 +9,7 @@ import { User } from '@/models/User';
 import { NOT_FOUND, scopeFor } from './assets';
 import type { PlaceKind } from './schemas';
 import type { CountView, Supply, SupplyKind, SupplyMove, SupplyMoveType } from './supply-schemas';
+import { newEan } from './ean';
 import { linkId, verifyLink } from './tokens';
 
 /**
@@ -71,14 +72,18 @@ async function findSupply(company: Principal, id: string) {
 }
 const oneSupply = async (company: Principal, id: string) => (await toSupplies(scopeFor(company).companyId, [await findSupply(company, id)]))[0];
 
+/** A new product. Without a barcode of its own, it gets one (an in-house EAN-13, to print on its cartons). */
 export async function createSupply(company: Principal, b: { name: string; kind: SupplyKind; ean?: string; unitCostCents?: number; minStock?: number }) {
-  try {
-    const row = await Consumable.create({ ...scopeFor(company), name: b.name, kind: b.kind, ean: b.ean ?? null, unitCostCents: b.unitCostCents ?? null, minStock: b.minStock ?? null });
-    audit('logistics.supply_created', { actorId: company.id, supplyId: String(row._id) });
-    return oneSupply(company, String(row._id));
-  } catch (e) {
-    if (isDup(e)) throw EAN_TAKEN();
-    throw e;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const row = await Consumable.create({ ...scopeFor(company), name: b.name, kind: b.kind, ean: b.ean ?? newEan(), unitCostCents: b.unitCostCents ?? null, minStock: b.minStock ?? null });
+      audit('logistics.supply_created', { actorId: company.id, supplyId: String(row._id) });
+      return oneSupply(company, String(row._id));
+    } catch (e) {
+      if (!isDup(e)) throw e;
+      if (b.ean) throw EAN_TAKEN();
+      if (attempt >= 4) throw new HttpError(503, 'Could not make a unique barcode, try again'); // one in 100 billion draws
+    }
   }
 }
 

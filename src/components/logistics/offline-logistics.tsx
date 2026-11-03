@@ -24,6 +24,7 @@ import { PassportView } from "./views/passport-view";
 import { CountSheetView } from "./views/count-sheet";
 import { PlacesPageView, PlaceView } from "./views/places-views";
 import { SuppliesView } from "./views/supplies-views";
+import { SupplyLabelsView } from "./views/supply-labels";
 import { RepairsView } from "./views/repairs-views";
 import { ReturnsView } from "./views/returns-views";
 import { ScanView } from "./views/scan-view";
@@ -97,6 +98,10 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
     if (!p) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("placeNotInCopy")}</p>;
     if (place[2]) return <CountSheetView place={p} origin={window.location.origin} />;
     return <PlaceView place={p} assets={filterAssets(live, { placeId: p.id })} places={data.places} pending={data.pending} stock={{ supplies: data.supplies, moves: data.supplyMoves, orders: data.orders, today }} />;
+  }
+  if (path === "/app/logistique/consommables/etiquettes") {
+    const ids = (sp.get("ids") ?? "").split(",").filter(Boolean);
+    return <SupplyLabelsView supplies={data.supplies.filter((s) => !s.retiredAt && (!ids.length || ids.includes(s.id)))} single={ids.length === 1} />;
   }
   if (path === "/app/logistique/consommables") {
     const kind = sp.get("kind") as SupplyKind;

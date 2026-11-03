@@ -2032,7 +2032,7 @@
         "namePlaceholder": "Flyer offre d'été",
         "nameError": "Donnez un nom au produit.",
         "ean": "Code-barres (EAN)",
-        "eanHint": "Les chiffres sous le code-barres. On le scanne pour compter. Facultatif.",
+        "eanHint": "Créé automatiquement. Remplacez-le par celui imprimé sur l'emballage, si le produit en a un.",
         "eanError": "Ce code-barres n'est pas valide (13 ou 8 chiffres).",
         "eanTaken": "Un autre produit a déjà ce code-barres.",
         "cost": "Coût unitaire",
@@ -2043,7 +2043,6 @@
         "save": "Enregistrer",
         "submit": "Ajouter le produit",
         "saved": "Produit enregistré",
-        "added": "Produit ajouté",
         "forecast": {
           "outToday": "Rupture prévue aujourd'hui",
           "outIn": "Rupture prévue dans {days, plural, one {# jour} other {# jours}}",
@@ -2052,7 +2051,12 @@
           "noRate": "Comptez 2 fois pour une prévision",
           "suggest": "Conseillé : en renvoyer {n}"
         },
-        "order": "Commander"
+        "order": "Commander",
+        "eanAuto": "Un code-barres est créé pour ce produit. Imprimez-le et collez-le sur les cartons : sur place, on le scanne pour compter.",
+        "labels": "Imprimer les codes-barres",
+        "label": "Code-barres",
+        "addedWithCode": "{name} est ajouté, avec son code-barres :",
+        "printLabel": "Imprimer son code-barres"
       },
       "count": {
         "title": "Comptage",
@@ -2103,6 +2107,14 @@
         "cancel": "Annuler",
         "error": "Impossible de créer un nouveau QR. Réessayez.",
         "renewed": "Nouveau QR créé. Imprimez-le."
+      },
+      "supplyLabels": {
+        "title": "Codes-barres des consommables",
+        "lead": "À coller sur les cartons et les produits. Sur place, le scan d'un code-barres compte son produit.",
+        "back": "Consommables",
+        "print": "Imprimer",
+        "copies": "Étiquettes par produit",
+        "none": "Aucun produit avec un code-barres."
       }
     },
     "notificationsEmpty": "Aucune notification.",

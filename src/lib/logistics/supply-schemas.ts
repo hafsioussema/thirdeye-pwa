@@ -22,7 +22,7 @@ const countedAt = z.iso.datetime().refine((s) => { const ms = Date.parse(s); ret
 export const createSupplyBody = z.strictObject({
   name: text(80).min(1),
   kind: z.enum(SUPPLY_KINDS),
-  ean: ean.optional().describe('The barcode printed on it, scanned to count it'),
+  ean: ean.optional().describe('The barcode already printed on it, if any; default: a new in-house one, to print'),
   unitCostCents: z.number().int().min(0).max(100_000_000).optional().describe('What one costs, TND cents'),
   minStock: quantity.optional().describe('Below this on a site: an alert'),
 });
