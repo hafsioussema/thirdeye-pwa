@@ -43,7 +43,7 @@ export function CargoField({ id, value, onChange, ai }: { id: string; value: Car
     setAsking(false);
     if (!r.ok) return setAiError(r.status === 422 ? t("aiImplausible") : t("aiError"));
     onChange({ ...custom, l: r.data.l, w: r.data.w, h: r.data.h });
-    setProposal(t("aiProposal", { note: r.data.note }));
+    setProposal(t("aiProposal", { note: r.data.note.trim().replace(/[.\s]+$/, "") })); // the sentence adds its own full stop
   }
 
   return (
@@ -74,7 +74,7 @@ export function CargoField({ id, value, onChange, ai }: { id: string; value: Car
               </p>
             </div>
           )}
-          <div className="grid gap-3 sm:grid-cols-3">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
             <NumberStepper id={`${id}-l`} label={t("length")} value={custom.l} min={50} max={1400} onChange={(l) => onChange({ ...custom, l })} />
             <NumberStepper id={`${id}-w`} label={t("width")} value={custom.w} min={50} max={300} onChange={(w) => onChange({ ...custom, w })} />
             <NumberStepper id={`${id}-h`} label={t("height")} value={custom.h} min={50} max={400} onChange={(h) => onChange({ ...custom, h })} />

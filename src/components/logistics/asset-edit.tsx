@@ -100,7 +100,7 @@ export function AssetEditDialog({ asset }: { asset: Asset }) {
             </label>
             {ownSize && (
               <>
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-3">
                   <NumberStepper id="load-l" name="load-l" label={t("load.size.l")} defaultValue={size.l} min={1} max={1400} />
                   <NumberStepper id="load-w" name="load-w" label={t("load.size.w")} defaultValue={size.w} min={1} max={1400} />
                   <NumberStepper id="load-h" name="load-h" label={t("load.size.h")} defaultValue={size.h} min={1} max={1400} />
