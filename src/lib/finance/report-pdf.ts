@@ -1,4 +1,5 @@
 import { PDFDocument, rgb, StandardFonts, type PDFFont, type PDFPage, type RGB } from 'pdf-lib';
+import { fitText, makeWinAnsiSafe } from '@/lib/pdf/text';
 import type { BudgetAllocationView, FinanceSummaryView, TransactionView } from './types';
 
 const A4 = { width: 595.28, height: 841.89 };
@@ -42,41 +43,7 @@ const ALLOCATION_STATUS_LABELS: Record<BudgetAllocationView['status'], string> =
   exceeded: 'Dépassée',
 };
 
-/**
- * The standard Helvetica font only encodes WinAnsi (Latin-1 and a few extras): any other character (Arabic, emoji,
- * "ő"...) makes pdf-lib throw and the whole export fail. Keep what the font can draw, strip accents it cannot draw
- * ("ő" -> "o"), and replace the rest with "?". Full Arabic rendering needs an embedded Unicode font (fontkit).
- */
-export function makeWinAnsiSafe(font: PDFFont): (raw: string) => string {
-  const supported = new Set(font.getCharacterSet());
-  const ok = (s: string) => [...s].every((c) => supported.has(c.codePointAt(0)!));
-  return (raw: string) => {
-    let out = '';
-    for (const ch of raw.replace(/\s+/g, ' ')) {
-      if (supported.has(ch.codePointAt(0)!)) {
-        out += ch;
-        continue;
-      }
-      const base = ch.normalize('NFD').replace(/[̀-ͯ]/g, '');
-      out += base && ok(base) ? base : '?';
-    }
-    return out;
-  };
-}
-
-/** Cuts `text` with "..." so it fits in `maxWidth` points. */
-export function fitText(text: string, font: PDFFont, size: number, maxWidth: number): string {
-  if (font.widthOfTextAtSize(text, size) <= maxWidth) return text;
-  const ellipsis = '...';
-  let lo = 0;
-  let hi = text.length;
-  while (lo < hi) {
-    const mid = Math.ceil((lo + hi) / 2);
-    if (font.widthOfTextAtSize(text.slice(0, mid) + ellipsis, size) <= maxWidth) lo = mid;
-    else hi = mid - 1;
-  }
-  return text.slice(0, lo).trimEnd() + ellipsis;
-}
+export { fitText, makeWinAnsiSafe };
 
 const tnd = (n: number) => n.toFixed(3);
 const pct = (n: number) => (Number.isFinite(n) ? `${n.toFixed(1)}%` : '-');

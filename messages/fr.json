@@ -2398,6 +2398,17 @@
     "signature": "Ce contrat est signé électroniquement par les deux parties, chacune avec son portefeuille. À la signature, son empreinte SHA-256 et les deux portefeuilles sont enregistrés sur la blockchain Ethereum (réseau {network}) : toute modification du fichier serait détectée.",
     "contractAddress": "Contrat intelligent : {address}",
     "priceDetails": "Montant HT : {ht}. TVA (19 %) : {tva}. Timbre fiscal : {timbre}. Total TTC : {ttc}.",
-    "fiscalMention": "Mentions fiscales : Assujetti à la TVA 19 % selon la législation tunisienne. Matricule fiscal : {fiscalId}."
+    "fiscalMention": "Mentions fiscales : Assujetti à la TVA 19 % selon la législation tunisienne. Matricule fiscal : {fiscalId}.",
+    "brandLabel": "La marque",
+    "hypermarketLabel": "L'hypermarché",
+    "clientLine": "Pour le client {client}",
+    "priceHt": "Montant HT",
+    "priceTva": "TVA (19 %)",
+    "priceTimbre": "Timbre fiscal",
+    "priceTtc": "Total TTC",
+    "signBrand": "Pour la marque",
+    "signStore": "Pour l'hypermarché",
+    "signHint": "Signature électronique par portefeuille",
+    "footer": "Contrat {reference} · Document généré par ThirdEye"
   }
 }
