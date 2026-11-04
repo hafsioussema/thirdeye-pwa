@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { isRealDay } from '../teams/days';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, INVOICE_STATUSES, PAYMENT_METHODS, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
+import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 
@@ -123,6 +123,16 @@ export const updateExpenseBody = z
   .refine((b) => Object.keys(b).length > 0, { message: 'nothing to update' });
 
 export const expenseParams = z.strictObject({ id: objectId, expenseId: objectId });
+
+export const scanReceiptResponse = z.strictObject({
+  amount: dinars.nullable(),
+  spentOn: day.nullable(),
+  supplier: z.string().trim().max(120).nullable(),
+  reference: z.string().trim().max(60).nullable(),
+  category: z.enum(EXPENSE_CATEGORIES).nullable(),
+  confidence: z.enum(['high', 'medium', 'low']),
+});
+export type ScanReceiptResponse = z.infer<typeof scanReceiptResponse>;
 
 // Response shapes (documentation only). Keep in sync with toCampaign in service.ts and toExpense in expenses.ts.
 export const campaignResponse = z.object({

@@ -163,13 +163,14 @@ export const INVOICE_STATUSES = ['unpaid', 'declared', 'disputed', 'partial', 'p
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 export function invoiceStatusOf(
   amount: number,
-  payments: { amount: number; status?: PaymentStatus }[],
+  payments: { amount: number; status?: PaymentStatus }[] | number,
   dueOn: string,
   today: string,
 ): InvoiceStatus {
-  const confirmed = sumTnd(payments.filter((p) => p.status === 'confirmed' || (!p.status && p.amount > 0)).map((p) => p.amount));
-  const declared = sumTnd(payments.filter((p) => p.status === 'declared').map((p) => p.amount));
-  const hasDispute = payments.some((p) => p.status === 'disputed');
+  const list = Array.isArray(payments) ? payments : [{ amount: Number(payments) || 0, status: 'confirmed' as const }];
+  const confirmed = sumTnd(list.filter((p) => p.status === 'confirmed' || (!p.status && p.amount > 0)).map((p) => p.amount));
+  const declared = sumTnd(list.filter((p) => p.status === 'declared').map((p) => p.amount));
+  const hasDispute = list.some((p) => p.status === 'disputed');
 
   if (hasDispute) return 'disputed';
   if (confirmed >= amount) return 'paid';

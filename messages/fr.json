@@ -362,6 +362,16 @@
         "attached": "Justificatif joint : {name}",
         "tooLarge": "Le fichier dépasse 5 Mo.",
         "badType": "Formats acceptés : JPEG, PNG, WebP ou PDF."
+      },
+      "scan": {
+        "drop": "Déposer un reçu ou une facture",
+        "hint": "IA Vision : extraction automatique du montant, de la date et du fournisseur (JPEG, PNG, WebP ou PDF, max 5 Mo)",
+        "scanning": "Analyse du justificatif par IA en cours…",
+        "success": "Informations extraites par IA : vérifiez les champs ci-dessous.",
+        "failed": "Impossible d'extraire les données automatiquement. Saisissez les champs à la main.",
+        "fileReady": "Justificatif prêt à être enregistré",
+        "remove": "Retirer le justificatif",
+        "replace": "Changer de justificatif"
       }
     },
     "errors": {

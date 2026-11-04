@@ -27,7 +27,17 @@ function toInvoice(i: CampaignInvoiceDoc, now = dayString(today())): InvoiceView
     terms: { ...i.terms, from: dayString(i.terms.from), to: dayString(i.terms.to) },
     payments: [...i.payments]
       .sort((a, b) => b.paidOn.getTime() - a.paidOn.getTime())
-      .map((p) => ({ id: String(p._id), amount: p.amount, paidOn: dayString(p.paidOn), method: p.method, reference: p.reference ?? null })),
+      .map((p) => ({
+        id: String(p._id),
+        amount: p.amount,
+        paidOn: dayString(p.paidOn),
+        method: p.method,
+        reference: p.reference ?? null,
+        status: p.status ?? 'declared',
+        confirmedAt: p.confirmedAt ? p.confirmedAt.toISOString() : null,
+        disputedAt: p.disputedAt ? p.disputedAt.toISOString() : null,
+        disputeReason: p.disputeReason ?? null,
+      })),
   };
 }
 

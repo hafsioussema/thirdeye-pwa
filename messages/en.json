@@ -1430,6 +1430,21 @@
         "reliability": "Reliability",
         "ratingCount": "Evaluations received"
       }
+    },
+    "wallet": {
+      "connect": "Connect wallet",
+      "connecting": "Connecting…",
+      "connected": "Wallet connected",
+      "disconnect": "Disconnect wallet",
+      "disconnecting": "Disconnecting…",
+      "title": "Ethereum wallet",
+      "statusVerified": "Linked with proof of ownership",
+      "network": "Ethereum Sepolia network",
+      "explorer": "View on Etherscan Sepolia",
+      "noExtension": "Install MetaMask extension to connect your wallet.",
+      "rejected": "Connection or signature rejected in MetaMask.",
+      "wrongNetwork": "Switch MetaMask to the Sepolia network and try again.",
+      "linkFailed": "Wallet linking failed. Try again."
     }
   },
   "recruitment": {

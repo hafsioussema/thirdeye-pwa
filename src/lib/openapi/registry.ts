@@ -32,6 +32,9 @@ import * as campaignBudget from '@/app/api/campaigns/[id]/budget/route';
 import * as campaignExpenses from '@/app/api/campaigns/[id]/expenses/route';
 import * as campaignExpense from '@/app/api/campaigns/[id]/expenses/[expenseId]/route';
 import * as campaignExpenseReceipt from '@/app/api/campaigns/[id]/expenses/[expenseId]/receipt/route';
+import * as campaignExpenseScan from '@/app/api/campaigns/[id]/expenses/scan/route';
+import * as campaignInvoicePaymentConfirm from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/confirm/route';
+import * as campaignInvoicePaymentDispute from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/dispute/route';
 import * as campaignStands from '@/app/api/campaigns/[id]/stands/route';
 import * as campaignStand from '@/app/api/campaigns/[id]/stands/[standId]/route';
 import * as campaignSpaces from '@/app/api/campaigns/[id]/spaces/route';
@@ -119,6 +122,15 @@ import * as logisticsReceptionNote from '@/app/api/logistics/reception/[token]/d
 import * as logisticsReceptionConfirm from '@/app/api/logistics/reception/[token]/confirm/route';
 import * as logisticsDriverPath from '@/app/api/logistics/driver/[token]/path/route';
 import * as logisticsTourPath from '@/app/api/logistics/tours/[id]/path/route';
+import * as financeCategories from '@/app/api/finance/categories/route';
+import * as financeCategory from '@/app/api/finance/categories/[id]/route';
+import * as financeAllocations from '@/app/api/finance/allocations/route';
+import * as financeAllocation from '@/app/api/finance/allocations/[id]/route';
+import * as financeTransactions from '@/app/api/finance/transactions/route';
+import * as financeTransaction from '@/app/api/finance/transactions/[id]/route';
+import * as financeTransactionReceipt from '@/app/api/finance/transactions/[id]/receipt/route';
+import * as financeSummary from '@/app/api/finance/summary/route';
+import * as financeReportPdf from '@/app/api/finance/report/pdf/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/stores/mine/layout', module: storeLayout },
@@ -152,6 +164,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]/expenses', module: campaignExpenses },
   { path: '/api/campaigns/[id]/expenses/[expenseId]', module: campaignExpense },
   { path: '/api/campaigns/[id]/expenses/[expenseId]/receipt', module: campaignExpenseReceipt },
+  { path: '/api/campaigns/[id]/expenses/scan', module: campaignExpenseScan },
   { path: '/api/campaigns/[id]/stands', module: campaignStands },
   { path: '/api/campaigns/[id]/stands/[standId]', module: campaignStand },
   { path: '/api/campaigns/[id]/spaces', module: campaignSpaces },
@@ -165,6 +178,8 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]/invoices', module: campaignInvoices },
   { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments', module: campaignInvoicePayments },
   { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]', module: campaignInvoicePayment },
+  { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/confirm', module: campaignInvoicePaymentConfirm },
+  { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/dispute', module: campaignInvoicePaymentDispute },
   { path: '/api/campaigns/[id]/forecast/insight', module: campaignInsight },
   { path: '/api/teams/assignments/[id]/evaluation', module: teamsAssignmentEvaluation },
   { path: '/api/stores/mine', module: storesMine },
@@ -240,4 +255,13 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/reception/[token]/confirm', module: logisticsReceptionConfirm },
   { path: '/api/logistics/driver/[token]/path', module: logisticsDriverPath },
   { path: '/api/logistics/tours/[id]/path', module: logisticsTourPath },
+  { path: '/api/finance/categories', module: financeCategories },
+  { path: '/api/finance/categories/[id]', module: financeCategory },
+  { path: '/api/finance/allocations', module: financeAllocations },
+  { path: '/api/finance/allocations/[id]', module: financeAllocation },
+  { path: '/api/finance/transactions', module: financeTransactions },
+  { path: '/api/finance/transactions/[id]', module: financeTransaction },
+  { path: '/api/finance/transactions/[id]/receipt', module: financeTransactionReceipt },
+  { path: '/api/finance/summary', module: financeSummary },
+  { path: '/api/finance/report/pdf', module: financeReportPdf },
 ];

@@ -92,3 +92,82 @@ export async function readDeliveryNote(image: Buffer, mimeType: string): Promise
   }
   throw new HttpError(503, 'No AI model could read the note right now', 'AI_UNAVAILABLE');
 }
+
+const readReceipt = z.object({
+  amount: z.coerce.number().nullable().catch(null),
+  date: z.string().catch(''),
+  supplier: z.string().catch(''),
+  reference: z.string().catch(''),
+  category: z.string().catch(''),
+});
+export type ReadReceiptNote = z.infer<typeof readReceipt> & { model: string };
+
+const RECEIPT_PROMPT = `Tu lis la photo ou le scan d'un justificatif de dépense en Tunisie (ticket de caisse, reçu de paiement, note de frais ou facture).
+Réponds uniquement avec un objet JSON strict :
+{"amount": montant total TTC ou net à payer en Dinars Tunisiens (TND) (nombre décimal positif, ex: 145.500),
+"date": date au format AAAA-MM-JJ (ex: 2026-03-12),
+"supplier": raison sociale ou nom du magasin, commerçant ou prestataire,
+"reference": numéro de facture, reçu ou transaction si présent,
+"category": une catégorie parmi "espaces", "promoteurs", "materiel", "logistique", "autre" selon la nature des achats}.
+Règles :
+- amount: prends le montant TOTAL TTC ou Net à payer en TND/DT. N'invente rien : null si absent ou illisible.
+- date: AAAA-MM-JJ. Chaîne vide si absente ou illisible.
+- supplier: nom de l'enseigne ou entreprise. Chaîne vide si absent.
+- reference: référence/numéro de pièce. Chaîne vide si absent.
+- category: materiel (goodies, kakemonos, comptoirs, impression supports, fournitures), logistique (transport, livraison, carburant, entrepôt), espaces (location stand, galerie commerciale), promoteurs (salaires, honoraires d'animation), autre (divers, repas, etc.).
+N'invente rien.`;
+
+const RECEIPT_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    amount: { type: 'NUMBER' },
+    date: { type: 'STRING' },
+    supplier: { type: 'STRING' },
+    reference: { type: 'STRING' },
+    category: { type: 'STRING' },
+  },
+  required: ['supplier'],
+};
+
+async function askReceipt(model: string, key: string, image: Buffer, mimeType: string): Promise<ReadReceiptNote | 'retry' | null> {
+  const jsonMode = !model.startsWith('gemma');
+  let res: Response;
+  try {
+    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ inline_data: { mime_type: mimeType, data: image.toString('base64') } }, { text: RECEIPT_PROMPT }] }],
+        generationConfig: { temperature: 0, ...(jsonMode && { responseMimeType: 'application/json', responseSchema: RECEIPT_SCHEMA }) },
+      }),
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    return null;
+  }
+  if (res.status === 401 || res.status === 403) throw new HttpError(503, 'The AI key was refused', 'AI_UNAVAILABLE');
+  if (res.status >= 500) return 'retry';
+  if (!res.ok) return null;
+  const body = (await res.json().catch(() => null)) as { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] } | null;
+  const text = body?.candidates?.[0]?.content?.parts?.filter((p) => !p.thought).map((p) => p.text ?? '').join('') ?? '';
+  try {
+    const parsed = readReceipt.safeParse(jsonIn(text));
+    return parsed.success ? { ...parsed.data, model } : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function readReceiptGemini(image: Buffer, mimeType: string): Promise<ReadReceiptNote> {
+  const { geminiApiKey: key, geminiModels } = env();
+  if (!key) throw new HttpError(503, 'AI is not set up on this server', 'AI_UNAVAILABLE');
+  for (const model of geminiModels) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const out = await askReceipt(model, key, image, mimeType);
+      if (out === 'retry' && attempt === 0) { await new Promise((r) => setTimeout(r, 800)); continue; }
+      if (out && out !== 'retry') return out;
+      break;
+    }
+  }
+  throw new HttpError(503, 'No AI model could read the receipt right now', 'AI_UNAVAILABLE');
+}

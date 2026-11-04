@@ -1,0 +1,132 @@
+import { describe, it, expect, beforeEach } from 'vitest';
+import { sumTnd, percentOf, normalizeTnd } from './types';
+import { buildFinancialReportPdf } from './report-pdf';
+import { DEFAULT_EXPENSE_CATEGORIES } from '@/models/ExpenseCategory';
+
+describe('Finance Module Core Logic', () => {
+  it('correctly normalizes and sums amounts in TND (Tunisian Dinars)', () => {
+    expect(normalizeTnd(12.3456)).toBe(12.346);
+    expect(sumTnd([10.5, 20.25, 5.125])).toBe(35.875);
+    expect(sumTnd([100, -25.5])).toBe(74.5);
+  });
+
+  it('accurately computes budget consumption percentages', () => {
+    expect(percentOf(80, 100)).toBe(80);
+    expect(percentOf(95, 100)).toBe(95);
+    expect(percentOf(120, 100)).toBe(120);
+    expect(percentOf(0, 100)).toBe(0);
+    expect(percentOf(50, 0)).toBe(0); // avoids division by zero
+  });
+
+  it('includes all 5 required default expense categories', () => {
+    const codes = DEFAULT_EXPENSE_CATEGORIES.map((c) => c.code);
+    expect(codes).toContain('transport');
+    expect(codes).toContain('impression');
+    expect(codes).toContain('evenements');
+    expect(codes).toContain('digital');
+    expect(codes).toContain('salaires_equipe');
+  });
+
+  it('generates a valid, readable PDF financial report document', async () => {
+    const sampleData = {
+      companyName: 'Biolait Tunisie',
+      generatedDate: '4 novembre 2026',
+      summary: {
+        totalAllocated: 50000,
+        totalExpenses: 34500,
+        totalIncome: 5000,
+        remainingBalance: 20500,
+        globalConsumptionPercent: 69.0,
+        alertCount: 1,
+        regions: [
+          {
+            region: 'Tunis',
+            allocated: 20000,
+            spent: 16500,
+            remaining: 3500,
+            percent: 82.5,
+            allocationsCount: 2,
+          },
+          {
+            region: 'Sfax',
+            allocated: 15000,
+            spent: 14000,
+            remaining: 1000,
+            percent: 93.3,
+            allocationsCount: 1,
+          },
+          {
+            region: 'Sousse',
+            allocated: 15000,
+            spent: 4000,
+            remaining: 11000,
+            percent: 26.7,
+            allocationsCount: 1,
+          },
+        ],
+        teams: [
+          {
+            teamName: 'Équipe Tunis Centre',
+            allocated: 20000,
+            spent: 16500,
+            remaining: 3500,
+            percent: 82.5,
+            allocationsCount: 2,
+          },
+          {
+            teamName: 'Équipe Sahel & Sud',
+            allocated: 30000,
+            spent: 18000,
+            remaining: 12000,
+            percent: 60.0,
+            allocationsCount: 2,
+          },
+        ],
+        categories: [
+          { category: 'transport', categoryName: 'Transport', totalSpent: 8500, percentageOfTotal: 24.6 },
+          { category: 'impression', categoryName: 'Impression', totalSpent: 6000, percentageOfTotal: 17.4 },
+          { category: 'evenements', categoryName: 'Événements', totalSpent: 5000, percentageOfTotal: 14.5 },
+          { category: 'digital', categoryName: 'Digital', totalSpent: 4000, percentageOfTotal: 11.6 },
+          { category: 'salaires_equipe', categoryName: 'Salaires équipe', totalSpent: 11000, percentageOfTotal: 31.9 },
+        ],
+        recentTransactions: [
+          {
+            id: '660a1f2b3c4d5e6f7a8b9c01',
+            allocationId: null,
+            campaignId: null,
+            type: 'expense' as const,
+            amount: 1250,
+            currency: 'TND',
+            category: 'transport',
+            categoryName: 'Transport',
+            label: 'Carburant et péages tournée Nord',
+            description: null,
+            date: '2026-11-03T10:00:00.000Z',
+            region: 'Tunis',
+            teamId: null,
+            teamName: 'Équipe Tunis Centre',
+            reference: 'REC-2026-88',
+            paymentMethod: 'carte' as const,
+            receipt: {
+              name: 'recu_total.jpg',
+              type: 'image/jpeg',
+              size: 245000,
+              hasFile: true,
+            },
+            status: 'validated' as const,
+            createdAt: '2026-11-03T10:05:00.000Z',
+          },
+        ],
+      },
+      allocations: [],
+    };
+
+    const pdfBytes = await buildFinancialReportPdf(sampleData);
+    expect(pdfBytes).toBeInstanceOf(Uint8Array);
+    expect(pdfBytes.byteLength).toBeGreaterThan(1000);
+
+    // Verify PDF header magic bytes %PDF-
+    const header = String.fromCharCode(...pdfBytes.slice(0, 5));
+    expect(header).toBe('%PDF-');
+  });
+});

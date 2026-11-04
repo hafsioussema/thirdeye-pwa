@@ -9,7 +9,7 @@ import { logisticsCatalog } from './providers';
 import type { CampaignView, CreateCampaignBody, ListCampaignsQuery, NeedsInput, UpdateCampaignBody } from './schemas';
 import { removeReceipts } from './receipt-store';
 import { editableFilter, statusFilter, statusOf } from './status';
-import { type CampaignNeeds, isObjective, sumTnd } from './types';
+import { type CampaignNeeds, isObjective, normalizeTnd, sumTnd } from './types';
 
 /**
  * THE scope rule of this module: a brand only ever sees its own campaigns (and their expenses).

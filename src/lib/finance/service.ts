@@ -1,0 +1,692 @@
+import { Types } from 'mongoose';
+import type { Principal } from '@/lib/auth/principal';
+import { HttpError } from '@/lib/http/errors';
+import { audit } from '@/lib/auth/audit';
+import { ExpenseCategory, DEFAULT_EXPENSE_CATEGORIES, type ExpenseCategoryDoc } from '@/models/ExpenseCategory';
+import { BudgetAllocation, type BudgetAllocationDoc } from '@/models/BudgetAllocation';
+import { Transaction, type TransactionDoc } from '@/models/Transaction';
+import { checkAllocationThresholds } from './alerts';
+import {
+  sumTnd,
+  percentOf,
+  normalizeTnd,
+  type CategoryView,
+  type BudgetAllocationView,
+  type TransactionView,
+  type FinanceSummaryView,
+  type RegionalBudgetSummary,
+  type TeamBudgetSummary,
+  type CategoryExpenseSummary,
+} from './types';
+import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from '@/lib/campaigns/receipt-store';
+import { RECEIPT_MAX_BYTES } from '@/lib/campaigns/types';
+
+/** Helpers to convert docs to public safe views */
+export function toCategoryView(doc: ExpenseCategoryDoc): CategoryView {
+  return {
+    id: String(doc._id),
+    code: doc.code,
+    name: doc.name,
+    description: doc.description ?? null,
+    color: doc.color ?? null,
+    icon: doc.icon ?? null,
+    isDefault: doc.isDefault,
+    isActive: doc.isActive,
+  };
+}
+
+export function toAllocationView(doc: BudgetAllocationDoc): BudgetAllocationView {
+  const allocated = doc.allocatedAmount || 0;
+  const spent = doc.spentAmount || 0;
+  const remaining = sumTnd([allocated, -spent]);
+  const percent = percentOf(spent, allocated);
+
+  return {
+    id: String(doc._id),
+    name: doc.name,
+    type: doc.type,
+    region: doc.region ?? null,
+    teamId: doc.teamId ? String(doc.teamId) : null,
+    teamName: doc.teamName ?? null,
+    campaignId: doc.campaignId ? String(doc.campaignId) : null,
+    categoryCode: doc.categoryCode ?? null,
+    allocatedAmount: allocated,
+    spentAmount: spent,
+    remainingAmount: remaining,
+    consumptionPercent: percent,
+    startDate: doc.startDate.toISOString(),
+    endDate: doc.endDate.toISOString(),
+    alertThresholds: doc.alertThresholds ?? [80, 90, 100],
+    alertsTriggered: {
+      at80: doc.alertsTriggered?.at80 ?? false,
+      at90: doc.alertsTriggered?.at90 ?? false,
+      at100: doc.alertsTriggered?.at100 ?? false,
+      lastAlertAt: doc.alertsTriggered?.lastAlertAt ? doc.alertsTriggered.lastAlertAt.toISOString() : null,
+    },
+    status: doc.status,
+    notes: doc.notes ?? null,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+export function toTransactionView(doc: TransactionDoc, allocationName?: string, categoryName?: string): TransactionView {
+  return {
+    id: String(doc._id),
+    allocationId: doc.allocationId ? String(doc.allocationId) : null,
+    allocationName: allocationName ?? null,
+    campaignId: doc.campaignId ? String(doc.campaignId) : null,
+    type: doc.type,
+    amount: doc.amount,
+    currency: doc.currency || 'TND',
+    category: doc.category,
+    categoryName: categoryName || doc.category,
+    label: doc.label,
+    description: doc.description ?? null,
+    date: doc.date.toISOString(),
+    region: doc.region ?? null,
+    teamId: doc.teamId ? String(doc.teamId) : null,
+    teamName: doc.teamName ?? null,
+    reference: doc.reference ?? null,
+    paymentMethod: doc.paymentMethod ?? null,
+    receipt: doc.receipt
+      ? {
+          name: doc.receipt.name,
+          type: doc.receipt.type,
+          size: doc.receipt.size,
+          hasFile: !!doc.receipt.fileId,
+        }
+      : null,
+    status: doc.status,
+    createdAt: doc.createdAt.toISOString(),
+  };
+}
+
+/* =========================================================================
+   1. EXPENSE CATEGORIES
+   ========================================================================= */
+
+export async function ensureDefaultCategories(): Promise<void> {
+  for (const cat of DEFAULT_EXPENSE_CATEGORIES) {
+    const exists = await ExpenseCategory.exists({ code: cat.code, isDefault: true });
+    if (!exists) {
+      await ExpenseCategory.create({
+        ...cat,
+        companyId: null,
+        isDefault: true,
+        isActive: true,
+      });
+    }
+  }
+}
+
+export async function listCategories(actor: Principal): Promise<CategoryView[]> {
+  await ensureDefaultCategories();
+  const rows = await ExpenseCategory.find({
+    $and: [
+      {
+        $or: [
+          { isDefault: true },
+          { companyId: actor.id },
+        ],
+      },
+      { isActive: true },
+    ],
+  }).sort({ isDefault: -1, name: 1 }).lean();
+
+  return rows.map(toCategoryView);
+}
+
+export async function createCategory(
+  actor: Principal,
+  input: { code: string; name: string; description?: string; color?: string; icon?: string },
+): Promise<CategoryView> {
+  const normalizedCode = input.code.toLowerCase().trim();
+  const existing = await ExpenseCategory.findOne({
+    $and: [
+      { code: normalizedCode },
+      { $or: [{ isDefault: true }, { companyId: actor.id }] },
+    ],
+  });
+  if (existing) {
+    throw new HttpError(409, 'Une catégorie avec ce code existe déjà', 'CATEGORY_EXISTS');
+  }
+
+  const created = await ExpenseCategory.create({
+    code: normalizedCode,
+    name: input.name.trim(),
+    description: input.description?.trim(),
+    color: input.color?.trim() || '#3B82F6',
+    icon: input.icon?.trim() || 'Tag',
+    companyId: actor.id,
+    isDefault: false,
+    isActive: true,
+    createdBy: actor.id,
+  });
+
+  audit('finance.category_created', { actorId: actor.id, code: normalizedCode });
+  return toCategoryView(created);
+}
+
+export async function updateCategory(
+  actor: Principal,
+  categoryId: string,
+  input: { name?: string; description?: string | null; color?: string; icon?: string; isActive?: boolean },
+): Promise<CategoryView> {
+  if (!Types.ObjectId.isValid(categoryId)) throw new HttpError(404, 'Catégorie introuvable');
+
+  const cat = await ExpenseCategory.findOne({
+    $and: [{ _id: categoryId }, { companyId: actor.id }, { isDefault: false }],
+  });
+  if (!cat) throw new HttpError(404, 'Catégorie introuvable ou modification non autorisée');
+
+  if (input.name !== undefined) cat.name = input.name.trim();
+  if (input.description !== undefined) cat.description = input.description?.trim() ?? null;
+  if (input.color !== undefined) cat.color = input.color.trim();
+  if (input.icon !== undefined) cat.icon = input.icon.trim();
+  if (input.isActive !== undefined) cat.isActive = input.isActive;
+
+  await cat.save();
+  audit('finance.category_updated', { actorId: actor.id, categoryId });
+  return toCategoryView(cat);
+}
+
+export async function deleteCategory(actor: Principal, categoryId: string): Promise<void> {
+  if (!Types.ObjectId.isValid(categoryId)) throw new HttpError(404, 'Catégorie introuvable');
+
+  const cat = await ExpenseCategory.findOne({
+    $and: [{ _id: categoryId }, { companyId: actor.id }, { isDefault: false }],
+  });
+  if (!cat) throw new HttpError(404, 'Catégorie introuvable ou catégorie système non supprimable');
+
+  // Verify no active transactions use this category code
+  const used = await Transaction.exists({ companyId: actor.id, category: cat.code });
+  if (used) {
+    throw new HttpError(400, 'Cette catégorie est utilisée par des transactions existantes', 'CATEGORY_IN_USE');
+  }
+
+  await ExpenseCategory.deleteOne({ _id: cat._id });
+  audit('finance.category_deleted', { actorId: actor.id, categoryId });
+}
+
+/* =========================================================================
+   2. BUDGET ALLOCATIONS (BY REGION, TEAM, CAMPAIGN)
+   ========================================================================= */
+
+export async function listAllocations(
+  actor: Principal,
+  query?: { type?: string; region?: string; teamName?: string; status?: string },
+): Promise<BudgetAllocationView[]> {
+  const filter: Record<string, unknown>[] = [{ companyId: actor.id }];
+
+  if (query?.type) filter.push({ type: query.type });
+  if (query?.region) filter.push({ region: query.region });
+  if (query?.teamName) filter.push({ teamName: query.teamName });
+  if (query?.status) filter.push({ status: query.status });
+
+  const rows = await BudgetAllocation.find({ $and: filter }).sort({ startDate: -1, createdAt: -1 }).lean();
+  return rows.map(toAllocationView);
+}
+
+export async function getAllocation(actor: Principal, id: string): Promise<BudgetAllocationView> {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Allocation introuvable');
+
+  const row = await BudgetAllocation.findOne({
+    $and: [{ _id: id }, { companyId: actor.id }],
+  }).lean();
+  if (!row) throw new HttpError(404, 'Allocation introuvable');
+
+  return toAllocationView(row);
+}
+
+export async function createAllocation(
+  actor: Principal,
+  input: {
+    name: string;
+    type: 'region' | 'team' | 'campaign' | 'category' | 'general';
+    region?: string;
+    teamId?: string;
+    teamName?: string;
+    campaignId?: string;
+    categoryCode?: string;
+    allocatedAmount: number;
+    startDate: string;
+    endDate: string;
+    alertThresholds?: number[];
+    notes?: string;
+  },
+): Promise<BudgetAllocationView> {
+  const created = await BudgetAllocation.create({
+    companyId: actor.id,
+    name: input.name.trim(),
+    type: input.type,
+    region: input.region?.trim() || null,
+    teamId: input.teamId ? new Types.ObjectId(input.teamId) : null,
+    teamName: input.teamName?.trim() || null,
+    campaignId: input.campaignId ? new Types.ObjectId(input.campaignId) : null,
+    categoryCode: input.categoryCode?.trim().toLowerCase() || null,
+    allocatedAmount: normalizeTnd(input.allocatedAmount),
+    spentAmount: 0,
+    startDate: new Date(input.startDate),
+    endDate: new Date(input.endDate),
+    alertThresholds: input.alertThresholds ?? [80, 90, 100],
+    alertsTriggered: { at80: false, at90: false, at100: false, lastAlertAt: null },
+    status: 'active',
+    notes: input.notes?.trim() || null,
+    createdBy: actor.id,
+  });
+
+  audit('finance.allocation_created', { actorId: actor.id, allocationId: String(created._id), amount: input.allocatedAmount });
+  return toAllocationView(created);
+}
+
+export async function updateAllocation(
+  actor: Principal,
+  id: string,
+  input: {
+    name?: string;
+    allocatedAmount?: number;
+    region?: string | null;
+    teamName?: string | null;
+    startDate?: string;
+    endDate?: string;
+    alertThresholds?: number[];
+    status?: 'active' | 'closed' | 'exceeded';
+    notes?: string | null;
+  },
+): Promise<BudgetAllocationView> {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Allocation introuvable');
+
+  const alloc = await BudgetAllocation.findOne({
+    $and: [{ _id: id }, { companyId: actor.id }],
+  });
+  if (!alloc) throw new HttpError(404, 'Allocation introuvable');
+
+  if (input.name !== undefined) alloc.name = input.name.trim();
+  if (input.allocatedAmount !== undefined) alloc.allocatedAmount = normalizeTnd(input.allocatedAmount);
+  if (input.region !== undefined) alloc.region = input.region?.trim() ?? null;
+  if (input.teamName !== undefined) alloc.teamName = input.teamName?.trim() ?? null;
+  if (input.startDate !== undefined) alloc.startDate = new Date(input.startDate);
+  if (input.endDate !== undefined) alloc.endDate = new Date(input.endDate);
+  if (input.alertThresholds !== undefined) alloc.alertThresholds = input.alertThresholds;
+  if (input.status !== undefined) alloc.status = input.status;
+  if (input.notes !== undefined) alloc.notes = input.notes?.trim() ?? null;
+
+  await alloc.save();
+  await checkAllocationThresholds(alloc._id, actor.id);
+  audit('finance.allocation_updated', { actorId: actor.id, allocationId: id });
+
+  const refreshed = await BudgetAllocation.findById(alloc._id).lean();
+  return toAllocationView(refreshed!);
+}
+
+export async function deleteAllocation(actor: Principal, id: string): Promise<void> {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Allocation introuvable');
+
+  const alloc = await BudgetAllocation.findOne({
+    $and: [{ _id: id }, { companyId: actor.id }],
+  });
+  if (!alloc) throw new HttpError(404, 'Allocation introuvable');
+
+  // Check if any transactions are tied to this allocation
+  const transactionsCount = await Transaction.countDocuments({ allocationId: alloc._id });
+  if (transactionsCount > 0) {
+    throw new HttpError(400, 'Impossible de supprimer une allocation contenant des transactions', 'ALLOCATION_HAS_TRANSACTIONS');
+  }
+
+  await BudgetAllocation.deleteOne({ _id: alloc._id });
+  audit('finance.allocation_deleted', { actorId: actor.id, allocationId: id });
+}
+
+/* =========================================================================
+   3. TRANSACTIONS & RECEIPTS
+   ========================================================================= */
+
+export async function listTransactions(
+  actor: Principal,
+  query?: {
+    allocationId?: string;
+    campaignId?: string;
+    category?: string;
+    type?: string;
+    region?: string;
+    teamName?: string;
+    startDate?: string;
+    endDate?: string;
+    limit?: number;
+  },
+): Promise<TransactionView[]> {
+  const filter: Record<string, unknown>[] = [{ companyId: actor.id }];
+
+  if (query?.allocationId && Types.ObjectId.isValid(query.allocationId)) {
+    filter.push({ allocationId: new Types.ObjectId(query.allocationId) });
+  }
+  if (query?.campaignId && Types.ObjectId.isValid(query.campaignId)) {
+    filter.push({ campaignId: new Types.ObjectId(query.campaignId) });
+  }
+  if (query?.category) filter.push({ category: query.category.toLowerCase().trim() });
+  if (query?.type) filter.push({ type: query.type });
+  if (query?.region) filter.push({ region: query.region });
+  if (query?.teamName) filter.push({ teamName: query.teamName });
+  if (query?.startDate) filter.push({ date: { $gte: new Date(query.startDate) } });
+  if (query?.endDate) filter.push({ date: { $lte: new Date(query.endDate) } });
+
+  const limit = Math.min(Math.max(query?.limit || 100, 1), 500);
+  const rows = await Transaction.find({ $and: filter })
+    .sort({ date: -1, createdAt: -1 })
+    .limit(limit)
+    .populate<{ allocationId: BudgetAllocationDoc | null }>('allocationId', 'name')
+    .lean();
+
+  return rows.map((r) =>
+    toTransactionView(
+      r,
+      r.allocationId && typeof r.allocationId === 'object' ? (r.allocationId as BudgetAllocationDoc).name : undefined,
+    ),
+  );
+}
+
+export async function getTransaction(actor: Principal, id: string): Promise<TransactionView> {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Transaction introuvable');
+
+  const row = await Transaction.findOne({
+    $and: [{ _id: id }, { companyId: actor.id }],
+  })
+    .populate<{ allocationId: BudgetAllocationDoc | null }>('allocationId', 'name')
+    .lean();
+  if (!row) throw new HttpError(404, 'Transaction introuvable');
+
+  return toTransactionView(
+    row,
+    row.allocationId && typeof row.allocationId === 'object' ? (row.allocationId as BudgetAllocationDoc).name : undefined,
+  );
+}
+
+export async function createTransaction(
+  actor: Principal,
+  input: {
+    allocationId?: string;
+    campaignId?: string;
+    type: 'expense' | 'income' | 'transfer';
+    amount: number;
+    category: string;
+    label: string;
+    description?: string;
+    date: string;
+    region?: string;
+    teamName?: string;
+    reference?: string;
+    paymentMethod?: 'virement' | 'cheque' | 'especes' | 'carte';
+    status?: 'pending' | 'validated' | 'rejected';
+  },
+): Promise<TransactionView> {
+  let allocationDoc: BudgetAllocationDoc | null = null;
+  if (input.allocationId) {
+    if (!Types.ObjectId.isValid(input.allocationId)) throw new HttpError(400, 'ID allocation invalide');
+    allocationDoc = await BudgetAllocation.findOne({
+      $and: [{ _id: input.allocationId }, { companyId: actor.id }],
+    });
+    if (!allocationDoc) throw new HttpError(404, 'Allocation budgétaire introuvable');
+  }
+
+  const categoryCode = input.category.toLowerCase().trim();
+  const categoryDoc = await ExpenseCategory.findOne({
+    $and: [
+      { code: categoryCode },
+      { $or: [{ isDefault: true }, { companyId: actor.id }] },
+    ],
+  });
+
+  const transaction = await Transaction.create({
+    companyId: actor.id,
+    allocationId: allocationDoc ? allocationDoc._id : null,
+    campaignId: input.campaignId ? new Types.ObjectId(input.campaignId) : null,
+    type: input.type,
+    amount: normalizeTnd(input.amount),
+    currency: 'TND',
+    category: categoryCode,
+    categoryId: categoryDoc ? categoryDoc._id : null,
+    label: input.label.trim(),
+    description: input.description?.trim() || null,
+    date: new Date(input.date),
+    region: input.region?.trim() || (allocationDoc?.region ?? null),
+    teamName: input.teamName?.trim() || (allocationDoc?.teamName ?? null),
+    reference: input.reference?.trim() || null,
+    paymentMethod: input.paymentMethod || null,
+    status: input.status || 'validated',
+    createdBy: actor.id,
+  });
+
+  // If tied to an allocation, recalculate spent amount and trigger threshold alerts
+  if (allocationDoc) {
+    await checkAllocationThresholds(allocationDoc._id, actor.id);
+  }
+
+  audit('finance.transaction_created', {
+    actorId: actor.id,
+    transactionId: String(transaction._id),
+    type: input.type,
+    amount: input.amount,
+  });
+
+  return toTransactionView(transaction, allocationDoc?.name, categoryDoc?.name);
+}
+
+export async function updateTransaction(
+  actor: Principal,
+  id: string,
+  input: {
+    amount?: number;
+    category?: string;
+    label?: string;
+    description?: string | null;
+    date?: string;
+    region?: string | null;
+    teamName?: string | null;
+    reference?: string | null;
+    paymentMethod?: 'virement' | 'cheque' | 'especes' | 'carte' | null;
+    status?: 'pending' | 'validated' | 'rejected';
+  },
+): Promise<TransactionView> {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Transaction introuvable');
+
+  const trx = await Transaction.findOne({
+    $and: [{ _id: id }, { companyId: actor.id }],
+  });
+  if (!trx) throw new HttpError(404, 'Transaction introuvable');
+
+  if (input.amount !== undefined) trx.amount = normalizeTnd(input.amount);
+  if (input.category !== undefined) trx.category = input.category.toLowerCase().trim();
+  if (input.label !== undefined) trx.label = input.label.trim();
+  if (input.description !== undefined) trx.description = input.description?.trim() ?? null;
+  if (input.date !== undefined) trx.date = new Date(input.date);
+  if (input.region !== undefined) trx.region = input.region?.trim() ?? null;
+  if (input.teamName !== undefined) trx.teamName = input.teamName?.trim() ?? null;
+  if (input.reference !== undefined) trx.reference = input.reference?.trim() ?? null;
+  if (input.paymentMethod !== undefined) trx.paymentMethod = input.paymentMethod ?? null;
+  if (input.status !== undefined) trx.status = input.status;
+
+  await trx.save();
+
+  if (trx.allocationId) {
+    await checkAllocationThresholds(trx.allocationId, actor.id);
+  }
+
+  audit('finance.transaction_updated', { actorId: actor.id, transactionId: id });
+  return toTransactionView(trx);
+}
+
+export async function deleteTransaction(actor: Principal, id: string): Promise<void> {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Transaction introuvable');
+
+  const trx = await Transaction.findOne({
+    $and: [{ _id: id }, { companyId: actor.id }],
+  });
+  if (!trx) throw new HttpError(404, 'Transaction introuvable');
+
+  if (trx.receipt?.fileId) {
+    await removeReceipts([trx.receipt.fileId]);
+  }
+
+  const allocId = trx.allocationId;
+  await Transaction.deleteOne({ _id: trx._id });
+
+  if (allocId) {
+    await checkAllocationThresholds(allocId, actor.id);
+  }
+
+  audit('finance.transaction_deleted', { actorId: actor.id, transactionId: id });
+}
+
+export async function attachTransactionReceipt(actor: Principal, id: string, file: File): Promise<TransactionView> {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Transaction introuvable');
+
+  const trx = await Transaction.findOne({
+    $and: [{ _id: id }, { companyId: actor.id }],
+  });
+  if (!trx) throw new HttpError(404, 'Transaction introuvable');
+
+  if (file.size > RECEIPT_MAX_BYTES) {
+    throw new HttpError(413, 'Le fichier justificatif dépasse la taille maximale autorisée (5 Mo)', 'RECEIPT_TOO_LARGE');
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const type = sniffType(bytes);
+  if (!type) {
+    throw new HttpError(415, 'Le justificatif doit être une image (JPEG, PNG, WebP) ou un document PDF', 'RECEIPT_TYPE');
+  }
+
+  const name = cleanName(file.name);
+  const fileId = await saveReceipt(bytes, name, type);
+
+  // If previous receipt existed, cleanup
+  if (trx.receipt?.fileId) {
+    await removeReceipts([trx.receipt.fileId]);
+  }
+
+  trx.receipt = {
+    fileId,
+    name,
+    type,
+    size: bytes.byteLength,
+  };
+  await trx.save();
+
+  audit('finance.receipt_attached', { actorId: actor.id, transactionId: id, type, size: bytes.byteLength });
+  return toTransactionView(trx);
+}
+
+export async function getTransactionReceipt(actor: Principal, id: string) {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Transaction introuvable');
+
+  const trx = await Transaction.findOne({
+    $and: [{ _id: id }, { companyId: actor.id }],
+  });
+  if (!trx?.receipt?.fileId) throw new HttpError(404, 'Justificatif introuvable');
+
+  return {
+    ...trx.receipt,
+    stream: openReceipt(trx.receipt.fileId),
+  };
+}
+
+/* =========================================================================
+   4. FINANCIAL SUMMARY & DASHBOARD
+   ========================================================================= */
+
+export async function getFinanceSummary(actor: Principal): Promise<FinanceSummaryView> {
+  await ensureDefaultCategories();
+
+  const [allocations, transactions, categories] = await Promise.all([
+    BudgetAllocation.find({ companyId: actor.id }).lean(),
+    Transaction.find({ companyId: actor.id }).sort({ date: -1 }).lean(),
+    ExpenseCategory.find({
+      $or: [{ isDefault: true }, { companyId: actor.id }],
+    }).lean(),
+  ]);
+
+  const categoryNameMap = new Map<string, string>(categories.map((c) => [c.code, c.name]));
+
+  // Aggregated amounts
+  const totalAllocated = sumTnd(allocations.map((a) => a.allocatedAmount));
+  const expenseTrx = transactions.filter((t) => t.type === 'expense' && t.status !== 'rejected');
+  const incomeTrx = transactions.filter((t) => t.type === 'income' && t.status !== 'rejected');
+
+  const totalExpenses = sumTnd(expenseTrx.map((t) => t.amount));
+  const totalIncome = sumTnd(incomeTrx.map((t) => t.amount));
+  const remainingBalance = sumTnd([totalAllocated + totalIncome, -totalExpenses]);
+  const globalConsumptionPercent = percentOf(totalExpenses, totalAllocated);
+
+  // Region breakdown
+  const regionMap = new Map<string, { allocated: number; spent: number; count: number }>();
+  for (const a of allocations) {
+    const reg = a.region || 'Non attribué';
+    const current = regionMap.get(reg) || { allocated: 0, spent: 0, count: 0 };
+    current.allocated = sumTnd([current.allocated, a.allocatedAmount]);
+    current.spent = sumTnd([current.spent, a.spentAmount]);
+    current.count += 1;
+    regionMap.set(reg, current);
+  }
+
+  const regions: RegionalBudgetSummary[] = Array.from(regionMap.entries()).map(([region, data]) => ({
+    region,
+    allocated: data.allocated,
+    spent: data.spent,
+    remaining: sumTnd([data.allocated, -data.spent]),
+    percent: percentOf(data.spent, data.allocated),
+    allocationsCount: data.count,
+  }));
+
+  // Team breakdown
+  const teamMap = new Map<string, { allocated: number; spent: number; count: number }>();
+  for (const a of allocations) {
+    if (a.teamName || a.type === 'team') {
+      const team = a.teamName || 'Équipe Générale';
+      const current = teamMap.get(team) || { allocated: 0, spent: 0, count: 0 };
+      current.allocated = sumTnd([current.allocated, a.allocatedAmount]);
+      current.spent = sumTnd([current.spent, a.spentAmount]);
+      current.count += 1;
+      teamMap.set(team, current);
+    }
+  }
+
+  const teams: TeamBudgetSummary[] = Array.from(teamMap.entries()).map(([teamName, data]) => ({
+    teamName,
+    allocated: data.allocated,
+    spent: data.spent,
+    remaining: sumTnd([data.allocated, -data.spent]),
+    percent: percentOf(data.spent, data.allocated),
+    allocationsCount: data.count,
+  }));
+
+  // Category expense breakdown
+  const catExpenseMap = new Map<string, number>();
+  for (const t of expenseTrx) {
+    const current = catExpenseMap.get(t.category) || 0;
+    catExpenseMap.set(t.category, sumTnd([current, t.amount]));
+  }
+
+  const catSummaries: CategoryExpenseSummary[] = Array.from(catExpenseMap.entries()).map(([code, spent]) => ({
+    category: code,
+    categoryName: categoryNameMap.get(code) || code,
+    totalSpent: spent,
+    percentageOfTotal: totalExpenses > 0 ? Math.round((spent / totalExpenses) * 1000) / 10 : 0,
+  }));
+
+  // Count active alerts
+  const alertCount = allocations.filter(
+    (a) => a.alertsTriggered?.at80 || a.alertsTriggered?.at90 || a.alertsTriggered?.at100,
+  ).length;
+
+  return {
+    totalAllocated,
+    totalExpenses,
+    totalIncome,
+    remainingBalance,
+    globalConsumptionPercent,
+    alertCount,
+    regions,
+    teams,
+    categories: catSummaries,
+    recentTransactions: transactions.slice(0, 10).map((t) => toTransactionView(t, undefined, categoryNameMap.get(t.category))),
+  };
+}
