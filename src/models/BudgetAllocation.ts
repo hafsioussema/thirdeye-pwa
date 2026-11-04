@@ -29,7 +29,12 @@ export interface BudgetAllocationDoc {
   endDate: Date;
   /** Seuils d'alerte configurés en % (défaut [80, 90, 100]) */
   alertThresholds: number[];
-  /** État des alertes déclenchées */
+  /**
+   * Seuils (de `alertThresholds`) actuellement franchis et déjà notifiés. Un seuil sort de la liste quand la
+   * consommation repasse en dessous, pour être notifié de nouveau s'il est refranchi.
+   */
+  triggeredThresholds: number[];
+  /** État des alertes déclenchées (80/90/100), tenu à jour pour compatibilité ; voir `triggeredThresholds`. */
   alertsTriggered: {
     at80: boolean;
     at90: boolean;
@@ -58,6 +63,7 @@ const schema = new Schema<BudgetAllocationDoc>(
     startDate: { type: Date, required: true },
     endDate: { type: Date, required: true },
     alertThresholds: { type: [Number], default: [80, 90, 100] },
+    triggeredThresholds: { type: [Number], default: [] },
     alertsTriggered: {
       type: new Schema(
         {

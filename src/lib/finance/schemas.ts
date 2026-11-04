@@ -103,6 +103,7 @@ export const allocationResponse = z.object({
   startDate: z.string(),
   endDate: z.string(),
   alertThresholds: z.array(z.number()),
+  triggeredThresholds: z.array(z.number()),
   alertsTriggered: z.object({
     at80: z.boolean(),
     at90: z.boolean(),

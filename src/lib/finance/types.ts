@@ -31,6 +31,8 @@ export interface BudgetAllocationView {
   startDate: string;
   endDate: string;
   alertThresholds: number[];
+  /** Thresholds currently crossed and already notified. */
+  triggeredThresholds: number[];
   alertsTriggered: {
     at80: boolean;
     at90: boolean;

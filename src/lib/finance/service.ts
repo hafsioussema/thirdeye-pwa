@@ -5,7 +5,7 @@ import { audit } from '@/lib/auth/audit';
 import { ExpenseCategory, DEFAULT_EXPENSE_CATEGORIES, type ExpenseCategoryDoc } from '@/models/ExpenseCategory';
 import { BudgetAllocation, type BudgetAllocationDoc } from '@/models/BudgetAllocation';
 import { Transaction, type TransactionDoc } from '@/models/Transaction';
-import { checkAllocationThresholds } from './alerts';
+import { checkAllocationThresholds, normalizeThresholds } from './alerts';
 import {
   sumTnd,
   percentOf,
@@ -56,7 +56,8 @@ export function toAllocationView(doc: BudgetAllocationDoc): BudgetAllocationView
     consumptionPercent: percent,
     startDate: doc.startDate.toISOString(),
     endDate: doc.endDate.toISOString(),
-    alertThresholds: doc.alertThresholds ?? [80, 90, 100],
+    alertThresholds: normalizeThresholds(doc.alertThresholds),
+    triggeredThresholds: doc.triggeredThresholds ?? [],
     alertsTriggered: {
       at80: doc.alertsTriggered?.at80 ?? false,
       at90: doc.alertsTriggered?.at90 ?? false,
@@ -268,7 +269,8 @@ export async function createAllocation(
     spentAmount: 0,
     startDate: new Date(input.startDate),
     endDate: new Date(input.endDate),
-    alertThresholds: input.alertThresholds ?? [80, 90, 100],
+    alertThresholds: normalizeThresholds(input.alertThresholds),
+    triggeredThresholds: [],
     alertsTriggered: { at80: false, at90: false, at100: false, lastAlertAt: null },
     status: 'active',
     notes: input.notes?.trim() || null,
@@ -307,7 +309,7 @@ export async function updateAllocation(
   if (input.teamName !== undefined) alloc.teamName = input.teamName?.trim() ?? null;
   if (input.startDate !== undefined) alloc.startDate = new Date(input.startDate);
   if (input.endDate !== undefined) alloc.endDate = new Date(input.endDate);
-  if (input.alertThresholds !== undefined) alloc.alertThresholds = input.alertThresholds;
+  if (input.alertThresholds !== undefined) alloc.alertThresholds = normalizeThresholds(input.alertThresholds);
   if (input.status !== undefined) alloc.status = input.status;
   if (input.notes !== undefined) alloc.notes = input.notes?.trim() ?? null;
 
@@ -340,6 +342,13 @@ export async function deleteAllocation(actor: Principal, id: string): Promise<vo
 /* =========================================================================
    3. TRANSACTIONS & RECEIPTS
    ========================================================================= */
+
+/** A closed envelope is frozen: no transaction can be added to it, changed or removed. */
+async function assertAllocationOpen(allocationId: Types.ObjectId | null | undefined, companyId: string): Promise<void> {
+  if (!allocationId) return;
+  const closed = await BudgetAllocation.exists({ _id: allocationId, companyId, status: 'closed' });
+  if (closed) throw new HttpError(409, 'Cette allocation budgétaire est clôturée', 'ALLOCATION_CLOSED');
+}
 
 export async function listTransactions(
   actor: Principal,
@@ -426,6 +435,9 @@ export async function createTransaction(
       $and: [{ _id: input.allocationId }, { companyId: actor.id }],
     });
     if (!allocationDoc) throw new HttpError(404, 'Allocation budgétaire introuvable');
+    if (allocationDoc.status === 'closed') {
+      throw new HttpError(409, 'Cette allocation budgétaire est clôturée', 'ALLOCATION_CLOSED');
+    }
   }
 
   const categoryCode = input.category.toLowerCase().trim();
@@ -493,6 +505,7 @@ export async function updateTransaction(
     $and: [{ _id: id }, { companyId: actor.id }],
   });
   if (!trx) throw new HttpError(404, 'Transaction introuvable');
+  await assertAllocationOpen(trx.allocationId, actor.id);
 
   if (input.amount !== undefined) trx.amount = normalizeTnd(input.amount);
   if (input.category !== undefined) trx.category = input.category.toLowerCase().trim();
@@ -522,6 +535,7 @@ export async function deleteTransaction(actor: Principal, id: string): Promise<v
     $and: [{ _id: id }, { companyId: actor.id }],
   });
   if (!trx) throw new HttpError(404, 'Transaction introuvable');
+  await assertAllocationOpen(trx.allocationId, actor.id);
 
   if (trx.receipt?.fileId) {
     await removeReceipts([trx.receipt.fileId]);
@@ -608,8 +622,9 @@ export async function getFinanceSummary(actor: Principal): Promise<FinanceSummar
 
   // Aggregated amounts
   const totalAllocated = sumTnd(allocations.map((a) => a.allocatedAmount));
-  const expenseTrx = transactions.filter((t) => t.type === 'expense' && t.status !== 'rejected');
-  const incomeTrx = transactions.filter((t) => t.type === 'income' && t.status !== 'rejected');
+  // Same rule as the allocation alerts: only validated entries count.
+  const expenseTrx = transactions.filter((t) => t.type === 'expense' && t.status === 'validated');
+  const incomeTrx = transactions.filter((t) => t.type === 'income' && t.status === 'validated');
 
   const totalExpenses = sumTnd(expenseTrx.map((t) => t.amount));
   const totalIncome = sumTnd(incomeTrx.map((t) => t.amount));
@@ -674,7 +689,9 @@ export async function getFinanceSummary(actor: Principal): Promise<FinanceSummar
 
   // Count active alerts
   const alertCount = allocations.filter(
-    (a) => a.alertsTriggered?.at80 || a.alertsTriggered?.at90 || a.alertsTriggered?.at100,
+    (a) =>
+      (a.triggeredThresholds?.length ?? 0) > 0 ||
+      a.alertsTriggered?.at80 || a.alertsTriggered?.at90 || a.alertsTriggered?.at100,
   ).length;
 
   return {

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { sumTnd, percentOf, normalizeTnd } from './types';
 import { buildFinancialReportPdf } from './report-pdf';
+import { evaluateThresholds, nextStatus, normalizeThresholds } from './alerts';
 import { DEFAULT_EXPENSE_CATEGORIES } from '@/models/ExpenseCategory';
 
 describe('Finance Module Core Logic', () => {
@@ -128,5 +129,52 @@ describe('Finance Module Core Logic', () => {
     // Verify PDF header magic bytes %PDF-
     const header = String.fromCharCode(...pdfBytes.slice(0, 5));
     expect(header).toBe('%PDF-');
+  });
+});
+
+describe('Budget threshold alerts', () => {
+  const T = [80, 90, 100];
+
+  it('normalizes thresholds: sorted, unique, defaults to 80/90/100', () => {
+    expect(normalizeThresholds(undefined)).toEqual([80, 90, 100]);
+    expect(normalizeThresholds([])).toEqual([80, 90, 100]);
+    expect(normalizeThresholds([95, 50, 50, 75])).toEqual([50, 75, 95]);
+  });
+
+  it('uses custom thresholds instead of fixed 80/90/100', () => {
+    const r = evaluateThresholds({ spent: 55, allocated: 100, thresholds: [50, 75], previouslyTriggered: [] });
+    expect(r.reached).toEqual([50]);
+    expect(r.notify).toBe(50);
+  });
+
+  it('notifies the highest newly crossed threshold only once', () => {
+    const first = evaluateThresholds({ spent: 105, allocated: 100, thresholds: T, previouslyTriggered: [] });
+    expect(first.notify).toBe(100);
+    expect(first.reached).toEqual([80, 90, 100]);
+    const again = evaluateThresholds({ spent: 110, allocated: 100, thresholds: T, previouslyTriggered: first.reached });
+    expect(again.notify).toBeNull();
+  });
+
+  it('re-arms a threshold when consumption drops back below it', () => {
+    // 85% then the envelope is raised: back to 42.5%, 80% is re-armed...
+    const lowered = evaluateThresholds({ spent: 85, allocated: 200, thresholds: T, previouslyTriggered: [80] });
+    expect(lowered.reached).toEqual([]);
+    expect(lowered.notify).toBeNull();
+    // ...and notifies again when crossed later
+    const back = evaluateThresholds({ spent: 170, allocated: 200, thresholds: T, previouslyTriggered: lowered.reached });
+    expect(back.notify).toBe(80);
+  });
+
+  it('treats spending on a 0 TND envelope as fully consumed', () => {
+    const r = evaluateThresholds({ spent: 10, allocated: 0, thresholds: T, previouslyTriggered: [] });
+    expect(r.percent).toBe(Infinity);
+    expect(r.notify).toBe(100);
+    expect(evaluateThresholds({ spent: 0, allocated: 0, thresholds: T, previouslyTriggered: [] }).notify).toBeNull();
+  });
+
+  it('keeps closed allocations closed, otherwise follows consumption', () => {
+    expect(nextStatus('closed', 150)).toBe('closed');
+    expect(nextStatus('active', 100)).toBe('exceeded');
+    expect(nextStatus('exceeded', 60)).toBe('active');
   });
 });
