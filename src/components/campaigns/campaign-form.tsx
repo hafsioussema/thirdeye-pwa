@@ -26,6 +26,7 @@ import {
   sumTnd,
 } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
+import { cn } from "@/lib/utils";
 import { formatTnd, parseTnd } from "./format";
 import { IdeasPanel } from "./ideas-panel";
 import { View3dButton } from "./view-3d-button";
@@ -79,6 +80,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
   const nextKey = React.useRef(1);
   const edit = Boolean(campaign);
   const needs = campaign?.needs;
+  const isLaunched = Boolean(campaign?.launchedAt);
 
   const [name, setName] = React.useState(campaign?.name ?? "");
   const [objective, setObjective] = React.useState<CampaignObjective | "">(campaign?.objective ?? "");
@@ -182,6 +184,8 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
     setErrors([
       r.network ? t("errors.network")
         : code === "BUDGET_BELOW_SPENT" ? t("errors.budgetBelowSpent")
+        : code === "CAMPAIGN_TYPE_LOCKED" ? t("errors.typeLocked")
+        : code === "CAMPAIGN_DATES_LOCKED" ? t("errors.datesLocked")
           : r.status === 409 ? t("errors.locked")
             : r.status === 400 ? t("errors.invalid") : t("errors.generic"),
     ]);
@@ -200,6 +204,11 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
 
         <Section id="s-info" step={1} title={t("form.sectionInfo")}>
           <div className="grid items-start gap-4 sm:grid-cols-2">
+            {isLaunched && (
+              <p className="rounded-md border border-input bg-muted/60 px-3 py-2 text-sm text-muted-foreground sm:col-span-2">
+                {t("form.launchedLockedHint")}
+              </p>
+            )}
             <Field id="c-name" name="name" required maxLength={80} autoComplete="off" label={t("form.name")} value={name} onChange={(e) => setName(e.target.value)} />
             <Field id="c-client" name="client" required maxLength={80} autoComplete="organization" label={t("form.client")} hint={t("form.clientHint")} defaultValue={campaign?.client ?? defaultClient} />
             <div className="grid gap-1.5">
@@ -213,13 +222,13 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="c-type">{t("form.type")}</Label>
-              <select id="c-type" name="type" value={type} onChange={(e) => changeType(e.target.value as CampaignType)} aria-describedby="c-type-hint" className={select}>
+              <select id="c-type" name="type" value={type} disabled={isLaunched} onChange={(e) => changeType(e.target.value as CampaignType)} aria-describedby="c-type-hint" className={cn(select, isLaunched && "cursor-not-allowed opacity-60")}>
                 {CAMPAIGN_TYPES.map((ty) => <option key={ty} value={ty}>{t(`types.${ty}`)}</option>)}
               </select>
               <p id="c-type-hint" className="text-sm text-muted-foreground">{t("form.typeHint")}</p>
             </div>
-            <Field id="c-from" name="startsAt" type="date" required label={t("form.startsAt")} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} min={edit ? undefined : today} />
-            <Field id="c-to" name="endsAt" type="date" required label={t("form.endsAt")} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} min={startsAt || today} />
+            <Field id="c-from" name="startsAt" type="date" required label={t("form.startsAt")} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} min={edit ? undefined : today} disabled={isLaunched} />
+            <Field id="c-to" name="endsAt" type="date" required label={t("form.endsAt")} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} min={startsAt || today} disabled={isLaunched} />
           </div>
         </Section>
 

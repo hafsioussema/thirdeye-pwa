@@ -123,7 +123,8 @@
       "summaryShare": "Part du budget utilisée",
       "summaryShareValue": "{percent} % du budget",
       "objectiveHint": "Le résultat que vous voulez obtenir.",
-      "typeHint": "Ce que font les promoteurs sur place."
+      "typeHint": "Ce que font les promoteurs sur place.",
+      "launchedLockedHint": "Campagne lancée : le type de mission et les dates sont verrouillés pour préserver les réservations."
     },
     "categories": {
       "espaces": "Espaces",
@@ -366,6 +367,8 @@
     "errors": {
       "summary": "Corrigez ces points :",
       "budgetBelowSpent": "Le budget ne peut pas être inférieur aux dépenses déjà enregistrées.",
+      "typeLocked": "Le type d'une campagne lancée ne peut plus être modifié.",
+      "datesLocked": "Les dates d'une campagne lancée ne peuvent plus être modifiées.",
       "label": "Indiquez un libellé.",
       "amount": "Indiquez un montant supérieur à 0, avec au plus 3 décimales.",
       "spentOn": "Indiquez une date d'aujourd'hui ou passée.",

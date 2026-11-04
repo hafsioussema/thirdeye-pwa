@@ -126,6 +126,18 @@ export async function createCampaign(company: Principal, b: CreateCampaignBody):
  */
 export async function updateCampaign(company: Principal, id: string, b: UpdateCampaignBody): Promise<CampaignView> {
   const current = await findOwn(company, id);
+
+  if (current.launchedAt) {
+    if (b.type && b.type !== current.type) {
+      throw new HttpError(409, 'Mission type cannot be changed once the campaign is launched', 'CAMPAIGN_TYPE_LOCKED');
+    }
+    if (b.startsAt && toDay(b.startsAt).getTime() !== current.startsAt.getTime()) {
+      throw new HttpError(409, 'Dates cannot be changed once the campaign is launched', 'CAMPAIGN_DATES_LOCKED');
+    }
+    if (b.endsAt && toDay(b.endsAt).getTime() !== current.endsAt.getTime()) {
+      throw new HttpError(409, 'Dates cannot be changed once the campaign is launched', 'CAMPAIGN_DATES_LOCKED');
+    }
+  }
   const startsAt = b.startsAt ? toDay(b.startsAt) : current.startsAt;
   const endsAt = b.endsAt ? toDay(b.endsAt) : current.endsAt;
   if (b.startsAt && startsAt.getTime() !== current.startsAt.getTime() && startsAt < today()) {
