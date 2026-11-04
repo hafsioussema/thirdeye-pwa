@@ -6,12 +6,13 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
-import { Logo } from "@/components/brand/logo";
+import { EyeMark, Logo } from "@/components/brand/logo";
 import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
 import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
+import { WalletHeaderButton } from "@/components/app/wallet-header-button";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
 import { clearOfflineData, saveOfflinePages } from "@/lib/offline/cache";
@@ -23,7 +24,7 @@ import { cn } from "@/lib/utils";
  * Icons come in as components through `icons` so the shell stays a plain client component.
  * `currentPath` stands in for the URL on a page shown in place of another (the offline logistics page).
  */
-export function AppShell({ items, user, currentPath, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string }; currentPath?: string; children: React.ReactNode }) {
+export function AppShell({ items, user, currentPath, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string; walletAddress?: string | null }; currentPath?: string; children: React.ReactNode }) {
   const t = useTranslations("App");
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
@@ -122,6 +123,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
           <Link href="/app" className="lg:hidden" aria-label="ThirdEye"><Logo markOnly /></Link>
           <div className="ms-auto flex items-center gap-1 py-2">
             <Button variant="ghost" size="icon" aria-label={t("search")}><Search /></Button>
+            <WalletHeaderButton initialWallet={user.walletAddress} />
             <div className="relative">
               <Button
                 variant="ghost"

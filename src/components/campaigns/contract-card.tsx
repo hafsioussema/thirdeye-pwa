@@ -63,6 +63,51 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
   const canSign = (c.status === "to_sign" || c.status === "hypermarket_signed") && !readOnly;
   const tx = c.hypermarketSignTx ?? c.brandSignTx ?? c.registerTx;
 
+  async function linkWalletAndSign() {
+    setError(null);
+    setBusy(true);
+    try {
+      const provider = (globalThis as { ethereum?: EIP1193Provider }).ethereum;
+      if (!provider) {
+        setError(t("noWallet"));
+        return;
+      }
+      const client = createWalletClient({ chain: CONTRACT_CHAIN, transport: custom(provider) });
+      const [account] = await client.requestAddresses();
+      if (!account) {
+        setError(t("rejected"));
+        return;
+      }
+      const challengeRes = await api<{ challengeMessage?: string }>("/api/users/me/wallet");
+      if (!challengeRes.ok || !challengeRes.data?.challengeMessage) {
+        setError(t("errors.linkFailed"));
+        return;
+      }
+      const message = `${challengeRes.data.challengeMessage}\nWallet: ${account.toLowerCase()}`;
+      const signature = await client.signMessage({ account, message });
+      const linkRes = await api("/api/users/me/wallet", { method: "POST", body: { wallet: account, signature, message } });
+      if (!linkRes.ok) {
+        setError(t("errors.linkFailed"));
+        return;
+      }
+      // Successfully linked with proof of possession: now sign the contract
+      const signed = await signInWallet(c);
+      if (typeof signed === "string") {
+        setError(t(signed));
+        return;
+      }
+      const r = await api(`${base}/sign`, { method: "POST", body: signed });
+      if (!r.ok) {
+        setError(tc("errors.generic"));
+      }
+    } catch {
+      setError(t("errors.linkFailed"));
+    } finally {
+      setBusy(false);
+      startTransition(() => router.refresh());
+    }
+  }
+
   async function sign() {
     setError(null);
     const signed = await signInWallet(c);
@@ -77,9 +122,20 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
     setBusy(false);
     if (!r.ok) {
       const code = (r.data as { code?: string } | null)?.code;
+      if (code === "WALLET_NOT_LINKED") {
+        setError(
+          <div className="grid gap-2">
+            <p>{t("errors.walletNotLinked")}</p>
+            <Button size="sm" variant="outline" className="w-fit" onClick={linkWalletAndSign} disabled={busy}>
+              {t("linkWallet")}
+            </Button>
+          </div>
+        );
+        return;
+      }
       const byCode: Record<string, string> = {
         CONTRACT_NOT_READY: t("errors.notReady"), CONTRACT_CANCELLED: t("errors.cancelled"), CONTRACT_EXPIRED: t("errors.expired"), ALREADY_SIGNED: t("errors.already"),
-        WALLET_MISMATCH: t("errors.mismatch"), HYPERMARKET_NO_WALLET: t("errors.hypermarketWallet"), CHAIN_FAILED: t("errors.chain"), CONTRACTS_DISABLED: t("disabled"), CONTRACTS_MISCONFIGURED: t("errors.misconfigured"),
+        WALLET_NOT_LINKED: t("errors.walletNotLinked"), WALLET_MISMATCH: t("errors.mismatch"), HYPERMARKET_NO_WALLET: t("errors.hypermarketWallet"), CHAIN_FAILED: t("errors.chain"), CONTRACTS_DISABLED: t("disabled"), CONTRACTS_MISCONFIGURED: t("errors.misconfigured"),
       };
       setError(r.network ? tc("errors.network") : r.status === 429 ? t("errors.rate") : (code && byCode[code]) || (r.status === 400 ? t("errors.signature") : tc("errors.generic")));
     }

@@ -475,13 +475,15 @@
         "notReady": "L'hypermarché n'a pas encore accepté.",
         "cancelled": "Ce contrat a été annulé.",
         "already": "Vous avez déjà signé ce contrat.",
-        "mismatch": "Ce contrat est lié à un autre portefeuille. Utilisez le même compte MetaMask.",
+        "mismatch": "Le portefeuille MetaMask connecté ne correspond pas à celui lié à votre compte marque.",
         "hypermarketWallet": "L'hypermarché n'a pas encore de portefeuille pour signer.",
         "signature": "La signature ne correspond pas à ce contrat. Réessayez.",
         "chain": "L'enregistrement sur la blockchain a échoué. Réessayez dans un instant.",
         "rate": "Trop de demandes. Patientez une minute puis réessayez.",
         "misconfigured": "La configuration blockchain du serveur est incorrecte. Vérifiez les clés du fichier .env.",
-        "expired": "Ce contrat a expiré car il n'a pas été signé dans le délai imparti."
+        "expired": "Ce contrat a expiré car il n'a pas été signé dans le délai imparti.",
+        "walletNotLinked": "Votre portefeuille MetaMask n'est pas encore lié à votre compte marque. Liez-le avec preuve de possession pour signer.",
+        "linkFailed": "La liaison du portefeuille avec preuve de possession a échoué."
       },
       "verify": {
         "button": "Vérifier l'authenticité",
@@ -499,7 +501,9 @@
         "rate": "Trop de vérifications. Patientez une minute puis réessayez.",
         "chain": "La blockchain n'a pas pu être consultée. Réessayez dans un instant."
       },
-      "expiredNote": "Ce contrat a expiré sans être signé dans le délai imparti (7 jours). La dépense correspondante a été annulée."
+      "expiredNote": "Ce contrat a expiré sans être signé dans le délai imparti (7 jours). La dépense correspondante a été annulée.",
+      "linkWallet": "Lier mon portefeuille",
+      "walletLinked": "Portefeuille lié avec succès."
     },
     "contracts": {
       "title": "Contrats",
@@ -1757,6 +1761,21 @@
         "reliability": "Fiabilité",
         "ratingCount": "Évaluations reçues"
       }
+    },
+    "wallet": {
+      "connect": "Connecter le portefeuille",
+      "connecting": "Connexion en cours…",
+      "connected": "Portefeuille connecté",
+      "disconnect": "Déconnecter le portefeuille",
+      "disconnecting": "Déconnexion en cours…",
+      "title": "Portefeuille Ethereum",
+      "statusVerified": "Lié avec preuve de possession",
+      "network": "Réseau Ethereum Sepolia",
+      "explorer": "Voir sur Etherscan Sepolia",
+      "noExtension": "Installez l'extension MetaMask pour connecter votre portefeuille.",
+      "rejected": "Connexion ou signature annulée dans MetaMask.",
+      "wrongNetwork": "Passez MetaMask sur le réseau Sepolia, puis réessayez.",
+      "linkFailed": "La liaison du portefeuille a échoué. Réessayez."
     }
   },
   "recruitment": {

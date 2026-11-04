@@ -277,7 +277,14 @@ export async function signContract(company: Principal, id: string, contractId: s
   if (status === 'pending' || !row.documentHash) throw new HttpError(409, 'The hypermarket has not accepted yet', 'CONTRACT_NOT_READY');
   if (row.brandSignedAt) throw new HttpError(409, 'The brand has already signed', 'ALREADY_SIGNED');
 
+  const brandUser = await User.findById(company.id, { walletAddress: 1 }).lean();
+  if (!brandUser?.walletAddress) {
+    throw new HttpError(409, 'Brand account has no linked wallet. Please link your wallet before signing.', 'WALLET_NOT_LINKED');
+  }
   const brand = getAddress(wallet);
+  if (brand.toLowerCase() !== brandUser.walletAddress.toLowerCase()) {
+    throw new HttpError(409, 'Signing wallet does not match the linked brand account wallet', 'WALLET_MISMATCH');
+  }
   if (row.brandWallet && getAddress(row.brandWallet) !== brand) throw new HttpError(409, 'The contract is registered with another wallet', 'WALLET_MISMATCH');
   const address = contractAddress();
   const typed = signAgreementTypedData(address, row.agreementId as Hex, row.documentHash as Hex);

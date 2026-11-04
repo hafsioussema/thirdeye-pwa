@@ -13,6 +13,7 @@ import * as changePassword from '@/app/api/auth/change-password/route';
 import * as users from '@/app/api/users/route';
 import * as usersMe from '@/app/api/users/me/route';
 import * as usersMeProfile from '@/app/api/users/me/profile/route';
+import * as usersMeWallet from '@/app/api/users/me/wallet/route';
 import * as usersHire from '@/app/api/users/[id]/hire/route';
 import * as usersDeactivate from '@/app/api/users/[id]/deactivate/route';
 import * as teamsMe from '@/app/api/teams/me/route';
@@ -132,6 +133,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/users', module: users },
   { path: '/api/users/me', module: usersMe },
   { path: '/api/users/me/profile', module: usersMeProfile },
+  { path: '/api/users/me/wallet', module: usersMeWallet },
   { path: '/api/users/[id]/hire', module: usersHire },
   { path: '/api/users/[id]/deactivate', module: usersDeactivate },
   { path: '/api/teams/me', module: teamsMe },
