@@ -6,6 +6,7 @@ import { dayString, toDay, today } from '../teams/days';
 import type { CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
 import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
+import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { closeContract, prepareContract } from './contracts';
 import type { Booking, BookingEvents, StandSearch } from './emna-integrations';
 import { bookings, standDirectory } from './marketplace';
@@ -189,6 +190,7 @@ export async function confirmSpacePrice(company: Principal, id: string, spaceId:
     expenseId: String(expense._id),
     amount: space.agreedPrice,
   });
+  await syncCampaignFinance(space.companyId, space.campaignId); // the stand's expense, in Finance too
 
   return toSpace(updatedSpace);
 }

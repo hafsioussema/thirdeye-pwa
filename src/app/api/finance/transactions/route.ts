@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Role } from '@/lib/auth/roles';
 import { route, created } from '@/lib/http/route';
 import { createTransactionSchema, transactionResponse } from '@/lib/finance/schemas';
+import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { listTransactions, createTransaction } from '@/lib/finance/service';
 
 const listTransactionsQuery = z.object({
@@ -24,7 +25,10 @@ export const GET = route(
     query: listTransactionsQuery,
     response: z.array(transactionResponse),
   },
-  async ({ user, query }) => listTransactions(user, query),
+  async ({ user, query }) => {
+    await syncCampaignFinance(user.id);
+    return listTransactions(user, query);
+  },
 );
 
 export const POST = route(

@@ -15,6 +15,11 @@ export interface TransactionDoc {
   companyId: Types.ObjectId;
   allocationId?: Types.ObjectId | null;
   campaignId?: Types.ObjectId | null;
+  /**
+   * Set when this transaction mirrors a campaign expense (src/lib/finance/campaign-sync.ts). Such a transaction is
+   * owned by the campaign: Finance shows it but never edits or deletes it, so the two never disagree.
+   */
+  campaignExpenseId?: Types.ObjectId | null;
   type: TransactionType;
   /** Montant de la transaction en TND (toujours positif) */
   amount: number;
@@ -48,6 +53,7 @@ const schema = new Schema<TransactionDoc>(
     companyId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     allocationId: { type: Schema.Types.ObjectId, ref: 'BudgetAllocation', default: null },
     campaignId: { type: Schema.Types.ObjectId, ref: 'Campaign', default: null },
+    campaignExpenseId: { type: Schema.Types.ObjectId, ref: 'CampaignExpense', default: null },
     type: { type: String, enum: TRANSACTION_TYPES, required: true },
     amount: { type: Number, required: true, min: 0.001 },
     currency: { type: String, default: 'TND', trim: true, maxlength: 10 },
@@ -84,6 +90,9 @@ schema.index({ companyId: 1, allocationId: 1, type: 1 });
 schema.index({ companyId: 1, region: 1 });
 schema.index({ companyId: 1, category: 1 });
 schema.index({ companyId: 1, teamName: 1 });
+// One mirror per campaign expense, even when two syncs run at once.
+schema.index({ campaignExpenseId: 1 }, { unique: true, partialFilterExpression: { campaignExpenseId: { $type: 'objectId' } } });
+schema.index({ companyId: 1, campaignId: 1 });
 
 if (mongoose.models.Transaction) mongoose.deleteModel('Transaction');
 export const Transaction: Model<TransactionDoc> = mongoose.model<TransactionDoc>('Transaction', schema);

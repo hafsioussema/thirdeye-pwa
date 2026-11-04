@@ -52,6 +52,12 @@ export const DEFAULT_EXPENSE_CATEGORIES = [
     color: '#F59E0B',
     icon: 'Users',
   },
+  // The categories of campaign expenses (EXPENSE_CATEGORIES in src/lib/campaigns/types.ts), mirrored into Finance.
+  { code: 'espaces', name: 'Espaces', description: 'Stands et espaces promotionnels en magasin', color: '#0EA5E9', icon: 'Store' },
+  { code: 'promoteurs', name: 'Promoteurs', description: 'Promoteurs et animateurs des campagnes', color: '#8B5CF6', icon: 'Users' },
+  { code: 'materiel', name: 'Matériel', description: 'Matériel de campagne', color: '#14B8A6', icon: 'Package' },
+  { code: 'logistique', name: 'Logistique', description: 'Logistique des campagnes', color: '#64748B', icon: 'Truck' },
+  { code: 'autre', name: 'Autre', description: 'Autres dépenses de campagne', color: '#94A3B8', icon: 'Tag' },
 ] as const;
 
 const schema = new Schema<ExpenseCategoryDoc>(

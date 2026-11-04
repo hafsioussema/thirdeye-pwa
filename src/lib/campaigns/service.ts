@@ -5,6 +5,7 @@ import { HttpError } from '../http/errors';
 import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
+import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { logisticsCatalog } from './providers';
 import type { CampaignView, CreateCampaignBody, ListCampaignsQuery, NeedsInput, UpdateCampaignBody } from './schemas';
 import { removeReceipts } from './receipt-store';
@@ -116,6 +117,7 @@ export async function createCampaign(company: Principal, b: CreateCampaignBody):
     createdBy: company.id,
   });
   audit('campaign.created', { actorId: company.id, campaignId: String(row._id), launched: Boolean(b.launch) });
+  await syncCampaignFinance(company.id, row._id); // its Finance envelope
   return toCampaign(row.toObject());
 }
 
@@ -163,6 +165,7 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
   const row = await Campaign.findOneAndUpdate({ $and: [{ _id: id }, scopeFor(company), editableFilter()] }, update, { new: true, runValidators: true }).lean();
   if (!row) return conflictOr404(company, id, 'Campaign is archived or over and can no longer be edited', 'CAMPAIGN_LOCKED');
   audit('campaign.updated', { actorId: company.id, campaignId: id, fields: Object.keys(b) });
+  await syncCampaignFinance(company.id, row._id); // name, budget or dates of its envelope
   return toCampaign(row, spent);
 }
 
@@ -186,6 +189,7 @@ export async function archiveCampaign(company: Principal, id: string): Promise<C
   ).lean();
   if (!row) return conflictOr404(company, id, 'Campaign is already archived', 'CAMPAIGN_ARCHIVED');
   audit('campaign.archived', { actorId: company.id, campaignId: id });
+  await syncCampaignFinance(company.id, row._id); // closes its envelope
   return toCampaign(row, await spentOn(company, row._id));
 }
 
@@ -198,4 +202,5 @@ export async function deleteCampaign(company: Principal, id: string): Promise<vo
   const { deletedCount } = await CampaignExpense.deleteMany(expenses);
   await removeReceipts(receipts.flatMap((e) => (e.receipt ? [e.receipt.fileId] : [])));
   audit('campaign.deleted', { actorId: company.id, campaignId: id, expensesDeleted: deletedCount });
+  await syncCampaignFinance(company.id, id); // removes its envelope and mirrored transactions
 }

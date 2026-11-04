@@ -9,6 +9,7 @@ import { CampaignContract, type CampaignContractDoc } from '@/models/CampaignCon
 import { CampaignExpense } from '@/models/CampaignExpense';
 import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
 import { User } from '@/models/User';
+import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { env } from '../env';
@@ -143,6 +144,7 @@ export async function closeContract(spaceId: Types.ObjectId): Promise<void> {
       await CampaignExpense.deleteOne({ _id: space.expenseId });
       await CampaignSpace.updateOne({ _id: spaceId }, { $set: { expenseId: null, confirmedAt: null } });
       audit('campaign.expense_voided_on_contract_cancelled', { expenseId: String(space.expenseId), spaceId: String(spaceId) });
+      await syncCampaignFinance(space.companyId, space.campaignId);
     }
   }
 }
@@ -189,6 +191,7 @@ export async function expireStaleContracts(company?: Principal, campaignId?: str
         spaceId: String(space._id),
         contractId: String(c._id),
       });
+      await syncCampaignFinance(space.companyId, space.campaignId);
     }
   }
 }

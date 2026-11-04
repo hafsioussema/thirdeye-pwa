@@ -120,6 +120,8 @@ export const transactionResponse = z.object({
   allocationId: z.string().nullable(),
   allocationName: z.string().nullable().optional(),
   campaignId: z.string().nullable(),
+  /** True when the transaction mirrors a campaign expense: read-only here, changed from the campaign. */
+  fromCampaign: z.boolean(),
   type: z.enum(TRANSACTION_TYPES),
   amount: z.number(),
   currency: z.string(),

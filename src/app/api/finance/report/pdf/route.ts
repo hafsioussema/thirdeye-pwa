@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { Role } from '@/lib/auth/roles';
 import { route } from '@/lib/http/route';
 import { HttpError } from '@/lib/http/errors';
+import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { getFinancialReport, type FinancePeriod } from '@/lib/finance/service';
 import { buildFinancialReportPdf } from '@/lib/finance/report-pdf';
 import { User } from '@/models/User';
@@ -44,6 +45,7 @@ export const GET = route(
       throw new HttpError(400, 'La date de début doit précéder la date de fin', 'INVALID_PERIOD');
     }
 
+    await syncCampaignFinance(user.id); // the report includes every campaign
     // Principal carries no display name: read it from the user record.
     const [report, owner] = await Promise.all([
       getFinancialReport(user, period),

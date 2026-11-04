@@ -76,6 +76,7 @@ export function toTransactionView(doc: TransactionDoc, allocationName?: string, 
     allocationId: doc.allocationId ? String(doc.allocationId) : null,
     allocationName: allocationName ?? null,
     campaignId: doc.campaignId ? String(doc.campaignId) : null,
+    fromCampaign: Boolean(doc.campaignExpenseId),
     type: doc.type,
     amount: doc.amount,
     currency: doc.currency || 'TND',
@@ -256,6 +257,7 @@ export async function createAllocation(
     notes?: string;
   },
 ): Promise<BudgetAllocationView> {
+  if (input.type === 'campaign') throw campaignOwned('allocation');
   const created = await BudgetAllocation.create({
     companyId: actor.id,
     name: input.name.trim(),
@@ -302,6 +304,9 @@ export async function updateAllocation(
     $and: [{ _id: id }, { companyId: actor.id }],
   });
   if (!alloc) throw new HttpError(404, 'Allocation introuvable');
+  // A campaign envelope follows its campaign: only its alert thresholds and notes are Finance's to change.
+  const followsCampaign = (['name', 'allocatedAmount', 'region', 'teamName', 'startDate', 'endDate', 'status'] as const).some((k) => input[k] !== undefined);
+  if (isCampaignEnvelope(alloc) && followsCampaign) throw campaignOwned('allocation');
 
   if (input.name !== undefined) alloc.name = input.name.trim();
   if (input.allocatedAmount !== undefined) alloc.allocatedAmount = normalizeTnd(input.allocatedAmount);
@@ -328,6 +333,7 @@ export async function deleteAllocation(actor: Principal, id: string): Promise<vo
     $and: [{ _id: id }, { companyId: actor.id }],
   });
   if (!alloc) throw new HttpError(404, 'Allocation introuvable');
+  if (isCampaignEnvelope(alloc)) throw campaignOwned('allocation');
 
   // Check if any transactions are tied to this allocation
   const transactionsCount = await Transaction.countDocuments({ allocationId: alloc._id });
@@ -342,6 +348,18 @@ export async function deleteAllocation(actor: Principal, id: string): Promise<vo
 /* =========================================================================
    3. TRANSACTIONS & RECEIPTS
    ========================================================================= */
+
+/**
+ * Campaign envelopes and the transactions mirroring campaign expenses belong to the campaign
+ * (src/lib/finance/campaign-sync.ts): Finance shows them but changes go through the campaign, so both stay equal.
+ */
+const isCampaignEnvelope = (a: Pick<BudgetAllocationDoc, 'type' | 'campaignId'>) => a.type === 'campaign' && Boolean(a.campaignId);
+
+function campaignOwned(what: 'allocation' | 'transaction'): HttpError {
+  return what === 'allocation'
+    ? new HttpError(409, "Cette enveloppe suit sa campagne : modifiez son nom, son budget ou ses dates depuis la page de la campagne.", 'ALLOCATION_FROM_CAMPAIGN')
+    : new HttpError(409, "Cette dépense vient d'une campagne : ajoutez-la, modifiez-la ou supprimez-la depuis la page de la campagne.", 'TRANSACTION_FROM_CAMPAIGN');
+}
 
 /** A closed envelope is frozen: no transaction can be added to it, changed or removed. */
 async function assertAllocationOpen(allocationId: Types.ObjectId | null | undefined, companyId: string): Promise<void> {
@@ -428,6 +446,8 @@ export async function createTransaction(
     status?: 'pending' | 'validated' | 'rejected';
   },
 ): Promise<TransactionView> {
+  // Campaign spend is entered on the campaign, which mirrors it here.
+  if (input.campaignId) throw campaignOwned('transaction');
   let allocationDoc: BudgetAllocationDoc | null = null;
   if (input.allocationId) {
     if (!Types.ObjectId.isValid(input.allocationId)) throw new HttpError(400, 'ID allocation invalide');
@@ -435,6 +455,7 @@ export async function createTransaction(
       $and: [{ _id: input.allocationId }, { companyId: actor.id }],
     });
     if (!allocationDoc) throw new HttpError(404, 'Allocation budgétaire introuvable');
+    if (isCampaignEnvelope(allocationDoc)) throw campaignOwned('transaction');
     if (allocationDoc.status === 'closed') {
       throw new HttpError(409, 'Cette allocation budgétaire est clôturée', 'ALLOCATION_CLOSED');
     }
@@ -505,6 +526,7 @@ export async function updateTransaction(
     $and: [{ _id: id }, { companyId: actor.id }],
   });
   if (!trx) throw new HttpError(404, 'Transaction introuvable');
+  if (trx.campaignExpenseId) throw campaignOwned('transaction');
   await assertAllocationOpen(trx.allocationId, actor.id);
 
   if (input.amount !== undefined) trx.amount = normalizeTnd(input.amount);
@@ -535,6 +557,7 @@ export async function deleteTransaction(actor: Principal, id: string): Promise<v
     $and: [{ _id: id }, { companyId: actor.id }],
   });
   if (!trx) throw new HttpError(404, 'Transaction introuvable');
+  if (trx.campaignExpenseId) throw campaignOwned('transaction');
   await assertAllocationOpen(trx.allocationId, actor.id);
 
   if (trx.receipt?.fileId) {
@@ -558,6 +581,7 @@ export async function attachTransactionReceipt(actor: Principal, id: string, fil
     $and: [{ _id: id }, { companyId: actor.id }],
   });
   if (!trx) throw new HttpError(404, 'Transaction introuvable');
+  if (trx.campaignExpenseId) throw campaignOwned('transaction'); // its receipt lives on the campaign expense
 
   if (file.size > RECEIPT_MAX_BYTES) {
     throw new HttpError(413, 'Le fichier justificatif dépasse la taille maximale autorisée (5 Mo)', 'RECEIPT_TOO_LARGE');

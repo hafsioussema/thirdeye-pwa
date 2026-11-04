@@ -87,6 +87,8 @@ schema.index({ companyId: 1, type: 1, status: 1 });
 schema.index({ companyId: 1, region: 1 });
 schema.index({ companyId: 1, teamName: 1 });
 schema.index({ companyId: 1, startDate: -1 });
+// Each campaign has exactly one envelope, kept in sync by src/lib/finance/campaign-sync.ts.
+schema.index({ companyId: 1, campaignId: 1 }, { unique: true, partialFilterExpression: { type: 'campaign', campaignId: { $type: 'objectId' } } });
 
 if (mongoose.models.BudgetAllocation) mongoose.deleteModel('BudgetAllocation');
 export const BudgetAllocation: Model<BudgetAllocationDoc> = mongoose.model<BudgetAllocationDoc>('BudgetAllocation', schema);

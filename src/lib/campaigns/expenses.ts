@@ -5,6 +5,7 @@ import { HttpError } from '../http/errors';
 import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpense';
+import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { expireStaleContracts } from './contracts';
 import { type SpendingView, spendByCategory, weeklyCumulative } from './charts';
 import { forecastBudget } from './forecast';
@@ -96,6 +97,7 @@ export async function addExpense(company: Principal, id: string, b: CreateExpens
     throw new HttpError(409, 'Campaign was just archived or deleted', 'CAMPAIGN_ARCHIVED');
   }
   audit('campaign.expense_added', { actorId: company.id, campaignId: id, expenseId: String(row._id), amount: b.amount });
+  await syncCampaignFinance(company.id, campaign._id);
   return getBudget(company, id);
 }
 
@@ -110,6 +112,7 @@ export async function updateExpense(company: Principal, id: string, expenseId: s
   const row = await CampaignExpense.findOneAndUpdate({ $and: [{ _id: expenseId, campaignId: campaign._id }, scopeFor(company)] }, update, { new: true, runValidators: true }).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   audit('campaign.expense_updated', { actorId: company.id, campaignId: id, expenseId, fields: Object.keys(b) });
+  await syncCampaignFinance(company.id, campaign._id);
   return getBudget(company, id);
 }
 
@@ -119,6 +122,7 @@ export async function deleteExpense(company: Principal, id: string, expenseId: s
   if (!row) throw new HttpError(404, 'Not Found');
   if (row.receipt) await removeReceipts([row.receipt.fileId]);
   audit('campaign.expense_deleted', { actorId: company.id, campaignId: id, expenseId });
+  await syncCampaignFinance(company.id, campaign._id);
   return getBudget(company, id);
 }
 

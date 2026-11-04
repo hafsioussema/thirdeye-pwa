@@ -1,4 +1,5 @@
-import { PiggyBank } from "lucide-react";
+import { Megaphone, PiggyBank } from "lucide-react";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
@@ -7,10 +8,12 @@ import { ReportDownload } from "@/components/finance/report-download";
 import { AllocationActions, TransactionActions } from "@/components/finance/row-actions";
 import { TransactionFormDialog } from "@/components/finance/transaction-form-dialog";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
+import { syncCampaignFinance } from "@/lib/finance/campaign-sync";
 import { getFinanceSummary, listAllocations, listCategories, listTransactions } from "@/lib/finance/service";
 import type { BudgetAllocationView, TransactionView } from "@/lib/finance/types";
 import { dayString, today } from "@/lib/teams/days";
@@ -34,6 +37,7 @@ export default async function Page() {
   const user = await requireRole([Role.COMPANY], { next: "/app/finance" });
   const t = await getTranslations("Finance");
   await connectDb();
+  await syncCampaignFinance(user.id); // every campaign's budget and expenses, before reading the totals
 
   const [summary, allocations, transactions, categories] = await Promise.all([
     getFinanceSummary(user),
@@ -44,7 +48,8 @@ export default async function Page() {
   const todayStr = dayString(today());
   const categoryOptions = categories.map((c) => ({ code: c.code, name: c.name }));
   const categoryName = new Map(categories.map((c) => [c.code, c.name]));
-  const openAllocations = allocations.filter((a) => a.status !== "closed").map((a) => ({ id: a.id, name: a.name }));
+  // Campaign envelopes take their spend from the campaign, not from this form.
+  const openAllocations = allocations.filter((a) => a.status !== "closed" && a.type !== "campaign").map((a) => ({ id: a.id, name: a.name }));
 
   const kpis = [
     { label: t("kpis.allocated"), value: formatTnd(summary.totalAllocated) },
@@ -152,7 +157,7 @@ export default async function Page() {
                     <td className="px-4 py-3">{categoryName.get(x.category) ?? x.category}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-end"><Amount x={x} t={t} /></td>
                     <td className="px-4 py-3"><Badge tone={trxTone[x.status]}>{t(`trxStatuses.${x.status}`)}</Badge></td>
-                    <td className="px-2 py-1.5"><TransactionActions id={x.id} label={x.label} status={x.status} hasReceipt={!!x.receipt} /></td>
+                    <td className="px-2 py-1.5"><TrxActions x={x} t={t} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -169,7 +174,7 @@ export default async function Page() {
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={trxTone[x.status]}>{t(`trxStatuses.${x.status}`)}</Badge>
                   </div>
-                  <TransactionActions id={x.id} label={x.label} status={x.status} hasReceipt={!!x.receipt} />
+                  <TrxActions x={x} t={t} />
                 </li>
               ))}
             </ul>
@@ -235,9 +240,32 @@ function AllocationCard({ a, t }: { a: BudgetAllocationView; t: T }) {
         </p>
       </div>
 
-      <AllocationActions id={a.id} name={a.name} status={a.status} />
+      {a.type === "campaign" && a.campaignId ? (
+        <div className="grid justify-items-start gap-1">
+          <p className="text-xs text-muted-foreground">{t("allocation.fromCampaign")}</p>
+          <CampaignLink href={`/app/campagnes/${a.campaignId}`} label={t("actions.openCampaign")} name={a.name} />
+        </div>
+      ) : (
+        <AllocationActions id={a.id} name={a.name} status={a.status} />
+      )}
     </Card>
   );
+}
+
+/** Campaign envelopes and expenses are changed on the campaign: Finance links there instead of offering edits. */
+function CampaignLink({ href, label, name }: { href: string; label: string; name: string }) {
+  return (
+    <Button asChild variant="ghost" size="sm">
+      <Link href={href}><Megaphone />{label}<span className="sr-only">: {name}</span></Link>
+    </Button>
+  );
+}
+
+function TrxActions({ x, t }: { x: TransactionView; t: T }) {
+  if (x.fromCampaign && x.campaignId) {
+    return <CampaignLink href={`/app/campagnes/${x.campaignId}?tab=expenses`} label={t("actions.openCampaign")} name={x.label} />;
+  }
+  return <TransactionActions id={x.id} label={x.label} status={x.status} hasReceipt={!!x.receipt} />;
 }
 
 function BreakdownCard({ title, empty, rows, share = false }: {

@@ -49,6 +49,8 @@ export interface TransactionView {
   allocationId: string | null;
   allocationName?: string | null;
   campaignId: string | null;
+  /** Mirrors a campaign expense: read-only in Finance, changed from the campaign. */
+  fromCampaign: boolean;
   type: TransactionType;
   amount: number;
   currency: string;

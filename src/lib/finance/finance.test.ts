@@ -96,6 +96,7 @@ describe('Finance Module Core Logic', () => {
             id: '660a1f2b3c4d5e6f7a8b9c01',
             allocationId: null,
             campaignId: null,
+            fromCampaign: false,
             type: 'expense' as const,
             amount: 1250,
             currency: 'TND',
@@ -139,7 +140,7 @@ describe('PDF report robustness', () => {
     globalConsumptionPercent: 0, alertCount: 0, regions: [], teams: [], categories: [], recentTransactions: [],
   };
   const trx = (i: number, label: string) => ({
-    id: `t${i}`, allocationId: null, campaignId: null, type: 'expense' as const, amount: 10 + i, currency: 'TND',
+    id: `t${i}`, allocationId: null, campaignId: null, fromCampaign: false, type: 'expense' as const, amount: 10 + i, currency: 'TND',
     category: 'transport', categoryName: 'Transport', label, description: null, date: '2026-03-15T10:00:00.000Z',
     region: null, teamId: null, teamName: null, reference: null, paymentMethod: null, receipt: null,
     status: 'validated' as const, createdAt: '2026-03-15T10:00:00.000Z',
