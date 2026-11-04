@@ -81,6 +81,7 @@ La pagination des listes est bornée à 100 éléments par page. La réponse con
 - La publication utilise `updateOne` avec `status: DRAFT` dans le filtre, sans séquence lire puis écrire. Une seconde publication renvoie 409.
 - La fermeture utilise `updateOne` avec `status: OPEN` dans le filtre. Une offre non ouverte renvoie 409.
 - Les offres ouvertes sont filtrées par le rôle cible dans la requête : les agents voient les offres pour agents et les PM voient les offres pour PM dans le cadre de leur évolution.
+- Les listes (offres ouvertes et offres du propriétaire) vont **de la plus récente à la plus ancienne**, triées par `_id` décroissant (l'identifiant MongoDB suit la date de création). Le curseur de pagination suit le même sens : la page suivante contient les offres créées avant le curseur (`_id < cursor`).
 - Les Skills sont validées dans le service, car le body ne suffit pas à garantir qu'elles existent et sont actives.
 - Les sommes sont en centimes entiers. Aucun montant flottant n'est accepté.
 - `campaignId` est un ObjectId libre jusqu'à l'existence du module 2, sans `ref` Mongoose.

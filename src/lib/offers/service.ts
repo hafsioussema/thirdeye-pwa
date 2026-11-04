@@ -90,10 +90,11 @@ async function ownedOffer(actor: Principal, id: string) {
   return offer;
 }
 
+/** Lists go newest first (ids grow with time): the next page holds the offers created before the cursor. */
 function paginationFilter(cursor?: string) {
   if (!cursor) return {};
   if (!Types.ObjectId.isValid(cursor)) throw new HttpError(400, 'Invalid cursor', 'INVALID_CURSOR');
-  return { _id: { $gt: new Types.ObjectId(cursor) } };
+  return { _id: { $lt: new Types.ObjectId(cursor) } };
 }
 
 export async function createOffer(actor: Principal, body: OfferFields) {
@@ -114,7 +115,7 @@ export async function listOffers(actor: Principal, query: { status?: string; cur
   const filters: QueryFilter<JobOfferDoc>[] = [paginationFilter(query.cursor)];
   if (query.status) filters.push({ status: query.status as JobOfferDoc['status'] });
   const scope = actor.role === Role.ADMIN ? {} : { ownerId: actor.id };
-  const offers = await JobOffer.find({ $and: [scope, ...filters] }).sort({ _id: 1 }).limit(query.limit + 1).lean();
+  const offers = await JobOffer.find({ $and: [scope, ...filters] }).sort({ _id: -1 }).limit(query.limit + 1).lean();
   return { items: offers.slice(0, query.limit).map(toPublicJobOffer), nextCursor: offers.length > query.limit ? String(offers[query.limit - 1]._id) : null };
 }
 
@@ -204,7 +205,7 @@ export async function listOpenOffers(actor: Principal, query: { city?: string; s
     filters.push({ requiredSkills: new Types.ObjectId(query.skill) });
   }
   if (query.near) filters.push({ location: { $near: { $geometry: { type: 'Point', coordinates: query.near }, $maxDistance: (query.maxKm ?? 25) * 1000 } } });
-  const offers = await JobOffer.find({ $and: filters }).sort({ _id: 1 }).limit(query.limit + 1).lean();
+  const offers = await JobOffer.find({ $and: filters }).sort({ _id: -1 }).limit(query.limit + 1).lean(); // newest first
   return { items: offers.slice(0, query.limit).map(toPublicJobOffer), nextCursor: offers.length > query.limit ? String(offers[query.limit - 1]._id) : null };
 }
 

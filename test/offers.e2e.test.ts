@@ -162,6 +162,28 @@ describe('job offers', () => {
     expect((await pmClient.call(listOffers, 'GET', '/api/offers?limit=101')).status).toBe(400);
   });
 
+  it('lists the newest offers first, page after page', async () => {
+    const skill = await Skill.findOne().lean();
+    const pm = await makeUser(Role.PROJECT_MANAGER, { email: email(Role.PROJECT_MANAGER, 'order'), hired: true });
+    const pmClient = (await loginAs(pm.email)).client;
+    const ids: string[] = [];
+    for (const title of ['Offre 1', 'Offre 2', 'Offre 3']) {
+      const draft = await pmClient.call(createOffer, 'POST', '/api/offers', { body: { ...baseOffer(String(skill!._id)), title } });
+      await pmClient.call(publishOffer, 'POST', `/api/offers/${draft.body.id}/publish`, { params: { id: draft.body.id } });
+      ids.push(draft.body.id);
+    }
+    const sales = await makeUser(Role.SALES_PROMOTER, { email: email(Role.SALES_PROMOTER, 'order'), hired: true });
+    const salesClient = (await loginAs(sales.email)).client;
+
+    const first = await salesClient.call(listOpenOffers, 'GET', '/api/offers/open?limit=2');
+    expect(first.body.items.map((o: { title: string }) => o.title)).toEqual(['Offre 3', 'Offre 2']);
+    const next = await salesClient.call(listOpenOffers, 'GET', `/api/offers/open?limit=2&cursor=${first.body.nextCursor}`);
+    expect(next.body.items.map((o: { title: string }) => o.title)).toEqual(['Offre 1']);
+    expect(next.body.nextCursor).toBeNull();
+    // The project manager's own list goes the same way.
+    expect((await pmClient.call(listOffers, 'GET', '/api/offers')).body.items.map((o: { id: string }) => o.id)).toEqual([...ids].reverse());
+  });
+
   it('lets the HR owner edit an open project manager offer', async () => {
     const skill = await Skill.findOne().lean();
     const hr = await makeUser(Role.HR_MANAGER, { email: email(Role.HR_MANAGER, 'edit-open'), hired: true });
