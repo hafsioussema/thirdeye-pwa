@@ -18,6 +18,7 @@ Branche : `oumayma-rh`. Pull request fusionnée dans `main` : `hafsioussema/thir
 7. [Lancer et tester](#7-lancer-et-tester)
 8. [Liste des commits](#8-liste-des-commits)
 9. [Tests et points ouverts](#9-tests-et-points-ouverts)
+10. [Suite du 4 novembre : entretien vidéo avec l'IA](#10-suite-du-4-novembre--entretien-vidéo-avec-lia)
 
 ---
 
@@ -62,6 +63,9 @@ Sur un téléphone, `http://192.168…` est refusé par Chrome : passer par un c
   « Retour » sur la page des candidatures d'une offre.
 - **Vocabulaire** : « Offer » devient « Job offer » et « Offre » devient « Offre d'emploi » dans le menu, les titres,
   les boutons et les états vides (traductions FR et EN).
+- **Ordre des listes** (4 novembre) : les offres d'emploi s'affichent de la plus récente à la plus ancienne, pour
+  l'agent (« Offres d'emploi disponibles ») comme pour le chef de projet (« My job offers »), page après page. Tri
+  par date de création (`_id` décroissant), testé dans `test/offers.e2e.test.ts`.
 
 ## 4. Traitement des candidatures
 
@@ -238,3 +242,20 @@ npm run build && PORT=3002 COOKIE_SECURE=false npm start   # production et hors 
   réutilisant l'entité `Interview` avec un champ `interviewerId` et un lien vers la candidature.
 - Base locale : les utilisateurs chefs de projet, agents et RH et leurs offres ont été supprimés le 3 novembre pour
   refaire les tests (sauvegarde prise avant) ; cela ne touche que la base Docker locale.
+
+## 10. Suite du 4 novembre : entretien vidéo avec l'IA
+
+Travail ajouté après cette session, documenté en détail dans [Entretien vidéo avec l'IA](entretien-video-ia.md) :
+
+- le chef de projet prépare un entretien vidéo sur une candidature : l'IA (Groq) écrit 3 questions à partir de
+  l'offre, qu'il **relit, modifie, complète ou retire** avant de les envoyer ;
+- l'agent répond **en vidéo** depuis « Mes candidatures » : question écrite et lue à voix haute, 60 s de réflexion,
+  2 min de réponse filmée, une seule tentative, la question restant affichée à côté de la caméra ;
+- les réponses sont transcrites (Groq Whisper) et analysées par l'IA (note, critères, points forts, questions pour
+  l'entretien humain) ; le chef de projet regarde les vidéos et décide ;
+- solution gratuite et compatible Vercel (vidéo d'environ 2,9 Mo pour 2 minutes, stockée dans MongoDB GridFS) ;
+- l'entretien se passe en français ;
+- 6 tests e2e et 4 tests unitaires.
+
+Les offres d'emploi sont aussi triées de la plus récente à la plus ancienne (voir [Offres d'emploi](#3-offres-demploi)).
+
