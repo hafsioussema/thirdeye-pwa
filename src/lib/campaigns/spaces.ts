@@ -6,7 +6,7 @@ import { dayString, toDay, today } from '../teams/days';
 import type { CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
 import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
-import { closeContract, openContract, prepareContract } from './contracts';
+import { closeContract, prepareContract } from './contracts';
 import type { Booking, BookingEvents, StandSearch } from './emna-integrations';
 import { bookings, standDirectory } from './marketplace';
 import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, RequestSpaceBody, SpaceView, StandDetailView, StandQuery } from './schemas';
@@ -118,7 +118,7 @@ export async function requestSpace(company: Principal, id: string, b: RequestSpa
     status: booking.status,
     estimatedPrice: estimatePrice(stand.prices, b.from, b.to),
   });
-  await openContract(row.toObject()); // the contract exists from the request, pending the hypermarket's answer
+  // No contract at pending stage: created upon acceptance and brand price confirmation (Correction #2)
   audit('campaign.space_requested', { actorId: company.id, campaignId: id, spaceId: String(row._id), standId: stand.id });
   return toSpace(row.toObject());
 }

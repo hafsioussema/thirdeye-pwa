@@ -1,10 +1,10 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
 
 /**
- * The rental contract of a stand booked for a campaign. It exists from the booking request ("pending"); when the
- * hypermarket accepts, the terms are fixed and the PDF is built (GridFS bucket `campaignContracts`); at the brand's
- * signature it is registered on chain in BookingContract (blockchain/) under `agreementId`, with only the PDF's
- * SHA-256 and the two wallets. The status is derived (`contractStatusOf` in src/lib/campaigns/types.ts).
+ * The rental contract of a stand booked for a campaign. Created only upon acceptance and price confirmation by the
+ * brand; terms are fixed and the PDF is built (GridFS bucket `campaignContracts`); at the brand's signature it is
+ * registered on chain in BookingContract (blockchain/) under `agreementId`, with only the PDF's SHA-256 and the two
+ * wallets. The status is derived (`contractStatusOf` in src/lib/campaigns/types.ts).
  */
 export interface CampaignContractDoc {
   _id: Types.ObjectId;

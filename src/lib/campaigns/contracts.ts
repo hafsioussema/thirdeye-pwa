@@ -62,7 +62,7 @@ async function toContracts(rows: CampaignContractDoc[]): Promise<ContractView[]>
 
 /* ---------- lifecycle, driven by the booking (spaces.ts) ---------- */
 
-/** BF-15: a stand was requested, so its contract exists from now on, waiting for the hypermarket. Idempotent. */
+/** BF-18: creates the contract record for an accepted stand once confirmed by the brand. Generates agreementId from contract ObjectId. Idempotent. */
 export async function openContract(space: CampaignSpaceDoc): Promise<void> {
   const _id = new Types.ObjectId(); // used only if inserted: the on-chain key derives from it
   await CampaignContract.updateOne(
@@ -147,8 +147,9 @@ async function backfillContracts(company: Principal, campaignId?: string): Promi
   for (const space of spaces) {
     const contract = bySpace.get(String(space._id));
     const confirmed = Boolean(space.confirmedAt || space.expenseId);
-    if (space.status === 'accepted' && space.agreedPrice && confirmed && !contract?.documentHash) await prepareContract(space, space.agreedPrice);
-    else if (!contract) await openContract(space);
+    if (space.status === 'accepted' && space.agreedPrice && confirmed && !contract?.documentHash) {
+      await prepareContract(space, space.agreedPrice);
+    }
   }
 }
 

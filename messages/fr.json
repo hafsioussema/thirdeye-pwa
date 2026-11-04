@@ -434,8 +434,8 @@
     },
     "contract": {
       "title": "Contrats",
-      "lead": "Un contrat par stand demandé. Il devient signable dès que l'hypermarché accepte.",
-      "empty": "Aucun contrat pour l'instant. Réservez un stand : son contrat apparaîtra ici.",
+      "lead": "Un contrat par stand accepté et confirmé. Il devient signable dès sa création.",
+      "empty": "Aucun contrat pour l'instant. Dès qu'une réservation de stand est acceptée et son prix confirmé, son contrat apparaîtra ici.",
       "period": "Du {from} au {to}",
       "price": "Prix convenu : {price}",
       "pricePending": "Prix fixé à l'acceptation",
@@ -500,14 +500,14 @@
     },
     "contracts": {
       "title": "Contrats",
-      "lead": "Tous les contrats de vos stands, de la demande à la signature.",
+      "lead": "Tous les contrats de vos stands acceptés, de la confirmation à la signature.",
       "filters": {
         "label": "Filtrer les contrats",
         "open": "À traiter",
         "signed": "Signés",
         "all": "Tous"
       },
-      "empty": "Aucun contrat ici. Réservez un stand depuis une campagne : son contrat apparaîtra aussitôt."
+      "empty": "Aucun contrat ici. Dès qu'une réservation de stand est acceptée et son prix confirmé, son contrat apparaîtra ici."
     },
     "listBudget": "{spent} sur {budget} · {percent} %",
     "invoices": {
