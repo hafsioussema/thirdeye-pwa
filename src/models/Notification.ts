@@ -12,6 +12,10 @@ export const NotificationType = {
   INTERVIEW_SCHEDULED: 'INTERVIEW_SCHEDULED',
   /** To a project manager applicant, when HR cancels their interview. */
   INTERVIEW_CANCELLED: 'INTERVIEW_CANCELLED',
+  /** To an agent, when a project manager invites them to a recorded interview with AI questions. */
+  AI_INTERVIEW_INVITED: 'AI_INTERVIEW_INVITED',
+  /** To the project manager, once the agent's recorded interview is analysed. */
+  AI_INTERVIEW_COMPLETED: 'AI_INTERVIEW_COMPLETED',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

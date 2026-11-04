@@ -2244,5 +2244,100 @@
     "signatureTitle": "Signature électronique",
     "signature": "Ce contrat est signé électroniquement par les deux parties, chacune avec son portefeuille. À la signature, son empreinte SHA-256 et les deux portefeuilles sont enregistrés sur la blockchain Ethereum (réseau {network}) : toute modification du fichier serait détectée.",
     "contractAddress": "Contrat intelligent : {address}"
+  },
+  "aiInterview": {
+    "room": {
+      "title": "Entretien vidéo",
+      "lead": "Répondez aux questions de l'IA. Votre réponse est ensuite lue par le chef de projet.",
+      "preview": "Aperçu de votre caméra",
+      "recording": "Enregistrement",
+      "alreadyDone": "Vous avez déjà passé cet entretien. Le chef de projet a reçu vos réponses.",
+      "expired": "La date limite de cet entretien est passée.",
+      "backToApplications": "Retour à mes candidatures",
+      "introTitle": "Entretien vidéo pour « {title} »",
+      "rule1": "{count, plural, one {# question} other {# questions}}, lue à voix haute et affichée à l'écran.",
+      "rule2": "{prep} secondes pour réfléchir, puis {answer} minutes au plus pour répondre. Vous pouvez commencer plus tôt.",
+      "rule3": "Une seule tentative par question, comme dans un vrai entretien.",
+      "rule4": "Installez-vous au calme, dans un endroit bien éclairé, et parlez naturellement.",
+      "deadline": "À passer avant le {date}.",
+      "consent": "J'accepte que mes réponses soient enregistrées en vidéo et analysées par une IA. Le chef de projet regarde mes vidéos et décide. L'IA évalue seulement le contenu de mes réponses, jamais mon visage ni ma voix.",
+      "checkDevices": "Tester ma caméra et mon micro",
+      "checkTitle": "Vérification de la caméra et du micro",
+      "audioOnly": "Caméra indisponible : vos réponses seront enregistrées en audio seulement.",
+      "checkHint": "Vous vous voyez ? Votre micro est prêt. Vos réponses seront enregistrées en vidéo.",
+      "start": "Commencer l'entretien",
+      "progress": "Question {n} sur {total}",
+      "thinkLeft": "Temps de réflexion restant : {time}",
+      "thinkHint": "Réfléchissez à votre réponse. L'enregistrement commence à la fin du compte à rebours.",
+      "listenAgain": "Réécouter la question",
+      "answerNow": "Répondre maintenant",
+      "answerLeft": "Temps de réponse restant : {time}",
+      "finish": "Terminer ma réponse",
+      "sending": "Envoi de votre réponse…",
+      "doneTitle": "Merci, vos réponses sont envoyées",
+      "doneHint": "Le chef de projet va regarder vos réponses. Vous serez prévenu de sa décision dans vos notifications.",
+      "errors": {
+        "microphone": "Impossible d'utiliser votre micro. Autorisez l'accès au micro dans votre navigateur, puis réessayez.",
+        "closed": "Cet entretien n'est plus disponible (date limite passée ou déjà terminé).",
+        "network": "Connexion impossible. Vérifiez votre réseau et réessayez.",
+        "timeUp": "Le temps de cette question est écoulé : passons à la suivante.",
+        "send": "Votre réponse n'a pas pu être envoyée. Passons à la question suivante."
+      },
+      "reading": "L'IA lit la question…",
+      "recordHint": "Répondez en regardant la caméra. La question reste affichée."
+    },
+    "mine": {
+      "title": "Entretiens vidéo",
+      "mission": "Mission",
+      "before": "{count, plural, one {# question} other {# questions}}, à passer avant le {date}.",
+      "resume": "Reprendre l'entretien",
+      "take": "Passer l'entretien",
+      "status": {
+        "INVITED": "À passer",
+        "IN_PROGRESS": "En cours",
+        "ANALYZED": "Réponses envoyées",
+        "EXPIRED": "Date limite passée"
+      }
+    },
+    "panel": {
+      "invite": "Préparer un entretien vidéo IA",
+      "inviting": "L'IA écrit les questions…",
+      "inviteHint": "L'IA prépare 3 questions à partir de l'offre. L'agent répond en vidéo quand il veut, puis vous lisez l'analyse et regardez ses réponses.",
+      "expired": "Le dernier entretien vidéo a expiré sans être terminé.",
+      "errors": {
+        "already": "Un entretien vidéo est déjà en cours pour cette candidature.",
+        "invite": "L'invitation n'a pas pu être envoyée. Réessayez.",
+        "tooShort": "Chaque question doit faire au moins 10 caractères."
+      },
+      "status": {
+        "INVITED": "Entretien vidéo envoyé",
+        "IN_PROGRESS": "Entretien vidéo en cours"
+      },
+      "progress": "{answered} sur {total} réponses, à terminer avant le {date}.",
+      "resultsTitle": "Entretien vidéo IA",
+      "rulesOnly": "Notes sans IA",
+      "criteria": {
+        "relevance": "Pertinence",
+        "skills": "Compétences",
+        "examples": "Exemples",
+        "clarity": "Clarté",
+        "motivation": "Motivation"
+      },
+      "strengths": "Points forts",
+      "concerns": "Points à vérifier",
+      "followUps": "Questions pour l'entretien humain",
+      "question": "Question {n}",
+      "noAnswer": "Aucune réponse entendue.",
+      "disclaimer": "Analyse générée par IA à partir de la transcription des réponses. Regardez les vidéos : la décision vous appartient.",
+      "reviewTitle": "Questions de l'entretien",
+      "reviewHint": "Relisez les questions écrites par l'IA. Vous pouvez les modifier, en ajouter ou en retirer (6 au plus) avant de les envoyer à l'agent.",
+      "bankQuestions": "Questions sans IA",
+      "removeQuestion": "Retirer la question {n}",
+      "addQuestion": "Ajouter une question",
+      "rewrite": "Réécrire avec l'IA",
+      "cancel": "Annuler",
+      "sending": "Envoi…",
+      "send": "Envoyer à l'agent"
+    }
   }
 }

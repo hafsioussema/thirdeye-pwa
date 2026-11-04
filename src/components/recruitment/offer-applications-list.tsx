@@ -3,9 +3,11 @@
 import { CheckCircle2, ChevronDown, ChevronUp, CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
+import { AiInterviewPanel } from "@/components/ai-interviews/ai-interview-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
+import type { OwnerAiInterview } from "@/lib/ai-interviews/schemas";
 
 type Application = {
   id: string;
@@ -70,9 +72,12 @@ type ApplicationCardProps = {
   processing: boolean;
   t: ReturnType<typeof useTranslations<"recruitment.applications">>;
   locale: string;
+  /** The latest recorded interview with AI questions for this application, if any. */
+  aiInterview: OwnerAiInterview | null;
+  onAiInterviewChanged: () => void;
 };
 
-function ApplicationCard({ application, onShortlist, onAccept, onReject, processing, t, locale }: ApplicationCardProps) {
+function ApplicationCard({ application, onShortlist, onAccept, onReject, processing, t, locale, aiInterview, onAiInterviewChanged }: ApplicationCardProps) {
   const [expanded, setExpanded] = React.useState(false);
 
   const canShortlist = application.status === "APPLIED";
@@ -178,6 +183,10 @@ function ApplicationCard({ application, onShortlist, onAccept, onReject, process
             </div>
           </div>
 
+          <div className="mb-4">
+            <AiInterviewPanel applicationId={application.id} applicationStatus={application.status} interview={aiInterview} onChanged={onAiInterviewChanged} />
+          </div>
+
           <div className="flex flex-wrap gap-3">
             {canShortlist && (
               <Button onClick={handleShortlist} disabled={processing} variant="outline">
@@ -214,6 +223,18 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
   const [error, setError] = React.useState<string | null>(null);
   const [processing, setProcessing] = React.useState(false);
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
+  const [aiInterviews, setAiInterviews] = React.useState<OwnerAiInterview[]>([]);
+
+  // Recorded interviews of this offer, newest first: the first one found per application is the current one.
+  const loadAiInterviews = React.useCallback(async () => {
+    const r = await api<{ items: OwnerAiInterview[] }>(`/api/ai-interviews?offerId=${offerId}`);
+    if (r.ok && r.data) setAiInterviews(r.data.items);
+  }, [offerId]);
+  const aiByApplication = React.useMemo(() => {
+    const map = new Map<string, OwnerAiInterview>();
+    for (const i of aiInterviews) if (!map.has(i.applicationId)) map.set(i.applicationId, i);
+    return map;
+  }, [aiInterviews]);
 
   const loadApplications = React.useCallback(async () => {
     setLoading(true);
@@ -327,9 +348,12 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
   }
 
   React.useEffect(() => {
-    const timer = window.setTimeout(() => void loadApplications(), 0);
+    const timer = window.setTimeout(() => {
+      void loadApplications();
+      void loadAiInterviews();
+    }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadApplications]);
+  }, [loadApplications, loadAiInterviews]);
 
   if (loading) {
     return (
@@ -383,6 +407,8 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
               processing={processing}
               t={t}
               locale={locale}
+              aiInterview={aiByApplication.get(application.id) ?? null}
+              onAiInterviewChanged={() => void loadAiInterviews()}
             />
           ))}
         </div>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Briefcase } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
+import { MyAiInterviews } from "@/components/ai-interviews/my-ai-interviews";
 import { MyApplications } from "@/components/recruitment/my-applications";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
@@ -32,6 +33,8 @@ export default async function Page() {
   return (
     <div className="max-w-4xl">
       <PageHeader title={t("myApplications.title")} lead={t("myApplications.lead")} action={backLink} />
+      {/* Recorded interviews a project manager asked for: field agents only. */}
+      {user.role === Role.SALES_PROMOTER && <MyAiInterviews />}
       <MyApplications />
     </div>
   );

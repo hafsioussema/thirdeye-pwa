@@ -1919,5 +1919,100 @@
       "tools": "Tools and objects",
       "properties": "Properties and layers"
     }
+  },
+  "aiInterview": {
+    "room": {
+      "title": "Video interview",
+      "lead": "Answer the AI's questions. The project manager then reviews your answers.",
+      "preview": "Your camera preview",
+      "recording": "Recording",
+      "alreadyDone": "You already took this interview. The project manager has your answers.",
+      "expired": "The deadline of this interview has passed.",
+      "backToApplications": "Back to my applications",
+      "introTitle": "Video interview for “{title}”",
+      "rule1": "{count, plural, one {# question} other {# questions}}, read aloud and shown on screen.",
+      "rule2": "{prep} seconds to think, then {answer} minutes at most to answer. You can start earlier.",
+      "rule3": "One attempt per question, as in a real interview.",
+      "rule4": "Sit somewhere quiet and well lit, and speak naturally.",
+      "deadline": "To take before {date}.",
+      "consent": "I agree that my answers are recorded on video and analysed by AI. The project manager watches my videos and decides. The AI only assesses what I say, never my face or my voice.",
+      "checkDevices": "Test my camera and microphone",
+      "checkTitle": "Camera and microphone check",
+      "audioOnly": "No camera: your answers will be recorded as audio only.",
+      "checkHint": "Can you see yourself? Your microphone is ready. Your answers will be recorded on video.",
+      "start": "Start the interview",
+      "progress": "Question {n} of {total}",
+      "thinkLeft": "Thinking time left: {time}",
+      "thinkHint": "Think about your answer. Recording starts when the countdown ends.",
+      "listenAgain": "Listen again",
+      "answerNow": "Answer now",
+      "answerLeft": "Answering time left: {time}",
+      "finish": "Finish my answer",
+      "sending": "Sending your answer…",
+      "doneTitle": "Thank you, your answers are sent",
+      "doneHint": "The project manager will watch your answers. You will find their decision in your notifications.",
+      "errors": {
+        "microphone": "Your microphone can't be used. Allow microphone access in your browser, then try again.",
+        "closed": "This interview is no longer available (deadline passed or already finished).",
+        "network": "Can't connect. Check your network and try again.",
+        "timeUp": "Time is up for this question: on to the next one.",
+        "send": "Your answer couldn't be sent. On to the next question."
+      },
+      "reading": "The AI is reading the question…",
+      "recordHint": "Answer looking at the camera. The question stays on screen."
+    },
+    "mine": {
+      "title": "Video interviews",
+      "mission": "Mission",
+      "before": "{count, plural, one {# question} other {# questions}}, to take before {date}.",
+      "resume": "Resume the interview",
+      "take": "Take the interview",
+      "status": {
+        "INVITED": "To take",
+        "IN_PROGRESS": "In progress",
+        "ANALYZED": "Answers sent",
+        "EXPIRED": "Deadline passed"
+      }
+    },
+    "panel": {
+      "invite": "Prepare an AI video interview",
+      "inviting": "The AI is writing the questions…",
+      "inviteHint": "The AI writes 3 questions from the job offer. The agent answers on video when it suits them, then you read the analysis and watch the answers.",
+      "expired": "The last video interview expired before it was finished.",
+      "errors": {
+        "already": "A video interview is already open for this application.",
+        "invite": "The invitation couldn't be sent. Try again.",
+        "tooShort": "Each question needs at least 10 characters."
+      },
+      "status": {
+        "INVITED": "Video interview sent",
+        "IN_PROGRESS": "Video interview in progress"
+      },
+      "progress": "{answered} of {total} answers, to finish before {date}.",
+      "resultsTitle": "AI video interview",
+      "rulesOnly": "Scores without AI",
+      "criteria": {
+        "relevance": "Relevance",
+        "skills": "Skills",
+        "examples": "Examples",
+        "clarity": "Clarity",
+        "motivation": "Motivation"
+      },
+      "strengths": "Strengths",
+      "concerns": "To check",
+      "followUps": "Questions for the human interview",
+      "question": "Question {n}",
+      "noAnswer": "No answer heard.",
+      "disclaimer": "AI analysis of the answers' transcript. Watch the videos: the decision is yours.",
+      "reviewTitle": "Interview questions",
+      "reviewHint": "Read the questions the AI wrote. You can edit, add or remove them (6 at most) before sending them to the agent.",
+      "bankQuestions": "Questions without AI",
+      "removeQuestion": "Remove question {n}",
+      "addQuestion": "Add a question",
+      "rewrite": "Rewrite with AI",
+      "cancel": "Cancel",
+      "sending": "Sending…",
+      "send": "Send to the agent"
+    }
   }
 }
