@@ -8,7 +8,7 @@ import { HttpError } from '../http/errors';
 import { addDays, dayString, toDay, today } from '../teams/days';
 import type { InvoiceView, PaymentHistoryEntry, RecordPaymentBody } from './schemas';
 import { findOwn, scopeFor } from './service';
-import { INVOICE_DUE_DAYS, type InvoiceStatus, invoiceStatusOf, sumTnd } from './types';
+import { computeTunisianTaxes, INVOICE_DUE_DAYS, type InvoiceStatus, invoiceStatusOf, normalizeTnd, sumTnd } from './types';
 
 function toInvoice(i: CampaignInvoiceDoc, now = dayString(today())): InvoiceView {
   const paid = sumTnd(i.payments.map((p) => p.amount));
@@ -49,7 +49,7 @@ export async function issueInvoice(contract: CampaignContractDoc): Promise<void>
         companyId: contract.companyId,
         contractId: contract._id,
         number,
-        amount: contract.terms.price,
+        amount: computeTunisianTaxes(contract.terms.price).ttc,
         issuedOn,
         dueOn: addDays(issuedOn, INVOICE_DUE_DAYS),
         terms: {
@@ -138,7 +138,7 @@ export async function recordPayment(company: Principal, id: string, invoiceId: s
   if (b.amount > remaining) throw new HttpError(400, `amount: more than what is left to pay (${remaining} TND)`, 'PAYMENT_TOO_HIGH');
   const payment = {
     _id: new Types.ObjectId(),
-    amount: b.amount,
+    amount: normalizeTnd(b.amount),
     paidOn,
     method: b.method,
     reference: b.reference ?? null,

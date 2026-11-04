@@ -11,7 +11,7 @@ import { forecastBudget } from './forecast';
 import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from './receipt-store';
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign } from './service';
-import { alertFor, EXPENSE_CATEGORIES, percentOf, RECEIPT_MAX_BYTES, sumTnd } from './types';
+import { alertFor, EXPENSE_CATEGORIES, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd } from './types';
 
 function toExpense(e: CampaignExpenseDoc): ExpenseView {
   return {
@@ -80,7 +80,7 @@ export async function addExpense(company: Principal, id: string, b: CreateExpens
     campaignId: campaign._id,
     category: b.category,
     label: b.label,
-    amount: b.amount,
+    amount: normalizeTnd(b.amount),
     spentOn,
     reference: b.reference,
     batchId: b.batchId,

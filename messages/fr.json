@@ -2239,6 +2239,8 @@
     "terms3": "Le prix est facturé après la signature des deux parties ; la facture suit ce contrat.",
     "signatureTitle": "Signature électronique",
     "signature": "Ce contrat est signé électroniquement par les deux parties, chacune avec son portefeuille. À la signature, son empreinte SHA-256 et les deux portefeuilles sont enregistrés sur la blockchain Ethereum (réseau {network}) : toute modification du fichier serait détectée.",
-    "contractAddress": "Contrat intelligent : {address}"
+    "contractAddress": "Contrat intelligent : {address}",
+    "priceDetails": "Montant HT : {ht}. TVA (19 %) : {tva}. Timbre fiscal : {timbre}. Total TTC : {ttc}.",
+    "fiscalMention": "Mentions fiscales : Assujetti à la TVA 19 % selon la législation tunisienne. Matricule fiscal : {fiscalId}."
   }
 }

@@ -13,7 +13,7 @@ import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, Reques
 import { createCampaign, findOwn, scopeFor } from './service';
 import { statusOf } from './status';
 import { LOGISTICS_IS_SAMPLE, logisticsCatalog, PROMOTER_RATES_IS_SAMPLE, promoterRates } from './providers';
-import { estimatePrice, OPEN_SPACE_STATUSES, PROMOTER_LEVELS, type PromoterLevel } from './types';
+import { estimatePrice, normalizeTnd, OPEN_SPACE_STATUSES, PROMOTER_LEVELS, type PromoterLevel } from './types';
 
 function toSpace(s: CampaignSpaceDoc): SpaceView {
   return {
@@ -162,7 +162,7 @@ export async function confirmSpacePrice(company: Principal, id: string, spaceId:
     companyId: space.companyId,
     category: 'espaces',
     label: `${space.stand.name}, ${space.stand.storeName}`.slice(0, 120),
-    amount: space.agreedPrice,
+    amount: normalizeTnd(space.agreedPrice),
     spentOn: today(),
     reference: `RES-${space.bookingId.slice(-8)}`,
     createdBy: space.companyId,

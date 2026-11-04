@@ -19,6 +19,26 @@ export const BUDGET_ALERTS = ['ok', 'warning', 'over'] as const;
 export type BudgetAlert = (typeof BUDGET_ALERTS)[number];
 export const WARNING_RATIO = 0.8;
 
+/** Money normalization in millimes (integers): eliminates IEEE-754 floating point drift on storage. */
+export const toMillimes = (tnd: number): number => Math.round(tnd * 1000);
+export const fromMillimes = (millimes: number): number => Math.round(millimes) / 1000;
+export const normalizeTnd = (amount: number): number => Math.round(amount * 1000) / 1000;
+
+/** Tunisian fiscal constants (Code de la TVA et droit de timbre fiscal tunisien). */
+export const TUNISIAN_TAX_RATE = 0.19; // TVA 19%
+export const TUNISIAN_STAMP_DUTY = 1.0; // Droit de timbre fiscal 1,000 TND
+export const PLATFORM_FISCAL_ID = '1845923/A/M/000'; // Matricule fiscal officiel
+
+/** Computes Tunisian B2B tax breakdown from base HT price in TND. */
+export function computeTunisianTaxes(priceHt: number) {
+  const ht = normalizeTnd(priceHt);
+  const tva = normalizeTnd(ht * TUNISIAN_TAX_RATE);
+  const timbre = TUNISIAN_STAMP_DUTY;
+  const ttc = sumTnd([ht, tva, timbre]);
+  return { ht, tva, timbre, ttc, fiscalId: PLATFORM_FISCAL_ID };
+}
+
+
 /** Money is summed in millimes (integers) and rounded back, so 0.1 + 0.2 never shows as 0.30000000000000004. */
 export const sumTnd = (amounts: number[]) => amounts.reduce((s, a) => s + Math.round(a * 1000), 0) / 1000;
 

@@ -109,7 +109,7 @@ export async function createCampaign(company: Principal, b: CreateCampaignBody):
     type: b.type,
     needs: await resolveNeeds(b.needs),
     ...(b.launch && { launchedAt: new Date() }),
-    budget: b.budget,
+    budget: normalizeTnd(b.budget),
     allocations: b.allocations,
     startsAt,
     endsAt: toDay(b.endsAt),

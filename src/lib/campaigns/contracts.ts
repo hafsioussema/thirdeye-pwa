@@ -22,7 +22,7 @@ import { HYPERMARKET_WALLETS_ARE_SAMPLE, hypermarketWallets } from './marketplac
 import { openFile, readFile, saveFile } from './receipt-store';
 import type { ContractVerification, ContractView } from './schemas';
 import { findOwn, scopeFor } from './service';
-import { CONTRACT_EXPIRATION_DAYS, CONTRACT_STATUSES, type ContractStatus, contractStatusOf, dayCount } from './types';
+import { computeTunisianTaxes, CONTRACT_EXPIRATION_DAYS, CONTRACT_STATUSES, type ContractStatus, contractStatusOf, dayCount } from './types';
 
 const iso = (d?: Date | null) => d?.toISOString() ?? null;
 
@@ -72,7 +72,7 @@ export async function openContract(space: CampaignSpaceDoc): Promise<void> {
     {
       $setOnInsert: {
         _id,
-        agreementId: agreementIdOf(String(_id)),
+        agreementId: agreementIdOf(String(_id), String(space.companyId), String(space.stand.hypermarketId)),
         campaignId: space.campaignId,
         companyId: space.companyId,
         spaceId: space._id,
@@ -112,7 +112,14 @@ export async function prepareContract(space: CampaignSpaceDoc, price: number): P
     from: formatDay(from),
     to: formatDay(to),
     days: dayCount(from, to),
-    price: formatTnd(price),
+    price: formatTnd(computeTunisianTaxes(price).ttc),
+    taxDetails: {
+      ht: formatTnd(computeTunisianTaxes(price).ht),
+      tva: formatTnd(computeTunisianTaxes(price).tva),
+      timbre: formatTnd(computeTunisianTaxes(price).timbre),
+      ttc: formatTnd(computeTunisianTaxes(price).ttc),
+      fiscalId: computeTunisianTaxes(price).fiscalId,
+    },
     contractAddress: env().bookingContractAddress ?? null,
     network: CONTRACT_CHAIN.name,
     generatedOn: formatDay(dayString(new Date())),

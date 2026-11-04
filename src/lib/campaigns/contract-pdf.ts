@@ -13,6 +13,13 @@ export type ContractPdfData = {
   to: string;
   days: number;
   price: string;
+  taxDetails?: {
+    ht: string;
+    tva: string;
+    timbre: string;
+    ttc: string;
+    fiscalId: string;
+  };
   /** BookingContract's address, when contracts are configured. */
   contractAddress: string | null;
   network: string;
@@ -89,7 +96,17 @@ export async function buildContractPdf(t: Translate, d: ContractPdfData): Promis
   write(t('period', { from: d.from, to: d.to, days: d.days }), { gap: 14 });
 
   heading(t('priceTitle'));
-  write(t('price', { price: d.price }), { gap: 14 });
+  if (d.taxDetails) {
+    write(t('priceDetails', {
+      ht: d.taxDetails.ht,
+      tva: d.taxDetails.tva,
+      timbre: d.taxDetails.timbre,
+      ttc: d.taxDetails.ttc,
+    }));
+    write(t('fiscalMention', { fiscalId: d.taxDetails.fiscalId }), { size: 9, color: MUTED, gap: 14 });
+  } else {
+    write(t('price', { price: d.price }), { gap: 14 });
+  }
 
   heading(t('termsTitle'));
   for (const key of ['terms1', 'terms2', 'terms3']) write(`- ${t(key)}`, { gap: 2 });

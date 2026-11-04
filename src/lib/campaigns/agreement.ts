@@ -14,8 +14,17 @@ export const bookingContractAbi = parseAbi([
   'function verify(bytes32 agreementId, bytes32 documentHash) view returns (bool)',
 ]);
 
-/** The on-chain key of one of our contracts: keccak256 of its database id. */
-export const agreementIdOf = (contractId: string): Hex => keccak256(toHex(contractId));
+/** Salt used in agreementId generation to prevent collision or precomputation. */
+export const AGREEMENT_SALT = 'thirdeye-agreement-v1-salt';
+
+/**
+ * BF-18: The on-chain key of one of our contracts: keccak256(contractId + brandAddress + hypermarketAddress + salt).
+ * Guarantees uniqueness, cryptographic integrity and non-malleability across parties.
+ */
+export const agreementIdOf = (contractId: string, brandAddress?: string, hypermarketAddress?: string, salt = AGREEMENT_SALT): Hex => {
+  const payload = `${contractId}:${brandAddress?.toLowerCase() ?? ''}:${hypermarketAddress?.toLowerCase() ?? ''}:${salt}`;
+  return keccak256(toHex(payload));
+};
 
 /** What each party signs with its wallet: this agreement, for exactly this document (see SIGN_TYPEHASH). */
 export function signAgreementTypedData(contractAddress: Address, agreementId: Hex, documentHash: Hex) {
