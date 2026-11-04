@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { sumTnd, percentOf, normalizeTnd } from './types';
-import { buildFinancialReportPdf } from './report-pdf';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { buildFinancialReportPdf, fitText, makeWinAnsiSafe } from './report-pdf';
 import { evaluateThresholds, nextStatus, normalizeThresholds } from './alerts';
 import { DEFAULT_EXPENSE_CATEGORIES } from '@/models/ExpenseCategory';
 
@@ -129,6 +130,62 @@ describe('Finance Module Core Logic', () => {
     // Verify PDF header magic bytes %PDF-
     const header = String.fromCharCode(...pdfBytes.slice(0, 5));
     expect(header).toBe('%PDF-');
+  });
+});
+
+describe('PDF report robustness', () => {
+  const emptySummary = {
+    totalAllocated: 0, totalExpenses: 0, totalIncome: 0, remainingBalance: 0,
+    globalConsumptionPercent: 0, alertCount: 0, regions: [], teams: [], categories: [], recentTransactions: [],
+  };
+  const trx = (i: number, label: string) => ({
+    id: `t${i}`, allocationId: null, campaignId: null, type: 'expense' as const, amount: 10 + i, currency: 'TND',
+    category: 'transport', categoryName: 'Transport', label, description: null, date: '2026-03-15T10:00:00.000Z',
+    region: null, teamId: null, teamName: null, reference: null, paymentMethod: null, receipt: null,
+    status: 'validated' as const, createdAt: '2026-03-15T10:00:00.000Z',
+  });
+
+  it('replaces characters the standard font cannot draw instead of crashing', async () => {
+    const doc = await PDFDocument.create();
+    const safe = makeWinAnsiSafe(await doc.embedFont(StandardFonts.Helvetica));
+    expect(safe('Équipe Sfax')).toBe('Équipe Sfax'); // Latin-1 accents kept
+    expect(safe('Kraków ő')).toBe('Kraków o'); // non-WinAnsi accent stripped
+    expect(safe('صفاقس')).toBe('?????'); // Arabic replaced
+    expect(safe('a\nb\tc')).toBe('a b c');
+  });
+
+  it('cuts long text to the column width', async () => {
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const long = 'Campagne de lancement nationale très longue pour toutes les régions';
+    const cut = fitText(long, font, 9, 100);
+    expect(cut.endsWith('...')).toBe(true);
+    expect(font.widthOfTextAtSize(cut, 9)).toBeLessThanOrEqual(100);
+    expect(fitText('Tunis', font, 9, 100)).toBe('Tunis');
+  });
+
+  it('builds a multi-page report with Arabic names, allocations and a period', async () => {
+    const pdf = await buildFinancialReportPdf({
+      companyName: 'شركة تونس',
+      generatedDate: '4 novembre 2026',
+      periodLabel: 'du 01/01/2026 au 31/03/2026',
+      summary: {
+        ...emptySummary,
+        regions: [{ region: 'صفاقس', allocated: 1000, spent: 950, remaining: 50, percent: 95, allocationsCount: 1 }],
+      },
+      allocations: [{
+        id: 'a1', name: 'Budget Sfax T1 – très long nom de campagne régionale', type: 'region', region: 'صفاقس',
+        teamId: null, teamName: null, campaignId: null, categoryCode: null, allocatedAmount: 1000, spentAmount: 950,
+        remainingAmount: 50, consumptionPercent: 95, startDate: '2026-01-01T00:00:00.000Z', endDate: '2026-03-31T00:00:00.000Z',
+        alertThresholds: [80, 90, 100], triggeredThresholds: [80, 90],
+        alertsTriggered: { at80: true, at90: true, at100: false, lastAlertAt: null },
+        status: 'active', notes: null, createdAt: '2026-01-01T00:00:00.000Z',
+      }],
+      transactions: Array.from({ length: 120 }, (_, i) => trx(i, i % 2 ? 'Carburant 🚗 tournée' : 'وقود')),
+      transactionsTruncated: true,
+    });
+    const loaded = await PDFDocument.load(pdf);
+    expect(loaded.getPageCount()).toBeGreaterThan(1);
   });
 });
 

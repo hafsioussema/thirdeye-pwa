@@ -607,12 +607,45 @@ export async function getTransactionReceipt(actor: Principal, id: string) {
    4. FINANCIAL SUMMARY & DASHBOARD
    ========================================================================= */
 
-export async function getFinanceSummary(actor: Principal): Promise<FinanceSummaryView> {
+/** Optional reporting window; both bounds are inclusive. */
+export interface FinancePeriod {
+  from?: Date;
+  to?: Date;
+}
+
+/** Allocations whose validity overlaps the period. */
+function allocationPeriodFilter(period?: FinancePeriod): Record<string, unknown>[] {
+  const f: Record<string, unknown>[] = [];
+  if (period?.to) f.push({ startDate: { $lte: period.to } });
+  if (period?.from) f.push({ endDate: { $gte: period.from } });
+  return f;
+}
+
+/** Transactions dated inside the period. */
+function transactionPeriodFilter(period?: FinancePeriod): Record<string, unknown>[] {
+  const f: Record<string, unknown>[] = [];
+  if (period?.from) f.push({ date: { $gte: period.from } });
+  if (period?.to) f.push({ date: { $lte: period.to } });
+  return f;
+}
+
+/** Validated expense total per allocation id, from the given transactions. */
+function spentByAllocation(expenses: Pick<TransactionDoc, 'allocationId' | 'amount'>[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const t of expenses) {
+    if (!t.allocationId) continue;
+    const key = String(t.allocationId);
+    map.set(key, sumTnd([map.get(key) ?? 0, t.amount]));
+  }
+  return map;
+}
+
+export async function getFinanceSummary(actor: Principal, period?: FinancePeriod): Promise<FinanceSummaryView> {
   await ensureDefaultCategories();
 
   const [allocations, transactions, categories] = await Promise.all([
-    BudgetAllocation.find({ companyId: actor.id }).lean(),
-    Transaction.find({ companyId: actor.id }).sort({ date: -1 }).lean(),
+    BudgetAllocation.find({ $and: [{ companyId: actor.id }, ...allocationPeriodFilter(period)] }).lean(),
+    Transaction.find({ $and: [{ companyId: actor.id }, ...transactionPeriodFilter(period)] }).sort({ date: -1 }).lean(),
     ExpenseCategory.find({
       $or: [{ isDefault: true }, { companyId: actor.id }],
     }).lean(),
@@ -631,13 +664,17 @@ export async function getFinanceSummary(actor: Principal): Promise<FinanceSummar
   const remainingBalance = sumTnd([totalAllocated + totalIncome, -totalExpenses]);
   const globalConsumptionPercent = percentOf(totalExpenses, totalAllocated);
 
+  // Spend per allocation from the (period-filtered) validated expenses; without a period this equals `spentAmount`.
+  const spentMap = spentByAllocation(expenseTrx);
+  const spentOf = (a: { _id: Types.ObjectId }) => spentMap.get(String(a._id)) ?? 0;
+
   // Region breakdown
   const regionMap = new Map<string, { allocated: number; spent: number; count: number }>();
   for (const a of allocations) {
     const reg = a.region || 'Non attribué';
     const current = regionMap.get(reg) || { allocated: 0, spent: 0, count: 0 };
     current.allocated = sumTnd([current.allocated, a.allocatedAmount]);
-    current.spent = sumTnd([current.spent, a.spentAmount]);
+    current.spent = sumTnd([current.spent, spentOf(a)]);
     current.count += 1;
     regionMap.set(reg, current);
   }
@@ -658,7 +695,7 @@ export async function getFinanceSummary(actor: Principal): Promise<FinanceSummar
       const team = a.teamName || 'Équipe Générale';
       const current = teamMap.get(team) || { allocated: 0, spent: 0, count: 0 };
       current.allocated = sumTnd([current.allocated, a.allocatedAmount]);
-      current.spent = sumTnd([current.spent, a.spentAmount]);
+      current.spent = sumTnd([current.spent, spentOf(a)]);
       current.count += 1;
       teamMap.set(team, current);
     }
@@ -705,5 +742,69 @@ export async function getFinanceSummary(actor: Principal): Promise<FinanceSummar
     teams,
     categories: catSummaries,
     recentTransactions: transactions.slice(0, 10).map((t) => toTransactionView(t, undefined, categoryNameMap.get(t.category))),
+  };
+}
+
+/** Max journal lines in the PDF report; the report says when the journal was cut. */
+export const REPORT_MAX_TRANSACTIONS = 500;
+
+export interface FinancialReport {
+  summary: FinanceSummaryView;
+  /** Allocations overlapping the period, `spentAmount` restricted to the period's validated expenses. */
+  allocations: BudgetAllocationView[];
+  /** Every transaction of the period (newest first), capped at REPORT_MAX_TRANSACTIONS. */
+  transactions: TransactionView[];
+  transactionsTruncated: boolean;
+}
+
+export async function getFinancialReport(actor: Principal, period?: FinancePeriod): Promise<FinancialReport> {
+  const summary = await getFinanceSummary(actor, period);
+
+  const [allocations, transactions, categories] = await Promise.all([
+    BudgetAllocation.find({ $and: [{ companyId: actor.id }, ...allocationPeriodFilter(period)] })
+      .sort({ startDate: -1, createdAt: -1 })
+      .lean(),
+    Transaction.find({ $and: [{ companyId: actor.id }, ...transactionPeriodFilter(period)] })
+      .sort({ date: -1, createdAt: -1 })
+      .limit(REPORT_MAX_TRANSACTIONS + 1)
+      .lean(),
+    ExpenseCategory.find({ $or: [{ isDefault: true }, { companyId: actor.id }] }).lean(),
+  ]);
+
+  const categoryNames = new Map<string, string>(categories.map((c) => [c.code, c.name]));
+  const allocationNames = new Map<string, string>(allocations.map((a) => [String(a._id), a.name]));
+  const truncated = transactions.length > REPORT_MAX_TRANSACTIONS;
+  const journal = transactions.slice(0, REPORT_MAX_TRANSACTIONS);
+
+  // With a period, an allocation's spend must only count that period: recompute it from the period's expenses.
+  let spent: Map<string, number> | null = null;
+  if (period?.from || period?.to) {
+    const expenses = await Transaction.find({
+      $and: [
+        { companyId: actor.id },
+        { allocationId: { $in: allocations.map((a) => a._id) } },
+        { type: 'expense' },
+        { status: 'validated' },
+        ...transactionPeriodFilter(period),
+      ],
+    })
+      .select('allocationId amount')
+      .lean();
+    spent = spentByAllocation(expenses);
+  }
+
+  return {
+    summary,
+    allocations: allocations.map((a) =>
+      toAllocationView(spent ? { ...a, spentAmount: spent.get(String(a._id)) ?? 0 } : a),
+    ),
+    transactions: journal.map((t) =>
+      toTransactionView(
+        t,
+        t.allocationId ? allocationNames.get(String(t.allocationId)) : undefined,
+        categoryNames.get(t.category),
+      ),
+    ),
+    transactionsTruncated: truncated,
   };
 }
