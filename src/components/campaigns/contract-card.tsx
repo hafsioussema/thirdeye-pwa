@@ -21,7 +21,7 @@ const icon = { pending: <Clock />, to_sign: <PenLine />, brand_signed: <PenLine 
 
 type Problem = "noWallet" | "rejected" | "wrongNetwork";
 
-/** The brand's wallet signs the EIP-712 message for this exact PDF; the server checks it, then registers and relays it. */
+/** The signer's wallet (brand or hypermarket) signs the EIP-712 message for this exact PDF; the server checks it, then registers and relays it. */
 async function signInWallet(c: ContractView): Promise<{ wallet: string; signature: Hex } | Problem> {
   const provider = (globalThis as { ethereum?: EIP1193Provider }).ethereum;
   if (!provider) return "noWallet";
@@ -47,11 +47,12 @@ async function signInWallet(c: ContractView): Promise<{ wallet: string; signatur
 }
 
 /**
- * One stand contract, from the request to both signatures: where it stands, its PDF, the brand's signature (MetaMask)
- * and the Sepolia transactions. Used on the campaign page and on the contracts page.
+ * One stand contract, from the request to both signatures: where it stands, its PDF, the viewer's own signature
+ * (MetaMask) and the Sepolia transactions. `side` is who looks at it: the brand (campaign and contracts pages) or the
+ * hypermarket (contracts page). Each party signs only for itself.
  */
-export function ContractCard({ contract: c, enabled, readOnly = false, showCampaign = false }: {
-  contract: ContractView; enabled: boolean; readOnly?: boolean; showCampaign?: boolean;
+export function ContractCard({ contract: c, enabled, readOnly = false, showCampaign = false, side = "brand" }: {
+  contract: ContractView; enabled: boolean; readOnly?: boolean; showCampaign?: boolean; side?: "brand" | "hypermarket";
 }) {
   const t = useTranslations("Campaigns.contract");
   const tc = useTranslations("Campaigns");
@@ -60,7 +61,8 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
   const [error, setError] = React.useState<React.ReactNode>(null);
   const [, startTransition] = React.useTransition();
   const base = `/api/campaigns/${c.campaignId}/contracts/${c.id}`;
-  const canSign = (c.status === "to_sign" || c.status === "hypermarket_signed") && !readOnly;
+  const otherSigned = side === "brand" ? "hypermarket_signed" : "brand_signed"; // the other party went first
+  const canSign = (c.status === "to_sign" || c.status === otherSigned) && !readOnly;
   const tx = c.hypermarketSignTx ?? c.brandSignTx ?? c.registerTx;
 
   async function linkWalletAndSign() {
@@ -135,7 +137,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
       }
       const byCode: Record<string, string> = {
         CONTRACT_NOT_READY: t("errors.notReady"), CONTRACT_CANCELLED: t("errors.cancelled"), CONTRACT_EXPIRED: t("errors.expired"), ALREADY_SIGNED: t("errors.already"),
-        WALLET_NOT_LINKED: t("errors.walletNotLinked"), WALLET_MISMATCH: t("errors.mismatch"), HYPERMARKET_NO_WALLET: t("errors.hypermarketWallet"), CHAIN_FAILED: t("errors.chain"), CONTRACTS_DISABLED: t("disabled"), CONTRACTS_MISCONFIGURED: t("errors.misconfigured"),
+        WALLET_NOT_LINKED: t("errors.walletNotLinked"), WALLET_MISMATCH: t("errors.mismatch"), HYPERMARKET_NO_WALLET: t("errors.hypermarketWallet"), BRAND_NO_WALLET: t("errors.brandWallet"), CHAIN_FAILED: t("errors.chain"), CONTRACTS_DISABLED: t("disabled"), CONTRACTS_MISCONFIGURED: t("errors.misconfigured"),
       };
       setError(r.network ? tc("errors.network") : r.status === 429 ? t("errors.rate") : (code && byCode[code]) || (r.status === 400 ? t("errors.signature") : tc("errors.generic")));
     }
@@ -196,7 +198,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
             <a href={explorerTx(tx)} target="_blank" rel="noopener noreferrer"><ExternalLink />{t("explorer")}</a>
           </Button>
         )}
-        {showCampaign && (
+        {showCampaign && side === "brand" && (
           <Button asChild variant="ghost" size="sm" className="ms-auto"><Link href={`/app/campagnes/${c.campaignId}`}>{t("seeCampaign")}</Link></Button>
         )}
       </div>

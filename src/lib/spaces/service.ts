@@ -9,6 +9,7 @@ import { SpaceZone, toPublicSpaceZone } from '@/models/SpaceZone';
 import { PromotionSpace, toPublicPromotionSpace } from '@/models/PromotionSpace';
 import { SpaceOffer, toPublicSpaceOffer } from '@/models/SpaceOffer';
 import { Booking, toPublicBooking } from '@/models/Booking';
+import { CampaignContract } from '@/models/CampaignContract';
 import { SpaceDayLock, getDaysListUtc } from '@/models/SpaceDayLock';
 import { transitionBooking, BookingTransitionError } from './booking-machine';
 import type {
@@ -446,6 +447,15 @@ export async function createBookingRequest(user: Principal, input: z.infer<typeo
   return toPublicBooking(booking);
 }
 
+/**
+ * A stand contract both parties signed binds them: its booking can't simply be cancelled any more, by either side
+ * (Campaigns cancels through counterBooking too). 409 `CONTRACT_SIGNED`.
+ */
+async function assertNoSignedContract(bookingId: Types.ObjectId) {
+  const signed = await CampaignContract.exists({ bookingId: String(bookingId), brandSignedAt: { $ne: null }, hypermarketSignedAt: { $ne: null } });
+  if (signed) throw new HttpError(409, 'Le contrat de ce stand est signé par les deux parties : la réservation ne peut plus être annulée.', 'CONTRACT_SIGNED');
+}
+
 export async function respondToBooking(
   user: Principal,
   bookingId: string,
@@ -489,6 +499,7 @@ export async function respondToBooking(
     }
     await acquireSpaceDayLocks(booking.spaceId, booking._id, transition.startsAt, transition.endsAt);
   } else if (booking.status === 'ACCEPTED' && transition.nextStatus === 'CANCELLED') {
+    await assertNoSignedContract(booking._id);
     await releaseSpaceDayLocks(booking._id);
   }
 
@@ -554,6 +565,7 @@ export async function counterBooking(
     }
     await acquireSpaceDayLocks(booking.spaceId, booking._id, transition.startsAt, transition.endsAt);
   } else if (booking.status === 'ACCEPTED' && transition.nextStatus === 'CANCELLED') {
+    await assertNoSignedContract(booking._id);
     await releaseSpaceDayLocks(booking._id);
   }
 

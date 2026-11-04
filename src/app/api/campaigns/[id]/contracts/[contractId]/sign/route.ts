@@ -5,11 +5,11 @@ import { route } from '@/lib/http/route';
 
 export const POST = route(
   {
-    summary: 'Sign a stand contract with the brand wallet',
+    summary: 'Sign a stand contract (brand or hypermarket)',
     description:
-      "Takes the brand's EIP-712 signature (made in MetaMask), checks it, registers the contract on Sepolia at the first signature and relays the signature (the app pays the gas; takes a few seconds). " +
-      '409 `CONTRACT_NOT_READY`, `CONTRACT_CANCELLED`, `ALREADY_SIGNED`, `WALLET_MISMATCH` or `HYPERMARKET_NO_WALLET`; 400 for a wrong signature; 503 `CONTRACTS_DISABLED`; 502 `CHAIN_FAILED`. Limited to 5 per minute.',
-    access: [Role.COMPANY],
+      "Takes the caller's EIP-712 signature (made in MetaMask with the wallet linked to their account), checks it, registers the contract on Sepolia at the first signature (with both parties' wallets) and relays the signature (the app pays the gas; takes a few seconds). Each party signs for itself. " +
+      '409 `CONTRACT_NOT_READY`, `CONTRACT_CANCELLED`, `CONTRACT_EXPIRED`, `ALREADY_SIGNED`, `WALLET_NOT_LINKED`, `WALLET_MISMATCH`, `HYPERMARKET_NO_WALLET` or `BRAND_NO_WALLET`; 400 for a wrong signature; 503 `CONTRACTS_DISABLED`; 502 `CHAIN_FAILED`. Limited to 5 per minute.',
+    access: [Role.COMPANY, Role.HYPERMARKET], // the two parties
     limit: { name: 'contract-sign', max: 5, windowSec: 60 },
     params: contractParams,
     body: signContractBody,

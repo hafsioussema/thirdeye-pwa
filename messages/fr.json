@@ -392,6 +392,7 @@
       "invalid": "Certaines informations sont refusées. Vérifiez le formulaire.",
       "locked": "Cette campagne est archivée ou terminée : elle ne peut plus être modifiée.",
       "conflict": "Cette action n'est plus possible : la campagne a changé. La page est actualisée.",
+      "contractSigned": "Le contrat de ce stand est signé par les deux parties : la réservation ne peut plus être annulée.",
       "network": "Connexion impossible. Vérifiez votre réseau et réessayez.",
       "generic": "Une erreur est survenue. Réessayez."
     },
@@ -485,14 +486,15 @@
         "notReady": "L'hypermarché n'a pas encore accepté.",
         "cancelled": "Ce contrat a été annulé.",
         "already": "Vous avez déjà signé ce contrat.",
-        "mismatch": "Le portefeuille MetaMask connecté ne correspond pas à celui lié à votre compte marque.",
-        "hypermarketWallet": "L'hypermarché n'a pas encore de portefeuille pour signer.",
+        "mismatch": "Le portefeuille MetaMask connecté ne correspond pas à celui lié à votre compte.",
+        "hypermarketWallet": "L'hypermarché n'a pas encore lié de portefeuille à son compte. Il pourra signer dès que ce sera fait.",
+        "brandWallet": "La marque n'a pas encore lié de portefeuille à son compte. Vous pourrez signer dès que ce sera fait.",
         "signature": "La signature ne correspond pas à ce contrat. Réessayez.",
         "chain": "L'enregistrement sur la blockchain a échoué. Réessayez dans un instant.",
         "rate": "Trop de demandes. Patientez une minute puis réessayez.",
         "misconfigured": "La configuration blockchain du serveur est incorrecte. Vérifiez les clés du fichier .env.",
         "expired": "Ce contrat a expiré car il n'a pas été signé dans le délai imparti.",
-        "walletNotLinked": "Votre portefeuille MetaMask n'est pas encore lié à votre compte marque. Liez-le avec preuve de possession pour signer.",
+        "walletNotLinked": "Votre portefeuille MetaMask n'est pas encore lié à votre compte. Liez-le avec preuve de possession pour signer.",
         "linkFailed": "La liaison du portefeuille avec preuve de possession a échoué."
       },
       "verify": {
@@ -518,13 +520,15 @@
     "contracts": {
       "title": "Contrats",
       "lead": "Tous les contrats de vos stands acceptés, de la confirmation à la signature.",
+      "leadHypermarket": "Les contrats des stands que vous avez acceptés. Relisez le PDF puis signez avec votre portefeuille : sans votre signature, le contrat n'est pas conclu.",
       "filters": {
         "label": "Filtrer les contrats",
         "open": "À traiter",
         "signed": "Signés",
         "all": "Tous"
       },
-      "empty": "Aucun contrat ici. Dès qu'une réservation de stand est acceptée et son prix confirmé, son contrat apparaîtra ici."
+      "empty": "Aucun contrat ici. Dès qu'une réservation de stand est acceptée et son prix confirmé, son contrat apparaîtra ici.",
+      "emptyHypermarket": "Aucun contrat ici. Dès qu'une marque confirme le prix d'une réservation que vous avez acceptée, son contrat apparaîtra ici pour signature."
     },
     "listBudget": "{spent} sur {budget} · {percent} %",
     "invoices": {

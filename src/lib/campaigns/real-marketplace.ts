@@ -142,6 +142,7 @@ export const realBookings: Bookings = {
     try {
       await counterBooking(company, bookingId, { action: 'CANCEL', message: 'Annulée par la marque depuis la campagne', cancellationReason: 'Annulée par la marque depuis la campagne' });
     } catch (e) {
+      if (e instanceof HttpError && e.code === 'CONTRACT_SIGNED') throw e; // both signed: the contract binds them
       if (e instanceof HttpError && e.status < 500) throw new HttpError(409, 'This booking can no longer be cancelled from here', 'BOOKING_CLOSED');
       throw e;
     }

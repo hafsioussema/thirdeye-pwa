@@ -2,8 +2,9 @@ import mongoose, { Model, Schema, Types } from 'mongoose';
 
 /**
  * The rental contract of a stand booked for a campaign. Created only upon acceptance and price confirmation by the
- * brand; terms are fixed and the PDF is built (GridFS bucket `campaignContracts`); at the brand's signature it is
- * registered on chain in BookingContract (blockchain/) under `agreementId`, with only the PDF's SHA-256 and the two
+ * brand; terms are fixed and the PDF is built (GridFS bucket `campaignContracts`); it is
+ * registered on chain in BookingContract (blockchain/) at the first signature (brand or hypermarket) under
+ * `agreementId`, with only the PDF's SHA-256 and the two
  * wallets. The status is derived (`contractStatusOf` in src/lib/campaigns/types.ts).
  */
 export interface CampaignContractDoc {
@@ -82,8 +83,10 @@ const schema = new Schema<CampaignContractDoc>(
 );
 
 schema.index({ spaceId: 1 }, { unique: true }); // one contract per booked stand
+schema.index({ bookingId: 1 }); // the booking's contract (a signed one blocks cancelling the booking)
 schema.index({ companyId: 1, createdAt: -1 }); // a brand's contracts, newest first
 schema.index({ companyId: 1, campaignId: 1 }); // a campaign's contracts
+schema.index({ 'stand.hypermarketId': 1, createdAt: -1 }); // a hypermarket's contracts, newest first
 
 // Re-register on every evaluation so `next dev` hot reload never keeps an old schema (see TeamAssignment).
 if (mongoose.models.CampaignContract) mongoose.deleteModel('CampaignContract');

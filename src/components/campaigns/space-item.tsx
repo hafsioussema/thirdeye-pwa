@@ -34,7 +34,8 @@ export function SpaceItem({ campaignId, space: s, readOnly }: { campaignId: stri
     const r = await api(path, { method: "POST", body });
     setBusy(false);
     setConfirming(false);
-    if (!r.ok) setError(r.network ? t("errors.network") : r.status === 409 ? t("errors.conflict") : t("errors.generic"));
+    const code = (r.data as { code?: string } | null)?.code;
+    if (!r.ok) setError(r.network ? t("errors.network") : code === "CONTRACT_SIGNED" ? t("errors.contractSigned") : r.status === 409 ? t("errors.conflict") : t("errors.generic"));
     startTransition(() => router.refresh());
   }
 

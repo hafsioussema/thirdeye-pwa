@@ -19,6 +19,7 @@ export const navFor: Record<Role, NavItem[]> = {
     dashboard,
     { key: "spaces", href: "/app/espaces", Icon: LayoutGrid },
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
+    { key: "contracts", href: "/app/contrats", Icon: FileSignature }, // the hypermarket signs its stand contracts too
     { key: "payments", href: "/app/paiements", Icon: Wallet },
   ],
   COMPANY: [

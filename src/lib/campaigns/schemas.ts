@@ -269,7 +269,7 @@ export const spaceResponse = z.object({
 
 /** BF-19: the brand's EIP-712 signature, made in the browser with its wallet, checked by the server before relaying. */
 export const signContractBody = z.strictObject({
-  wallet: z.string().regex(/^0x[a-fA-F0-9]{40}$/, 'must be a 0x wallet address').describe("The brand's wallet address (MetaMask)"),
+  wallet: z.string().regex(/^0x[a-fA-F0-9]{40}$/, 'must be a 0x wallet address').describe("The signer's wallet address (MetaMask), the one linked to their account"),
   signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/, 'must be a 65-byte 0x signature').describe('EIP-712 SignAgreement signature'),
 });
 

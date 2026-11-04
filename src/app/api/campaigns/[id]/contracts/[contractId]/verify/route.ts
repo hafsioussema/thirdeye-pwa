@@ -9,7 +9,7 @@ export const GET = route(
     description:
       'Hashes the stored PDF again (SHA-256) and compares it, the signatures and the wallets with BookingContract on Sepolia. Read-only, no gas. ' +
       '409 `CONTRACT_NOT_REGISTERED` before the first signature; 503 `CONTRACTS_DISABLED`; 502 `CHAIN_FAILED`. Limited to 20 per minute.',
-    access: [Role.COMPANY],
+    access: [Role.COMPANY, Role.HYPERMARKET], // the two parties
     limit: { name: 'contract-verify', max: 20, windowSec: 60 },
     params: contractParams,
     response: contractVerificationResponse,
