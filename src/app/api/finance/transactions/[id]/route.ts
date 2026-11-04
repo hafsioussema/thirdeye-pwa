@@ -8,7 +8,7 @@ export const GET = route(
   {
     summary: 'Get transaction details',
     description: 'Returns transaction info including category, amount, payment method and receipt status.',
-    access: [Role.COMPANY, Role.ADMIN, Role.PROJECT_MANAGER],
+    access: [Role.COMPANY, Role.ADMIN],
     params: idParams,
     response: transactionResponse,
   },

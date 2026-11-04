@@ -11,7 +11,7 @@ export const GET = route(
   {
     summary: 'Download transaction receipt',
     description: 'Streams the attached receipt (JPEG, PNG, WebP or PDF). 404 if no receipt exists.',
-    access: [Role.COMPANY, Role.ADMIN, Role.PROJECT_MANAGER],
+    access: [Role.COMPANY, Role.ADMIN],
     params: idParams,
   },
   async ({ user, params }) => {
@@ -32,7 +32,7 @@ export const POST = route(
   {
     summary: 'Upload and attach a receipt to a transaction',
     description: 'Uploads a receipt image (JPEG, PNG, WebP) or PDF (max 5 MB) to GridFS and attaches it to the transaction.',
-    access: [Role.COMPANY, Role.ADMIN, Role.PROJECT_MANAGER],
+    access: [Role.COMPANY, Role.ADMIN],
     params: idParams,
     response: transactionResponse,
   },

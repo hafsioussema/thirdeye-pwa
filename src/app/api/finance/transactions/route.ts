@@ -20,7 +20,7 @@ export const GET = route(
   {
     summary: 'List financial transactions',
     description: 'Lists income and expense transactions with optional filters by region, team, category, date or allocation.',
-    access: [Role.COMPANY, Role.ADMIN, Role.PROJECT_MANAGER],
+    access: [Role.COMPANY, Role.ADMIN],
     query: listTransactionsQuery,
     response: z.array(transactionResponse),
   },
@@ -31,7 +31,7 @@ export const POST = route(
   {
     summary: 'Record a financial transaction',
     description: 'Records an expense or income entry. When associated with an allocation, automatically checks and triggers 80%, 90%, 100% threshold notifications.',
-    access: [Role.COMPANY, Role.ADMIN, Role.PROJECT_MANAGER],
+    access: [Role.COMPANY, Role.ADMIN],
     body: createTransactionSchema,
     response: transactionResponse,
   },

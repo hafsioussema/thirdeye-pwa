@@ -8,7 +8,7 @@ export const GET = route(
   {
     summary: 'Get budget allocation details',
     description: 'Returns allocation figures including allocated, spent, remaining and consumption percentage.',
-    access: [Role.COMPANY, Role.ADMIN, Role.PROJECT_MANAGER],
+    access: [Role.COMPANY, Role.ADMIN],
     params: idParams,
     response: allocationResponse,
   },

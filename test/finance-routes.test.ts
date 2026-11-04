@@ -16,11 +16,22 @@ function getAccess(handler: unknown): Access {
 }
 
 describe('Finance Routes Role Boundaries and Permissions', () => {
-  it('GET /api/finance/summary allows COMPANY, ADMIN and PM, forbids HYPERMARKET and PROMOTER', () => {
+  // Project managers are platform staff with no link to a company: data is scoped to `companyId: actor.id`,
+  // so a PM would only ever see (and write into) an empty finance space of their own.
+  it('every finance route is restricted to COMPANY and ADMIN (no PROJECT_MANAGER)', () => {
+    const handlers = [
+      getCategories, postCategories, putCategory, deleteCategory,
+      getAllocations, postAllocations, getAllocation, putAllocation, deleteAllocation,
+      getTransactions, postTransactions, getTransaction, putTransaction, deleteTransaction,
+      getSummary, getReportPdf,
+    ];
+    for (const h of handlers) expect(getAccess(h) as Role[]).toEqual([Role.COMPANY, Role.ADMIN]);
+  });
+
+  it('GET /api/finance/summary allows COMPANY and ADMIN, forbids HYPERMARKET and PROMOTER', () => {
     const access = getAccess(getSummary) as Role[];
     expect(access).toContain(Role.COMPANY);
     expect(access).toContain(Role.ADMIN);
-    expect(access).toContain(Role.PROJECT_MANAGER);
     expect(access).not.toContain(Role.HYPERMARKET);
     expect(access).not.toContain(Role.SALES_PROMOTER);
   });
@@ -41,11 +52,11 @@ describe('Finance Routes Role Boundaries and Permissions', () => {
     expect(access).not.toContain(Role.SALES_PROMOTER);
   });
 
-  it('POST /api/finance/transactions allows COMPANY, ADMIN and PROJECT_MANAGER', () => {
+  it('POST /api/finance/transactions allows COMPANY and ADMIN only', () => {
     const access = getAccess(postTransactions) as Role[];
     expect(access).toContain(Role.COMPANY);
     expect(access).toContain(Role.ADMIN);
-    expect(access).toContain(Role.PROJECT_MANAGER);
+    expect(access).not.toContain(Role.PROJECT_MANAGER);
     expect(access).not.toContain(Role.SALES_PROMOTER);
   });
 

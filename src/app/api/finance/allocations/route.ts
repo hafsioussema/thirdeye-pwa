@@ -15,7 +15,7 @@ export const GET = route(
   {
     summary: 'List budget allocations',
     description: 'Lists all budget allocations by region, team, category or general scope.',
-    access: [Role.COMPANY, Role.ADMIN, Role.PROJECT_MANAGER],
+    access: [Role.COMPANY, Role.ADMIN],
     query: listQuery,
     response: z.array(allocationResponse),
   },

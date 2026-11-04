@@ -8,7 +8,7 @@ export const GET = route(
   {
     summary: 'List expense categories',
     description: 'Returns all system default categories and custom company categories.',
-    access: [Role.COMPANY, Role.ADMIN, Role.PROJECT_MANAGER],
+    access: [Role.COMPANY, Role.ADMIN],
     response: z.array(categoryResponse),
   },
   async ({ user }) => listCategories(user),
