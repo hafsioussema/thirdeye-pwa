@@ -16,8 +16,22 @@ import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 import { formatDay, formatTnd, parseTnd } from "./format";
 
-const tone = { unpaid: "warning", partial: "info", paid: "success", overdue: "danger" } as const;
-const icon = { unpaid: <Clock />, partial: <CreditCard />, paid: <CircleCheck />, overdue: <CircleAlert /> };
+const tone = {
+  unpaid: "warning",
+  declared: "warning",
+  disputed: "danger",
+  partial: "info",
+  paid: "success",
+  overdue: "danger",
+} as const;
+const icon = {
+  unpaid: <Clock />,
+  declared: <Clock />,
+  disputed: <CircleAlert />,
+  partial: <CreditCard />,
+  paid: <CircleCheck />,
+  overdue: <CircleAlert />,
+};
 
 /** BF-24: records a payment; amount prefilled with what is left, day with today. Native <dialog>, a sheet on phones. */
 function PaymentDialog({ invoice: inv, today }: { invoice: InvoiceView; today: string }) {

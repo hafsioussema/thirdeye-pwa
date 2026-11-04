@@ -523,8 +523,10 @@
       "empty": "Aucune facture pour l'instant. Elle est créée dès qu'un contrat est signé par les deux parties.",
       "campaign": "Campagne : {name}",
       "status": {
-        "unpaid": "À payer",
-        "partial": "Partiellement payée",
+        "unpaid": "Impayée",
+        "declared": "Paiement déclaré",
+        "disputed": "En litige",
+        "partial": "Paiement partiel",
         "paid": "Payée",
         "overdue": "En retard"
       },
@@ -553,7 +555,14 @@
         "amount": "Indiquez un montant supérieur à 0, au plus {remaining}.",
         "paidOn": "Indiquez une date d'aujourd'hui ou passée.",
         "changed": "La facture a changé entre-temps. La page est actualisée."
-      }
+      },
+      "paymentStatus": {
+        "declared": "Déclaré (en attente)",
+        "confirmed": "Confirmé par l'hypermarché",
+        "disputed": "Contesté"
+      },
+      "disputeReason": "Motif de contestation : {reason}",
+      "confirmedOn": "Confirmé le {date}"
     },
     "payments": {
       "title": "Paiements",

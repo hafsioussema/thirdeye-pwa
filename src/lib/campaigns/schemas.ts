@@ -326,7 +326,17 @@ export const recordPaymentBody = z.strictObject({
   reference: z.string().trim().min(1).max(60).optional().describe('Transfer or cheque number'),
 });
 
-const paymentView = z.object({ id: z.string(), amount: z.number(), paidOn: z.string(), method: z.enum(PAYMENT_METHODS), reference: z.string().nullable() });
+const paymentView = z.object({
+  id: z.string(),
+  amount: z.number(),
+  paidOn: z.string(),
+  method: z.enum(PAYMENT_METHODS),
+  reference: z.string().nullable(),
+  status: z.enum(PAYMENT_STATUSES).default('declared'),
+  confirmedAt: z.string().nullable().default(null),
+  disputedAt: z.string().nullable().default(null),
+  disputeReason: z.string().nullable().default(null),
+});
 
 export const invoiceResponse = z.object({
   id: z.string(),
@@ -339,7 +349,7 @@ export const invoiceResponse = z.object({
   status: z.enum(INVOICE_STATUSES).describe('Derived: overdue once the due day has passed with something left to pay'),
   issuedOn: z.string(),
   dueOn: z.string(),
-  terms: z.object({ campaignName: z.string(), client: z.string(), standName: z.string(), storeName: z.string(), city: z.string(), from: z.string(), to: z.string() }),
+  terms: z.object({ campaignName: z.string(), client: z.string(), standName: z.string(), storeName: z.string(), city: z.string(), hypermarketId: z.string().optional(), from: z.string(), to: z.string() }),
   payments: z.array(paymentView).describe('Newest first'),
 });
 
@@ -368,3 +378,8 @@ export type ContractVerification = z.infer<typeof contractVerificationResponse>;
 export type InvoiceView = z.infer<typeof invoiceResponse>;
 export type PaymentHistoryEntry = z.infer<typeof paymentHistoryEntry>;
 export type RecordPaymentBody = z.infer<typeof recordPaymentBody>;
+
+export const disputePaymentBody = z.strictObject({
+  reason: z.string().trim().min(3).max(250).describe('Motif de contestation du paiement'),
+});
+export type DisputePaymentBody = z.infer<typeof disputePaymentBody>;

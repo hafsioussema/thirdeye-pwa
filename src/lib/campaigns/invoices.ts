@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { CampaignContract, type CampaignContractDoc } from '@/models/CampaignContract';
 import { CampaignInvoice, type CampaignInvoiceDoc } from '@/models/CampaignInvoice';
 import { audit } from '../auth/audit';
+import { Role } from '../auth/roles';
 import type { Principal } from '../auth/principal';
 import { HttpError } from '../http/errors';
 import { addDays, dayString, toDay, today } from '../teams/days';
@@ -57,6 +58,7 @@ export async function issueInvoice(contract: CampaignContractDoc): Promise<void>
           standName: contract.stand.name,
           storeName: contract.stand.storeName,
           city: contract.stand.city,
+          hypermarketId: contract.stand.hypermarketId,
           from: contract.from,
           to: contract.to,
         },
@@ -134,7 +136,19 @@ export async function recordPayment(company: Principal, id: string, invoiceId: s
   if (paidOn > today()) throw new HttpError(400, 'paidOn: must be today or earlier');
   const remaining = sumTnd([invoice.amount, -sumTnd(invoice.payments.map((p) => p.amount))]);
   if (b.amount > remaining) throw new HttpError(400, `amount: more than what is left to pay (${remaining} TND)`, 'PAYMENT_TOO_HIGH');
-  const payment = { _id: new Types.ObjectId(), amount: b.amount, paidOn, method: b.method, reference: b.reference ?? null, recordedBy: new Types.ObjectId(company.id) };
+  const payment = {
+    _id: new Types.ObjectId(),
+    amount: b.amount,
+    paidOn,
+    method: b.method,
+    reference: b.reference ?? null,
+    status: 'declared' as const,
+    confirmedAt: null,
+    confirmedBy: null,
+    disputedAt: null,
+    disputeReason: null,
+    recordedBy: new Types.ObjectId(company.id),
+  };
   // Only if nothing was paid meanwhile, so two payments at once can't overpay.
   const row = await CampaignInvoice.findOneAndUpdate(
     { _id: invoice._id, payments: { $size: invoice.payments.length } },
@@ -156,5 +170,90 @@ export async function deletePayment(company: Principal, id: string, invoiceId: s
   ).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   audit('campaign.payment_deleted', { actorId: company.id, campaignId: id, invoiceId, paymentId });
+  return toInvoice(row);
+}
+
+/**
+ * BF-24: The hypermarket confirms receipt of a declared payment.
+ * Transitions payment to 'confirmed'. If total confirmed equals invoice amount, invoice becomes 'paid'.
+ */
+export async function confirmPaymentReceipt(
+  actor: Principal,
+  campaignId: string,
+  invoiceId: string,
+  paymentId: string,
+): Promise<InvoiceView> {
+  const invoice = await CampaignInvoice.findOne({ _id: invoiceId, campaignId: new Types.ObjectId(campaignId) }).lean();
+  if (!invoice) throw new HttpError(404, 'Invoice not found');
+
+  if (actor.role !== Role.ADMIN) {
+    if (actor.role !== Role.HYPERMARKET) {
+      throw new HttpError(403, 'Forbidden');
+    }
+    if (invoice.terms.hypermarketId && invoice.terms.hypermarketId !== actor.id) {
+      throw new HttpError(403, 'This invoice is for another hypermarket');
+    }
+  }
+
+  const row = await CampaignInvoice.findOneAndUpdate(
+    { _id: invoice._id, 'payments._id': new Types.ObjectId(paymentId) },
+    {
+      $set: {
+        'payments.$.status': 'confirmed',
+        'payments.$.confirmedAt': new Date(),
+        'payments.$.confirmedBy': new Types.ObjectId(actor.id),
+        'payments.$.disputedAt': null,
+        'payments.$.disputeReason': null,
+      },
+    },
+    { new: true },
+  ).lean();
+
+  if (!row) throw new HttpError(404, 'Payment not found on this invoice');
+
+  audit('campaign.payment_confirmed', { actorId: actor.id, campaignId, invoiceId, paymentId });
+  return toInvoice(row);
+}
+
+/**
+ * BF-24: The hypermarket disputes a declared payment (e.g. transfer never arrived or incorrect reference).
+ * Transitions payment to 'disputed'. Invoice status transitions to 'disputed'.
+ */
+export async function disputePaymentReceipt(
+  actor: Principal,
+  campaignId: string,
+  invoiceId: string,
+  paymentId: string,
+  reason: string,
+): Promise<InvoiceView> {
+  const invoice = await CampaignInvoice.findOne({ _id: invoiceId, campaignId: new Types.ObjectId(campaignId) }).lean();
+  if (!invoice) throw new HttpError(404, 'Invoice not found');
+
+  if (actor.role !== Role.ADMIN) {
+    if (actor.role !== Role.HYPERMARKET) {
+      throw new HttpError(403, 'Forbidden');
+    }
+    if (invoice.terms.hypermarketId && invoice.terms.hypermarketId !== actor.id) {
+      throw new HttpError(403, 'This invoice is for another hypermarket');
+    }
+  }
+
+  const row = await CampaignInvoice.findOneAndUpdate(
+    { _id: invoice._id, 'payments._id': new Types.ObjectId(paymentId) },
+    {
+      $set: {
+        'payments.$.status': 'disputed',
+        'payments.$.disputedAt': new Date(),
+        'payments.$.disputeReason': reason.trim(),
+        'payments.$.confirmedAt': null,
+        'payments.$.confirmedBy': null,
+      },
+    },
+    { new: true },
+  ).lean();
+
+  if (!row) throw new HttpError(404, 'Payment not found on this invoice');
+
+  audit('campaign.payment_disputed', { actorId: actor.id, campaignId, invoiceId, paymentId, reason: reason.trim() });
   return toInvoice(row);
 }

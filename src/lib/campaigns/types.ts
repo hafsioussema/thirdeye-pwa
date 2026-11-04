@@ -135,11 +135,26 @@ export const INVOICE_DUE_DAYS = 15;
 export const PAYMENT_METHODS = ['virement', 'cheque', 'carte', 'especes'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
+export const PAYMENT_STATUSES = ['declared', 'confirmed', 'disputed'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
 /** An invoice's state, derived from its payments and due day (never stored, so "overdue" needs no scheduled job). */
-export const INVOICE_STATUSES = ['unpaid', 'partial', 'paid', 'overdue'] as const;
+export const INVOICE_STATUSES = ['unpaid', 'declared', 'disputed', 'partial', 'paid', 'overdue'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
-export function invoiceStatusOf(amount: number, paid: number, dueOn: string, today: string): InvoiceStatus {
-  if (paid >= amount) return 'paid';
-  if (today > dueOn) return 'overdue';
-  return paid > 0 ? 'partial' : 'unpaid';
+export function invoiceStatusOf(
+  amount: number,
+  payments: { amount: number; status?: PaymentStatus }[],
+  dueOn: string,
+  today: string,
+): InvoiceStatus {
+  const confirmed = sumTnd(payments.filter((p) => p.status === 'confirmed' || (!p.status && p.amount > 0)).map((p) => p.amount));
+  const declared = sumTnd(payments.filter((p) => p.status === 'declared').map((p) => p.amount));
+  const hasDispute = payments.some((p) => p.status === 'disputed');
+
+  if (hasDispute) return 'disputed';
+  if (confirmed >= amount) return 'paid';
+  if (today > dueOn && confirmed < amount) return 'overdue';
+  if (confirmed + declared >= amount) return 'declared';
+  if (confirmed > 0 || declared > 0) return 'partial';
+  return 'unpaid';
 }

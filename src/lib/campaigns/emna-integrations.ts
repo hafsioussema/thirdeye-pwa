@@ -153,3 +153,9 @@ export interface LogisticsCatalog {
   /** Everything that can be asked for, at creation. */
   items(): Promise<LogisticsItem[]>;
 }
+
+/** BF-24: What hypermarkets trigger when validating bank receipts for campaign invoices */
+export interface HypermarketPaymentEvents {
+  confirm(hypermarket: Principal, campaignId: string, invoiceId: string, paymentId: string): Promise<void>;
+  dispute(hypermarket: Principal, campaignId: string, invoiceId: string, paymentId: string, reason: string): Promise<void>;
+}
