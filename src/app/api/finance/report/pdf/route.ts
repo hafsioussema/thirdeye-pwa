@@ -62,7 +62,8 @@ export const GET = route(
     });
 
     const suffix = query.from || query.to ? `${query.from ?? 'debut'}_${query.to ?? 'aujourdhui'}` : new Date().toISOString().slice(0, 10);
-    return new Response(pdfBytes, {
+    // Copy into a Uint8Array<ArrayBuffer>: pdf-lib's ArrayBufferLike-backed array is not a valid BodyInit for TS.
+    return new Response(new Uint8Array(pdfBytes), {
       headers: {
         'content-type': 'application/pdf',
         'content-length': String(pdfBytes.byteLength),

@@ -73,8 +73,7 @@ export function toAllocationView(doc: BudgetAllocationDoc): BudgetAllocationView
 export function toTransactionView(doc: TransactionDoc, allocationName?: string, categoryName?: string): TransactionView {
   return {
     id: String(doc._id),
-    // listTransactions/getTransaction populate `allocationId` with { _id, name }: keep the id, not "[object Object]".
-    allocationId: doc.allocationId ? String((doc.allocationId as { _id?: unknown })._id ?? doc.allocationId) : null,
+    allocationId: doc.allocationId ? String(doc.allocationId) : null,
     allocationName: allocationName ?? null,
     campaignId: doc.campaignId ? String(doc.campaignId) : null,
     type: doc.type,
@@ -387,12 +386,15 @@ export async function listTransactions(
     .populate<{ allocationId: BudgetAllocationDoc | null }>('allocationId', 'name')
     .lean();
 
-  return rows.map((r) =>
-    toTransactionView(
-      r,
-      r.allocationId && typeof r.allocationId === 'object' ? (r.allocationId as BudgetAllocationDoc).name : undefined,
-    ),
-  );
+  return rows.map(fromPopulated);
+}
+
+/** A transaction read with `.populate('allocationId', 'name')`: put the id back and pass the name alongside. */
+function fromPopulated(
+  row: Omit<TransactionDoc, 'allocationId'> & { allocationId: Pick<BudgetAllocationDoc, '_id' | 'name'> | null },
+): TransactionView {
+  const { allocationId: allocation, ...rest } = row;
+  return toTransactionView({ ...rest, allocationId: allocation?._id ?? null }, allocation?.name);
 }
 
 export async function getTransaction(actor: Principal, id: string): Promise<TransactionView> {
@@ -405,10 +407,7 @@ export async function getTransaction(actor: Principal, id: string): Promise<Tran
     .lean();
   if (!row) throw new HttpError(404, 'Transaction introuvable');
 
-  return toTransactionView(
-    row,
-    row.allocationId && typeof row.allocationId === 'object' ? (row.allocationId as BudgetAllocationDoc).name : undefined,
-  );
+  return fromPopulated(row);
 }
 
 export async function createTransaction(
