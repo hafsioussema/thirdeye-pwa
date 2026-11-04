@@ -287,6 +287,7 @@ export const contractResponse = z.object({
   hypermarketSignedAt: z.string().nullable(),
   hypermarketSignTx: z.string().nullable(),
   cancelledAt: z.string().nullable(),
+  expiredAt: z.string().nullable(),
   createdAt: z.string(),
 });
 

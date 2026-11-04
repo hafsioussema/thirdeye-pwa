@@ -6,6 +6,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { formatDay, formatTnd } from '@/components/campaigns/format';
 import { Campaign } from '@/models/Campaign';
 import { CampaignContract, type CampaignContractDoc } from '@/models/CampaignContract';
+import { CampaignExpense } from '@/models/CampaignExpense';
 import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
 import { User } from '@/models/User';
 import { audit } from '../auth/audit';
@@ -21,7 +22,7 @@ import { HYPERMARKET_WALLETS_ARE_SAMPLE, hypermarketWallets } from './marketplac
 import { openFile, readFile, saveFile } from './receipt-store';
 import type { ContractVerification, ContractView } from './schemas';
 import { findOwn, scopeFor } from './service';
-import { CONTRACT_STATUSES, type ContractStatus, contractStatusOf, dayCount } from './types';
+import { CONTRACT_EXPIRATION_DAYS, CONTRACT_STATUSES, type ContractStatus, contractStatusOf, dayCount } from './types';
 
 const iso = (d?: Date | null) => d?.toISOString() ?? null;
 
@@ -48,6 +49,7 @@ function toContract(c: CampaignContractDoc, campaignName: string): ContractView 
     hypermarketSignedAt: iso(c.hypermarketSignedAt),
     hypermarketSignTx: c.hypermarketSignTx ?? null,
     cancelledAt: iso(c.cancelledAt),
+    expiredAt: iso(c.expiredAt),
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -123,10 +125,65 @@ export async function prepareContract(space: CampaignSpaceDoc, price: number): P
 
 /** The booking was refused or cancelled: an unsigned contract is cancelled; a fully signed one stays as it is. */
 export async function closeContract(spaceId: Types.ObjectId): Promise<void> {
-  await CampaignContract.updateOne(
+  const contract = await CampaignContract.findOneAndUpdate(
     { spaceId, cancelledAt: null, $or: [{ brandSignedAt: null }, { hypermarketSignedAt: null }] },
     { $set: { cancelledAt: new Date() } },
-  );
+    { new: true },
+  ).lean();
+  if (contract) {
+    const space = await CampaignSpace.findById(spaceId).lean();
+    if (space?.expenseId) {
+      await CampaignExpense.deleteOne({ _id: space.expenseId });
+      await CampaignSpace.updateOne({ _id: spaceId }, { $set: { expenseId: null, confirmedAt: null } });
+      audit('campaign.expense_voided_on_contract_cancelled', { expenseId: String(space.expenseId), spaceId: String(spaceId) });
+    }
+  }
+}
+
+/**
+ * BF-18 & flow: checks unsigned contracts that have passed CONTRACT_EXPIRATION_DAYS.
+ * Marks them expired and voids the associated space expense so the budget is released.
+ * Safe and idempotent.
+ */
+export async function expireStaleContracts(company?: Principal, campaignId?: string): Promise<void> {
+  const cutoff = new Date(Date.now() - CONTRACT_EXPIRATION_DAYS * 86_400_000);
+  const query: Record<string, unknown> = {
+    cancelledAt: null,
+    expiredAt: null,
+    documentHash: { $ne: null },
+    $or: [{ brandSignedAt: null }, { hypermarketSignedAt: null }],
+    createdAt: { $lte: cutoff },
+  };
+  if (company) {
+    query.companyId = new Types.ObjectId(company.id);
+  }
+  if (campaignId) {
+    query.campaignId = new Types.ObjectId(campaignId);
+  }
+
+  const staleContracts = await CampaignContract.find(query).lean();
+  if (staleContracts.length === 0) return;
+
+  const now = new Date();
+  for (const c of staleContracts) {
+    await CampaignContract.updateOne({ _id: c._id, expiredAt: null }, { $set: { expiredAt: now } });
+    audit('campaign.contract_expired', {
+      contractId: String(c._id),
+      campaignId: String(c.campaignId),
+      spaceId: String(c.spaceId),
+    });
+
+    const space = await CampaignSpace.findById(c.spaceId).lean();
+    if (space?.expenseId) {
+      await CampaignExpense.deleteOne({ _id: space.expenseId });
+      await CampaignSpace.updateOne({ _id: space._id }, { $set: { expenseId: null, confirmedAt: null } });
+      audit('campaign.expense_voided_on_contract_expiry', {
+        expenseId: String(space.expenseId),
+        spaceId: String(space._id),
+        contractId: String(c._id),
+      });
+    }
+  }
 }
 
 /* ---------- reading ---------- */
@@ -156,25 +213,28 @@ async function backfillContracts(company: Principal, campaignId?: string): Promi
 /** The brand's contracts, newest first: all of them, or still to act on ("open"), or signed. */
 export async function listContracts(company: Principal, filter: ContractFilter = 'all', campaignId?: string): Promise<ContractView[]> {
   await backfillContracts(company, campaignId);
+  await expireStaleContracts(company, campaignId);
   const rows = await CampaignContract.find({ $and: [scopeFor(company), ...(campaignId ? [{ campaignId: new Types.ObjectId(campaignId) }] : [])] })
     .sort({ createdAt: -1, _id: -1 })
     .limit(500)
     .lean();
   const views = await toContracts(rows);
   if (filter === 'all') return views;
-  return views.filter((c) => (filter === 'signed' ? c.status === 'signed' : c.status !== 'signed' && c.status !== 'cancelled'));
+  return views.filter((c) => (filter === 'signed' ? c.status === 'signed' : c.status !== 'signed' && c.status !== 'cancelled' && c.status !== 'expired'));
 }
 
 /** How many contracts are in each state, for the dashboard. */
 export async function contractCounts(company: Principal): Promise<Record<ContractStatus, number>> {
+  await expireStaleContracts(company);
   const counts = Object.fromEntries(CONTRACT_STATUSES.map((s) => [s, 0])) as Record<ContractStatus, number>;
-  const rows = await CampaignContract.find(scopeFor(company), { documentHash: 1, brandSignedAt: 1, hypermarketSignedAt: 1, cancelledAt: 1 }).lean();
+  const rows = await CampaignContract.find(scopeFor(company), { documentHash: 1, brandSignedAt: 1, hypermarketSignedAt: 1, cancelledAt: 1, expiredAt: 1, createdAt: 1 }).lean();
   for (const r of rows) counts[contractStatusOf(r)]++;
   return counts;
 }
 
 async function findOwnContract(company: Principal, id: string, contractId: string) {
   const campaign = await findOwn(company, id);
+  await expireStaleContracts(company, id);
   const row = await CampaignContract.findOne({ $and: [{ _id: contractId, campaignId: campaign._id }, scopeFor(company)] }).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   return { campaign, row };
@@ -213,6 +273,7 @@ export async function signContract(company: Principal, id: string, contractId: s
   const { campaign, row } = await findOwnContract(company, id, contractId);
   const status = contractStatusOf(row);
   if (status === 'cancelled') throw new HttpError(409, 'This contract was cancelled', 'CONTRACT_CANCELLED');
+  if (status === 'expired') throw new HttpError(409, 'This contract has expired', 'CONTRACT_EXPIRED');
   if (status === 'pending' || !row.documentHash) throw new HttpError(409, 'The hypermarket has not accepted yet', 'CONTRACT_NOT_READY');
   if (row.brandSignedAt) throw new HttpError(409, 'The brand has already signed', 'ALREADY_SIGNED');
 

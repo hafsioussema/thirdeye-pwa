@@ -446,7 +446,8 @@
         "brand_signed": "Signé par la marque",
         "hypermarket_signed": "Signé par l'hypermarché",
         "signed": "Signé par les deux parties",
-        "cancelled": "Annulé"
+        "cancelled": "Annulé",
+        "expired": "Expiré"
       },
       "steps": {
         "label": "Avancement du contrat",
@@ -479,7 +480,8 @@
         "signature": "La signature ne correspond pas à ce contrat. Réessayez.",
         "chain": "L'enregistrement sur la blockchain a échoué. Réessayez dans un instant.",
         "rate": "Trop de demandes. Patientez une minute puis réessayez.",
-        "misconfigured": "La configuration blockchain du serveur est incorrecte. Vérifiez les clés du fichier .env."
+        "misconfigured": "La configuration blockchain du serveur est incorrecte. Vérifiez les clés du fichier .env.",
+        "expired": "Ce contrat a expiré car il n'a pas été signé dans le délai imparti."
       },
       "verify": {
         "button": "Vérifier l'authenticité",
@@ -496,7 +498,8 @@
         "partiesChanged": "Les portefeuilles enregistrés ne correspondent pas à ceux des signataires.",
         "rate": "Trop de vérifications. Patientez une minute puis réessayez.",
         "chain": "La blockchain n'a pas pu être consultée. Réessayez dans un instant."
-      }
+      },
+      "expiredNote": "Ce contrat a expiré sans être signé dans le délai imparti (7 jours). La dépense correspondante a été annulée."
     },
     "contracts": {
       "title": "Contrats",

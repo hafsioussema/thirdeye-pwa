@@ -32,6 +32,8 @@ export interface CampaignContractDoc {
   hypermarketSignTx?: string | null;
   /** The booking was refused or cancelled before both signed. */
   cancelledAt?: Date | null;
+  /** Set if unsigned after CONTRACT_EXPIRATION_DAYS. */
+  expiredAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -74,6 +76,7 @@ const schema = new Schema<CampaignContractDoc>(
     hypermarketSignedAt: { type: Date, default: null },
     hypermarketSignTx: optional,
     cancelledAt: { type: Date, default: null },
+    expiredAt: { type: Date, default: null },
   },
   { timestamps: true },
 );

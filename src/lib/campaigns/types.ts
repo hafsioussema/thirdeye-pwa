@@ -102,12 +102,30 @@ export function needsCost(needs: CampaignNeeds, days: number, dailyRate: number)
  * A booking contract's state, derived (never stored, so it can't go stale): it exists from the stand request, gets its
  * PDF when the hypermarket accepts, then each party signs. A refused or cancelled booking cancels an unsigned contract.
  */
-export const CONTRACT_STATUSES = ['pending', 'to_sign', 'brand_signed', 'hypermarket_signed', 'signed', 'cancelled'] as const;
+export const CONTRACT_STATUSES = ['pending', 'to_sign', 'brand_signed', 'hypermarket_signed', 'signed', 'cancelled', 'expired'] as const;
+export const CONTRACT_EXPIRATION_DAYS = 7;
 export type ContractStatus = (typeof CONTRACT_STATUSES)[number];
-export function contractStatusOf(c: { cancelledAt?: unknown; documentHash?: unknown; brandSignedAt?: unknown; hypermarketSignedAt?: unknown }): ContractStatus {
+export function contractStatusOf(
+  c: {
+    cancelledAt?: unknown;
+    expiredAt?: unknown;
+    documentHash?: unknown;
+    brandSignedAt?: unknown;
+    hypermarketSignedAt?: unknown;
+    createdAt?: Date | string;
+  },
+  now = new Date(),
+): ContractStatus {
   if (c.brandSignedAt && c.hypermarketSignedAt) return 'signed';
   if (c.cancelledAt) return 'cancelled';
+  if (c.expiredAt) return 'expired';
   if (!c.documentHash) return 'pending';
+  if (c.createdAt) {
+    const created = typeof c.createdAt === 'string' ? new Date(c.createdAt) : c.createdAt;
+    if (now.getTime() - created.getTime() > CONTRACT_EXPIRATION_DAYS * 86_400_000) {
+      return 'expired';
+    }
+  }
   if (c.brandSignedAt) return 'brand_signed';
   return c.hypermarketSignedAt ? 'hypermarket_signed' : 'to_sign';
 }

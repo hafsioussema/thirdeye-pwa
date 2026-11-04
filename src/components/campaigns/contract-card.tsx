@@ -16,8 +16,8 @@ import { cn } from "@/lib/utils";
 import { ContractVerification } from "./contract-verification";
 import { formatDay, formatTnd } from "./format";
 
-const tone = { pending: "neutral", to_sign: "warning", brand_signed: "info", hypermarket_signed: "info", signed: "success", cancelled: "danger" } as const;
-const icon = { pending: <Clock />, to_sign: <PenLine />, brand_signed: <PenLine />, hypermarket_signed: <PenLine />, signed: <CircleCheck />, cancelled: <Ban /> };
+const tone = { pending: "neutral", to_sign: "warning", brand_signed: "info", hypermarket_signed: "info", signed: "success", cancelled: "danger", expired: "danger" } as const;
+const icon = { pending: <Clock />, to_sign: <PenLine />, brand_signed: <PenLine />, hypermarket_signed: <PenLine />, signed: <CircleCheck />, cancelled: <Ban />, expired: <Clock /> };
 
 type Problem = "noWallet" | "rejected" | "wrongNetwork";
 
@@ -78,7 +78,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
     if (!r.ok) {
       const code = (r.data as { code?: string } | null)?.code;
       const byCode: Record<string, string> = {
-        CONTRACT_NOT_READY: t("errors.notReady"), CONTRACT_CANCELLED: t("errors.cancelled"), ALREADY_SIGNED: t("errors.already"),
+        CONTRACT_NOT_READY: t("errors.notReady"), CONTRACT_CANCELLED: t("errors.cancelled"), CONTRACT_EXPIRED: t("errors.expired"), ALREADY_SIGNED: t("errors.already"),
         WALLET_MISMATCH: t("errors.mismatch"), HYPERMARKET_NO_WALLET: t("errors.hypermarketWallet"), CHAIN_FAILED: t("errors.chain"), CONTRACTS_DISABLED: t("disabled"), CONTRACTS_MISCONFIGURED: t("errors.misconfigured"),
       };
       setError(r.network ? tc("errors.network") : r.status === 429 ? t("errors.rate") : (code && byCode[code]) || (r.status === 400 ? t("errors.signature") : tc("errors.generic")));
@@ -110,6 +110,8 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
 
       {c.status === "cancelled" ? (
         <p className="text-sm text-muted-foreground">{t("cancelledNote")}</p>
+      ) : c.status === "expired" ? (
+        <p className="text-sm text-muted-foreground">{t("expiredNote")}</p>
       ) : (
         <ol aria-label={t("steps.label")} className="grid gap-1.5 text-sm sm:grid-cols-4">
           {steps.map((s) => (

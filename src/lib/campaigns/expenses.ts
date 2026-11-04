@@ -5,6 +5,7 @@ import { HttpError } from '../http/errors';
 import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpense';
+import { expireStaleContracts } from './contracts';
 import { type SpendingView, spendByCategory, weeklyCumulative } from './charts';
 import { forecastBudget } from './forecast';
 import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from './receipt-store';
@@ -52,6 +53,7 @@ const expensesOf = (company: Principal, campaignId: Types.ObjectId) =>
 
 export async function getBudget(company: Principal, id: string): Promise<BudgetView> {
   const campaign = await findOwn(company, id);
+  await expireStaleContracts(company, id);
   return summarize(campaign, await expensesOf(company, campaign._id));
 }
 
