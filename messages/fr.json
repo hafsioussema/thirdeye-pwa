@@ -631,6 +631,152 @@
       "refused": "{count, plural, one {Une dépense a été refusée (campagne archivée ou supprimée).} other {# dépenses ont été refusées (campagnes archivées ou supprimées).}}"
     }
   },
+  "Finance": {
+    "title": "Finance",
+    "lead": "Budgets par région et par équipe, dépenses avec justificatifs, alertes de seuil et rapports PDF.",
+    "kpis": {
+      "label": "Indicateurs financiers",
+      "allocated": "Budget alloué",
+      "spent": "Dépensé",
+      "remaining": "Solde",
+      "consumption": "Consommation",
+      "alerts": "Enveloppes en alerte",
+      "income": "dont {amount} de recettes"
+    },
+    "sections": {
+      "allocations": "Enveloppes budgétaires",
+      "breakdown": "Répartition",
+      "regions": "Par région",
+      "teams": "Par équipe",
+      "categories": "Par catégorie",
+      "transactions": "Dernières transactions",
+      "report": "Rapport PDF"
+    },
+    "empty": {
+      "allocations": "Aucune enveloppe pour l'instant. Créez-en une pour suivre un budget par région ou par équipe.",
+      "transactions": "Aucune transaction enregistrée.",
+      "breakdown": "Pas encore de données."
+    },
+    "cols": {
+      "name": "Nom",
+      "allocated": "Alloué",
+      "spent": "Dépensé",
+      "remaining": "Solde",
+      "percent": "Taux",
+      "share": "Part",
+      "date": "Date",
+      "label": "Libellé",
+      "category": "Catégorie",
+      "allocation": "Enveloppe",
+      "amount": "Montant",
+      "receipt": "Justificatif",
+      "status": "Statut",
+      "actions": "Actions"
+    },
+    "types": {
+      "region": "Région",
+      "team": "Équipe",
+      "campaign": "Campagne",
+      "category": "Catégorie",
+      "general": "Général"
+    },
+    "statuses": {
+      "active": "Active",
+      "closed": "Clôturée",
+      "exceeded": "Dépassée"
+    },
+    "trxTypes": {
+      "expense": "Dépense",
+      "income": "Recette",
+      "transfer": "Transfert"
+    },
+    "trxStatuses": {
+      "pending": "En attente",
+      "validated": "Validée",
+      "rejected": "Rejetée"
+    },
+    "methods": {
+      "virement": "Virement",
+      "cheque": "Chèque",
+      "especes": "Espèces",
+      "carte": "Carte"
+    },
+    "allocation": {
+      "meter": "{spent} sur {allocated}",
+      "period": "Du {start} au {end}",
+      "thresholds": "Alertes à {list}",
+      "reached": "Seuil {threshold} % franchi"
+    },
+    "allocationForm": {
+      "open": "Nouvelle enveloppe",
+      "title": "Nouvelle enveloppe budgétaire",
+      "lead": "Allouez un budget à une région, une équipe ou une catégorie de dépense.",
+      "name": "Nom",
+      "type": "Type",
+      "region": "Région",
+      "team": "Équipe",
+      "category": "Catégorie",
+      "amount": "Montant alloué (TND)",
+      "start": "Début",
+      "end": "Fin",
+      "thresholds": "Seuils d'alerte (%)",
+      "thresholdsHint": "Séparés par des virgules, par exemple 80, 90, 100.",
+      "notes": "Notes",
+      "submit": "Créer l'enveloppe"
+    },
+    "transactionForm": {
+      "open": "Nouvelle transaction",
+      "title": "Nouvelle transaction",
+      "lead": "Enregistrez une dépense ou une recette, avec sa pièce justificative.",
+      "type": "Type",
+      "allocation": "Enveloppe",
+      "allocationNone": "Aucune enveloppe",
+      "category": "Catégorie",
+      "label": "Libellé",
+      "amount": "Montant (TND)",
+      "date": "Date",
+      "reference": "Référence",
+      "method": "Moyen de paiement",
+      "methodNone": "Non précisé",
+      "receipt": "Justificatif",
+      "receiptHint": "Photo (JPEG, PNG, WebP) ou PDF, 5 Mo maximum.",
+      "submit": "Enregistrer"
+    },
+    "actions": {
+      "close": "Clôturer",
+      "reopen": "Rouvrir",
+      "delete": "Supprimer",
+      "confirmDelete": "Supprimer « {name} » ? Cette action est définitive.",
+      "attach": "Joindre un justificatif",
+      "view": "Voir le justificatif",
+      "validate": "Valider",
+      "reject": "Rejeter"
+    },
+    "report": {
+      "lead": "Synthèse, enveloppes, répartition et journal des transactions. Laissez les dates vides pour tout l'historique.",
+      "from": "Du",
+      "to": "Au",
+      "download": "Télécharger le PDF",
+      "downloading": "Génération en cours…"
+    },
+    "errors": {
+      "summary": "Corrigez les points suivants :",
+      "name": "Indiquez un nom d'au moins 2 caractères.",
+      "label": "Indiquez un libellé d'au moins 2 caractères.",
+      "amount": "Indiquez un montant positif, avec 3 décimales au maximum.",
+      "allocatedAmount": "Indiquez un montant positif ou nul, avec 3 décimales au maximum.",
+      "date": "Indiquez une date.",
+      "dates": "La date de fin doit être après la date de début.",
+      "region": "Indiquez la région.",
+      "team": "Indiquez l'équipe.",
+      "thresholds": "Indiquez des seuils entre 1 et 100, séparés par des virgules.",
+      "receipt": "Le justificatif doit être une image ou un PDF de 5 Mo maximum.",
+      "receiptFailed": "Transaction enregistrée, mais l'envoi du justificatif a échoué. Réessayez depuis la liste.",
+      "network": "Pas de connexion. Réessayez.",
+      "generic": "Une erreur est survenue. Réessayez."
+    },
+    "close": "Fermer"
+  },
   "Common": {
     "skipToContent": "Aller au contenu",
     "theme": {
@@ -936,7 +1082,8 @@
       "logistics": "Logistique",
       "offers": "Mes offres",
       "available": "Offres disponibles",
-      "myApplications": "Mes candidatures"
+      "myApplications": "Mes candidatures",
+      "finance": "Finance"
     },
     "dash": {
       "title": "Tableau de bord",

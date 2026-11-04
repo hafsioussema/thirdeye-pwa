@@ -52,7 +52,8 @@
       "logistics": "Logistics",
       "offers": "Offers",
       "available": "Available offers",
-      "myApplications": "My applications"
+      "myApplications": "My applications",
+      "finance": "Finance"
     },
     "dash": {
       "title": "Dashboard",

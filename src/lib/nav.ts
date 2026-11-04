@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, Briefcase, CalendarCheck, ClipboardList, FileCheck, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, UserCheck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, Briefcase, CalendarCheck, ClipboardList, FileCheck, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, PiggyBank, UserCheck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export type NavItem = { key: string; href: string; Icon: LucideIcon };
@@ -29,6 +29,7 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
     { key: "contracts", href: "/app/contrats", Icon: FileSignature },
     { key: "payments", href: "/app/paiements", Icon: Wallet },
+    { key: "finance", href: "/app/finance", Icon: PiggyBank }, // module finance: budgets, transactions, alerts, PDF
   ],
   // English area. Home is "My team"; a PM dashboard with team data replaces the company sample dashboard later (Sprint 4).
   PROJECT_MANAGER: [

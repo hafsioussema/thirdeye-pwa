@@ -73,7 +73,8 @@ export function toAllocationView(doc: BudgetAllocationDoc): BudgetAllocationView
 export function toTransactionView(doc: TransactionDoc, allocationName?: string, categoryName?: string): TransactionView {
   return {
     id: String(doc._id),
-    allocationId: doc.allocationId ? String(doc.allocationId) : null,
+    // listTransactions/getTransaction populate `allocationId` with { _id, name }: keep the id, not "[object Object]".
+    allocationId: doc.allocationId ? String((doc.allocationId as { _id?: unknown })._id ?? doc.allocationId) : null,
     allocationName: allocationName ?? null,
     campaignId: doc.campaignId ? String(doc.campaignId) : null,
     type: doc.type,
