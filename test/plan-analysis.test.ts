@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { analysePlan, inkMask, otsu, type PlanPixels } from '@/lib/layouts/plan-analysis';
+import { layoutSchema, emptyLayout } from '@/lib/layouts/schema';
+import { layoutWarnings } from '@/lib/layouts/geometry';
 
 // 640 × 440 px over a 32 × 22 m floor: 20 px per metre on both axes.
 export function blank(width = 640, height = 440): PlanPixels {
@@ -49,4 +51,63 @@ describe('walls and entrances', () => {
     for (let i = 0; i < 60; i++) { const x = rand(640), y = rand(440); fill(p, x, y, x + 1, y + 1); }
     expect(analysePlan(p, floor, namer).objects).toEqual([]);
   });
+});
+
+describe('shapes', () => {
+  it('finds a solid column with its size', () => {
+    const p = blank(); fill(p, 300, 200, 316, 216); // 0.8 m square
+    const [column] = ofType(analysePlan(p, floor, namer), 'column');
+    expect(column.width).toBeCloseTo(0.8, 1);
+    expect(column.depth).toBeCloseTo(0.8, 1);
+  });
+  it('classifies outlined long boxes as shelves', () => {
+    const p = blank(); for (const y of [100, 140, 180]) outline(p, 100, y, 100, 20); // 5 × 1 m
+    const shelves = ofType(analysePlan(p, floor, namer), 'shelf');
+    expect(shelves).toHaveLength(3);
+    expect(shelves[0].width).toBeCloseTo(5, 0);
+    expect(shelves[0].depth).toBeCloseTo(1, 0);
+  });
+  it('groups three or more aligned small boxes into a checkout bank and leaves a lone one to identify', () => {
+    const p = blank();
+    for (const x of [100, 140, 180, 220]) outline(p, x, 300, 30, 20); // 1.5 × 1 m, 2 m apart
+    outline(p, 450, 300, 30, 20);
+    const r = analysePlan(p, floor, namer);
+    expect(ofType(r, 'checkout')).toHaveLength(4);
+    const unknown = ofType(r, 'display');
+    expect(unknown).toHaveLength(1);
+    expect(unknown[0].name).toBe('unknown');
+  });
+  it('ignores a large room and its thin outline', () => {
+    const p = blank(); outline(p, 100, 60, 400, 300);
+    expect(analysePlan(p, floor, namer).objects).toEqual([]);
+  });
+});
+
+describe('output', () => {
+  function storePlan() {
+    const p = blank(); outerWalls(p); fill(p, 300, 200, 316, 216);
+    for (const y of [100, 140, 180]) outline(p, 100, y, 100, 20);
+    for (const x of [100, 140, 180, 220]) outline(p, x, 300, 30, 20);
+    fill(p, 600, 200, 640, 220); // touches the right edge
+    return p;
+  }
+  it('returns valid layout objects inside the floor, the same every time', () => {
+    const first = analysePlan(storePlan(), floor, namer), second = analysePlan(storePlan(), floor, namer);
+    expect(second).toEqual(first);
+    const layout = layoutSchema.parse({ ...emptyLayout(), objects: first.objects.map(d => d.object) });
+    expect(layoutWarnings(layout).filter(w => w.startsWith('bounds:'))).toEqual([]);
+    expect(first.summary).toMatchObject({ wall: 5, entrance: 1, column: 1, shelf: 3, checkout: 4 });
+  });
+  it('caps the result at 300 objects', () => {
+    const p = blank(); // 64 × 44 m floor: 10 px per metre, 0.8 m columns
+    for (let y = 4; y < 432; y += 16) for (let x = 4; x < 628; x += 16) fill(p, x, y, x + 8, y + 8);
+    expect(analysePlan(p, { width: 64, depth: 44 }, namer).objects).toHaveLength(300);
+  });
+});
+
+it('analyses a 1024 px plan quickly', () => {
+  const p = blank(1024, 704); fill(p, 0, 0, 1024, 8); fill(p, 0, 0, 8, 704);
+  const start = performance.now();
+  analysePlan(p, floor, namer);
+  expect(performance.now() - start).toBeLessThan(1500);
 });

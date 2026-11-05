@@ -110,6 +110,80 @@ function clampToFloor(c: Candidate, floor: Floor): Candidate {
   return { ...c, width, depth, x: limit(c.x, hx, floor.width), z: limit(c.z, hz, floor.depth) };
 }
 
+interface Box { minX: number; minY: number; maxX: number; maxY: number; pixels: number }
+
+/** 4-connected regions of pixels for which `include` is true. */
+function regions(width: number, height: number, include: (i: number) => boolean, seen = new Uint8Array(width * height)): Box[] {
+  const boxes: Box[] = [], stack: number[] = [];
+  for (let start = 0; start < width * height; start++) {
+    if (seen[start] || !include(start)) continue;
+    seen[start] = 1; stack.push(start);
+    const box: Box = { minX: width, minY: height, maxX: -1, maxY: -1, pixels: 0 };
+    while (stack.length) {
+      const i = stack.pop()!, x = i % width, y = (i - x) / width;
+      box.pixels++;
+      if (x < box.minX) box.minX = x;
+      if (x > box.maxX) box.maxX = x;
+      if (y < box.minY) box.minY = y;
+      if (y > box.maxY) box.maxY = y;
+      if (x > 0 && !seen[i - 1] && include(i - 1)) { seen[i - 1] = 1; stack.push(i - 1); }
+      if (x < width - 1 && !seen[i + 1] && include(i + 1)) { seen[i + 1] = 1; stack.push(i + 1); }
+      if (y > 0 && !seen[i - width] && include(i - width)) { seen[i - width] = 1; stack.push(i - width); }
+      if (y < height - 1 && !seen[i + width] && include(i + width)) { seen[i + width] = 1; stack.push(i + width); }
+    }
+    boxes.push(box);
+  }
+  return boxes;
+}
+
+/** Pixels reachable from the image border through pixels where `include` is true. */
+function floodFromBorder(width: number, height: number, include: (i: number) => boolean): Uint8Array {
+  const n = width * height, seen = new Uint8Array(n), stack: number[] = [];
+  const seed = (i: number) => { if (!seen[i] && include(i)) { seen[i] = 1; stack.push(i); } };
+  for (let x = 0; x < width; x++) { seed(x); seed((height - 1) * width + x); }
+  for (let y = 0; y < height; y++) { seed(y * width); seed(y * width + width - 1); }
+  while (stack.length) {
+    const i = stack.pop()!, x = i % width;
+    if (x > 0) seed(i - 1);
+    if (x < width - 1) seed(i + 1);
+    if (i >= width) seed(i - width);
+    if (i + width < n) seed(i + width);
+  }
+  return seen;
+}
+
+/** Size rules in metres. Checkouts are confirmed only in a row of three or more (see groupCheckouts). */
+function classify(w: number, d: number, solid: boolean): Pick<Candidate, 'type' | 'confidence' | 'unknown'> | null {
+  const long = Math.max(w, d), short = Math.min(w, d);
+  if (solid && long >= 0.3 && long <= 1.2 && short >= 0.75 * long) return { type: 'column', confidence: 0.8, unknown: false };
+  if (long >= 2 && long >= 2.5 * short && short >= 0.6 && short <= 2) return { type: 'shelf', confidence: 0.75, unknown: false };
+  if (long >= 1 && long <= 2.5 && short >= 0.6 && short <= 1.5) return { type: 'checkout', confidence: 0.5, unknown: false };
+  if (short >= 0.3 && long <= 6) return { type: 'display', confidence: 0.4, unknown: true };
+  return null;
+}
+
+/** A checkout candidate stays a checkout only in a row of 3+ similar boxes, centres at most 4 m apart. */
+function groupCheckouts(items: Candidate[]): Candidate[] {
+  const pool = items.filter(c => c.type === 'checkout');
+  const similar = (a: Candidate, b: Candidate) => {
+    const size = Math.max(a.width, a.depth, b.width, b.depth);
+    return Math.abs(a.width - b.width) <= 0.25 * size && Math.abs(a.depth - b.depth) <= 0.25 * size;
+  };
+  const chainOf = (c: Candidate, axis: 'x' | 'z') => {
+    const across = axis === 'x' ? 'z' : 'x';
+    const mates = pool.filter(m => Math.abs(m[across] - c[across]) <= 0.5 && similar(m, c)).sort((a, b) => a[axis] - b[axis]);
+    const chains: Candidate[][] = [[]];
+    for (const m of mates) {
+      const chain = chains[chains.length - 1], last = chain[chain.length - 1];
+      if (last && m[axis] - last[axis] > 4) chains.push([m]); else chain.push(m);
+    }
+    return chains.find(ch => ch.includes(c)) ?? [c];
+  };
+  return items.map(c => c.type !== 'checkout' ? c
+    : Math.max(chainOf(c, 'x').length, chainOf(c, 'z').length) >= 3 ? { ...c, confidence: 0.7 }
+    : { ...c, type: 'display', confidence: 0.4, unknown: true });
+}
+
 const ORDER: DetectedType[] = ['wall', 'entrance', 'column', 'shelf', 'checkout', 'display'];
 
 /** Reads a plan image and returns layout objects to review. Pure: no DOM, same input gives the same output. */
@@ -124,7 +198,29 @@ export function analysePlan(pixels: PlanPixels, floor: Floor, name: Namer): Plan
   const walls: Candidate[] = wallBands.map(b => b.horizontal
     ? { type: 'wall', x: toX((b.start + b.end + 1) / 2), z: toZ((b.from + b.to + 1) / 2), width: (b.end - b.start + 1) / pxX, depth: (b.to - b.from + 1) / pxZ, rotation: 0, confidence: 0.8, unknown: false }
     : { type: 'wall', x: toX((b.from + b.to + 1) / 2), z: toZ((b.start + b.end + 1) / 2), width: (b.end - b.start + 1) / pxZ, depth: (b.to - b.from + 1) / pxX, rotation: Math.PI / 2, confidence: 0.8, unknown: false });
-  const candidates: Candidate[] = [...walls, ...entrances(walls)];
+  // Shapes are looked for without the wall pixels, so walls are not counted twice.
+  const rest = mask.slice();
+  for (const b of wallBands) {
+    for (let l = b.from; l <= b.to; l++) for (let a = b.start; a <= b.end; a++) rest[b.horizontal ? l * W + a : a * W + l] = 0;
+  }
+  const shapes: Candidate[] = [];
+  const shape = (box: { x0: number; y0: number; x1: number; y1: number }, solid: boolean) => {
+    const w = (box.x1 - box.x0) / pxX, d = (box.y1 - box.y0) / pxZ, kind = classify(w, d, solid);
+    if (kind) shapes.push({ ...kind, x: toX((box.x0 + box.x1) / 2), z: toZ((box.y0 + box.y1) / 2), width: w, depth: d, rotation: 0 });
+  };
+  // Filled shapes (columns, solid shelves).
+  for (const b of regions(W, H, i => rest[i] === 1)) {
+    const area = (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1);
+    if (b.pixels / area >= 0.8) shape({ x0: b.minX, y0: b.minY, x1: b.maxX + 1, y1: b.maxY + 1 }, true);
+  }
+  // Outlined shapes: background areas that the outside cannot reach. Large ones are rooms.
+  const outside = floodFromBorder(W, H, i => !mask[i]);
+  for (const b of regions(W, H, i => !mask[i] && !outside[i])) {
+    const area = (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1);
+    if (b.pixels > 0.15 * W * H || b.pixels / area < 0.8) continue;
+    shape({ x0: b.minX - 1, y0: b.minY - 1, x1: b.maxX + 2, y1: b.maxY + 2 }, false); // include the outline
+  }
+  const candidates: Candidate[] = [...walls, ...entrances(walls), ...groupCheckouts(shapes)];
   return finish(candidates, floor, name);
 }
 
