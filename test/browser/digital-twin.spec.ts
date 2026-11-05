@@ -620,3 +620,45 @@ test('Phase 4 counter-offers accept round prices and studio deletions use the th
   await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
   await expect(page.locator('.twin-plan [data-object]')).toHaveCount(count - 1);
 });
+
+test('Plan analysis places detected elements and suggests stand spots', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
+  const current = await (await page.request.get('/api/stores/mine/layout')).json();
+  expect((await page.request.put('/api/stores/mine/layout', { data: { revision: current.revision, layout: { ...current.draft, width: 32, depth: 22, objects: [], blueprint: undefined } } })).ok()).toBeTruthy();
+  await page.goto('/app/espaces/atelier');
+  const png = await page.evaluate(() => {
+    const c = document.createElement('canvas'); c.width = 640; c.height = 440;
+    const g = c.getContext('2d')!; g.fillStyle = 'white'; g.fillRect(0, 0, 640, 440); g.fillStyle = 'black';
+    const box = (x: number, y: number, w: number, h: number) => { g.fillRect(x, y, w, 1); g.fillRect(x, y + h - 1, w, 1); g.fillRect(x, y, 1, h); g.fillRect(x + w - 1, y, 1, h); };
+    g.fillRect(0, 0, 640, 6); g.fillRect(0, 434, 260, 6); g.fillRect(320, 434, 320, 6); g.fillRect(0, 0, 6, 440); g.fillRect(634, 0, 6, 440);
+    g.fillRect(300, 200, 16, 16);
+    for (const y of [100, 140, 180]) box(100, y, 100, 20);
+    for (const x of [100, 140, 180, 220]) box(x, 300, 30, 20);
+    return c.toDataURL('image/png');
+  });
+  await page.locator('#twin-upload').setInputFiles({ name: 'magasin.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64') });
+  await page.locator('.studio-import-card').filter({ hasText: 'magasin.png' }).getByRole('button', { name: 'Placer sur le plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Analyser le plan', exact: true }).click();
+  await expect.poll(() => page.locator('.twin-plan [data-object^="scan:"]').count()).toBeGreaterThanOrEqual(10);
+  await expect(page.getByRole('status').filter({ hasText: /éléments détectés/ }).first()).toBeVisible();
+
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  const checklist = page.getByRole('dialog', { name: 'Vérification avant publication' });
+  await expect(checklist.locator('[data-issue="unconfirmed"]').first()).toBeVisible();
+  await expect(checklist.getByRole('button', { name: 'Publier le plan', exact: true })).toBeDisabled();
+  await checklist.getByRole('button', { name: 'Fermer', exact: true }).click();
+
+  await page.locator('.twin-plan [data-object^="scan:"]').filter({ hasText: 'Rayonnage 1' }).click();
+  await page.locator('#object-type').selectOption('display');
+  await expect(page.locator('#object-type')).toHaveValue('display');
+
+  const before = await page.locator('.twin-plan [data-object]').count();
+  await page.getByRole('button', { name: 'Suggérer des emplacements', exact: true }).click();
+  await expect(page.locator('.twin-plan [data-suggestion]').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Placer la suggestion 1', exact: true }).click();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(before + 1);
+  await expect(page.locator('#object-type')).toHaveValue('stand');
+  expect(errors).toEqual([]);
+});
