@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationMenu } from './notification-menu';
 import { clearPlanStorage } from '@/lib/layouts/offline';
 import { Bell, LogOut, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
@@ -21,7 +22,7 @@ import { StudioHeaderContext } from "./studio-header-slot";
  * Icons come in as components through `icons` so the shell stays a plain client component.
  * `currentPath` stands in for the URL on a page shown in place of another (the offline logistics page).
  */
-export function AppShell({ items, user, currentPath, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string }; currentPath?: string; children: React.ReactNode }) {
+export function AppShell({ items, user, currentPath, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { id?: string; name: string; role: string }; currentPath?: string; children: React.ReactNode }) {
   const t = useTranslations("App");
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
@@ -87,7 +88,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
           <div ref={setHeaderTarget} data-active-route={spacesRoute} className="app-header-slot min-w-0 flex-1" />
           <div className="app-header-actions ms-auto flex shrink-0 items-center gap-1 py-2">
             <Button variant="ghost" size="icon" aria-label={t("search")}><Search /></Button>
-            <Button variant="ghost" size="icon" aria-label={t("notifications")}><Bell /></Button>
+            {['HYPERMARKET','COMPANY'].includes(user.role)?<NotificationMenu key={user.id??`${user.role}:${user.name}`}/>:<Button variant="ghost" size="icon" aria-label={t('notifications')}><Bell/></Button>}
             <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} className="lg:hidden"><LogOut /></Button>
           </div>
         </header>

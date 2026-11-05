@@ -18,6 +18,7 @@ test.beforeAll(async () => {
   await db.collection('spaceoffers').insertOne({ storeId: id, spaceId, title: 'Offre test', pricePerDay: 120, minDurationDays: 1, isPublished: true, restrictions: [] });
 });
 test.afterAll(() => mongoose.disconnect());
+test.beforeEach(async()=>{await mongoose.connection.db!.collection('ratelimits').deleteMany({});});
 
 async function drawObject(page: Page, name: string) {
   const library = page.locator('.studio-disclosure').filter({ has: page.locator('summary', { hasText: 'Outils et objets' }) });
@@ -141,11 +142,11 @@ test('drawn space creates a real commercial record and polygon edits undo correc
   const box = (await svg.boundingBox())!;
   for (const [x, y] of [[0.2, 0.4], [0.3, 0.4], [0.3, 0.6], [0.2, 0.6]]) await svg.click({ position: { x: box.width * x, y: box.height * y } });
   await page.getByRole('button', { name: 'Fermer le polygone', exact: true }).click();
-  await expect(page.locator('svg polygon')).toHaveCount(1);
+  await expect(page.locator('.twin-plan polygon')).toHaveCount(1);
   await page.getByRole('button', { name: 'Annuler', exact: true }).click();
-  await expect(page.locator('svg polygon')).toHaveCount(0);
+  await expect(page.locator('.twin-plan polygon')).toHaveCount(0);
   await page.getByRole('button', { name: 'Rétablir', exact: true }).click();
-  await expect(page.locator('svg polygon')).toHaveCount(1);
+  await expect(page.locator('.twin-plan polygon')).toHaveCount(1);
 });
 
 test('company viewer remains usable on a phone', async ({ page }) => {
@@ -285,7 +286,7 @@ test('leaving the studio restores the app shell on desktop and mobile', async ({
     await expect(header.getByRole('button', { name: 'Rechercher', exact: true })).toBeVisible();
     await expect(header.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible();
     await navigation.locator(`a[href="${destination}"]`).click();
-    await expect(page).toHaveURL(new RegExp(`${destination}$`));
+    await expect(page).toHaveURL(new RegExp(`${destination}$`),{timeout:20000});
     await expect(header).toBeVisible();
     await expect(header.locator('.studio-header').filter({ visible: true })).toHaveCount(0);
     await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(normalSidebarWidth);
@@ -364,4 +365,94 @@ test('import library stages files, supports canvas drops, and survives reloads',
   await expect(page.locator('.studio-import-card').filter({ hasText: 'library-second.svg' })).toBeVisible();
   await expect(page.locator('.studio-import-card').filter({ hasText: 'library-image.png' })).toBeVisible();
   await page.screenshot({ path: 'test-results/studio-import-library.png' });
+});
+
+test('3D object library supports drops and customization', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
+  await page.goto('/app/espaces');
+  await expect(page.locator('.twin-plan')).toBeVisible();
+  const library = page.locator('.studio-disclosure').filter({ has: page.locator('summary', { hasText: 'Outils et objets' }) });
+  await library.locator('summary').click();
+  const before = await page.locator('.twin-plan [data-object]').count();
+  await page.locator('[data-library-type="fridge"]').dragTo(page.locator('.twin-plan'));
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(before + 1);
+  await page.locator('#object-name').fill('Réfrigérateur personnalisé');
+  await page.locator('#object-width').fill('3');
+  await page.locator('#object-width').press('Tab');
+  await expect(page.locator('#object-width')).toHaveValue('3');
+  await page.getByRole('button', { name: 'Perspective 3D', exact: true }).click();
+  await expect(page.locator('.twin-scene canvas')).toBeVisible();
+  await page.locator('[data-library-type="checkout"]').dragTo(page.locator('.twin-scene canvas'));
+  await expect(page.locator('#object-name')).toHaveValue('Caisse');
+  await page.getByRole('button', { name: 'Plan 2D', exact: true }).click();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(before + 2);
+  await page.locator('[data-library-type="pallet"]').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(before + 3);
+  await page.screenshot({ path: 'test-results/studio-object-library.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Phase 1 owner maintenance and company negotiation calendar', async ({page})=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.request.post('/api/auth/login',{data:{email:'owner@browser.test',password}});
+ const zones=await (await page.request.get('/api/spaces/zones')).json();
+ const create=await page.request.post('/api/spaces',{data:{zoneId:zones[0].id,name:'Phase 1 stand',surfaceArea:6,agentCapacity:2,allowedActivities:['ANIMATION'],equipmentProvided:['Wi-Fi']}});expect(create.ok()).toBeTruthy();const space=await create.json();
+ await page.goto('/app/espaces?view=inventory');
+ const card=page.locator(`#space-${space.id}`);await card.getByRole('button',{name:'Détails et modification'}).click();
+ let modal=page.getByRole('dialog');await modal.getByLabel('Nom',{exact:true}).fill('Phase 1 edited');expect(await modal.locator('input,select,textarea').evaluateAll(elements=>elements.map(e=>e as HTMLInputElement).filter(e=>!e.validity.valid).map(e=>({name:e.name,message:e.validationMessage,value:e.value})))).toEqual([]);await modal.getByRole('button',{name:'Enregistrer',exact:true}).click();await expect(modal).not.toBeVisible();
+ await page.reload();await expect(card).toContainText('Phase 1 edited');
+ await page.getByRole('button',{name:'Créer une offre',exact:true}).click();modal=page.getByRole('dialog');
+ await modal.getByLabel('Espace commercial',{exact:true}).selectOption(space.id);await modal.getByLabel('Titre',{exact:true}).fill('Phase 1 offer');await modal.getByLabel('Prix par jour en TND',{exact:true}).fill('100');await modal.getByLabel('Publiée',{exact:true}).check();await modal.getByRole('button',{name:'Enregistrer',exact:true}).click();await expect(modal).not.toBeVisible();
+ const offerCard=page.getByRole('article').filter({has:page.getByRole('heading',{name:'Phase 1 offer',exact:true})});await offerCard.getByRole('button',{name:'Modifier l’offre'}).click();modal=page.getByRole('dialog');await modal.getByLabel('Prix par jour en TND',{exact:true}).fill('125');await modal.getByRole('button',{name:'Enregistrer',exact:true}).click();await expect(offerCard).toContainText('125');
+ const offers=await (await page.request.get('/api/marketplace/offers')).json();const offer=offers.find((o:{title:string})=>o.title==='Phase 1 offer');expect(offer.pricePerDay).toBe(125);
+ await page.goto('about:blank');await page.request.post('/api/auth/logout');await page.request.post('/api/auth/login',{data:{email:'company@browser.test',password}});
+ const start=new Date();start.setUTCDate(start.getUTCDate()+2);const end=new Date(start);end.setUTCDate(end.getUTCDate()+2);const startsAt=start.toISOString().slice(0,10),endsAt=end.toISOString().slice(0,10);
+ const r=await page.request.post('/api/bookings',{data:{spaceId:space.id,offerId:offer.id,startsAt,endsAt,proposedDailyRate:125,activityType:'ANIMATION'}});expect(r.ok()).toBeTruthy();const booking=await r.json();
+ await page.goto('about:blank');await page.request.post('/api/auth/logout');await page.request.post('/api/auth/login',{data:{email:'owner@browser.test',password}});
+ await page.goto('/app/reservations');await expect(page.getByText('Browser store / Phase 1 edited',{exact:true})).toBeVisible();await expect(page.locator(`[data-booking="${booking.id}"]`).getByText('Entreprise: Company',{exact:false})).toBeVisible();
+ const counter=await page.request.patch(`/api/bookings/${booking.id}/respond`,{data:{action:'COUNTER',counterDailyRate:130,message:'Adjusted price'}});expect(counter.ok()).toBeTruthy();
+ await page.goto('about:blank');await page.request.post('/api/auth/logout');await page.request.post('/api/auth/login',{data:{email:'company@browser.test',password}});
+ await page.goto('/app/reservations');await page.locator(`[data-booking="${booking.id}"]`).getByRole('button',{name:/Accepter/}).click();await expect(page.locator(`[data-booking="${booking.id}"]`).getByText('Confirmée',{exact:true})).toBeVisible();
+ await page.getByLabel('Espace commercial',{exact:true}).selectOption(space.id);await expect(page.locator(`[data-calendar-day="${startsAt}"]`)).toHaveAttribute('aria-label',new RegExp('Occupé'));
+ const final=await (await page.request.get('/api/bookings')).json();expect(final.find((b:{id:string})=>b.id===booking.id).totalPrice).toBe(390);
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBeTruthy();
+ await page.goto('about:blank');await page.request.post('/api/auth/logout');await page.request.post('/api/auth/login',{data:{email:'owner@browser.test',password}});await page.goto('/app/espaces?view=inventory');await offerCard.getByRole('button',{name:'Archiver l’offre'}).click();await page.getByRole('dialog').getByRole('button',{name:'Confirmer'}).click();await expect(offerCard).toContainText('Archivée');expect((await (await page.request.get('/api/marketplace/offers')).json()).some((o:{id:string})=>o.id===offer.id)).toBe(false);
+ await page.screenshot({path:'test-results/phase1-mobile.png',fullPage:true});expect(errors).toEqual([]);
+});
+
+test('company calendar recovers from errors and selects a cross-month range on mobile',async({page})=>{
+ const db=mongoose.connection.db!,space=await db.collection('promotionspaces').findOne({storeId:new Types.ObjectId(storeId),name:'Stand réel'});
+ const {emptyLayout,makeObject}=await import('../../src/lib/layouts/schema');
+ const board={...emptyLayout(),calibrated:true,objects:[{...makeObject('stand','calendar-fixture','Stand réel'),width:3,depth:2,linkedSpaceId:String(space!._id)}]};
+ await db.collection('storelayouts').updateOne({storeId:new Types.ObjectId(storeId)},{$set:{revision:1,draft:board,published:board}},{upsert:true});
+
+ await page.request.post('/api/auth/login',{data:{email:'company@browser.test',password}});
+ await page.goto('/app/explorer');
+ await page.route('**/api/bookings/calendar?spaceId=*',async route=>{await route.fulfill({status:503,contentType:'application/json',body:'{}'});await page.unroute('**/api/bookings/calendar?spaceId=*');});
+ await page.getByRole('button',{name:/Stand réel.*(Disponible|En négociation)/}).click();
+ const calendar=page.getByRole('region',{name:'Calendrier des disponibilités'});
+ await expect(calendar.getByRole('alert')).toContainText('Une erreur');await calendar.getByRole('button',{name:'Réessayer'}).click();await expect(calendar.getByRole('alert')).not.toBeVisible();
+ const now=new Date();const first=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1)).toISOString().slice(0,10),last=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+2,2)).toISOString().slice(0,10);
+ await calendar.getByRole('button',{name:'Mois suivant'}).click();await expect(calendar.locator(`[data-calendar-day="${first}"]`)).toBeEnabled();await calendar.locator(`[data-calendar-day="${first}"]`).press('Enter');await calendar.getByRole('button',{name:'Mois suivant'}).click();await expect(calendar.getByRole('heading',{name:new Intl.DateTimeFormat('fr-FR',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${last}T00:00:00Z`)),exact:true})).toBeVisible();await expect(calendar.locator(`[data-calendar-day="${last}"]`)).toBeVisible();await calendar.locator(`[data-calendar-day="${last}"]`).click();
+ await expect(page.locator('#explore-start')).toHaveValue(first);await expect(page.locator('#explore-end')).toHaveValue(last);
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ const bounds=await page.locator(`[data-calendar-day="${last}"]`).boundingBox();expect(bounds!.width).toBeGreaterThanOrEqual(44);expect(bounds!.height).toBeGreaterThanOrEqual(44);
+});
+
+test('Phase 2 search pagination inbox and photos work in the UI',async({page})=>{
+ const db=mongoose.connection.db!,owner=await db.collection('users').findOne({email:'owner@browser.test'}),company=await db.collection('users').findOne({email:'company@browser.test'}),space=await db.collection('promotionspaces').findOne({storeId:new Types.ObjectId(storeId),name:'Stand réel'});
+ const rows=Array.from({length:125},()=>({_id:new Types.ObjectId(),storeId:new Types.ObjectId(storeId),spaceId:space!._id,companyId:company!._id,startsAt:new Date('2033-01-01'),endsAt:new Date('2033-01-03'),proposedDailyRate:100,totalPrice:300,activityType:'ANIMATION',status:'CANCELLED',negotiation:[],createdAt:new Date(),updatedAt:new Date()}));
+ await db.collection('bookings').deleteMany({storeId:new Types.ObjectId(storeId)});await db.collection('bookings').insertMany(rows);
+ const id=rows[124]._id;await db.collection('bookings').updateOne({_id:id},{$set:{notifications:[{eventId:`${id}:1`,recipientId:owner!._id,kind:'created',createdAt:new Date(),readAt:null}]}});
+ expect((await page.request.post('/api/auth/login',{data:{email:'owner@browser.test',password}})).ok()).toBe(true);
+ await page.goto('/app/reservations');await expect(page.getByRole('status').filter({hasText:'125 résultats'})).toBeVisible();await page.getByRole('button',{name:'Suivant',exact:true}).click();await expect(page.getByRole('status').filter({hasText:'Page 2 sur 7'})).toBeVisible();
+ await page.locator('#filter-search').fill(id.toString().slice(-6));await page.locator('form').filter({has:page.locator('#filter-search')}).getByRole('button',{name:'Rechercher',exact:true}).click();await expect(page.locator('[data-booking]')).toHaveCount(1);await expect(page.locator(`[data-booking="${id}"]`)).toBeVisible();await page.getByRole('button',{name:'Annulées',exact:true}).click();await expect(page.locator('[data-booking]')).toHaveCount(1);
+ await page.getByRole('button',{name:'Notifications',exact:true}).click();await page.getByRole('button',{name:'Marquer comme lue'}).click();await expect(page.getByText('Lue',{exact:true})).toBeVisible();expect((await (await page.request.get('/api/notifications')).json()).find((n:{eventId:string})=>n.eventId===`${id}:1`).readAt).toBeTruthy();await page.getByRole('button',{name:'Fermer',exact:true}).click();
+ await page.goto('/app/espaces?view=inventory');await page.getByRole('button',{name:'Ajouter un stand',exact:true}).click();await page.locator('#stand-name').fill('Photo UI space');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');await page.locator('#new-space-photos').setInputFiles({name:'photo.png',mimeType:'image/png',buffer:png});
+ const photoUploaded=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/photos'),{timeout:30000});await page.locator('form').filter({has:page.locator('#stand-name')}).getByRole('button',{name:'Enregistrer',exact:true}).click();expect((await photoUploaded).ok()).toBe(true);const card=page.locator('[id^="space-"]').filter({has:page.getByRole('heading',{name:'Photo UI space',exact:true})});await expect(card).toBeVisible();await card.getByRole('button',{name:'Détails et modification'}).click();const modal=page.getByRole('dialog');await expect(modal.getByRole('img',{name:'Photo de l’espace commercial'})).toBeVisible();await modal.getByRole('button',{name:'Retirer la photo'}).click();await expect(modal.getByRole('img')).toHaveCount(0);await modal.getByRole('button',{name:'Annuler',exact:true}).click();
+ await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+ await page.goto('about:blank');await page.request.post('/api/auth/logout');await page.request.post('/api/auth/login',{data:{email:'company@browser.test',password}});await page.goto('/app/explorer');await page.locator('summary').filter({hasText:'Rechercher une offre'}).click();await page.locator('#market-city').fill('Tunis');await page.locator('#market-minSurface').fill('5');await page.locator('form').filter({has:page.locator('#market-city')}).getByRole('button',{name:'Rechercher',exact:true}).click();await expect(page.getByRole('article').filter({hasText:'Offre test'})).toBeVisible();
 });

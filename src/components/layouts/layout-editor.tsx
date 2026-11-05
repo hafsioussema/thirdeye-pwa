@@ -3,6 +3,7 @@ import Link from 'next/link';
 import NextImage from 'next/image';
 import { Building2, CloudCheck, CloudUpload, Undo2, Redo2, Upload, SquareDashed, Store, Eye, Grid2X2, Magnet, Ruler, Tags, Plus, Minus, Maximize, RotateCcw, X, MousePointer2, Hand, Settings2, Copy, Trash2, ChevronDown, FolderOpen, SlidersHorizontal } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
+import { ObjectLibrary, ObjectPreview } from './object-library';
 import { StudioToggle } from './studio-controls';
 import { ImportedPlans, PLAN_ASSET_DRAG_TYPE } from './imported-plans';
 import { DimensionInput } from './dimension-input';
@@ -23,7 +24,7 @@ import { alignToWall, calibrateDistance, editHistory, layoutWarnings, redo, toFl
 const Canvas = dynamic(() => import('@/components/spaces/three/store-3d-canvas'), { ssr: false });
 export interface LinkedSpace { photos?: string[]; zoneId?: string; id: string; name: string; surfaceArea: number; agentCapacity: number; allowedActivities: string[]; equipmentProvided: string[]; status: string }
 
-export function LayoutEditor({ storeId, storeName, headerRoute, onManageSpaces, spaces: initialSpaces, zones, onSpacesUpdated, initialOffline }: { headerRoute?: StudioRoute; storeName?: string; onManageSpaces?: () => void; initialOffline?: PlanSnapshot; storeId: string; spaces: LinkedSpace[]; zones: Array<{ id: string; name: string }>; onSpacesUpdated?: () => void }) {
+export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, onManageSpaces, spaces: initialSpaces, zones, onSpacesUpdated, initialOffline }: { focusSpaceId?: string; headerRoute?: StudioRoute; storeName?: string; onManageSpaces?: () => void; initialOffline?: PlanSnapshot; storeId: string; spaces: LinkedSpace[]; zones: Array<{ id: string; name: string }>; onSpacesUpdated?: () => void }) {
   const [spaces, setSpaces] = useState(initialSpaces);
   const [newZone, setNewZone] = useState(zones[0]?.id ?? '');
   const t = useTranslations('Twin');
@@ -82,6 +83,17 @@ export function LayoutEditor({ storeId, storeName, headerRoute, onManageSpaces, 
   const edit = (next: StoreLayout) => { setLocalSaved(''); setHistory(h => editHistory(h, next)); setMessage(''); };
   const patch = (patches: Partial<LayoutObject>) => edit({ ...layout, objects: layout.objects.map(o => selection.includes(o.id) && !o.locked ? { ...o, ...patches } : o) });
   const select = (id: string, multiple = false) => { setSelection(ids => multiple ? ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id] : [id]); setPropertiesOpen(true); setToolsOpen(false); };
+  const focusedSpace = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (focusedSpace.current === focusSpaceId || !ready || !focusSpaceId) return;
+    const item = layout.objects.find(o => o.linkedSpaceId === focusSpaceId);
+    const frame = requestAnimationFrame(() => {
+      focusedSpace.current = focusSpaceId;
+      if (item) { setSelection([item.id]); setPan({x:item.x,z:item.z}); setPropertiesOpen(true); svgRef.current?.focus(); }
+      else setMessage(t('unlinked'));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusSpaceId, ready, layout.objects, t]);
   const activateTool = (next: typeof tool) => { if (next === 'measure') setSelection([]); setTool(next); setMode('2d'); setPoints([]); setHandTool(false); setToolsOpen(false); setPropertiesOpen(false); requestAnimationFrame(() => svgRef.current?.focus()); };
   const resetView = () => { setZoom(1); setPan({ x: 0, z: 0 }); setPreset('iso'); setCameraRequest(n => n + 1); };
   const formatLength = (value: number) => shown(value).toLocaleString('fr', { maximumFractionDigits: 2 });
@@ -215,7 +227,8 @@ export function LayoutEditor({ storeId, storeName, headerRoute, onManageSpaces, 
     edit({ ...layout, objects: [...layout.objects, item] }); setSelection([item.id]); setPropertiesOpen(true); setPoints([]); setTool('select');
   }
   function add(type: LayoutObject['type'], x = 0, z = 0) {
-    const item = makeObject(type, crypto.randomUUID(), t(`types.${type}`), x, z);
+    if (preview || layout.objects.length >= 1000) return;
+    const item = makeObject(type, crypto.randomUUID(), t(`types.${type}`), Math.min(layout.width / 2, Math.max(-layout.width / 2, x)), Math.min(layout.depth / 2, Math.max(-layout.depth / 2, z)));
     edit({ ...layout, objects: [...layout.objects, item] }); setSelection([item.id]); setPropertiesOpen(true); setTool('select');
   }
   function placeImported(plan: ImportedPlan) {
@@ -356,7 +369,7 @@ export function LayoutEditor({ storeId, storeName, headerRoute, onManageSpaces, 
         </div></details>
         <details className="studio-disclosure" open={tool !== 'select' && tool !== 'stand' && tool !== 'zone'}><summary>{t('offline.tools')}<ChevronDown /></summary><div className="space-y-3">
           <Label htmlFor="twin-tool">{t('tool')}</Label><select id="twin-tool" className="studio-select" value={tool} onChange={e => { setTool(e.target.value as typeof tool); setPoints([]); setHandTool(false); }}><option value="select">{t('select')}</option><option value="measure">{t('measure')}</option>{objectTypes.map(type => <option key={type} value={type}>{t(`types.${type}`)}</option>)}</select>
-          <div className="studio-object-library">{objectTypes.filter(type => type !== 'zone' && type !== 'stand').map(type => <button key={type} draggable onDragStart={e => e.dataTransfer.setData('application/x-thirdeye-object', type)} onClick={() => activateTool(type)} aria-pressed={tool === type}>{t(`types.${type}`)}</button>)}</div>
+          <ObjectLibrary onPlace={type => { add(type, pan.x, pan.z); setToolsOpen(false); }} />
         </div></details>
         {['zone', 'aisle', 'restricted'].includes(tool) && <div><label className="min-h-11 flex gap-2 items-center"><input type="checkbox" checked={polygonMode} onChange={e => { setPolygonMode(e.target.checked); setPoints([]); }} />{t('polygon')}</label>{polygonMode && <Button variant="outline" disabled={points.length < 3} onClick={finishPolygon}>{t('finishPolygon')}</Button>}</div>}
       </Card>}
@@ -437,7 +450,7 @@ export function LayoutEditor({ storeId, storeName, headerRoute, onManageSpaces, 
             {polygonMode && points.length > 1 && <polyline points={points.map(p => `${p.x},${p.z}`).join(' ')} className="fill-primary/20 stroke-primary" strokeWidth="0.1" />}
             {points.length === 2 && <line x1={points[0].x} y1={points[0].z} x2={points[1].x} y2={points[1].z} className="stroke-primary" strokeWidth="0.1" />}
           </svg>}
-          {mode !== '2d' && <div className="twin-scene relative h-full min-h-0 overflow-hidden rounded-md border border-input"><Canvas key={preview ? 'preview' : 'editor'} plan={toFloorPlan(layout)} layout={preview ? { ...layout, objects: layout.objects.filter(o => o.visibility === 'company' && o.type !== 'restricted') } : layout} stands={[]} selectedStandId={selection[0] ?? null} onSelectStand={id => select(id)} drawMode={false} onPlaceStand={() => {}} cameraPreset={preset} cameraRequest={cameraRequest} /></div>}
+          {mode !== '2d' && <div className="twin-scene relative h-full min-h-0 overflow-hidden rounded-md border border-input"><Canvas onDropObject={preview ? undefined : (type, x, z) => add(type, x, z)} key={preview ? 'preview' : 'editor'} plan={toFloorPlan(layout)} layout={preview ? { ...layout, objects: layout.objects.filter(o => o.visibility === 'company' && o.type !== 'restricted') } : layout} stands={[]} selectedStandId={selection[0] ?? null} onSelectStand={id => select(id)} drawMode={false} onPlaceStand={() => {}} cameraPreset={preset} cameraRequest={cameraRequest} /></div>}
         </div>
 
         <div className="studio-mobile-zoom"><Button variant="outline" size="icon" aria-label={t('zoomIn')} onClick={() => setZoom(n => Math.min(8, n * 1.25))}><Plus /></Button><Button variant="outline" size="icon" aria-label={t('zoomOut')} onClick={() => setZoom(n => Math.max(0.5, n / 1.25))}><Minus /></Button></div>
@@ -451,7 +464,7 @@ export function LayoutEditor({ storeId, storeName, headerRoute, onManageSpaces, 
         <button className="studio-sheet-handle" aria-label={t(sheetExpanded ? 'studio.collapse' : 'studio.expand')} aria-expanded={sheetExpanded} onClick={() => setSheetExpanded(!sheetExpanded)}><span /></button>
         <div className="studio-panel-heading"><h2><Store />{object ? t('studio.selected') : t('studio.planProperties')}</h2><Button variant="ghost" size="icon" aria-label={t('studio.close')} onClick={() => { setPropertiesOpen(false); setSelection([]); }}><X /></Button></div>
         {object && <>
-          <div className="studio-selection-preview" aria-hidden="true">{linkedSpace?.photos?.[0] ? <NextImage src={linkedSpace.photos[0]} alt="" fill unoptimized className="object-cover" /> : <svg viewBox="0 0 280 130"><path d="m68 45 62-28 81 22-61 30Z" className="fill-primary/20 stroke-primary" /><path d="M68 45v52l82 21V69m61-30v60l-61 19" className="fill-muted stroke-input" /><path d="m80 76 44-20 65 18-43 22Z" className="fill-primary/40 stroke-primary" /><path d="M80 76v24m66-4v22m43-44v31M68 45l82 24 61-30" className="stroke-primary" fill="none" /><rect x="101" y="29" width="55" height="14" rx="3" className="fill-primary" /></svg>}<span>{t(`types.${object.type}`)}</span></div>
+          <div className="studio-selection-preview" aria-hidden="true">{linkedSpace?.photos?.[0] ? <NextImage src={linkedSpace.photos[0]} alt="" fill unoptimized className="object-cover" /> : <ObjectPreview type={object.type} />}<span>{t(`types.${object.type}`)}</span></div>
           <div className="studio-selection-title"><h3>{object.name}</h3><p>{t(`types.${object.type}`)} · {formatArea(object.width * object.depth)} {layout.displayUnits}²</p></div>
           <div className="studio-inspector-tabs"><button aria-pressed={inspectorTab === 'properties'} onClick={() => setInspectorTab('properties')}>{t('studio.properties')}</button><button aria-pressed={inspectorTab === 'style'} onClick={() => setInspectorTab('style')}>{t('studio.style')}</button></div>
           <div hidden={inspectorTab !== 'properties'} className="studio-object-properties">

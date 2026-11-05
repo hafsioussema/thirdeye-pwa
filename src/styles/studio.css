@@ -288,3 +288,16 @@ body:has(.app-shell[data-spaces-route]) { height: 100dvh; overflow: hidden; }
 .studio-import-page { display: grid; gap: 6px; margin-bottom: 10px; }
 .studio-import-page label { font-size: 12px; }
 .studio-import-card button { font-size: 12px; padding-inline: 8px; }
+
+.studio-object-library button { position: relative; display: flex; flex-direction: column; padding: 4px 8px 10px; border-radius: 12px; background: var(--surface); cursor: grab; text-align: start; overflow: hidden; }
+.studio-object-library button:active { cursor: grabbing; }
+.studio-object-library button:hover { border-color: var(--primary); background: var(--muted); }
+.studio-model-preview { width: 100%; height: 92px; flex: none; }
+.studio-model-preview polygon { stroke: var(--ink-muted); stroke-width: 0.65; stroke-linejoin: round; }
+.studio-model-preview .model-front { fill: var(--muted); }
+.studio-model-preview .model-side { fill: var(--ink-muted); }
+.studio-model-preview .model-top { fill: var(--surface); }
+.studio-model-preview .is-accent polygon { fill: var(--primary); stroke: var(--on-primary); }
+.studio-model-grip { position: absolute; inset-inline-end: 5px; top: 6px; color: var(--ink-muted); }
+.studio-model-name { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-height: 30px; }
+.studio-model-name svg { flex: none; }

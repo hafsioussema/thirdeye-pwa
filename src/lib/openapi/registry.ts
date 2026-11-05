@@ -1,3 +1,7 @@
+import * as spacePhotos from '@/app/api/spaces/[id]/photos/route';
+import * as spacePhotoFile from '@/app/api/spaces/[id]/photos/[name]/route';
+import * as notifications from '@/app/api/notifications/route';
+import * as offerById from '@/app/api/marketplace/offers/[id]/route';
 import * as catalogStores from '@/app/api/stores/catalog/route';
 import * as storeLayout from '@/app/api/stores/mine/layout/route';
 import * as publicLayout from '@/app/api/marketplace/stores/[id]/layout/route';
@@ -84,9 +88,13 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/spaces/zones', module: spacesZones },
   { path: '/api/spaces', module: spaces },
   { path: '/api/spaces/[id]', module: spacesId },
+  { path: '/api/spaces/[id]/photos', module: spacePhotos },
+  { path: '/api/spaces/[id]/photos/[name]', module: spacePhotoFile },
   { path: '/api/marketplace/offers', module: marketplaceOffers },
+  { path: '/api/marketplace/offers/[id]', module: offerById },
   { path: '/api/marketplace/stores/[id]/plan', module: marketplaceStoresPlan },
   { path: '/api/bookings', module: bookings },
+  { path: '/api/notifications', module: notifications },
   { path: '/api/bookings/[id]/respond', module: bookingsRespond },
   { path: '/api/bookings/[id]/counter', module: bookingsCounter },
   { path: '/api/bookings/calendar', module: bookingsCalendar },

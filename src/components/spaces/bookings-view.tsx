@@ -1,6 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { sessionFetch } from '@/lib/client/api';
+import { AvailabilityCalendar } from './availability-calendar';
+import { useTranslations } from 'next-intl';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Paging } from './paging';
+import { BOOKING_STATUSES } from '@/lib/spaces/constants';
+
+import { isoBookingDay, validProposedDates } from '@/lib/spaces/booking-dates';
 import {
   Calendar,
   Check,
@@ -43,6 +51,7 @@ interface NegotiationItem {
 }
 
 export interface BookingData {
+  storeName?: string | null; spaceName?: string | null; companyName?: string | null;
   id: string;
   spaceId: string;
   storeId: string;
@@ -61,13 +70,29 @@ export interface BookingData {
 }
 
 interface BookingsViewProps {
+  initialTotal?: number;
   initialBookings: BookingData[];
   userRole: 'HYPERMARKET' | 'COMPANY' | string;
 }
 
-export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
-  const [bookings, setBookings] = useState<BookingData[]>(initialBookings);
-  const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'ACCEPTED' | 'COUNTER_OFFER'>('ALL');
+function normalizeBooking(booking: BookingData): BookingData {
+  return { ...booking, negotiation: (booking.negotiation ?? []).map(message => ({
+    ...message, proposedDates: validProposedDates(message.proposedDates),
+  })) };
+}
+
+export function BookingsView({ initialBookings, initialTotal, userRole }: BookingsViewProps) {
+  const t = useTranslations('Maintenance');
+  const p2 = useTranslations('Phase2');
+  const params = useSearchParams();
+  const [filters,setFilters] = useState<Record<string,string>>({search:params.get('booking')??''});
+  const [page,setPage]=useState(1),[total,setTotal]=useState(initialTotal??initialBookings.length),[loading,setLoading]=useState(false),[loadError,setLoadError]=useState(''),[reload,setReload]=useState(0);
+  const reference=params.get('booking')??'';
+  const [previousReference,setPreviousReference]=useState(reference);
+  if(previousReference!==reference){setPreviousReference(reference);setFilters({search:reference});setPage(1);}
+  const [calendarRevision,setCalendarRevision] = useState(0);
+  const [bookings, setBookings] = useState<BookingData[]>(() => initialBookings.map(normalizeBooking));
+  const [activeTab, setActiveTab] = useState<string>('ALL');
   
   // Modals state
   const [counterModalBooking, setCounterModalBooking] = useState<BookingData | null>(null);
@@ -97,20 +122,12 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
   };
 
   const toIsoDateString = (d: string | Date) => {
-    return new Date(d).toISOString().slice(0, 10);
+    return isoBookingDay(d);
   };
 
-  const refreshBookings = async () => {
-    try {
-      const res = await fetch('/api/bookings');
-      if (res.ok) {
-        const fresh = await res.json();
-        setBookings(fresh);
-      }
-    } catch {
-      // Keep optimistic state if network fails
-    }
-  };
+  const query = new URLSearchParams({page:String(page),pageSize:'20',...Object.fromEntries(Object.entries(filters).filter(([,v])=>v)),...(activeTab==='ALL'?{}:{status:activeTab})}).toString();
+  useEffect(()=>{const abort=new AbortController();async function load(){await Promise.resolve();if(abort.signal.aborted)return;setLoading(true);setLoadError('');try{const res=await sessionFetch(`/api/bookings?${query}`,{signal:abort.signal});if(!res.ok)throw Error();const data=await res.json();if(!abort.signal.aborted){setBookings(data.items.map(normalizeBooking));setTotal(data.total);if(page>1&&data.items.length===0)setPage(Math.max(1,Math.ceil(data.total/20)));}}catch{if(!abort.signal.aborted)setLoadError(p2('loadError'));}finally{if(!abort.signal.aborted)setLoading(false);}}void load();return()=>abort.abort();},[query,reload,page,p2]);
+  const refreshBookings = async () => {setCalendarRevision(n=>n+1);setReload(n=>n+1);};
 
   const mapErrorMessage = (status: number, data: { message?: string; error?: string; code?: string }) => {
     const raw = data.code || data.error || data.message || '';
@@ -165,7 +182,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
   const handleAccept = async (booking: BookingData) => {
     setIsSubmitting(true);
     try {
-      const res = await fetch(getEndpoint(booking.id), {
+      const res = await sessionFetch(getEndpoint(booking.id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -176,7 +193,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
 
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setBookings((prev) => prev.map((b) => (b.id === booking.id ? data : b)));
+        setBookings((prev) => prev.map((b) => (b.id === booking.id ? normalizeBooking({...b,...data}) : b)));
         await refreshBookings();
         setFeedback({ text: 'Réservation acceptée et confirmée avec succès !' });
       } else {
@@ -239,7 +256,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
     setCounterFormError(null);
 
     try {
-      const res = await fetch(getEndpoint(counterModalBooking.id), {
+      const res = await sessionFetch(getEndpoint(counterModalBooking.id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -255,7 +272,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
 
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setBookings((prev) => prev.map((b) => (b.id === counterModalBooking.id ? data : b)));
+        setBookings((prev) => prev.map((b) => (b.id === counterModalBooking.id ? normalizeBooking({...b,...data}) : b)));
         setCounterModalBooking(null);
         await refreshBookings();
         setFeedback({ text: 'Contre-proposition transmise avec succès !' });
@@ -292,7 +309,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
     setReasonError(null);
 
     try {
-      const res = await fetch(getEndpoint(booking.id), {
+      const res = await sessionFetch(getEndpoint(booking.id), {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -304,7 +321,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
 
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
-        setBookings((prev) => prev.map((b) => (b.id === booking.id ? data : b)));
+        setBookings((prev) => prev.map((b) => (b.id === booking.id ? normalizeBooking({...b,...data}) : b)));
         setReasonModalBooking(null);
         await refreshBookings();
         setFeedback({
@@ -321,10 +338,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
     }
   };
 
-  const filteredBookings = bookings.filter((b) => {
-    if (activeTab === 'ALL') return true;
-    return b.status === activeTab;
-  });
+  const filteredBookings = bookings;
 
   // Calculate recomputed total for counter preview modal
   const counterDays =
@@ -351,22 +365,24 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
         </div>
       )}
 
+      <AvailabilityCalendar revision={calendarRevision} bookings={bookings} role={userRole} />
+      <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);setFilters(Object.fromEntries(Array.from(data.entries()).map(([k,v])=>[k,String(v)])));setPage(1);}}>
+      {(['search','company','space','from','to'] as const).map(key=><div key={key}><Label htmlFor={`filter-${key}`}>{p2(key)}</Label><Input id={`filter-${key}`} name={key} type={key==='from'||key==='to'?'date':'text'} defaultValue={filters[key]??''} maxLength={120}/></div>)}<Button type="submit" disabled={loading}>{p2('apply')}</Button><Button type="reset" variant="outline" onClick={e=>{e.preventDefault();e.currentTarget.form?.querySelectorAll('input').forEach(input=>{input.value='';});setFilters({});setActiveTab('ALL');setPage(1);}}>{p2('reset')}</Button></form>
+      {loading&&<p role="status">{p2('loading')}</p>}{loadError&&<p role="alert">{loadError}<Button variant="outline" onClick={()=>setReload(n=>n+1)}>{p2('retry')}</Button></p>}
+      <Paging page={page} total={total} pageSize={20} busy={loading} onPage={setPage}/>
       {/* Tabs */}
       <div className="flex items-center gap-2 border-b border-input pb-2 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0">
-        {(['ALL', 'PENDING', 'ACCEPTED', 'COUNTER_OFFER'] as const).map((tab) => (
+        {(['ALL', ...BOOKING_STATUSES] as const).map((tab) => (
           <button
             key={tab}
-            onClick={() => setActiveTab(tab)}
+            onClick={() => {setActiveTab(tab);setPage(1);}}
             className={`min-h-[44px] px-3.5 py-2 text-xs sm:text-sm font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               activeTab === tab
                 ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:bg-muted'
             }`}
           >
-            {tab === 'ALL' && `Toutes (${bookings.length})`}
-            {tab === 'PENDING' && `En attente (${bookings.filter((b) => b.status === 'PENDING').length})`}
-            {tab === 'ACCEPTED' && `Confirmées (${bookings.filter((b) => b.status === 'ACCEPTED').length})`}
-            {tab === 'COUNTER_OFFER' && `En négociation (${bookings.filter((b) => b.status === 'COUNTER_OFFER').length})`}
+            {p2(`statuses.${tab}`)}
           </button>
         ))}
       </div>
@@ -433,7 +449,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
 
             return (
               <Card
-                key={b.id}
+                key={b.id} data-booking={b.id}
                 className="p-4 sm:p-5 border-input bg-card flex flex-col gap-4 transition-shadow hover:shadow-xs"
               >
                 {/* Header row: status, turn badge, activity and id */}
@@ -490,6 +506,7 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
                   </div>
                 </div>
 
+                <div className="text-sm space-y-1"><p className="font-semibold">{b.storeName??t('missingStore')} / {b.spaceName??t('missingSpace')}</p><p>{t('company')}: {b.companyName??t('missingCompany')}</p></div>
                 {/* Initial request note or cancellation reason */}
                 {b.notes && (
                   <p className="text-xs text-muted-foreground bg-muted/40 p-2.5 rounded break-words">
@@ -525,10 +542,10 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
                           msg.proposedDailyRate != null && msg.proposedDailyRate !== prevRate;
                         const hasDatesDiff =
                           msg.proposedDates != null &&
-                          (new Date(msg.proposedDates.startsAt).toISOString().slice(0, 10) !==
-                            new Date(prevStarts).toISOString().slice(0, 10) ||
-                            new Date(msg.proposedDates.endsAt).toISOString().slice(0, 10) !==
-                              new Date(prevEnds).toISOString().slice(0, 10));
+                          (isoBookingDay(msg.proposedDates.startsAt) !==
+                            isoBookingDay(prevStarts) ||
+                            isoBookingDay(msg.proposedDates.endsAt) !==
+                              isoBookingDay(prevEnds));
 
                         return (
                           <div

@@ -91,6 +91,6 @@ export async function readPublishedLayout(storeId: string) {
   const layout = publicLayout(layoutSchema.parse(record.published));
   const ids = layout.objects.flatMap(o => o.linkedSpaceId ? [new Types.ObjectId(o.linkedSpaceId)] : []);
   const spaces = await PromotionSpace.find({ $and: [{ storeId: store._id }, { _id: { $in: ids } }] });
-  const offers = await SpaceOffer.find({ $and: [{ storeId: store._id, isPublished: true }, { spaceId: { $in: spaces.filter(s => s.status === 'ACTIVE').map(s => s._id) } }] });
+  const offers = await SpaceOffer.find({ $and: [{ storeId: store._id, isPublished: true, archivedAt: null }, { spaceId: { $in: spaces.filter(s => s.status === 'ACTIVE').map(s => s._id) } }] });
   return { name: store.name, storeId: String(store._id), layout, spaces: spaces.map(s => ({ id: String(s._id), name: s.name, surfaceArea: s.surfaceArea, agentCapacity: s.agentCapacity, allowedActivities: s.allowedActivities, equipmentProvided: s.equipmentProvided, status: s.status })), offers: offers.map(toPublicSpaceOffer) };
 }

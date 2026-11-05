@@ -13,6 +13,7 @@ export interface SpaceOfferDoc {
   maxDurationDays?: number | null;
   restrictions: string[]; // e.g. ["Pas d'alcool", "Pas de cuisson sonore"]
   isPublished: boolean;
+  archivedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -29,6 +30,7 @@ const schema = new Schema<SpaceOfferDoc>(
     minDurationDays: { type: Number, default: 1, min: 1 },
     maxDurationDays: { type: Number, min: 1 },
     restrictions: { type: [String], default: [] },
+    archivedAt: { type: Date, default: null },
     isPublished: { type: Boolean, default: true, index: true },
   },
   { timestamps: true },
@@ -54,6 +56,7 @@ export function toPublicSpaceOffer(doc: SpaceOfferDoc) {
     maxDurationDays: doc.maxDurationDays ?? null,
     restrictions: doc.restrictions,
     isPublished: doc.isPublished,
+    archivedAt: doc.archivedAt ?? null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };
