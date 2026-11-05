@@ -33,9 +33,10 @@ const READS: Record<ScanKind, { formats: readonly Format[]; parse: (raw: string)
 
 /**
  * The browser's own BarcodeDetector where it reads QR codes (Chrome on Android), otherwise the same API from
- * barcode-detector (zxing in WebAssembly, iPhone), loaded only now and served from public/vendor, not a CDN.
+ * barcode-detector (zxing in WebAssembly, iPhone), loaded only now and served from public/vendor, not a CDN. Shared:
+ * the engagement module's coupon screen reads QR codes with it (no argument: QR codes).
  */
-async function makeDetector(formats: readonly Format[]): Promise<Detector> {
+export async function makeDetector(formats: readonly Format[] = ["qr_code"]): Promise<Detector> {
   const Native = (window as unknown as { BarcodeDetector?: { new (o: { formats: string[] }): Detector; getSupportedFormats(): Promise<string[]> } }).BarcodeDetector;
   if (Native && (await Native.getSupportedFormats().catch((): string[] => [])).includes(formats[0])) return new Native({ formats: [...formats] });
   const m = await import("barcode-detector/ponyfill");
