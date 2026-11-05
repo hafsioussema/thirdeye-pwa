@@ -111,3 +111,27 @@ it('analyses a 1024 px plan quickly', () => {
   analysePlan(p, floor, namer);
   expect(performance.now() - start).toBeLessThan(1500);
 });
+
+describe('real CAD drawing habits', () => {
+  it('merges a run of compartments into one shelf', () => {
+    const p = blank();
+    for (let i = 0; i < 6; i++) outline(p, 100 + i * 19, 100, 20, 20); // 6 cells sharing their edges
+    const r = analysePlan(p, floor, namer);
+    const shelves = ofType(r, 'shelf');
+    expect(shelves).toHaveLength(1);
+    expect(shelves[0].width).toBeCloseTo(5.75, 0);
+    expect(ofType(r, 'display')).toEqual([]);
+  });
+  it('merges a two-column grid of compartments into one shelf', () => {
+    const p = blank();
+    for (let c = 0; c < 2; c++) for (let row = 0; row < 6; row++) outline(p, 300 + c * 19, 50 + row * 19, 20, 20);
+    const shelves = ofType(analysePlan(p, floor, namer), 'shelf');
+    expect(shelves).toHaveLength(1);
+    expect(shelves[0].depth).toBeCloseTo(5.75, 0);
+  });
+  it('ignores letter-sized shapes whatever the scale', () => {
+    const p = blank(320, 220); // 64 × 44 m: 5 px per metre, so a 7 px hole would read as 1.4 m
+    for (let x = 20; x < 300; x += 12) outline(p, x, 100, 7, 7);
+    expect(analysePlan(p, { width: 64, depth: 44 }, namer).objects).toEqual([]);
+  });
+});

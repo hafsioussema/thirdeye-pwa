@@ -184,6 +184,34 @@ function groupCheckouts(items: Candidate[]): Candidate[] {
     : { ...c, type: 'display', confidence: 0.4, unknown: true });
 }
 
+/** Pixel bounds of a candidate shape (x1, y1 exclusive). */
+interface PxBox { x0: number; y0: number; x1: number; y1: number; solid: boolean }
+/** Shapes smaller than this on their short side are text, hatching or icons, whatever the scale. */
+export const MIN_SHAPE_PX = 8;
+
+/**
+ * CAD plans draw shelves as strips of compartments. Outlined cells that line up and touch
+ * (within `tol` px) are merged, repeatedly, so a strip or a grid becomes one shape.
+ */
+function mergeCells(boxes: PxBox[], tol = 3): PxBox[] {
+  const solid = boxes.filter(b => b.solid), cells = boxes.filter(b => !b.solid);
+  if (cells.length > 1500) return boxes; // keep worst cases fast; such plans are noise
+  for (let merged = true; merged;) {
+    merged = false;
+    search: for (let i = 0; i < cells.length; i++) for (let j = i + 1; j < cells.length; j++) {
+      const a = cells[i], b = cells[j];
+      const row = Math.abs(a.y0 - b.y0) <= tol && Math.abs(a.y1 - b.y1) <= tol && Math.max(a.x0, b.x0) - Math.min(a.x1, b.x1) <= tol;
+      const column = Math.abs(a.x0 - b.x0) <= tol && Math.abs(a.x1 - b.x1) <= tol && Math.max(a.y0, b.y0) - Math.min(a.y1, b.y1) <= tol;
+      if (!row && !column) continue;
+      cells[i] = { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1), solid: false };
+      cells.splice(j, 1);
+      merged = true;
+      break search;
+    }
+  }
+  return [...solid, ...cells];
+}
+
 const ORDER: DetectedType[] = ['wall', 'entrance', 'column', 'shelf', 'checkout', 'display'];
 
 /** Reads a plan image and returns layout objects to review. Pure: no DOM, same input gives the same output. */
@@ -203,22 +231,24 @@ export function analysePlan(pixels: PlanPixels, floor: Floor, name: Namer): Plan
   for (const b of wallBands) {
     for (let l = b.from; l <= b.to; l++) for (let a = b.start; a <= b.end; a++) rest[b.horizontal ? l * W + a : a * W + l] = 0;
   }
-  const shapes: Candidate[] = [];
-  const shape = (box: { x0: number; y0: number; x1: number; y1: number }, solid: boolean) => {
-    const w = (box.x1 - box.x0) / pxX, d = (box.y1 - box.y0) / pxZ, kind = classify(w, d, solid);
-    if (kind) shapes.push({ ...kind, x: toX((box.x0 + box.x1) / 2), z: toZ((box.y0 + box.y1) / 2), width: w, depth: d, rotation: 0 });
-  };
+  const boxes: PxBox[] = [];
   // Filled shapes (columns, solid shelves).
   for (const b of regions(W, H, i => rest[i] === 1)) {
     const area = (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1);
-    if (b.pixels / area >= 0.8) shape({ x0: b.minX, y0: b.minY, x1: b.maxX + 1, y1: b.maxY + 1 }, true);
+    if (b.pixels / area >= 0.8) boxes.push({ x0: b.minX, y0: b.minY, x1: b.maxX + 1, y1: b.maxY + 1, solid: true });
   }
   // Outlined shapes: background areas that the outside cannot reach. Large ones are rooms.
   const outside = floodFromBorder(W, H, i => !mask[i]);
   for (const b of regions(W, H, i => !mask[i] && !outside[i])) {
     const area = (b.maxX - b.minX + 1) * (b.maxY - b.minY + 1);
     if (b.pixels > 0.15 * W * H || b.pixels / area < 0.8) continue;
-    shape({ x0: b.minX - 1, y0: b.minY - 1, x1: b.maxX + 2, y1: b.maxY + 2 }, false); // include the outline
+    boxes.push({ x0: b.minX - 1, y0: b.minY - 1, x1: b.maxX + 2, y1: b.maxY + 2, solid: false }); // include the outline
+  }
+  const shapes: Candidate[] = [];
+  for (const box of mergeCells(boxes)) {
+    if (Math.min(box.x1 - box.x0, box.y1 - box.y0) < MIN_SHAPE_PX) continue; // letters, hatching, icons
+    const w = (box.x1 - box.x0) / pxX, d = (box.y1 - box.y0) / pxZ, kind = classify(w, d, box.solid);
+    if (kind) shapes.push({ ...kind, x: toX((box.x0 + box.x1) / 2), z: toZ((box.y0 + box.y1) / 2), width: w, depth: d, rotation: 0 });
   }
   const candidates: Candidate[] = [...walls, ...entrances(walls), ...groupCheckouts(shapes)];
   return finish(candidates, floor, name);

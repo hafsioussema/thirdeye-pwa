@@ -107,12 +107,13 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     try {
       const pixels = await blueprintPixels(current.blueprint.data);
       const result = analysePlan(pixels, { width: current.width, depth: current.depth }, (type, n, unknown) => unknown ? t('analysis.unknown') : `${t(`types.${type}`)} ${n}`);
-      if (!result.objects.length) { setMessage(t('analysis.none')); return; }
+      if (!result.objects.length) { setMessage(current.calibrated ? t('analysis.none') : `${t('analysis.none')} ${t('analysis.uncalibrated')}`); return; }
       const kept = current.objects.filter(o => !o.id.startsWith('scan:'));
       const added = result.objects.map(d => d.object).slice(0, Math.max(0, 1000 - kept.length));
       edit({ ...current, objects: [...kept, ...added] });
       setSelection([]); setSuggestions(null);
-      setMessage(t('analysis.done', { count: added.length, details: Object.entries(result.summary).map(([type, n]) => `${t(`types.${type}`)} : ${n}`).join(', ') }));
+      const done = t('analysis.done', { count: added.length, details: Object.entries(result.summary).map(([type, n]) => `${t(`types.${type}`)} : ${n}`).join(', ') });
+      setMessage(current.calibrated ? done : `${done} ${t('analysis.uncalibrated')}`);
     } catch { setMessage(t('analysis.decodeError')); }
     finally { analysing.current = false; setBusy(false); }
   }

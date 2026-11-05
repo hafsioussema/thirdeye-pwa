@@ -1124,7 +1124,8 @@
         "checkout": "Visible depuis les caisses",
         "shelfEnd": "En bout de rayon",
         "open": "Espace dégagé"
-      }
+      },
+      "uncalibrated": "Ce plan n’est pas encore calibré : confirmez ses dimensions réelles pour une analyse plus juste."
     }
   },
   "Maintenance": {
