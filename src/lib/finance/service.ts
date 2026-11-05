@@ -107,18 +107,32 @@ export function toTransactionView(doc: TransactionDoc, allocationName?: string, 
    1. EXPENSE CATEGORIES
    ========================================================================= */
 
-export async function ensureDefaultCategories(): Promise<void> {
-  for (const cat of DEFAULT_EXPENSE_CATEGORIES) {
-    const exists = await ExpenseCategory.exists({ code: cat.code, isDefault: true });
-    if (!exists) {
-      await ExpenseCategory.create({
-        ...cat,
-        companyId: null,
-        isDefault: true,
-        isActive: true,
-      });
-    }
-  }
+let defaultsSeeded: Promise<void> | null = null;
+
+async function seedDefaultCategories(): Promise<void> {
+  await Promise.all(
+    DEFAULT_EXPENSE_CATEGORIES.map(async (cat) => {
+      try {
+        // Keyed on the unique index (companyId, code) so concurrent callers never double-insert.
+        await ExpenseCategory.updateOne(
+          { companyId: null, code: cat.code },
+          { $setOnInsert: { ...cat, companyId: null, isDefault: true, isActive: true } },
+          { upsert: true },
+        );
+      } catch (err) {
+        // Two upserts racing on the same key: the other one won, the row exists.
+        if ((err as { code?: number }).code !== 11000) throw err;
+      }
+    }),
+  );
+}
+
+export function ensureDefaultCategories(): Promise<void> {
+  defaultsSeeded ??= seedDefaultCategories().catch((err) => {
+    defaultsSeeded = null; // retry on next call
+    throw err;
+  });
+  return defaultsSeeded;
 }
 
 export async function listCategories(actor: Principal): Promise<CategoryView[]> {

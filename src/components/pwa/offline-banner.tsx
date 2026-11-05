@@ -4,19 +4,23 @@ import * as React from "react";
 import { Wifi, WifiOff, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
+/** navigator.onLine as a React store: read on the client, "online" on the server (no banner in the HTML). */
+function subscribeOnline(onChange: () => void) {
+  window.addEventListener("online", onChange);
+  window.addEventListener("offline", onChange);
+  return () => {
+    window.removeEventListener("online", onChange);
+    window.removeEventListener("offline", onChange);
+  };
+}
+
 export function OfflineBanner() {
-  const [isOnline, setIsOnline] = React.useState<boolean>(true);
+  const isOnline = React.useSyncExternalStore(subscribeOnline, () => navigator.onLine, () => true);
   const [justReconnected, setJustReconnected] = React.useState<boolean>(false);
   const [isDismissed, setIsDismissed] = React.useState<boolean>(false);
 
   React.useEffect(() => {
-    // Initial check
-    if (typeof window !== "undefined" && typeof navigator !== "undefined") {
-      setIsOnline(navigator.onLine);
-    }
-
     const handleOnline = () => {
-      setIsOnline(true);
       setJustReconnected(true);
       setIsDismissed(false);
       // Auto-hide the "Reconnected" confirmation after 4 seconds
@@ -27,7 +31,6 @@ export function OfflineBanner() {
     };
 
     const handleOffline = () => {
-      setIsOnline(false);
       setJustReconnected(false);
       setIsDismissed(false);
     };

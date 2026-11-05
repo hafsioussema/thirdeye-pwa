@@ -317,13 +317,13 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
                           <option key={it.id} value={it.id} disabled={itemRows.some((o) => o.key !== r.key && o.itemId === it.id)}>{it.label} ({formatTnd(it.unitPrice)})</option>
                         ))}
                       </select>
-                      {item && <p className="text-sm text-muted-foreground">{t("form.unitPrice", { price: formatTnd(item.unitPrice) })}</p>}
                     </div>
                     <Field id={`it-${r.key}-q`} type="number" min={1} max={1000} step={1} inputMode="numeric" label={t("form.quantity")} value={r.quantity}
                       onChange={(e) => updateItem(r.key, { quantity: e.target.value })} className="min-w-0 grid-cols-[minmax(0,1fr)]" />
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setItemRows((rows) => rows.filter((o) => o.key !== r.key))}>
+                    <Button type="button" variant="ghost" size="sm" className="justify-self-start sm:justify-self-auto" onClick={() => setItemRows((rows) => rows.filter((o) => o.key !== r.key))}>
                       <Trash2 />{t("form.removeItem")}<span className="sr-only"> {i + 1}</span>
                     </Button>
+                    {item && <p className="-mt-1.5 text-sm text-muted-foreground sm:col-span-full">{t("form.unitPrice", { price: formatTnd(item.unitPrice) })}</p>}
                   </li>
                 );
               })}

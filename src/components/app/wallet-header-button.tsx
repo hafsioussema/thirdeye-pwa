@@ -23,9 +23,12 @@ export function WalletHeaderButton({ initialWallet }: { initialWallet?: string |
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [, startTransition] = React.useTransition();
 
-  React.useEffect(() => {
+  // A new wallet from the server (after router.refresh()) replaces the local one, during render rather than in an effect.
+  const [seenInitial, setSeenInitial] = React.useState(initialWallet);
+  if (seenInitial !== initialWallet) {
+    setSeenInitial(initialWallet);
     setWallet(initialWallet ?? null);
-  }, [initialWallet]);
+  }
 
   async function connectAndLink() {
     setError(null);
