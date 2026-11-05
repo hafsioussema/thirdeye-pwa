@@ -74,7 +74,7 @@ async function toContracts(rows: CampaignContractDoc[]): Promise<ContractView[]>
 
 /* ---------- lifecycle, driven by the booking (spaces.ts) ---------- */
 
-/** BF-18: creates the contract record for an accepted stand once confirmed by the brand. Generates agreementId from contract ObjectId. Idempotent. */
+/** BF-18: creates the contract record for an accepted stand. Generates agreementId from contract ObjectId. Idempotent. */
 export async function openContract(space: CampaignSpaceDoc): Promise<void> {
   const _id = new Types.ObjectId(); // used only if inserted: the on-chain key derives from it
   await CampaignContract.updateOne(
@@ -148,7 +148,7 @@ export async function closeContract(spaceId: Types.ObjectId): Promise<void> {
   const contract = await CampaignContract.findOneAndUpdate(
     { spaceId, cancelledAt: null, $or: [{ brandSignedAt: null }, { hypermarketSignedAt: null }] },
     { $set: { cancelledAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (contract) {
     const space = await CampaignSpace.findById(spaceId).lean();

@@ -122,7 +122,8 @@ export function countCounterOffers(history?: NegotiationTurn[]): number {
   // A counter offer is any negotiation round after the initial creation that proposes terms
   // or any message whose role is responding to the other party's proposal
   return history.filter(
-    (h, idx) => idx > 0 && (h.proposedDailyRate != null || h.proposedDates != null),
+    // proposedDates comes back as {} from Mongoose when empty: only complete dates count.
+    (h, idx) => idx > 0 && (h.proposedDailyRate != null || (h.proposedDates?.startsAt != null && h.proposedDates?.endsAt != null)),
   ).length;
 }
 

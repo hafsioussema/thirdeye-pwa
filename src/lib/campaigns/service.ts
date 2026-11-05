@@ -162,7 +162,7 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
   const update: Record<string, unknown> = { $set: Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined)) };
   if (Object.keys(unset).length) update.$unset = unset;
 
-  const row = await Campaign.findOneAndUpdate({ $and: [{ _id: id }, scopeFor(company), editableFilter()] }, update, { new: true, runValidators: true }).lean();
+  const row = await Campaign.findOneAndUpdate({ $and: [{ _id: id }, scopeFor(company), editableFilter()] }, update, { returnDocument: 'after', runValidators: true }).lean();
   if (!row) return conflictOr404(company, id, 'Campaign is archived or over and can no longer be edited', 'CAMPAIGN_LOCKED');
   audit('campaign.updated', { actorId: company.id, campaignId: id, fields: Object.keys(b) });
   await syncCampaignFinance(company.id, row._id); // name, budget or dates of its envelope
@@ -174,7 +174,7 @@ export async function launchCampaign(company: Principal, id: string): Promise<Ca
   const row = await Campaign.findOneAndUpdate(
     { $and: [{ _id: id }, scopeFor(company), { launchedAt: null, archivedAt: null, endsAt: { $gte: today() } }] },
     { $set: { launchedAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!row) return conflictOr404(company, id, 'Only a draft that is not over can be launched', 'CAMPAIGN_NOT_LAUNCHABLE');
   audit('campaign.launched', { actorId: company.id, campaignId: id });
@@ -185,7 +185,7 @@ export async function archiveCampaign(company: Principal, id: string): Promise<C
   const row = await Campaign.findOneAndUpdate(
     { $and: [{ _id: id }, scopeFor(company), { archivedAt: null }] },
     { $set: { archivedAt: new Date() } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!row) return conflictOr404(company, id, 'Campaign is already archived', 'CAMPAIGN_ARCHIVED');
   audit('campaign.archived', { actorId: company.id, campaignId: id });

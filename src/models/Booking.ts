@@ -114,7 +114,8 @@ export function toPublicBooking(doc: BookingDoc) {
       role: n.role,
       message: n.message,
       proposedDailyRate: n.proposedDailyRate ?? null,
-      proposedDates: n.proposedDates
+      // Mongoose returns the nested path as {} even when no dates were proposed: only keep complete ones.
+      proposedDates: n.proposedDates?.startsAt && n.proposedDates?.endsAt
         ? { startsAt: n.proposedDates.startsAt, endsAt: n.proposedDates.endsAt }
         : null,
       createdAt: n.createdAt,

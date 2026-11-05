@@ -163,7 +163,7 @@ export async function recordPayment(company: Principal, id: string, invoiceId: s
   const row = await CampaignInvoice.findOneAndUpdate(
     { _id: invoice._id, payments: { $size: invoice.payments.length } },
     { $push: { payments: payment } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!row) throw new HttpError(409, 'The invoice changed meanwhile, reload and try again', 'INVOICE_CHANGED');
   audit('campaign.payment_recorded', { actorId: company.id, campaignId: id, invoiceId, paymentId: String(payment._id), amount: b.amount });
@@ -176,7 +176,7 @@ export async function deletePayment(company: Principal, id: string, invoiceId: s
   const row = await CampaignInvoice.findOneAndUpdate(
     { _id: invoice._id, 'payments._id': new Types.ObjectId(paymentId) },
     { $pull: { payments: { _id: new Types.ObjectId(paymentId) } } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   audit('campaign.payment_deleted', { actorId: company.id, campaignId: id, invoiceId, paymentId });
@@ -216,7 +216,7 @@ export async function confirmPaymentReceipt(
         'payments.$.disputeReason': null,
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
 
   if (!row) throw new HttpError(404, 'Payment not found on this invoice');
@@ -259,7 +259,7 @@ export async function disputePaymentReceipt(
         'payments.$.confirmedBy': null,
       },
     },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
 
   if (!row) throw new HttpError(404, 'Payment not found on this invoice');

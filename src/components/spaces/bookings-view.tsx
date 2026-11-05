@@ -512,23 +512,31 @@ export function BookingsView({ initialBookings, userRole }: BookingsViewProps) {
                     </summary>
                     <div className="space-y-2 mt-2 ps-3 border-s-2 border-border">
                       {b.negotiation.map((msg, i) => {
+                        // Calendar day of a date, or null when missing/invalid (an empty proposedDates subdoc).
+                        const day = (d: unknown) => {
+                          if (d == null) return null;
+                          const t = new Date(d as string);
+                          return Number.isNaN(t.getTime()) ? null : t.toISOString().slice(0, 10);
+                        };
+                        const hasDates = (n: typeof msg) =>
+                          day(n.proposedDates?.startsAt) != null && day(n.proposedDates?.endsAt) != null;
+
                         // Check diff compared to preceding terms
                         const prevProposal = [...b.negotiation.slice(0, i)]
                           .reverse()
-                          .find((n) => n.proposedDailyRate != null || n.proposedDates != null);
+                          .find((n) => n.proposedDailyRate != null || hasDates(n));
 
                         const prevRate = prevProposal?.proposedDailyRate ?? b.proposedDailyRate;
-                        const prevStarts = prevProposal?.proposedDates?.startsAt ?? b.startsAt;
-                        const prevEnds = prevProposal?.proposedDates?.endsAt ?? b.endsAt;
+                        const prevHasDates = prevProposal != null && hasDates(prevProposal);
+                        const prevStarts = prevHasDates ? prevProposal!.proposedDates!.startsAt : b.startsAt;
+                        const prevEnds = prevHasDates ? prevProposal!.proposedDates!.endsAt : b.endsAt;
 
                         const hasRateDiff =
                           msg.proposedDailyRate != null && msg.proposedDailyRate !== prevRate;
                         const hasDatesDiff =
-                          msg.proposedDates != null &&
-                          (new Date(msg.proposedDates.startsAt).toISOString().slice(0, 10) !==
-                            new Date(prevStarts).toISOString().slice(0, 10) ||
-                            new Date(msg.proposedDates.endsAt).toISOString().slice(0, 10) !==
-                              new Date(prevEnds).toISOString().slice(0, 10));
+                          hasDates(msg) &&
+                          (day(msg.proposedDates?.startsAt) !== day(prevStarts) ||
+                            day(msg.proposedDates?.endsAt) !== day(prevEnds));
 
                         return (
                           <div

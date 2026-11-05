@@ -58,7 +58,7 @@ export async function linkWallet(
   const updated = await User.findByIdAndUpdate(
     actor.id,
     { $set: { walletAddress: address.toLowerCase(), walletLinkedAt: now } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
 
   if (!updated) throw new HttpError(404, 'User not found');

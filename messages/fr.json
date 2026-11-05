@@ -487,7 +487,7 @@
         "cancelled": "Ce contrat a été annulé.",
         "already": "Vous avez déjà signé ce contrat.",
         "mismatch": "Le portefeuille MetaMask connecté ne correspond pas à celui lié à votre compte.",
-        "hypermarketWallet": "L'hypermarché n'a pas encore lié de portefeuille à son compte. Il pourra signer dès que ce sera fait.",
+        "hypermarketWallet": "L'hypermarché n'a pas encore lié de portefeuille à son compte. Vous pourrez signer dès que ce sera fait.",
         "brandWallet": "La marque n'a pas encore lié de portefeuille à son compte. Vous pourrez signer dès que ce sera fait.",
         "signature": "La signature ne correspond pas à ce contrat. Réessayez.",
         "chain": "L'enregistrement sur la blockchain a échoué. Réessayez dans un instant.",

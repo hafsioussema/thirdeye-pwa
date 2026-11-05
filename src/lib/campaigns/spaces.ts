@@ -9,7 +9,7 @@ import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { closeContract, prepareContract } from './contracts';
 import type { Booking, BookingEvents, StandSearch } from './emna-integrations';
-import { bookings, standDirectory } from './marketplace';
+import { bookingById, bookings, standDirectory } from './marketplace';
 import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, RequestSpaceBody, SpaceView, StandDetailView, StandQuery } from './schemas';
 import { createCampaign, findOwn, scopeFor } from './service';
 import { statusOf } from './status';
@@ -78,14 +78,33 @@ export async function syncSpaces(company: Principal, campaignId?: string): Promi
   }).lean();
   for (const space of open) {
     const b = await bookings.get(company, space.bookingId);
-    if (!b) continue; // not in the marketplace (e.g. made with the former sample data)
-    const moved = b.from !== dayString(space.from) || b.to !== dayString(space.to);
-    if (moved) await CampaignSpace.updateOne({ _id: space._id }, { $set: { from: toDay(b.from), to: toDay(b.to) } });
-    if (b.status === space.status) continue;
-    if (b.status === 'accepted') await bookingEvents.accepted(b);
-    else if (b.status === 'refused' || b.status === 'cancelled') await bookingEvents.closed({ ...b, status: b.status });
-    else await CampaignSpace.updateOne({ _id: space._id }, { $set: { status: b.status } });
+    if (b) await applyBooking(space, b); // null: not in the marketplace (e.g. made with the former sample data)
   }
+}
+
+/**
+ * Called right after the hypermarket or the brand answered a booking in the marketplace (the route already checked
+ * who may act on it): Campaigns catches up at once, so the contract exists as soon as the stand is accepted.
+ */
+export async function syncBooking(bookingId: string): Promise<void> {
+  const space = await CampaignSpace.findOne({ bookingId }).lean();
+  if (!space || !OPEN_SPACE_STATUSES.includes(space.status)) return; // not a campaign's stand, or already closed
+  const b = await bookingById(bookingId);
+  if (b) await applyBooking(space, b);
+}
+
+/** Replays one marketplace booking onto its campaign stand: new dates first, then the status change. */
+async function applyBooking(space: CampaignSpaceDoc, b: Booking): Promise<void> {
+  const moved = b.from !== dayString(space.from) || b.to !== dayString(space.to);
+  if (moved) await CampaignSpace.updateOne({ _id: space._id }, { $set: { from: toDay(b.from), to: toDay(b.to) } });
+  if (b.status === space.status) {
+    // Accepted before the single-step flow (the brand had to confirm the price): engage it now.
+    if (b.status === 'accepted' && !space.expenseId) await bookingEvents.accepted(b);
+    return;
+  }
+  if (b.status === 'accepted') await bookingEvents.accepted(b);
+  else if (b.status === 'refused' || b.status === 'cancelled') await bookingEvents.closed({ ...b, status: b.status });
+  else await CampaignSpace.updateOne({ _id: space._id }, { $set: { status: b.status } });
 }
 
 export async function listSpaces(company: Principal, id: string): Promise<SpaceView[]> {
@@ -119,7 +138,7 @@ export async function requestSpace(company: Principal, id: string, b: RequestSpa
     status: booking.status,
     estimatedPrice: estimatePrice(stand.prices, b.from, b.to),
   });
-  // No contract at pending stage: created upon acceptance and brand price confirmation (Correction #2)
+  // No contract at pending stage: expense and contract are created as soon as the booking is accepted (engageSpace)
   audit('campaign.space_requested', { actorId: company.id, campaignId: id, spaceId: String(row._id), standId: stand.id });
   return toSpace(row.toObject());
 }
@@ -154,8 +173,19 @@ export async function confirmSpacePrice(company: Principal, id: string, spaceId:
   if (space.status !== 'accepted' || space.agreedPrice === null || space.agreedPrice === undefined || space.agreedPrice <= 0) {
     throw new HttpError(409, 'Space has not been accepted by the hypermarket yet', 'SPACE_NOT_ACCEPTED');
   }
+  return toSpace(await engageSpace(space));
+}
+
+/**
+ * BF-12 & BF-18, one step: the accepted stand's "espaces" expense and its contract (PDF, to sign). Runs as soon as
+ * the booking is accepted. Idempotent: a stand already engaged only gets its missing contract, if any.
+ */
+async function engageSpace(space: CampaignSpaceDoc): Promise<CampaignSpaceDoc> {
+  const price = space.agreedPrice;
+  if (space.status !== 'accepted' || !price || price <= 0) return space;
   if (space.confirmedAt || space.expenseId) {
-    return toSpace(space); // idempotent
+    await prepareContract(space, price); // no-op when the PDF exists
+    return space;
   }
 
   const expense = await CampaignExpense.create({
@@ -163,7 +193,7 @@ export async function confirmSpacePrice(company: Principal, id: string, spaceId:
     companyId: space.companyId,
     category: 'espaces',
     label: `${space.stand.name}, ${space.stand.storeName}`.slice(0, 120),
-    amount: normalizeTnd(space.agreedPrice),
+    amount: normalizeTnd(price),
     spentOn: today(),
     reference: `RES-${space.bookingId.slice(-8)}`,
     createdBy: space.companyId,
@@ -172,40 +202,40 @@ export async function confirmSpacePrice(company: Principal, id: string, spaceId:
   const updatedSpace = await CampaignSpace.findOneAndUpdate(
     { _id: space._id, expenseId: null },
     { $set: { confirmedAt: new Date(), expenseId: expense._id } },
-    { new: true },
+    { returnDocument: 'after' },
   ).lean();
 
   if (!updatedSpace) {
+    // Engaged meanwhile by a concurrent call: keep theirs.
     await CampaignExpense.deleteOne({ _id: expense._id });
-    const fresh = await findSpace(company, id, spaceId);
-    return toSpace(fresh);
+    return (await CampaignSpace.findById(space._id).lean()) ?? space;
   }
 
-  await prepareContract(updatedSpace, space.agreedPrice);
+  await prepareContract(updatedSpace, price);
 
   audit('campaign.space_confirmed', {
-    actorId: company.id,
-    campaignId: id,
+    campaignId: String(space.campaignId),
     spaceId: String(space._id),
     expenseId: String(expense._id),
-    amount: space.agreedPrice,
+    amount: price,
   });
   await syncCampaignFinance(space.companyId, space.campaignId); // the stand's expense, in Finance too
 
-  return toSpace(updatedSpace);
+  return updatedSpace;
 }
 
 /** Inbound, called by the marketplace (étudiant 1) when one of its bookings changes. Both are idempotent. */
 export const bookingEvents: BookingEvents = {
-  /** The marketplace accepted: agreed price is recorded. Expense and contract wait for brand confirmation. */
+  /** The marketplace accepted: the agreed price is recorded, then the expense and the contract are created at once. */
   async accepted(booking: Booking) {
-    const space = await CampaignSpace.findOneAndUpdate(
+    const accepted = await CampaignSpace.findOneAndUpdate(
       { bookingId: booking.id, status: { $ne: 'accepted' } },
       { $set: { status: 'accepted', agreedPrice: booking.agreedPrice } },
-      { new: true },
+      { returnDocument: 'after' },
     ).lean();
-    if (!space) return;
-    audit('campaign.space_accepted', { campaignId: String(space.campaignId), spaceId: String(space._id), amount: booking.agreedPrice });
+    if (accepted) audit('campaign.space_accepted', { campaignId: String(accepted.campaignId), spaceId: String(accepted._id), amount: booking.agreedPrice });
+    const space = accepted ?? (await CampaignSpace.findOne({ bookingId: booking.id }).lean());
+    if (space) await engageSpace(space);
   },
   async closed(booking) {
     const space = await CampaignSpace.findOneAndUpdate({ bookingId: booking.id }, { $set: { status: booking.status } }).lean();

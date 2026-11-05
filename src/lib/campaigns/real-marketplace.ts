@@ -102,7 +102,20 @@ function toBooking(b: Pick<BookingDoc, '_id' | 'spaceId' | 'companyId' | 'campai
 /** The brand's own booking in the marketplace, with the offer id Campaigns knows it by. */
 async function ownBooking(company: Principal, bookingId: string) {
   if (!Types.ObjectId.isValid(bookingId)) return null;
-  const b = await Booking.findOne({ _id: bookingId, companyId: new Types.ObjectId(company.id) }).lean();
+  return bookingWhere({ _id: bookingId, companyId: new Types.ObjectId(company.id) });
+}
+
+/**
+ * Server-side only: a booking by id, without a caller scope. Used right after a party (already authorised by the
+ * marketplace route) changed it, to replay the change into Campaigns. Never expose it to a route directly.
+ */
+export async function realBookingById(bookingId: string) {
+  if (!Types.ObjectId.isValid(bookingId)) return null;
+  return bookingWhere({ _id: bookingId });
+}
+
+async function bookingWhere(filter: Record<string, unknown>) {
+  const b = await Booking.findOne(filter).lean();
   if (!b) return null;
   const offer = await SpaceOffer.findOne({ spaceId: b.spaceId }, { _id: 1 }).sort({ isPublished: -1 }).lean();
   return toBooking(b, offer ? String(offer._id) : String(b.spaceId));

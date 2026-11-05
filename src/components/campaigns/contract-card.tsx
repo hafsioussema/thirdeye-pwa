@@ -152,7 +152,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
   ];
 
   return (
-    <Card className="grid content-start gap-4 p-4">
+    <Card className="@container grid content-start gap-4 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid min-w-0 gap-0.5">
           <h3 className="font-semibold [overflow-wrap:anywhere]">{c.stand.name}</h3>
@@ -171,10 +171,12 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
       ) : c.status === "expired" ? (
         <p className="text-sm text-muted-foreground">{t("expiredNote")}</p>
       ) : (
-        <ol aria-label={t("steps.label")} className="grid gap-1.5 text-sm sm:grid-cols-4">
+        <ol
+          // Columns follow the card's width, not the screen's: cards sit in a grid and side panels (wallet) shrink them.
+          aria-label={t("steps.label")} className="grid gap-x-3 gap-y-1.5 text-sm @sm:grid-cols-2 @2xl:grid-cols-4">
           {steps.map((s) => (
-            <li key={s.label} className={cn("flex items-center gap-1.5", s.done ? "font-medium" : "text-muted-foreground")}>
-              {s.done ? <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" /> : <Circle className="size-4 shrink-0" aria-hidden="true" />}
+            <li key={s.label} className={cn("flex min-w-0 items-start gap-1.5", s.done ? "font-medium" : "text-muted-foreground")}>
+              {s.done ? <CircleCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" /> : <Circle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
               {s.label}
               <span className="sr-only">: {s.done ? t("steps.done") : t("steps.todo")}</span>
             </li>
@@ -203,7 +205,8 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
         )}
       </div>
       {canSign && enabled && <p className="text-sm text-muted-foreground" aria-live="polite">{busy ? t("signingHint") : t("signHint")}</p>}
-      {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
+      {/* A div, not a p: some errors carry a paragraph and a button (wallet not linked). */}
+      {error && <div role="alert" className="text-sm font-medium text-danger">{error}</div>}
       {c.registerTx && <ContractVerification campaignId={c.campaignId} contractId={c.id} />}
     </Card>
   );

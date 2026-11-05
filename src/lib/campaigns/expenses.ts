@@ -109,7 +109,7 @@ export async function updateExpense(company: Principal, id: string, expenseId: s
   const set = Object.fromEntries(Object.entries({ ...rest, spentOn, ...(reference && { reference }) }).filter(([, v]) => v !== undefined));
   const update: Record<string, unknown> = { $set: set };
   if (reference === null) update.$unset = { reference: 1 };
-  const row = await CampaignExpense.findOneAndUpdate({ $and: [{ _id: expenseId, campaignId: campaign._id }, scopeFor(company)] }, update, { new: true, runValidators: true }).lean();
+  const row = await CampaignExpense.findOneAndUpdate({ $and: [{ _id: expenseId, campaignId: campaign._id }, scopeFor(company)] }, update, { returnDocument: 'after', runValidators: true }).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   audit('campaign.expense_updated', { actorId: company.id, campaignId: id, expenseId, fields: Object.keys(b) });
   await syncCampaignFinance(company.id, campaign._id);

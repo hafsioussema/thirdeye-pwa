@@ -92,7 +92,7 @@ export async function updateStore(user: Principal, input: z.infer<typeof updateS
         contactPhone: input.contactPhone,
       },
     },
-    { new: true, upsert: true },
+    { returnDocument: 'after', upsert: true },
   );
   return toPublicStore(store);
 }
