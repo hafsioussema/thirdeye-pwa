@@ -705,7 +705,7 @@ export function BookingsView({ initialBookings, initialTotal, userRole }: Bookin
                   id="counter-rate"
                   type="number"
                   min="1"
-                  step="5"
+                  step="any"
                   value={counterRate}
                   onChange={(e) => setCounterRate(e.target.value)}
                   className="min-h-[44px]"

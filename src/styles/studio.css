@@ -301,3 +301,22 @@ body:has(.app-shell[data-spaces-route]) { height: 100dvh; overflow: hidden; }
 .studio-model-grip { position: absolute; inset-inline-end: 5px; top: 6px; color: var(--ink-muted); }
 .studio-model-name { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-height: 30px; }
 .studio-model-name svg { flex: none; }
+
+/* Phase 3: library filters, commercial status, publish checklist, asset actions */
+.studio-library-filters { display: grid; gap: 8px; }
+.studio-library-search { position: relative; }
+.studio-library-search > svg { position: absolute; inset-inline-start: 10px; top: 50%; width: 16px; height: 16px; transform: translateY(-50%); color: var(--ink-muted); pointer-events: none; }
+.studio-library-search input { padding-inline-start: 34px; }
+.studio-library-group { display: grid; gap: 6px; }
+.studio-library-group h4 { font-size: 12px; font-weight: 600; color: var(--ink-muted); }
+.studio-model-info { display: grid; gap: 2px; width: 100%; font-size: 11px; line-height: 1.3; color: var(--ink-muted); }
+.studio-commercial { display: grid; gap: 6px; margin-bottom: 8px; }
+.studio-commercial-badge { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: auto; font-size: 12px; font-weight: 600; }
+.studio-checklist { display: grid; gap: 8px; margin-top: 12px; }
+.studio-checklist li { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; font-size: 13px; }
+.studio-checklist li > span:first-child svg { width: 16px; height: 16px; }
+.studio-checklist small { display: block; color: var(--ink-muted); }
+.studio-checklist.is-compact { margin-top: 0; }
+.studio-import-active { font-size: 12px; font-weight: 600; color: var(--primary); }
+.studio-import-rename { display: grid; gap: 6px; margin-block: 6px; }
+.studio-import-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }

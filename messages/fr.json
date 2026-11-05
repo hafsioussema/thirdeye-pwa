@@ -930,8 +930,9 @@
       "export": "Exporter le brouillon",
       "replaceConfirm": "Charger le serveur et remplacer ce brouillon local ? Exportez d’abord les modifications à conserver.",
       "loadServer": "Charger la version du serveur",
-      "tools": "Outils et objets",
-      "properties": "Propriétés et calques"
+      "tools": "Outils de dessin",
+      "properties": "Propriétés et calques",
+      "networkError": "Connexion interrompue. Votre brouillon reste enregistré sur cet appareil ; réessayez une fois la connexion rétablie."
     },
     "studio": {
       "name": "Studio",
@@ -994,11 +995,110 @@
       "loadPage": "Charger la page",
       "place": "Placer sur le plan",
       "placed": "« {name} » placé sur le plan. Confirmez ses dimensions.",
-      "added": "« {name} » ajouté aux fichiers importés."
+      "added": "« {name} » ajouté aux fichiers importés.",
+      "rename": "Renommer",
+      "renameLabel": "Nom du fichier",
+      "saveName": "Enregistrer le nom",
+      "cancel": "Annuler",
+      "remove": "Retirer",
+      "removeConfirm": "Retirer « {name} » de la bibliothèque de cet appareil ?",
+      "removeActiveConfirm": "« {name} » est le plan de référence actuel. Le retirer supprime aussi la référence du brouillon. Continuer ?",
+      "inUse": "Utilisé par le plan",
+      "unavailable": "Aperçu indisponible"
     },
     "library": {
       "hint": "Glissez un élément sur le plan ou cliquez pour l’ajouter. Personnalisez ensuite ses dimensions, sa rotation et son matériau.",
-      "add": "Ajouter : {name}"
+      "add": "Ajouter : {name}",
+      "title": "Objets à placer",
+      "search": "Rechercher un objet",
+      "category": "Catégorie",
+      "allCategories": "Toutes les catégories",
+      "noResults": "Aucun objet ne correspond à votre recherche.",
+      "size": "Par défaut : {width} × {depth} × {height} m",
+      "categories": {
+        "promotion": "Promotion",
+        "shelving": "Rayonnage et froid",
+        "service": "Caisses et service",
+        "structure": "Structure",
+        "floor": "Zones au sol"
+      },
+      "descriptions": {
+        "stand": "Emplacement réservable par les marques une fois lié à une offre.",
+        "sampling": "Comptoir de dégustation ou d’échantillonnage.",
+        "kiosk": "Borne ou petit point d’information.",
+        "display": "Présentoir de mise en avant produit.",
+        "shelf": "Gondole à étagères pour les produits.",
+        "fridge": "Meuble réfrigéré vertical.",
+        "freezer": "Bac congélateur horizontal.",
+        "pallet": "Palette avec charge au sol.",
+        "checkout": "Poste d’encaissement.",
+        "desk": "Bureau ou comptoir d’accueil.",
+        "carts": "Zone de rangement des chariots.",
+        "wall": "Mur ou cloison du magasin.",
+        "column": "Pilier porteur.",
+        "entrance": "Porte ou accès client, laissé ouvert dans les murs.",
+        "aisle": "Allée de circulation à garder libre.",
+        "restricted": "Zone privée, jamais visible par les marques."
+      }
+    },
+    "checklist": {
+      "title": "Vérification avant publication",
+      "blocked": "Corrigez les points bloquants pour publier ce plan.",
+      "warningsOnly": "Le plan peut être publié. Certains stands ne sont pas encore réservables.",
+      "ready": "Tout est prêt pour la publication.",
+      "none": "Aucun point à corriger.",
+      "close": "Fermer",
+      "confirm": "Publier le plan",
+      "blocking": "Bloquant.",
+      "warning": "À noter.",
+      "fix": "Corriger",
+      "fixLabel": "Corriger : {issue} ({name})",
+      "plan": "plan",
+      "issues": {
+        "calibration": "Confirmez les dimensions réelles du magasin.",
+        "bounds": "L’objet dépasse les limites du sol.",
+        "collision": "Le stand chevauche un objet ou bloque une circulation.",
+        "unconfirmed": "Élément détecté à confirmer.",
+        "polygon": "Le polygone est croisé ou trop petit.",
+        "missingSpace": "L’espace commercial lié n’existe plus dans votre magasin.",
+        "area": "La surface dessinée ne correspond pas à la surface commerciale de l’espace lié.",
+        "reserved": "Un espace avec une réservation en cours a changé de position ou de dimensions.",
+        "standUnlinked": "Stand non lié à un espace commercial.",
+        "standNoOffer": "Espace lié sans offre.",
+        "standUnpublished": "Offre non publiée ou espace inactif."
+      }
+    },
+    "commercial": {
+      "label": "État commercial",
+      "unlinked": "Non lié",
+      "noOffer": "Sans offre",
+      "unpublished": "Non publié",
+      "published": "Publié",
+      "unlinkedHint": "Liez un espace commercial existant ou créez-en un pour rendre ce stand réservable.",
+      "noOfferHint": "Créez une offre pour que les marques puissent réserver ce stand.",
+      "unpublishedHint": "L’offre est masquée, archivée ou l’espace n’est pas actif. Les marques ne peuvent pas réserver.",
+      "publishedHint": "Les marques peuvent réserver ce stand une fois le plan publié.",
+      "viewSpace": "Voir l’espace",
+      "createOffer": "Créer l’offre",
+      "editOffer": "Voir l’offre"
+    },
+    "confirm": {
+      "deleteTitle": "Supprimer les objets sélectionnés ?",
+      "deleteBody": "Ils sont retirés du brouillon. Les espaces commerciaux liés restent conservés et vous pouvez annuler.",
+      "deleteAction": "Supprimer",
+      "resetTitle": "Commencer un plan vide ?",
+      "resetBody": "Le brouillon actuel est remplacé par un plan vide. Vous pourrez annuler cette action.",
+      "resetAction": "Vider le plan",
+      "replaceTitle": "Remplacer le brouillon local ?",
+      "replaceBody": "La version du serveur remplace ce brouillon. Exportez d’abord les modifications à conserver.",
+      "replaceAction": "Charger le serveur",
+      "removeImportTitle": "Retirer ce fichier ?",
+      "removeImportBody": "« {name} » est retiré de la bibliothèque de cet appareil.",
+      "removeActiveBody": "« {name} » est le plan de référence actuel. Le retirer supprime aussi la référence du brouillon ; vous pouvez annuler.",
+      "removeImportAction": "Retirer",
+      "removeCopyTitle": "Supprimer la copie locale ?",
+      "removeCopyBody": "Ce plan ne sera plus disponible hors ligne sur cet appareil. Les données du serveur ne changent pas.",
+      "removeCopyAction": "Supprimer la copie"
     }
   },
   "Maintenance": {
@@ -1140,5 +1240,8 @@
       "CANCELLED": "Annulées"
     },
     "offerSearch": "Titre de l’offre"
+  },
+  "Confirm": {
+    "cancel": "Annuler"
   }
 }

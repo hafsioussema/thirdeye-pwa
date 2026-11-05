@@ -4,7 +4,7 @@ import { useTranslations } from 'next-intl';
 import { SpacePhotos } from './space-photos';
 import { sessionFetch } from '@/lib/client/api';
 import { SpaceMaintenance, OfferMaintenance } from './maintenance';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Building2,
   Layers,
@@ -64,9 +64,10 @@ interface SpacesViewProps {
   initialStore: StoreData;
   initialZones: ZoneData[];
   initialSpaces: SpaceData[];
+  focus?: { space?: string; offer?: string };
 }
 
-export function SpacesView({ initialStore, initialZones, initialSpaces, initialView = '3D' }: SpacesViewProps) {
+export function SpacesView({ initialStore, initialZones, initialSpaces, initialView = '3D', focus }: SpacesViewProps) {
   const t = useTranslations('Maintenance');
   const p2=useTranslations('Phase2');
   const [newPhotos,setNewPhotos]=useState<File[]>([]),[creating,setCreating]=useState(false);
@@ -94,6 +95,13 @@ export function SpacesView({ initialStore, initialZones, initialSpaces, initialV
   const [zoneName, setZoneName] = useState('');
   const [zoneDesc, setZoneDesc] = useState('');
 
+  useEffect(() => {
+    const id = focus?.space ?? focus?.offer;
+    if (!id) return;
+    const frame = requestAnimationFrame(() => { const el = document.getElementById(focus?.space ? `space-${id}` : 'offers'); el?.scrollIntoView({ block: 'center' }); if (focus?.space) el?.focus(); });
+    return () => cancelAnimationFrame(frame);
+  }, [focus?.space, focus?.offer]);
+
   const filteredSpaces =
     selectedZone === 'all' ? spaces : spaces.filter((s) => s.zoneId === selectedZone);
 
@@ -102,7 +110,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces, initialV
     if (!zoneName.trim()) return;
 
     try {
-      const res = await fetch('/api/spaces/zones', {
+      const res = await sessionFetch('/api/spaces/zones', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -132,7 +140,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces, initialV
     setCreating(true);
 
     try {
-      const res = await fetch('/api/spaces', {
+      const res = await sessionFetch('/api/spaces', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -173,7 +181,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces, initialV
     spaces={spaces}
     onManageSpaces={() => setViewMode('LIST')}
     onSpacesUpdated={() => {
-      fetch('/api/spaces').then(res => res.ok ? res.json() : null).then(data => { if (Array.isArray(data)) setSpaces(data); }).catch(() => {});
+      sessionFetch('/api/spaces').then(res => res.ok ? res.json() : null).then(data => { if (Array.isArray(data)) setSpaces(data); }).catch(() => {});
     }}
   />;
 
@@ -313,7 +321,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces, initialV
                 const zone = zones.find((z) => z.id === space.zoneId);
                 return (
                   <Card
-                    key={space.id} id={`space-${space.id}`}
+                    key={space.id} id={`space-${space.id}`} tabIndex={-1}
                     className="p-4 sm:p-5 border-input bg-card flex flex-col justify-between hover:border-primary/40 transition-colors"
                   >
                     <div>
@@ -516,7 +524,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces, initialV
         </div>
       )}
 
-      <OfferMaintenance spaces={spaces} onSpace={id=>{setSelectedZone('all');document.getElementById(`space-${id}`)?.scrollIntoView({block:'center'});}} />
+      <OfferMaintenance spaces={spaces} openFor={focus?.offer} onSpace={id=>{setSelectedZone('all');document.getElementById(`space-${id}`)?.scrollIntoView({block:'center'});}} />
 
     </div>
   );

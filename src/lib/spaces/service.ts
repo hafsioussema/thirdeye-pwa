@@ -7,7 +7,7 @@ import type { updateOfferBody } from './schemas';
 import { StoreLayoutModel } from '@/models/StoreLayout';
 import { layoutSchema } from '@/lib/layouts/schema';
 import { publicLayout, toFloorPlan } from '@/lib/layouts/geometry';
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import type { Principal } from '@/lib/auth/principal';
 import { HttpError } from '@/lib/http/errors';
 import { Store, toPublicStore } from '@/models/Store';
@@ -349,9 +349,11 @@ async function acquireSpaceDayLocks(
   bookingId: Types.ObjectId,
   startsAt: Date,
   endsAt: Date,
-): Promise<void> {
+): Promise<Types.ObjectId[]> {
   const days = getDaysListUtc(startsAt, endsAt);
+  // Own ids let a failed attempt roll back only what it inserted, never a concurrent winner's locks.
   const docs = days.map((day) => ({
+    _id: new Types.ObjectId(),
     spaceId,
     day,
     bookingId,
@@ -369,12 +371,50 @@ async function acquireSpaceDayLocks(
         (err as { writeErrors: Array<{ code: number }> }).writeErrors.some((e) => e.code === 11000));
 
     if (isDuplicateKey) {
-      // Rollback any day locks inserted by this booking attempt
-      await SpaceDayLock.deleteMany({ bookingId });
+      await SpaceDayLock.deleteMany({ _id: { $in: docs.map(d => d._id) } });
       throw new HttpError(409, 'Cet espace est déjà réservé sur ce créneau', 'SPACE_CONFLICT');
     }
     throw err;
   }
+  return docs.map(d => d._id);
+}
+
+/** Applies a validated transition only if nobody changed the booking since it was read. */
+async function commitTransition(
+  booking: InstanceType<typeof Booking>,
+  transition: ReturnType<typeof transitionBooking>,
+  turn: Parameters<typeof booking.negotiation.push>[0],
+  recipientId: Types.ObjectId,
+  action: Parameters<typeof appendNotification>[2],
+) {
+  const previousStatus = booking.status;
+  let acquired: Types.ObjectId[] = [];
+  if (transition.nextStatus === 'ACCEPTED') {
+    const available = await isSpaceAvailable(booking.spaceId, transition.startsAt, transition.endsAt, booking._id);
+    if (!available) throw new HttpError(409, 'Cet espace est déjà réservé sur ce créneau', 'SPACE_CONFLICT');
+    acquired = await acquireSpaceDayLocks(booking.spaceId, booking._id, transition.startsAt, transition.endsAt);
+  }
+  booking.$where = { status: previousStatus, negotiation: { $size: booking.negotiation.length } };
+  booking.status = transition.nextStatus;
+  booking.startsAt = transition.startsAt;
+  booking.endsAt = transition.endsAt;
+  booking.proposedDailyRate = transition.proposedDailyRate;
+  booking.totalPrice = transition.totalPrice;
+  if (transition.cancellationReason) booking.cancellationReason = transition.cancellationReason;
+  booking.negotiation.push(turn);
+  appendNotification(booking, recipientId, action);
+  try {
+    await booking.save();
+  } catch (err) {
+    if (acquired.length) await SpaceDayLock.deleteMany({ _id: { $in: acquired } });
+    if ((err as { code?: number }).code === 11000) throw new HttpError(409, 'Vous avez déjà une demande en cours pour cet espace sur ces dates.', 'DUPLICATE_REQUEST');
+    if (err instanceof mongoose.Error.DocumentNotFoundError || err instanceof mongoose.Error.VersionError) {
+      throw new HttpError(409, 'Cette réservation a changé entre-temps. Rechargez avant de continuer.', 'BOOKING_STALE');
+    }
+    throw err;
+  }
+  if (previousStatus === 'ACCEPTED' && transition.nextStatus === 'CANCELLED') await releaseSpaceDayLocks(booking._id);
+  return toPublicBooking(booking);
 }
 
 async function releaseSpaceDayLocks(bookingId: Types.ObjectId): Promise<void> {
@@ -438,6 +478,8 @@ export async function createBookingRequest(user: Principal, input: z.infer<typeo
   if (!available) {
     throw new HttpError(409, 'Cet espace est déjà réservé sur cette période', 'SPACE_CONFLICT');
   }
+  const duplicate = await Booking.exists({ spaceId: space._id, companyId: new Types.ObjectId(user.id), status: { $in: ['PENDING', 'COUNTER_OFFER'] }, startsAt: { $lte: endsAt }, endsAt: { $gte: startsAt } });
+  if (duplicate) throw new HttpError(409, 'Vous avez déjà une demande en cours pour cet espace sur ces dates.', 'DUPLICATE_REQUEST');
 
   const days = daysInclusive(startsAt, endsAt);
   if (input.offerId) {
@@ -448,32 +490,37 @@ export async function createBookingRequest(user: Principal, input: z.infer<typeo
   const totalPrice = days * input.proposedDailyRate;
 
   const bookingId = new Types.ObjectId();
-  const booking = await Booking.create({
-    _id: bookingId,
-    notifications: [{eventId:`${bookingId}:1`,recipientId:store.ownerId,kind:'created',createdAt:new Date(),readAt:null}],
-    spaceId: space._id,
-    storeId: space.storeId,
-    companyId: new Types.ObjectId(user.id),
-    startsAt,
-    endsAt,
-    proposedDailyRate: input.proposedDailyRate,
-    totalPrice,
-    activityType: input.activityType,
-    status: 'PENDING',
-    notes: input.notes,
-    customization: input.customization,
-    negotiation: [
-      {
-        senderId: new Types.ObjectId(user.id),
-        role: 'COMPANY',
-        message: input.notes || 'Demande initiale de réservation',
-        proposedDailyRate: input.proposedDailyRate,
-        proposedDates: { startsAt, endsAt },
-        createdAt: new Date(),
-      },
-    ],
-  });
-
+  let booking;
+  try {
+    booking = await Booking.create({
+      _id: bookingId,
+      notifications: [{eventId:`${bookingId}:1`,recipientId:store.ownerId,kind:'created',createdAt:new Date(),readAt:null}],
+      spaceId: space._id,
+      storeId: space.storeId,
+      companyId: new Types.ObjectId(user.id),
+      startsAt,
+      endsAt,
+      proposedDailyRate: input.proposedDailyRate,
+      totalPrice,
+      activityType: input.activityType,
+      status: 'PENDING',
+      notes: input.notes,
+      customization: input.customization,
+      negotiation: [
+        {
+          senderId: new Types.ObjectId(user.id),
+          role: 'COMPANY',
+          message: input.notes || 'Demande initiale de réservation',
+          proposedDailyRate: input.proposedDailyRate,
+          proposedDates: { startsAt, endsAt },
+          createdAt: new Date(),
+        },
+      ],
+    });
+  } catch (err) {
+    if ((err as { code?: number }).code === 11000) throw new HttpError(409, 'Vous avez déjà une demande en cours pour cet espace sur ces dates.', 'DUPLICATE_REQUEST');
+    throw err;
+  }
   return toPublicBooking(booking);
 }
 
@@ -513,37 +560,14 @@ export async function respondToBooking(
     throw err;
   }
 
-  if (transition.nextStatus === 'ACCEPTED') {
-    const available = await isSpaceAvailable(booking.spaceId, transition.startsAt, transition.endsAt, booking._id);
-    if (!available) {
-      throw new HttpError(409, 'Cet espace est déjà réservé sur ce créneau', 'SPACE_CONFLICT');
-    }
-    await acquireSpaceDayLocks(booking.spaceId, booking._id, transition.startsAt, transition.endsAt);
-  } else if (booking.status === 'ACCEPTED' && transition.nextStatus === 'CANCELLED') {
-    await releaseSpaceDayLocks(booking._id);
-  }
-
-  booking.status = transition.nextStatus;
-  booking.startsAt = transition.startsAt;
-  booking.endsAt = transition.endsAt;
-  booking.proposedDailyRate = transition.proposedDailyRate;
-  booking.totalPrice = transition.totalPrice;
-  if (transition.cancellationReason) {
-    booking.cancellationReason = transition.cancellationReason;
-  }
-
-  booking.negotiation.push({
+  return commitTransition(booking, transition, {
     senderId: new Types.ObjectId(user.id),
     role: 'HYPERMARKET',
     message: input.message,
     proposedDailyRate: input.counterDailyRate,
     proposedDates: counterDates,
     createdAt: new Date(),
-  });
-
-  appendNotification(booking, booking.companyId, input.action);
-  await booking.save();
-  return toPublicBooking(booking);
+  }, booking.companyId, input.action);
 }
 
 export async function counterBooking(
@@ -581,37 +605,14 @@ export async function counterBooking(
     throw err;
   }
 
-  if (transition.nextStatus === 'ACCEPTED') {
-    const available = await isSpaceAvailable(booking.spaceId, transition.startsAt, transition.endsAt, booking._id);
-    if (!available) {
-      throw new HttpError(409, 'Cet espace est déjà réservé sur ce créneau', 'SPACE_CONFLICT');
-    }
-    await acquireSpaceDayLocks(booking.spaceId, booking._id, transition.startsAt, transition.endsAt);
-  } else if (booking.status === 'ACCEPTED' && transition.nextStatus === 'CANCELLED') {
-    await releaseSpaceDayLocks(booking._id);
-  }
-
-  booking.status = transition.nextStatus;
-  booking.startsAt = transition.startsAt;
-  booking.endsAt = transition.endsAt;
-  booking.proposedDailyRate = transition.proposedDailyRate;
-  booking.totalPrice = transition.totalPrice;
-  if (transition.cancellationReason) {
-    booking.cancellationReason = transition.cancellationReason;
-  }
-
-  booking.negotiation.push({
+  return commitTransition(booking, transition, {
     senderId: new Types.ObjectId(user.id),
     role: 'COMPANY',
     message: input.message,
     proposedDailyRate: input.counterDailyRate,
     proposedDates: counterDates,
     createdAt: new Date(),
-  });
-
-  appendNotification(booking, store.ownerId, input.action);
-  await booking.save();
-  return toPublicBooking(booking);
+  }, store.ownerId, input.action);
 }
 
 async function bookingQuery(user: Principal, filters: Partial<BookingFilters> = {}) {

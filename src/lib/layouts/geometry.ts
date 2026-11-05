@@ -8,7 +8,13 @@ export function corners(o: LayoutObject) {
     z: o.z - x * s + z * c,
   }));
 }
+/** Radius of a circle around the object centre that contains every corner. */
+function reach(o: LayoutObject) {
+  return o.polygon ? Math.max(...o.polygon.map(p => Math.hypot(p.x, p.z))) : Math.hypot(o.width, o.depth) / 2;
+}
 export function overlaps(a: LayoutObject, b: LayoutObject, clearance = 0): boolean {
+  // Exact SAT test below; objects whose bounding circles are apart can never overlap.
+  if (Math.hypot(a.x - b.x, a.z - b.z) > reach(a) + reach(b) + clearance * Math.SQRT2 + 1e-9) return false;
   const ca = corners({ ...a, width: a.width + clearance * 2, depth: a.depth + clearance * 2 });
   const cb = corners(b);
   for (const angle of [a.rotation, a.rotation + Math.PI / 2, b.rotation, b.rotation + Math.PI / 2]) {

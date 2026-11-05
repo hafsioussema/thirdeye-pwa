@@ -19,3 +19,18 @@ export function objectParts(type: LayoutObject['type']): ObjectPart[] {
     default: return [box(0, 0.5, 0, 1, 1, 1)];
   }
 }
+
+export const objectCategories = [
+  { id: 'promotion', types: ['stand', 'sampling', 'kiosk', 'display'] },
+  { id: 'shelving', types: ['shelf', 'fridge', 'freezer', 'pallet'] },
+  { id: 'service', types: ['checkout', 'desk', 'carts'] },
+  { id: 'structure', types: ['wall', 'column', 'entrance'] },
+  { id: 'floor', types: ['aisle', 'restricted'] },
+] as const satisfies ReadonlyArray<{ id: string; types: readonly LayoutObject['type'][] }>;
+
+/** Case and accent insensitive match on any of the given labels. */
+export function matchesSearch(query: string, ...labels: string[]) {
+  const fold = (value: string) => value.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLowerCase().trim();
+  const q = fold(query);
+  return !q || labels.some(label => fold(label).includes(q));
+}

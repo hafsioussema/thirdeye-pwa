@@ -21,7 +21,7 @@ test.afterAll(() => mongoose.disconnect());
 test.beforeEach(async()=>{await mongoose.connection.db!.collection('ratelimits').deleteMany({});});
 
 async function drawObject(page: Page, name: string) {
-  const library = page.locator('.studio-disclosure').filter({ has: page.locator('summary', { hasText: 'Outils et objets' }) });
+  const library = page.locator('.studio-disclosure').filter({ has: page.locator('summary', { hasText: 'Outils de dessin' }) });
   if (!(await library.getAttribute('open')) && !(await page.getByLabel('Outil de dessin', { exact: true }).isVisible())) await library.locator('summary').click();
   await page.getByLabel('Outil de dessin', { exact: true }).selectOption({ label: name });
   const canvas = page.getByRole('img', { name: 'Plan du magasin en mètres', exact: true });
@@ -55,8 +55,8 @@ test('owner can build, publish, reopen and company can reserve', async ({ page }
   await page.getByLabel('Je confirme les dimensions réelles').check();
   await page.getByRole('button', { name: 'Enregistrer le brouillon', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Enregistré$/ }).first()).toBeVisible();
-  page.once('dialog', dialog => dialog.accept());
   await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await page.getByRole('dialog', { name: 'Vérification avant publication' }).getByRole('button', { name: 'Publier le plan', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Plan publié.' })).toBeVisible();
   await page.getByLabel('Nom', { exact: true }).fill('Brouillon privé');
   await page.getByRole('button', { name: 'Enregistrer le brouillon', exact: true }).click();
@@ -86,7 +86,11 @@ test('SVG geometry requires review and unsafe SVG is rejected', async ({ page })
   await page.locator('#twin-upload').setInputFiles({ name: 'plan.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><line x1="20" y1="20" x2="80" y2="20"/></svg>') });
   await page.locator('.studio-import-card').filter({ hasText: 'plan.svg' }).getByRole('button', { name: 'Placer sur le plan', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Géométrie SVG proposée.' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Publier', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: /^Publier/ }).click();
+  const checklist = page.getByRole('dialog', { name: 'Vérification avant publication' });
+  await expect(checklist.locator('[data-issue="unconfirmed"]').first()).toBeVisible();
+  await expect(checklist.getByRole('button', { name: 'Publier le plan', exact: true })).toBeDisabled();
+  await checklist.getByRole('button', { name: 'Fermer', exact: true }).click();
   await page.locator('#twin-upload').setInputFiles({ name: 'unsafe.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><script>alert(1)</script><line x1="1" y1="1" x2="90" y2="90"/></svg>') });
   await expect(page.getByRole('status').filter({ hasText: 'SVG non pris en charge.' })).toBeVisible();
 });
@@ -372,8 +376,7 @@ test('3D object library supports drops and customization', async ({ page }) => {
   expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
   await page.goto('/app/espaces');
   await expect(page.locator('.twin-plan')).toBeVisible();
-  const library = page.locator('.studio-disclosure').filter({ has: page.locator('summary', { hasText: 'Outils et objets' }) });
-  await library.locator('summary').click();
+  await expect(page.locator('.studio-library')).toHaveAttribute('open', '');
   const before = await page.locator('.twin-plan [data-object]').count();
   await page.locator('[data-library-type="fridge"]').dragTo(page.locator('.twin-plan'));
   await expect(page.locator('.twin-plan [data-object]')).toHaveCount(before + 1);
@@ -391,6 +394,62 @@ test('3D object library supports drops and customization', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('.twin-plan [data-object]')).toHaveCount(before + 3);
   await page.screenshot({ path: 'test-results/studio-object-library.png' });
+  expect(errors).toEqual([]);
+});
+
+test('Phase 3 stand status, publish checklist, library search and asset management', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
+  await page.goto('/app/espaces/atelier');
+  await page.locator('#library-search').fill('refrige');
+  await expect(page.locator('[data-library-type="fridge"]')).toBeVisible();
+  await expect(page.locator('[data-library-type="wall"]')).toHaveCount(0);
+  await expect(page.locator('[data-library-type="fridge"]')).toContainText('2 × 0,9 × 2 m');
+  await page.locator('#library-search').fill('');
+  await page.locator('#library-category').selectOption('structure');
+  await expect(page.locator('[data-library-type="wall"]')).toBeVisible();
+  await expect(page.locator('[data-library-type="fridge"]')).toHaveCount(0);
+  await page.locator('#library-category').selectOption('promotion');
+  const before = await page.locator('.twin-plan [data-object]').count();
+  await page.locator('[data-library-type="stand"]').click();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(before + 1);
+  const badge = page.locator('.studio-commercial-badge');
+  await expect(badge).toHaveAttribute('data-stand-status', 'unlinked');
+
+  await page.getByRole('button', { name: /^Publier/ }).click();
+  const checklist = page.getByRole('dialog', { name: 'Vérification avant publication' });
+  const unlinked = checklist.locator('[data-issue="standUnlinked"]').last();
+  await expect(unlinked).toHaveAttribute('data-blocking', 'false');
+  await unlinked.getByRole('button', { name: 'Corriger' }).click();
+  await expect(checklist).toBeHidden();
+  await expect(page.locator('#linked-space')).toBeFocused();
+  await page.locator('#linked-space').selectOption({ index: 1 });
+  await expect(badge).not.toHaveAttribute('data-stand-status', 'unlinked');
+  const status = await badge.getAttribute('data-stand-status');
+  await expect(badge).toContainText({ noOffer: 'Sans offre', unpublished: 'Non publié', published: 'Publié' }[status as 'published']);
+
+  const svg = { name: 'phase3.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><line x1="15" y1="15" x2="85" y2="15"/></svg>') };
+  await page.locator('#twin-upload').setInputFiles(svg);
+  const card = page.locator('.studio-import-card').filter({ hasText: 'phase3.svg' });
+  await card.getByRole('button', { name: 'Renommer : phase3.svg' }).click();
+  await card.getByLabel('Nom du fichier').fill('Plan renommé');
+  await card.getByRole('button', { name: 'Enregistrer le nom', exact: true }).click();
+  const renamed = page.locator('.studio-import-card').filter({ hasText: 'Plan renommé' });
+  await expect(renamed).toBeVisible();
+  await expect(page.locator('.studio-footer')).toContainText('Modifications enregistrées sur cet appareil.');
+  await page.reload();
+  await page.getByRole('button', { name: 'Restaurer', exact: true }).click();
+  await expect(renamed).toBeVisible();
+  await renamed.getByRole('button', { name: 'Retirer : Plan renommé' }).click();
+  await page.getByRole('alertdialog', { name: 'Retirer ce fichier ?' }).getByRole('button', { name: 'Retirer', exact: true }).click();
+  await expect(renamed).toHaveCount(0);
+
+  await page.locator('.twin-plan [data-object]').last().click();
+  if ((await page.locator('.studio-configure').getAttribute('open')) === null) await page.locator('.studio-configure > summary').click();
+  await page.locator('.studio-commercial').getByRole('link', { name: status === 'noOffer' ? 'Créer l’offre' : 'Voir l’offre', exact: true }).click();
+  await expect(page).toHaveURL(/offer=/);
+  await expect(page.getByRole('dialog', { name: status === 'noOffer' ? 'Créer une offre' : 'Modifier l’offre' })).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'Annuler', exact: true }).click();
   expect(errors).toEqual([]);
 });
 
@@ -455,4 +514,106 @@ test('Phase 2 search pagination inbox and photos work in the UI',async({page})=>
  const photoUploaded=page.waitForResponse(r=>r.request().method()==='PUT'&&r.url().includes('/photos'),{timeout:30000});await page.locator('form').filter({has:page.locator('#stand-name')}).getByRole('button',{name:'Enregistrer',exact:true}).click();expect((await photoUploaded).ok()).toBe(true);const card=page.locator('[id^="space-"]').filter({has:page.getByRole('heading',{name:'Photo UI space',exact:true})});await expect(card).toBeVisible();await card.getByRole('button',{name:'Détails et modification'}).click();const modal=page.getByRole('dialog');await expect(modal.getByRole('img',{name:'Photo de l’espace commercial'})).toBeVisible();await modal.getByRole('button',{name:'Retirer la photo'}).click();await expect(modal.getByRole('img')).toHaveCount(0);await modal.getByRole('button',{name:'Annuler',exact:true}).click();
  await page.setViewportSize({width:390,height:844});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
  await page.goto('about:blank');await page.request.post('/api/auth/logout');await page.request.post('/api/auth/login',{data:{email:'company@browser.test',password}});await page.goto('/app/explorer');await page.locator('summary').filter({hasText:'Rechercher une offre'}).click();await page.locator('#market-city').fill('Tunis');await page.locator('#market-minSurface').fill('5');await page.locator('form').filter({has:page.locator('#market-city')}).getByRole('button',{name:'Rechercher',exact:true}).click();await expect(page.getByRole('article').filter({hasText:'Offre test'})).toBeVisible();
+});
+
+test('Phase 4 mobile pages have no overflow and keep 44px touch targets', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const audit = () => page.evaluate(() => {
+    const small = [...document.querySelectorAll<HTMLElement>('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button]')].filter(el => {
+      const r = el.getBoundingClientRect(), style = getComputedStyle(el);
+      if (!r.width || !r.height || style.visibility === 'hidden' || el.closest('[hidden], .sr-only, p, li > small') || (el.tagName === 'INPUT' && ['checkbox', 'radio'].includes((el as HTMLInputElement).type) && el.closest('label'))) return false;
+      return r.width < 44 - 0.5 || r.height < 44 - 0.5;
+    }).map(el => `${el.tagName.toLowerCase()}:${(el.getAttribute('aria-label') || el.textContent || el.id).trim().slice(0, 30)}:${Math.round(el.getBoundingClientRect().width)}x${Math.round(el.getBoundingClientRect().height)}`);
+    return { overflow: document.documentElement.scrollWidth > innerWidth + 1, small: [...new Set(small)] };
+  });
+  const results: Record<string, unknown> = {};
+  for (const [email, paths] of [['owner@browser.test', ['/app/espaces?view=inventory', '/app/reservations', '/app/espaces/atelier']], ['company@browser.test', ['/app/explorer', '/app/reservations']]] as const) {
+    await page.request.post('/api/auth/logout');
+    expect((await page.request.post('/api/auth/login', { data: { email, password } })).ok()).toBeTruthy();
+    for (const path of paths) { await page.goto(path); await page.waitForLoadState('networkidle'); results[`${email.split('@')[0]} ${path}`] = await audit(); }
+  }
+  for (const [path, value] of Object.entries(results) as Array<[string, { overflow: boolean; small: string[] }]>) { expect(value.overflow, path).toBe(false); expect(value.small, path).toEqual([]); }
+});
+
+test('Phase 4 publish checklist works from the keyboard', async ({ page }) => {
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
+  await page.goto('/app/espaces/atelier');
+  const publish = page.getByRole('button', { name: 'Publier', exact: true });
+  await publish.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Vérification avant publication' });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  expect(await dialog.evaluate(el => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(publish).toBeFocused();
+});
+
+test('Phase 4 dense studio survives view switching, edits, undo and delete', async ({ page }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
+  const current = await (await page.request.get('/api/stores/mine/layout')).json();
+  const objects = Array.from({ length: 400 }, (_, i) => ({ id: `dense-${i}`, type: i % 2 ? 'shelf' : 'display', name: `Rayon ${i}`, x: (i % 25) * 1.6 - 19, z: Math.floor(i / 25) * 1.6 - 12, width: 1, depth: 0.6, height: 1.8, rotation: 0, locked: false, visible: true, visibility: 'company', provenance: 'manual' }));
+  const saved = await page.request.put('/api/stores/mine/layout', { data: { revision: current.revision, layout: { ...current.draft, width: 44, depth: 30, objects } } });
+  expect(saved.ok()).toBeTruthy();
+  await page.goto('/app/espaces/atelier');
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(400);
+  const timings: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const start = Date.now();
+    await page.getByRole('button', { name: 'Perspective 3D', exact: true }).click();
+    await expect(page.locator('.twin-scene canvas')).toBeVisible();
+    await page.getByRole('button', { name: 'Plan 2D', exact: true }).click();
+    await expect(page.locator('.twin-plan [data-object]')).toHaveCount(400);
+    timings.push(Date.now() - start);
+  }
+  await page.locator('[data-library-type="stand"]').click();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(401);
+  await page.locator('#object-width').fill('2'); await page.locator('#object-width').press('Tab');
+  await page.getByRole('button', { name: 'Annuler', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Annuler', exact: true }).first().click();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(400);
+  await page.getByRole('button', { name: 'Rétablir', exact: true }).first().click();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(401);
+  await page.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(400);
+  await expect(page.locator('.studio-footer')).toContainText('Modifications enregistrées sur cet appareil.');
+  test.info().annotations.push({ type: 'switch-ms', description: timings.join(',') });
+  console.log(`dense 2D/3D round trips ms: ${timings.join(',')}`);
+  expect(errors).toEqual([]);
+});
+
+test('Phase 4 counter-offers accept round prices and studio deletions use the themed dialog', async ({ page }) => {
+  const db = mongoose.connection.db!;
+  const owner = await db.collection('users').findOne({ email: 'owner@browser.test' }), company = await db.collection('users').findOne({ email: 'company@browser.test' });
+  const space = await db.collection('promotionspaces').findOne({ name: 'Stand réel' });
+  const bookingId = new Types.ObjectId();
+  await db.collection('bookings').insertOne({ _id: bookingId, storeId: new Types.ObjectId(storeId), spaceId: space!._id, companyId: company!._id, startsAt: new Date('2031-09-10'), endsAt: new Date('2031-09-12'), proposedDailyRate: 120, totalPrice: 360, activityType: 'ANIMATION', status: 'PENDING', notifications: [{ eventId: `${bookingId}:1`, recipientId: owner!._id, kind: 'created', createdAt: new Date(), readAt: null }], negotiation: [{ senderId: company!._id, role: 'COMPANY', message: 'Demande', proposedDailyRate: 120, createdAt: new Date() }], createdAt: new Date(), updatedAt: new Date() });
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
+  await page.goto(`/app/reservations?booking=${bookingId}`);
+  await page.getByRole('button', { name: 'Contre-offre (0/6)' }).first().click();
+  const rate = page.locator('#counter-rate');
+  for (const value of ['120', '150', '137.5']) { await rate.fill(value); expect(await rate.evaluate(el => (el as HTMLInputElement).checkValidity()), value).toBe(true); }
+  await rate.fill('150');
+  await page.getByPlaceholder(/Proposition ajustée/).fill('Tarif week-end');
+  await page.getByRole('button', { name: 'Transmettre la contre-offre' }).click();
+  await expect.poll(async () => (await db.collection('bookings').findOne({ _id: bookingId }))!.proposedDailyRate).toBe(150);
+  expect((await db.collection('bookings').findOne({ _id: bookingId }))!.totalPrice).toBe(450);
+
+  await page.goto('/app/espaces/atelier');
+  await page.locator('[data-library-type="shelf"]').click();
+  const count = await page.locator('.twin-plan [data-object]').count();
+  await page.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  const dialog = page.getByRole('alertdialog', { name: 'Supprimer les objets sélectionnés ?' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Annuler', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(count);
+  await page.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Supprimer', exact: true }).click();
+  await expect(page.locator('.twin-plan [data-object]')).toHaveCount(count - 1);
 });

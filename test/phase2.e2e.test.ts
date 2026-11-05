@@ -35,7 +35,7 @@ async function fixture() {
 describe('Phase 2 lists notifications and photos',()=>{
  it('paginates beyond 100 with stable sorting and preserves scoped search',async()=>{
   const f=await fixture();const base={storeId:f.store._id,spaceId:f.space._id,companyId:f.company._id,startsAt:new Date('2030-12-01'),endsAt:new Date('2030-12-05'),proposedDailyRate:120,totalPrice:600,activityType:'ANIMATION' as const,negotiation:[]};
-  const rows=await Booking.insertMany(Array.from({length:123},(_,i)=>({...base,status:i===122?'CANCELLED':'PENDING'})));
+  const rows=await Booking.insertMany(Array.from({length:123},(_,i)=>({...base,endsAt:new Date(Date.UTC(2030,11,5+i)),status:i===122?'CANCELLED':'PENDING'})));
   await Booking.create({...base,companyId:f.other._id,status:'PENDING'});
   const brand=await loginAs(f.company.email);
   const first=await brand.call(bookings,'GET','/api/bookings?page=1&pageSize=50');const last=await brand.call(bookings,'GET','/api/bookings?page=3&pageSize=50');expect(first.body.total).toBe(123);expect(last.body.items).toHaveLength(23);expect(new Set([...first.body.items,...last.body.items].map(b=>b.id)).size).toBe(73);

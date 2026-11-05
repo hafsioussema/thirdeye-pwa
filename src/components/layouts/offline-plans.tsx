@@ -8,9 +8,12 @@ import { Card } from '@/components/ui/card';
 import { LayoutEditor } from './layout-editor';
 import { PlanDrawing } from './plan-drawing';
 import { PlanAccount, useConnection } from './offline-account';
+import { useConfirm } from '@/components/ui/confirm-dialog';
 
 export function OfflinePlans() {
   const t = useTranslations('Twin.offline');
+  const tc = useTranslations('Twin.confirm');
+  const [confirm, confirmDialog] = useConfirm();
   const online = useConnection();
   const [accountId, setAccountId] = useState('');
   const [rows, setRows] = useState<PlanSnapshot[]>([]);
@@ -41,7 +44,7 @@ export function OfflinePlans() {
     } catch { setError(t('storageError')); }
   }
   const space = current?.spaces.find(s => s.id === current.layout.objects.find(o => o.id === selected)?.linkedSpaceId);
-  return <main id="main" className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">
+  return <main id="main" className="mx-auto max-w-7xl space-y-4 p-4 sm:p-6">{confirmDialog}
     <h1 className="text-2xl font-semibold">{t('title')}</h1>
     <p role="status" className="rounded-md bg-muted p-3">{t(online ? 'connected' : 'banner')}</p>
     <p className="text-muted-foreground">{t('limits')}</p>
@@ -52,7 +55,7 @@ export function OfflinePlans() {
     <div className="flex flex-wrap gap-2">{rows.map(row => <Button key={row.key} className="h-auto min-h-11 max-w-full whitespace-normal text-start" variant={current?.key === row.key ? 'default' : 'outline'} onClick={() => void open(row)}>{row.name} · {t(row.kind)}</Button>)}</div>
     {current && <>
       <p>{t('savedAt', { date: new Date(current.at).toLocaleString('fr-FR') })}</p>
-      <Button variant="outline" onClick={() => { if (window.confirm(t('removeConfirm'))) void removeSnapshot(current.key).then(() => { setRows(old => old.filter(r => r.key !== current.key)); setCurrent(null); }).catch(() => setError(t('storageError'))); }}>{t('remove')}</Button>
+      <Button variant="outline" onClick={async () => { if (await confirm({ title: tc('removeCopyTitle'), body: tc('removeCopyBody'), confirmLabel: tc('removeCopyAction'), destructive: true })) void removeSnapshot(current.key).then(() => { setRows(old => old.filter(r => r.key !== current.key)); setCurrent(null); }).catch(() => setError(t('storageError'))); }}>{t('remove')}</Button>
       {current.kind === 'draft' ? <PlanAccount accountId={accountId}><LayoutEditor key={current.key} storeId={current.storeId} spaces={current.spaces} zones={current.zones} initialOffline={current} /></PlanAccount> : <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <Card className="h-[min(60dvh,540px)] min-h-72 p-3"><PlanDrawing layout={current.layout} selected={selected} onSelect={setSelected} /></Card>
         <Card className="min-w-0 space-y-3 p-4"><h2 className="text-xl font-semibold">{current.name}</h2>

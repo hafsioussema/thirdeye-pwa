@@ -94,6 +94,8 @@ const schema = new Schema<BookingDoc>(
 schema.index({ spaceId: 1, startsAt: 1, endsAt: 1, status: 1 });
 schema.index({ storeId: 1, status: 1 });
 schema.index({ companyId: 1, startsAt: -1 });
+// One active request per company, space and period: a double submit cannot create two (atomic, no extra field).
+schema.index({ companyId: 1, spaceId: 1, startsAt: 1, endsAt: 1 }, { unique: true, name: 'one_active_request', partialFilterExpression: { status: { $in: ['PENDING', 'COUNTER_OFFER'] } } });
 // Notification inbox lookup is always recipient-scoped.
 schema.index({ 'notifications.recipientId': 1 });
 

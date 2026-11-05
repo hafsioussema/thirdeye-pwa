@@ -1,4 +1,5 @@
 'use client';
+import { sessionFetch } from '@/lib/client/api';
 import Link from 'next/link';
 import NextImage from 'next/image';
 import { Building2, CloudCheck, CloudUpload, Undo2, Redo2, Upload, SquareDashed, Store, Eye, Grid2X2, Magnet, Ruler, Tags, Plus, Minus, Maximize, RotateCcw, X, MousePointer2, Hand, Settings2, Copy, Trash2, ChevronDown, FolderOpen, SlidersHorizontal } from 'lucide-react';
@@ -7,11 +8,14 @@ import { ObjectLibrary, ObjectPreview } from './object-library';
 import { StudioToggle } from './studio-controls';
 import { ImportedPlans, PLAN_ASSET_DRAG_TYPE } from './imported-plans';
 import { DimensionInput } from './dimension-input';
+import { PublishChecklist } from './publish-checklist';
+import { useConfirm } from '@/components/ui/confirm-dialog';
+import { publishIssues, removeImport, renameImport, standStatus, type CommercialOffer, type PublishIssue } from '@/lib/layouts/checklist';
 import { StudioHeader, type StudioRoute } from '@/components/app/studio-header-slot';
 import { useRouter } from 'next/navigation';
 import { listSnapshots, saveSnapshot, snapshotKey, type PlanSnapshot, type ImportedPlan } from '@/lib/layouts/offline';
 import { usePlanAccount, useConnection } from './offline-account';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { extractSvg, renderPdf } from '@/lib/layouts/blueprint';
@@ -20,7 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { objectTypes, emptyLayout, blueprintSchema, layoutSchema, makeObject, type LayoutObject, type LayoutEnvelope, type StoreLayout } from '@/lib/layouts/schema';
-import { alignToWall, calibrateDistance, editHistory, layoutWarnings, redo, toFloorPlan, undo, type History } from '@/lib/layouts/geometry';
+import { alignToWall, calibrateDistance, editHistory, redo, toFloorPlan, undo, type History } from '@/lib/layouts/geometry';
 const Canvas = dynamic(() => import('@/components/spaces/three/store-3d-canvas'), { ssr: false });
 export interface LinkedSpace { photos?: string[]; zoneId?: string; id: string; name: string; surfaceArea: number; agentCapacity: number; allowedActivities: string[]; equipmentProvided: string[]; status: string }
 
@@ -71,18 +75,36 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
   const [distance, setDistance] = useState('1');
   const [importedPlans, setImportedPlans] = useState<ImportedPlan[]>(initialOffline?.imports ?? (initialOffline?.layout.blueprint ? [{ id: 'saved-reference', blueprint: initialOffline.layout.blueprint }] : []));
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [offers, setOffers] = useState<CommercialOffer[] | null>(null);
+  const [published, setPublished] = useState<StoreLayout | null | undefined>(undefined);
+  const [protectedSpaceIds, setProtectedSpaceIds] = useState<string[] | undefined>(undefined);
+  const checklistRef = useRef<HTMLDialogElement>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ startX: number; startZ: number; original: StoreLayout; ids: string[] } | null>(null);
   const panning = useRef<{ clientX: number; clientY: number; x: number; z: number } | null>(null);
   const storageKey = snapshotKey(accountId, storeId, 'draft');
   const object = layout.objects.find(o => o.id === selection[0]);
   const linkedSpace = spaces.find(space => space.id === object?.linkedSpaceId);
-  const warnings = layoutWarnings(layout);
+  const issues = useMemo(() => publishIssues(layout, { spaces, offers: offers ?? undefined, published, protectedSpaceIds }), [layout, spaces, offers, published, protectedSpaceIds]);
+  const blocking = issues.some(issue => issue.blocking);
+  const standState = object?.type === 'stand' && (offers || !object.linkedSpaceId) ? standStatus(object, spaces, offers ?? []) : null;
   const dirty = saved !== JSON.stringify(layout);
   const localVersion = JSON.stringify({ layout, revision, saved, imports: importedPlans });
   const edit = (next: StoreLayout) => { setLocalSaved(''); setHistory(h => editHistory(h, next)); setMessage(''); };
   const patch = (patches: Partial<LayoutObject>) => edit({ ...layout, objects: layout.objects.map(o => selection.includes(o.id) && !o.locked ? { ...o, ...patches } : o) });
   const select = (id: string, multiple = false) => { setSelection(ids => multiple ? ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id] : [id]); setPropertiesOpen(true); setToolsOpen(false); };
+  function focusIssue(issue: PublishIssue) {
+    const target = layout.objects.find(o => o.id === issue.objectId);
+    setSelection(target ? [target.id] : []); setInspectorTab('properties'); setPropertiesOpen(true); setSheetExpanded(true); setToolsOpen(false);
+    if (target) setPan({ x: target.x, z: target.z });
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const field = issue.field ? document.getElementById(issue.field) : null;
+      let parent = field?.closest('details');
+      while (parent) { parent.open = true; parent = parent.parentElement?.closest('details') ?? null; }
+      (field ?? svgRef.current)?.focus();
+    }));
+  }
   const focusedSpace = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (focusedSpace.current === focusSpaceId || !ready || !focusSpaceId) return;
@@ -103,17 +125,17 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     if (!accountId) return;
     if (initialOffline) return;
     let cancelled = false;
-    fetch('/api/stores/mine/layout').then(async res => {
+    sessionFetch('/api/stores/mine/layout').then(async res => {
       if (!res.ok) throw new Error(loadErrorText);
       const data: LayoutEnvelope = await res.json();
       if (cancelled) return;
-      setHistory({ past: [], present: data.draft, future: [] }); setRevision(data.revision); setSaved(JSON.stringify(data.draft));
+      setHistory({ past: [], present: data.draft, future: [] }); setRevision(data.revision); setSaved(JSON.stringify(data.draft)); setPublished(data.published); setProtectedSpaceIds(data.protectedSpaceIds);
       try {
         const recovered = (await listSnapshots(accountId)).find(row => row.key === storageKey);
         if (!cancelled) {
           const plans = [...(recovered?.imports ?? [])];
           for (const blueprint of [data.draft.blueprint, recovered?.layout.blueprint]) {
-            if (blueprint && !plans.some(plan => plan.blueprint.data === blueprint.data && plan.blueprint.name === blueprint.name)) plans.push({ id: crypto.randomUUID(), blueprint });
+            if (blueprint && !plans.some(plan => plan.blueprint.data === blueprint.data)) plans.push({ id: crypto.randomUUID(), blueprint });
           }
           setImportedPlans(plans);
         }
@@ -124,6 +146,12 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     return () => { cancelled = true; };
   }, [storageKey, loadErrorText, accountId, initialOffline]);
 
+  useEffect(() => {
+    if (!online || !accountId) return;
+    let cancelled = false;
+    sessionFetch('/api/marketplace/offers?owned=true', { cache: 'no-store' }).then(res => res.ok ? res.json() : null).then(data => { if (!cancelled && Array.isArray(data)) setOffers(data); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [online, accountId]);
   useEffect(() => {
     if (!ready || recovery || !accountId) return;
     const timer = setTimeout(() => {
@@ -152,52 +180,55 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     const a = document.createElement('a'); a.href = url; a.download = `plan-${storeId}.json`; a.click(); URL.revokeObjectURL(url);
   }
 
+  const saving = useRef(false);
   async function save(publish = false) {
-    if (busy || !ready || !online || recovery) return;
-    setBusy(true); setMessage('');
+    if (busy || saving.current || !ready || !online || recovery) return;
+    saving.current = true; setBusy(true); setMessage('');
     try {
       // Always check live identity and revision before sending an offline draft.
-      const identity = await fetch('/api/users/me', { cache: 'no-store' });
+      const identity = await sessionFetch('/api/users/me', { cache: 'no-store' });
       if (!identity.ok || (await identity.json()).id !== accountId) throw new Error(t('offline.signIn'));
-      const latest = await fetch('/api/stores/mine/layout', { cache: 'no-store' });
+      const latest = await sessionFetch('/api/stores/mine/layout', { cache: 'no-store' });
       if (!latest.ok) throw new Error(t('loadError'));
       if ((await latest.json()).revision !== revision) { setConflict(true); throw new Error(t('offline.conflict')); }
       let nextRevision = revision;
       if (dirty) {
-        const res = await fetch('/api/stores/mine/layout', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision, layout }) });
-        const data = await res.json();
+        const res = await sessionFetch('/api/stores/mine/layout', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision, layout }) });
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) { if (res.status === 409) setConflict(true); throw new Error(data.error || data.message || t('saveError')); }
         nextRevision = data.revision; setRevision(nextRevision); setSaved(JSON.stringify(layout));
       }
       if (publish) {
-        const res = await fetch('/api/stores/mine/layout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: nextRevision }) });
-        const data = await res.json();
+        const res = await sessionFetch('/api/stores/mine/layout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ revision: nextRevision }) });
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) { if (res.status === 409) setConflict(true); throw new Error(data.error || data.message || t('saveError')); }
-        setRevision(data.revision);
+        setRevision(data.revision); setPublished(data.published);
       }
       setConflict(false); setMessage(t(publish ? 'published' : 'saved'));
-    } catch (err) { setMessage(err instanceof Error ? err.message : t('saveError')); }
-    finally { setBusy(false); }
+    } catch (err) { setMessage(err instanceof TypeError ? t('offline.networkError') : err instanceof Error ? err.message : t('saveError')); }
+    finally { saving.current = false; setBusy(false); }
   }
 
   async function createCommercialSpace() {
     if (!object || object.type !== 'stand' || object.linkedSpaceId || !newZone || busy || !online) return;
     setBusy(true); setMessage('');
     try {
-      const res = await fetch('/api/spaces', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ zoneId: newZone, name: object.name, surfaceArea: object.width * object.depth, agentCapacity: 2, allowedActivities: ['ANIMATION'], equipmentProvided: [], photos: [], dimensions: { widthM: object.width, depthM: object.depth, rotationDeg: object.rotation * 180 / Math.PI } }) });
-      const data = await res.json();
+      const res = await sessionFetch('/api/spaces', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ zoneId: newZone, name: object.name, surfaceArea: object.width * object.depth, agentCapacity: 2, allowedActivities: ['ANIMATION'], equipmentProvided: [], photos: [], dimensions: { widthM: object.width, depthM: object.depth, rotationDeg: object.rotation * 180 / Math.PI } }) });
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || t('saveError'));
       setSpaces(old => [...old, data]); onSpacesUpdated?.(); patch({ linkedSpaceId: data.id }); setMessage(t('spaceCreated'));
-    } catch (err) { setMessage(err instanceof Error ? err.message : t('saveError')); }
+    } catch (err) { setMessage(err instanceof TypeError ? t('offline.networkError') : err instanceof Error ? err.message : t('saveError')); }
     finally { setBusy(false); }
   }
   function duplicate() {
     const copies = layout.objects.filter(o => selection.includes(o.id) && !o.locked && !o.linkedSpaceId).map(o => ({ ...o, id: crypto.randomUUID(), x: o.x + 0.5, z: o.z + 0.5 }));
     edit({ ...layout, objects: [...layout.objects, ...copies] }); setSelection(copies.map(o => o.id));
   }
-  function remove() {
-    if (!selection.length || !window.confirm(t('deleteConfirm'))) return;
-    edit({ ...layout, objects: layout.objects.filter(o => !selection.includes(o.id) || o.locked) }); setSelection([]);
+  async function remove() {
+    const ids = selection;
+    if (!ids.length || !await confirm({ title: t('confirm.deleteTitle'), body: t('confirm.deleteBody'), confirmLabel: t('confirm.deleteAction'), destructive: true })) return;
+    const current = liveLayout.current;
+    edit({ ...current, objects: current.objects.filter(o => !ids.includes(o.id) || o.locked) }); setSelection([]);
   }
   function keyDown(e: React.KeyboardEvent) {
     if (e.key === 'Escape') { setSelection([]); setTool('select'); setPoints([]); setPropertiesOpen(false); setToolsOpen(false); svgRef.current?.focus(); return; }
@@ -206,7 +237,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     if (modifier && e.key.toLowerCase() === 'z') { e.preventDefault(); setHistory(h => e.shiftKey ? redo(h) : undo(h)); }
     else if (modifier && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
     else if (modifier && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); }
-    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); remove(); }
+    else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void remove(); }
     else if (object && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
       e.preventDefault(); const step = e.shiftKey ? 1 : 0.25;
       edit({ ...layout, objects: layout.objects.map(o => selection.includes(o.id) && !o.locked ? { ...o, x: o.x + (e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0), z: o.z + (e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0) } : o) });
@@ -332,7 +363,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
       <div className="studio-header-actions">
         <Button variant="ghost" className="studio-save" disabled={!online || busy || !dirty || !!recovery || conflict} onClick={() => void save()} title={t('save')} aria-label={t(initialOffline ? 'offline.sync' : 'save')}><CloudCheck /><span>{t(dirty ? 'unsaved' : 'saved')}</span></Button>
         <div className="studio-history"><Button variant="ghost" size="icon" aria-label={t('undo')} title={t('undo')} disabled={!history.past.length} onClick={() => setHistory(undo)}><Undo2 /></Button><Button variant="ghost" size="icon" aria-label={t('redo')} title={t('redo')} disabled={!history.future.length} onClick={() => setHistory(redo)}><Redo2 /></Button></div>
-        <Button className="studio-publish" disabled={!online || !!recovery || conflict || busy || !layout.calibrated || warnings.length > 0} onClick={() => { if (window.confirm(t('publishConfirm'))) void save(true); }}><CloudUpload />{t('publish')}</Button>
+        <Button className="studio-publish" disabled={!online || !!recovery || conflict || busy} onClick={() => checklistRef.current?.showModal()} title={blocking ? t('checklist.blocked') : undefined} data-blocking={blocking}><CloudUpload />{t('publish')}</Button>
         <details className="studio-menu"><summary aria-label={t('studio.menu')}><Settings2 /><span className="sr-only">{t('studio.menu')}</span></summary><div>
           {onManageSpaces ? <Button variant="ghost" onClick={onManageSpaces}><FolderOpen />{t('manageSpaces')}</Button> : <Button asChild variant="ghost"><Link href="/app/espaces?view=inventory"><FolderOpen />{t('manageSpaces')}</Link></Button>}
           <Button className="studio-menu-history" variant="ghost" disabled={!history.past.length} onClick={() => setHistory(undo)}><Undo2 />{t('undo')}</Button><Button className="studio-menu-history" variant="ghost" disabled={!history.future.length} onClick={() => setHistory(redo)}><Redo2 />{t('redo')}</Button>
@@ -340,12 +371,12 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
           <Button variant="ghost" onClick={() => void save()} disabled={!online || busy || !dirty || !!recovery || conflict}><CloudCheck />{t(initialOffline ? 'offline.sync' : 'save')}</Button>
           <Button asChild variant="ghost"><Link href="/offline/plans"><FolderOpen />{t('offline.title')}</Link></Button>
           <Button variant="ghost" onClick={exportDraft}><Upload />{t('offline.export')}</Button>
-          <Button variant="ghost" onClick={() => { if (window.confirm(t('resetConfirm'))) { edit(emptyLayout()); setSelection([]); } }}>{t('empty')}</Button>
+          <Button variant="ghost" onClick={async () => { if (await confirm({ title: t('confirm.resetTitle'), body: t('confirm.resetBody'), confirmLabel: t('confirm.resetAction'), destructive: true })) { edit(emptyLayout()); setSelection([]); } }}>{t('empty')}</Button>
         </div></details>
       </div>
     </StudioHeader>
     <div className="studio-notices">
-    {conflict && <Card className="space-y-3 p-3"><p>{t('offline.conflict')}</p><Button variant="outline" onClick={() => { if (window.confirm(t('offline.replaceConfirm'))) { void import('@/lib/layouts/offline').then(({ removeSnapshot }) => removeSnapshot(storageKey)).then(() => { router.push('/app/espaces/atelier'); router.refresh(); }).catch(() => setMessage(t('offline.storageError'))); } }}>{t('offline.loadServer')}</Button></Card>}
+    {conflict && <Card className="space-y-3 p-3"><p>{t('offline.conflict')}</p><Button variant="outline" onClick={async () => { if (await confirm({ title: t('confirm.replaceTitle'), body: t('confirm.replaceBody'), confirmLabel: t('confirm.replaceAction'), destructive: true })) { void import('@/lib/layouts/offline').then(({ removeSnapshot }) => removeSnapshot(storageKey)).then(() => { router.push('/app/espaces/atelier'); router.refresh(); }).catch(() => setMessage(t('offline.storageError'))); } }}>{t('offline.loadServer')}</Button></Card>}
     {message && <p role="status" className="rounded-md bg-muted p-3">{message}</p>}
     {recovery && <Card className="p-3 flex flex-wrap items-center gap-3"><p>{t('recovery')}</p><Button onClick={() => { edit(recovery.layout); setRevision(recovery.revision); setSaved(recovery.saved); setRecovery(null); }}>{t('restore')}</Button><Button variant="outline" onClick={() => setRecovery(null)}>{t('dismiss')}</Button></Card>}
 
@@ -359,7 +390,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
           <button className="studio-tool-card" aria-pressed={tool === 'zone'} onClick={() => activateTool('zone')}><span className="studio-tool-icon"><SquareDashed /></span><span><strong>{t('studio.createZone')}</strong><small>{t('studio.zoneHint')}</small></span></button>
           <button className="studio-tool-card" aria-pressed={tool === 'stand'} onClick={() => activateTool('stand')}><span className="studio-tool-icon"><Store /></span><span><strong>{t('studio.addStand')}</strong><small>{t('studio.standHint')}</small></span></button>
         </div>
-        <ImportedPlans plans={importedPlans} busy={busy} onPlace={placeImported} onPdfPage={changePdfPage} />
+        <ImportedPlans plans={importedPlans} busy={busy} activeData={layout.blueprint?.data} onPlace={placeImported} onPdfPage={changePdfPage} onRename={(id, name) => { const next = renameImport(importedPlans, layout, id, name); setImportedPlans(next.plans); if (next.layout !== layout) edit(next.layout); }} onRemove={id => { const next = removeImport(importedPlans, layout, id); setImportedPlans(next.plans); if (next.layout !== layout) edit(next.layout); }} />
         {uploadProgress > 0 && uploadProgress < 100 && <progress value={uploadProgress} max={100} aria-label={t('import')} className="w-full" />}
         <details className="studio-disclosure studio-display"><summary>{t('studio.display')}<ChevronDown /></summary><div>
           <StudioToggle icon={<Grid2X2 />} label={t('studio.grid')} checked={grid} onChange={setGrid} />
@@ -369,6 +400,8 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
         </div></details>
         <details className="studio-disclosure" open={tool !== 'select' && tool !== 'stand' && tool !== 'zone'}><summary>{t('offline.tools')}<ChevronDown /></summary><div className="space-y-3">
           <Label htmlFor="twin-tool">{t('tool')}</Label><select id="twin-tool" className="studio-select" value={tool} onChange={e => { setTool(e.target.value as typeof tool); setPoints([]); setHandTool(false); }}><option value="select">{t('select')}</option><option value="measure">{t('measure')}</option>{objectTypes.map(type => <option key={type} value={type}>{t(`types.${type}`)}</option>)}</select>
+        </div></details>
+        <details className="studio-disclosure studio-library" open><summary><Plus />{t('library.title')}<ChevronDown /></summary><div className="space-y-3">
           <ObjectLibrary onPlace={type => { add(type, pan.x, pan.z); setToolsOpen(false); }} />
         </div></details>
         {['zone', 'aisle', 'restricted'].includes(tool) && <div><label className="min-h-11 flex gap-2 items-center"><input type="checkbox" checked={polygonMode} onChange={e => { setPolygonMode(e.target.checked); setPoints([]); }} />{t('polygon')}</label>{polygonMode && <Button variant="outline" disabled={points.length < 3} onClick={finishPolygon}>{t('finishPolygon')}</Button>}</div>}
@@ -464,7 +497,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
         <button className="studio-sheet-handle" aria-label={t(sheetExpanded ? 'studio.collapse' : 'studio.expand')} aria-expanded={sheetExpanded} onClick={() => setSheetExpanded(!sheetExpanded)}><span /></button>
         <div className="studio-panel-heading"><h2><Store />{object ? t('studio.selected') : t('studio.planProperties')}</h2><Button variant="ghost" size="icon" aria-label={t('studio.close')} onClick={() => { setPropertiesOpen(false); setSelection([]); }}><X /></Button></div>
         {object && <>
-          <div className="studio-selection-preview" aria-hidden="true">{linkedSpace?.photos?.[0] ? <NextImage src={linkedSpace.photos[0]} alt="" fill unoptimized className="object-cover" /> : <ObjectPreview type={object.type} />}<span>{t(`types.${object.type}`)}</span></div>
+          <div className="studio-selection-preview" aria-hidden="true">{linkedSpace?.photos?.[0] ? <NextImage src={linkedSpace.photos[0]} alt="" fill unoptimized className="object-cover" /> : <ObjectPreview type={object.type} size={object} />}<span>{t(`types.${object.type}`)}</span></div>
           <div className="studio-selection-title"><h3>{object.name}</h3><p>{t(`types.${object.type}`)} · {formatArea(object.width * object.depth)} {layout.displayUnits}²</p></div>
           <div className="studio-inspector-tabs"><button aria-pressed={inspectorTab === 'properties'} onClick={() => setInspectorTab('properties')}>{t('studio.properties')}</button><button aria-pressed={inspectorTab === 'style'} onClick={() => setInspectorTab('style')}>{t('studio.style')}</button></div>
           <div hidden={inspectorTab !== 'properties'} className="studio-object-properties">
@@ -475,12 +508,12 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
             </div>
             <div className="studio-surface"><span>{t('studio.surface')}</span><output>{formatArea(object.width * object.depth)} {layout.displayUnits}²</output></div>
           {linkedSpace && <dl className="studio-linked-info"><div><dt>{t('studio.state')}</dt><dd><span className={linkedSpace.status === 'ACTIVE' ? 'text-success' : 'text-muted-foreground'}>●</span>{t(`studio.states.${linkedSpace.status === 'ACTIVE' ? 'active' : linkedSpace.status === 'MAINTENANCE' ? 'maintenance' : 'inactive'}`)}</dd></div>{linkedSpace.zoneId && <div><dt>{t('zone')}</dt><dd><FolderOpen />{zones.find(zone => zone.id === linkedSpace.zoneId)?.name ?? t('unlinked')}</dd></div>}</dl>}
-          {object.type === 'stand' && <details className="studio-disclosure studio-configure" open={!object.linkedSpaceId}><summary onClick={e => { if (window.matchMedia('(max-width: 1023px)').matches && !sheetExpanded) { e.preventDefault(); setSheetExpanded(true); e.currentTarget.parentElement?.setAttribute('open', ''); } }}><Settings2 />{t('studio.configure')}<ChevronDown /></summary><div><Label htmlFor="linked-space">{t('linkedSpace')}</Label><select id="linked-space" disabled={object.locked} className="min-h-11 w-full border border-input rounded-sm bg-card" value={object.linkedSpaceId ?? ''} onChange={e => { const space = spaces.find(s => s.id === e.target.value); patch({ linkedSpaceId: e.target.value || undefined, ...(space ? { width: Math.sqrt(space.surfaceArea), depth: Math.sqrt(space.surfaceArea), name: space.name } : {}) }); }}><option value="">{t('unlinked')}</option>{spaces.filter(s => !layout.objects.some(o => o.id !== object.id && o.linkedSpaceId === s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select><p className="text-xs text-muted-foreground">{t('linkHint')}</p>{!object.linkedSpaceId && <><Label htmlFor="new-space-zone">{t('zone')}</Label><select id="new-space-zone" className="min-h-11 w-full border border-input bg-card rounded-sm" value={newZone} onChange={e => setNewZone(e.target.value)}><option value="">{t('select')}</option>{zones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}</select><Button disabled={!online || busy || !newZone || object.locked || object.width * object.depth > 500 || object.width < 0.5 || object.depth < 0.5} onClick={() => void createCommercialSpace()}>{t('createSpace')}</Button><p className="text-xs text-muted-foreground">{t('createSpaceHint')}</p></>}</div></details>}
+          {object.type === 'stand' && <details className="studio-disclosure studio-configure" open={!object.linkedSpaceId}><summary onClick={e => { if (window.matchMedia('(max-width: 1023px)').matches && !sheetExpanded) { e.preventDefault(); setSheetExpanded(true); e.currentTarget.parentElement?.setAttribute('open', ''); } }}><Settings2 />{t('studio.configure')}{standState && <span className="studio-commercial-badge" data-stand-status={standState}><span aria-hidden="true" className={standState === 'published' ? 'text-success' : 'text-muted-foreground'}>●</span><span className="sr-only">{t('commercial.label')} : </span>{t(`commercial.${standState}`)}</span>}<ChevronDown /></summary><div>{standState && <div className="studio-commercial" data-stand-status={standState}><p className="text-xs text-muted-foreground">{t(`commercial.${standState}Hint`)}</p>{linkedSpace && <div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link href={`/app/espaces?view=inventory&space=${linkedSpace.id}`}>{t('commercial.viewSpace')}</Link></Button><Button asChild variant="outline"><Link href={`/app/espaces?view=inventory&offer=${linkedSpace.id}`}>{t(standState === 'noOffer' ? 'commercial.createOffer' : 'commercial.editOffer')}</Link></Button></div>}</div>}<Label htmlFor="linked-space">{t('linkedSpace')}</Label><select id="linked-space" disabled={object.locked} className="min-h-11 w-full border border-input rounded-sm bg-card" value={object.linkedSpaceId ?? ''} onChange={e => { const space = spaces.find(s => s.id === e.target.value); patch({ linkedSpaceId: e.target.value || undefined, ...(space ? { width: Math.sqrt(space.surfaceArea), depth: Math.sqrt(space.surfaceArea), name: space.name } : {}) }); }}><option value="">{t('unlinked')}</option>{spaces.filter(s => !layout.objects.some(o => o.id !== object.id && o.linkedSpaceId === s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select><p className="text-xs text-muted-foreground">{t('linkHint')}</p>{!object.linkedSpaceId && <><Label htmlFor="new-space-zone">{t('zone')}</Label><select id="new-space-zone" className="min-h-11 w-full border border-input bg-card rounded-sm" value={newZone} onChange={e => setNewZone(e.target.value)}><option value="">{t('select')}</option>{zones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}</select><Button disabled={!online || busy || !newZone || object.locked || object.width * object.depth > 500 || object.width < 0.5 || object.depth < 0.5} onClick={() => void createCommercialSpace()}>{t('createSpace')}</Button><p className="text-xs text-muted-foreground">{t('createSpaceHint')}</p></>}</div></details>}
           <details className="studio-disclosure studio-position"><summary>{t('studio.position')}<ChevronDown /></summary><div className="studio-object-fields">
           {(['x', 'z', 'height', 'rotation'] as const).map(field => <div key={field}><Label htmlFor={`object-${field}`}>{field === 'rotation' ? t(field) : t('metricLabel', { label: t(field), unit: layout.displayUnits })}</Label><DimensionInput id={`object-${field}`} step="0.25" min={field === 'rotation' ? -Math.PI * 2 : (field === 'height' ? 0.05 : -200) / unitFactor} max={field === 'rotation' ? Math.PI * 2 : (field === 'height' ? 30 : 200) / unitFactor} disabled={object.locked} value={field === 'rotation' ? object[field] : shown(object[field])} onValueChange={value => { const n = value * (field === 'rotation' ? 1 : unitFactor); if (Number.isFinite(n)) patch({ [field]: n }); }} /></div>)}</div></details>
           <label className="flex items-center gap-2 min-h-11"><input type="checkbox" checked={object.locked} onChange={e => edit({ ...layout, objects: layout.objects.map(o => o.id === object.id ? { ...o, locked: e.target.checked } : o) })} />{t('locked')}</label>
           <label className="flex items-center gap-2 min-h-11"><input type="checkbox" checked={object.visibility === 'company'} disabled={object.locked || object.type === 'restricted'} onChange={e => patch({ visibility: e.target.checked ? 'company' : 'owner' })} />{t('companyVisible')}</label>
-          {object.provenance === 'detected' && <Button onClick={() => patch({ provenance: 'confirmed' })}>{t('confirmDetection')}</Button>}
+          {object.provenance === 'detected' && <Button id="object-confirm" onClick={() => patch({ provenance: 'confirmed' })}>{t('confirmDetection')}</Button>}
           <Button variant="outline" disabled={object.locked || !layout.objects.some(o => o.type === 'wall' && o.id !== object.id)} onClick={() => {
             const walls = layout.objects.filter(o => o.type === 'wall' && o.id !== object.id);
             const candidates = walls.map(w => alignToWall(object, w)).sort((a, b) => Math.hypot(a.x - object.x, a.z - object.z) - Math.hypot(b.x - object.x, b.z - object.z));
@@ -497,17 +530,24 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
         <details className="studio-disclosure studio-plan-settings" open={!object}><summary><Ruler />{t('dimensions')}<ChevronDown /></summary><div className="space-y-3">
         <h3 className="font-semibold">{t('dimensions')}</h3><Label htmlFor="display-unit">{t('displayUnits')}</Label><select id="display-unit" className="min-h-11 w-full border border-input rounded-sm bg-card" value={layout.displayUnits} onChange={e => edit({ ...layout, displayUnits: e.target.value as StoreLayout['displayUnits'] })}>{(['m', 'cm', 'ft'] as const).map(u => <option key={u} value={u}>{t(`units.${u}`)}</option>)}</select>
         {(['width', 'depth', 'height', 'elevation'] as const).map(field => <div key={field}><Label htmlFor={`layout-${field}`}>{t('metricLabel', { label: t(field), unit: layout.displayUnits })}</Label><DimensionInput id={`layout-${field}`} min={(field === 'elevation' ? -100 : field === 'height' ? 3 : 10) / unitFactor} max={(field === 'height' ? 30 : field === 'elevation' ? 100 : 200) / unitFactor} value={shown(layout[field])} onValueChange={value => { const n = value * unitFactor; if (Number.isFinite(n)) edit({ ...layout, [field]: n, calibrated: false }); }} /></div>)}
-        <label className="min-h-11 flex gap-2 items-center"><input type="checkbox" checked={layout.calibrated} onChange={e => edit({ ...layout, calibrated: e.target.checked })} />{t('calibrated')}</label>
+        <label className="min-h-11 flex gap-2 items-center"><input id="layout-calibrated" type="checkbox" checked={layout.calibrated} onChange={e => edit({ ...layout, calibrated: e.target.checked })} />{t('calibrated')}</label>
         {points.length === 2 && tool === 'measure' && <div className="space-y-2"><p>{t('measured', { value: Math.hypot(points[1].x - points[0].x, points[1].z - points[0].z).toFixed(2) })}</p><Label htmlFor="real-distance">{t('metricLabel', { label: t('knownDistance'), unit: layout.displayUnits })}</Label><Input id="real-distance" type="number" min="0.01" value={distance} onChange={e => setDistance(e.target.value)} /><Button onClick={() => {
           try { const ratio = calibrateDistance(Math.hypot(points[1].x - points[0].x, points[1].z - points[0].z), Number(distance) * unitFactor); const next = { ...layout, width: layout.width * ratio, depth: layout.depth * ratio, calibrated: true, objects: layout.objects.map(o => ({ ...o, x: o.x * ratio, z: o.z * ratio, width: o.width * ratio, depth: o.depth * ratio })) }; const parsed = layoutSchema.safeParse(next); if (!parsed.success) throw new Error(); edit(parsed.data); setPoints([]); } catch { setMessage(t('scaleError')); }
         }}>{t('applyScale')}</Button></div>}
 
         </div></details>
-        {warnings.length > 0 && <div role="status" className="bg-warning-soft text-warning rounded-md p-3 text-sm"><p>{t('warnings', { count: warnings.length })}</p>{warnings.slice(0, 8).map(w => <p key={w}>{t(`warning.${w.split(':')[0]}`)}: {layout.objects.find(o => o.id === w.split(':')[1])?.name}</p>)}<p>{t('safetyHint')}</p></div>}
+        {issues.length > 0 && <PublishChecklist issues={issues} objects={layout.objects} onFocus={focusIssue} compact />}
 
       </Card>}
       {!preview && <Button variant="outline" className="studio-mobile-properties" onClick={() => { setPropertiesOpen(!propertiesOpen); setToolsOpen(false); }}><Settings2 />{t('studio.properties')}</Button>}
     </div>
+    {confirmDialog}
+    <dialog ref={checklistRef} onKeyDown={e => e.stopPropagation()} className="studio-checklist-dialog m-auto w-[min(95vw,560px)] max-h-[90dvh] overflow-y-auto rounded-lg border border-input bg-card p-5 text-foreground backdrop:bg-background/80" aria-labelledby="checklist-title">
+      <h2 id="checklist-title" className="text-lg font-semibold">{t('checklist.title')}</h2>
+      <p className="text-sm text-muted-foreground">{t(blocking ? 'checklist.blocked' : issues.length ? 'checklist.warningsOnly' : 'checklist.ready')}</p>
+      <PublishChecklist issues={issues} objects={layout.objects} onFocus={issue => { checklistRef.current?.close(); focusIssue(issue); }} />
+      <div className="mt-4 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => checklistRef.current?.close()}>{t('checklist.close')}</Button><Button disabled={blocking || busy || !online} onClick={() => { checklistRef.current?.close(); void save(true); }}><CloudUpload />{t('checklist.confirm')}</Button></div>
+    </dialog>
     <footer className="studio-footer" role="status"><CloudCheck /><span>{!online ? t('offline.banner') + ' ' : ''}{localSaved === localVersion ? t('offline.localSaved') : t('offline.localPending')}</span><span>{t('studio.revision', { revision })}</span></footer>
   </section>;
 }

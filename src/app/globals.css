@@ -105,3 +105,10 @@
 }
 .map-ring { transform-box: fill-box; transform-origin: center; animation: ring-open 700ms var(--ease-enter) 300ms both; }
 .settle { animation: card-settle var(--dur-slow) var(--ease-enter) 600ms both; }
+
+/* Confirmation dialogs settle in; opacity and transform only, disabled by the reduced-motion rule above. */
+@keyframes confirm-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.confirm-dialog[open] { animation: confirm-in 160ms ease-out; }
