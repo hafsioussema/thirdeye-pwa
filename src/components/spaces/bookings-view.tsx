@@ -365,7 +365,7 @@ export function BookingsView({ initialBookings, initialTotal, userRole }: Bookin
         </div>
       )}
 
-      <AvailabilityCalendar revision={calendarRevision} bookings={bookings} role={userRole} />
+      <AvailabilityCalendar revision={calendarRevision} bookings={bookings} role={userRole} preferredSpaceId={reference ? bookings.find(b => b.id === reference || b.id.endsWith(reference))?.spaceId : undefined} />
       <form className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" onSubmit={e=>{e.preventDefault();const data=new FormData(e.currentTarget);setFilters(Object.fromEntries(Array.from(data.entries()).map(([k,v])=>[k,String(v)])));setPage(1);}}>
       {(['search','company','space','from','to'] as const).map(key=><div key={key}><Label htmlFor={`filter-${key}`}>{p2(key)}</Label><Input id={`filter-${key}`} name={key} type={key==='from'||key==='to'?'date':'text'} defaultValue={filters[key]??''} maxLength={120}/></div>)}<Button type="submit" disabled={loading}>{p2('apply')}</Button><Button type="reset" variant="outline" onClick={e=>{e.preventDefault();e.currentTarget.form?.querySelectorAll('input').forEach(input=>{input.value='';});setFilters({});setActiveTab('ALL');setPage(1);}}>{p2('reset')}</Button></form>
       {loading&&<p role="status">{p2('loading')}</p>}{loadError&&<p role="alert">{loadError}<Button variant="outline" onClick={()=>setReload(n=>n+1)}>{p2('retry')}</Button></p>}

@@ -121,7 +121,7 @@ export async function getStoreFloorPlan(user: Principal): Promise<FloorPlan> {
 
 export async function updateStoreFloorPlan(user: Principal, plan: FloorPlan): Promise<FloorPlan> {
   const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
-  if (!store) throw new HttpError(404, 'Store profile not found');
+  if (!store) throw new HttpError(404, 'Profil du magasin introuvable');
   store.floorPlan = plan;
   await store.save();
   return store.floorPlan as unknown as FloorPlan;
@@ -139,7 +139,7 @@ export async function listZonesForStore(user: Principal) {
 
 export async function createZone(user: Principal, input: z.infer<typeof createZoneBody>) {
   const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
-  if (!store) throw new HttpError(404, 'Store profile not found. Please create your store profile first.');
+  if (!store) throw new HttpError(404, 'Profil du magasin introuvable. Créez d’abord le profil de votre magasin.');
   const zone = await SpaceZone.create({
     storeId: store._id,
     name: input.name,
@@ -162,13 +162,13 @@ export async function listSpacesForStore(user: Principal) {
 
 export async function createSpace(user: Principal, input: z.infer<typeof createSpaceBody>) {
   const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
-  if (!store) throw new HttpError(404, 'Store profile not found');
+  if (!store) throw new HttpError(404, 'Profil du magasin introuvable');
 
   const zone = await SpaceZone.findOne({
     _id: new Types.ObjectId(input.zoneId),
     storeId: store._id,
   });
-  if (!zone) throw new HttpError(404, 'Space zone not found in your store');
+  if (!zone) throw new HttpError(404, 'Zone introuvable dans votre magasin');
 
   const space = await PromotionSpace.create({
     storeId: store._id,
@@ -189,7 +189,7 @@ export async function createSpace(user: Principal, input: z.infer<typeof createS
 
 export async function updateSpace(user: Principal, id: string, input: z.infer<typeof updateSpaceBody>) {
   const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
-  if (!store) throw new HttpError(404, 'Store profile not found');
+  if (!store) throw new HttpError(404, 'Profil du magasin introuvable');
 
   const space = await PromotionSpace.findOne({
     _id: new Types.ObjectId(id),
@@ -229,7 +229,7 @@ export async function updateSpace(user: Principal, id: string, input: z.infer<ty
   if (input.status !== undefined) space.status = input.status;
   if (input.zoneId !== undefined) {
     const zone = await SpaceZone.findOne({ _id: new Types.ObjectId(input.zoneId), storeId: store._id });
-    if (!zone) throw new HttpError(404, 'Zone not found');
+    if (!zone) throw new HttpError(404, 'Zone introuvable');
     space.zoneId = zone._id;
   }
 
@@ -240,13 +240,13 @@ export async function updateSpace(user: Principal, id: string, input: z.infer<ty
 
 export async function deleteSpace(user: Principal, id: string) {
   const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
-  if (!store) throw new HttpError(404, 'Store not found');
+  if (!store) throw new HttpError(404, 'Magasin introuvable');
 
   const space = await PromotionSpace.findOne({
     _id: new Types.ObjectId(id),
     storeId: store._id,
   });
-  if (!space) throw new HttpError(404, 'Space not found');
+  if (!space) throw new HttpError(404, 'Espace introuvable');
 
   // Check active bookings
   const activeBookings = await Booking.countDocuments({
@@ -271,13 +271,13 @@ export async function deleteSpace(user: Principal, id: string) {
 // ==========================================
 export async function createOffer(user: Principal, input: z.infer<typeof createOfferBody>) {
   const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
-  if (!store) throw new HttpError(404, 'Store not found');
+  if (!store) throw new HttpError(404, 'Magasin introuvable');
 
   const space = await PromotionSpace.findOne({
     _id: new Types.ObjectId(input.spaceId),
     storeId: store._id,
   });
-  if (!space) throw new HttpError(404, 'Space not found in your store');
+  if (!space) throw new HttpError(404, 'Espace introuvable dans votre magasin');
 
   if (space.status !== 'ACTIVE' && input.isPublished) throw new HttpError(409, 'Activez l’espace avant de publier son offre.');
   const offer = await SpaceOffer.create({
@@ -530,7 +530,7 @@ export async function respondToBooking(
   input: z.infer<typeof respondBookingBody>,
 ) {
   const store = await Store.findOne({ ownerId: new Types.ObjectId(user.id) });
-  if (!store) throw new HttpError(404, 'Store not found');
+  if (!store) throw new HttpError(404, 'Magasin introuvable');
 
   const booking = await Booking.findOne({
     _id: new Types.ObjectId(bookingId),

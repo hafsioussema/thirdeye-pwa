@@ -593,7 +593,10 @@ test('Phase 4 counter-offers accept round prices and studio deletions use the th
   const bookingId = new Types.ObjectId();
   await db.collection('bookings').insertOne({ _id: bookingId, storeId: new Types.ObjectId(storeId), spaceId: space!._id, companyId: company!._id, startsAt: new Date('2031-09-10'), endsAt: new Date('2031-09-12'), proposedDailyRate: 120, totalPrice: 360, activityType: 'ANIMATION', status: 'PENDING', notifications: [{ eventId: `${bookingId}:1`, recipientId: owner!._id, kind: 'created', createdAt: new Date(), readAt: null }], negotiation: [{ senderId: company!._id, role: 'COMPANY', message: 'Demande', proposedDailyRate: 120, createdAt: new Date() }], createdAt: new Date(), updatedAt: new Date() });
   expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
+  // A newer space is listed first; the booking link must still open the booked space's calendar.
+  await db.collection('promotionspaces').insertOne({ storeId: new Types.ObjectId(storeId), zoneId: space!.zoneId, name: 'Espace plus récent', surfaceArea: 4, agentCapacity: 1, status: 'ACTIVE', allowedActivities: ['ANIMATION'], equipmentProvided: [], photos: [], createdAt: new Date(), updatedAt: new Date() });
   await page.goto(`/app/reservations?booking=${bookingId}`);
+  await expect(page.locator('#calendar-space')).toHaveValue(String(space!._id));
   await page.getByRole('button', { name: 'Contre-offre (0/6)' }).first().click();
   const rate = page.locator('#counter-rate');
   for (const value of ['120', '150', '137.5']) { await rate.fill(value); expect(await rate.evaluate(el => (el as HTMLInputElement).checkValidity()), value).toBe(true); }

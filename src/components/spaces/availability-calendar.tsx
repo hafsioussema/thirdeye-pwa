@@ -21,7 +21,7 @@ interface Context {
     endsAt: string | Date;
     status: string;
 }
-export function AvailabilityCalendar({ bookings = [], role = 'COMPANY', revision = 0, spaces: givenSpaces, fixedSpaceId, onRange }: {
+export function AvailabilityCalendar({ bookings = [], role = 'COMPANY', revision = 0, spaces: givenSpaces, fixedSpaceId, preferredSpaceId, onRange }: {
     bookings?: Context[];
     role?: string;
     revision?: number;
@@ -30,6 +30,8 @@ export function AvailabilityCalendar({ bookings = [], role = 'COMPANY', revision
         name: string;
     }[];
     fixedSpaceId?: string;
+    /** Opened from a booking link: show that booking's space until the user picks another. */
+    preferredSpaceId?: string;
     onRange?: (start: string, end: string) => void;
 }) {
     const t = useTranslations('Maintenance');
@@ -39,7 +41,8 @@ export function AvailabilityCalendar({ bookings = [], role = 'COMPANY', revision
         name: string;
     }[]>([]), [selected, setSelected] = useState(''), [slots, setSlots] = useState<Slot[]>([]), [loading, setLoading] = useState(false), [error, setError] = useState(''), [reload, setReload] = useState(0), [start, setStart] = useState(''), [end, setEnd] = useState(''), [day, setDay] = useState('');
     const choices = givenSpaces ?? (role === 'HYPERMARKET' ? spaces : Array.from(new Map(bookings.map(b => [b.spaceId, { id: b.spaceId, name: b.spaceName ?? t('missingSpace') }])).values()));
-    const spaceId = fixedSpaceId ?? (selected || choices[0]?.id || '');
+    const preferred = preferredSpaceId && choices.some(c => c.id === preferredSpaceId) ? preferredSpaceId : '';
+    const spaceId = fixedSpaceId ?? (selected || preferred || choices[0]?.id || '');
     useEffect(() => { if (givenSpaces || role !== 'HYPERMARKET')
         return; const abort = new AbortController(); void sessionFetch('/api/spaces', { signal: abort.signal }).then(async (r) => { if (!r.ok)
         throw Error(); const data = await r.json(); if (!abort.signal.aborted)
