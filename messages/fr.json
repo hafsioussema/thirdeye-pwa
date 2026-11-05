@@ -1099,6 +1099,32 @@
       "removeCopyTitle": "Supprimer la copie locale ?",
       "removeCopyBody": "Ce plan ne sera plus disponible hors ligne sur cet appareil. Les données du serveur ne changent pas.",
       "removeCopyAction": "Supprimer la copie"
+    },
+    "analysis": {
+      "title": "Analyse du plan",
+      "analyse": "Analyser le plan",
+      "running": "Analyse en cours…",
+      "help": "Fonctionne au mieux sur un plan imprimé net, vu de dessus. Les photos, croquis, murs en diagonale, textes et hachures demandent des corrections. Tout reste sur cet appareil.",
+      "noBlueprint": "Importez puis placez un plan sur le sol pour l’analyser.",
+      "decodeError": "Ce plan n’a pas pu être lu. Réessayez avec une image PNG, JPG ou WebP.",
+      "none": "Aucun élément reconnu. Ce plan est peut-être une photo ou un croquis ; dessinez les éléments à la main.",
+      "done": "{count, plural, one {# élément détecté} other {# éléments détectés}} ({details}). Vérifiez-les avant de publier.",
+      "unknown": "Élément à identifier",
+      "type": "Type d’élément",
+      "suggest": "Suggérer des emplacements",
+      "suggestions": "Emplacements suggérés",
+      "noSuggestion": "Aucun emplacement libre pour un stand de 3 × 2 m.",
+      "noEntrance": "Ajoutez une entrée sur le plan pour de meilleures suggestions.",
+      "suggestionTitle": "Suggestion {n}",
+      "place": "Placer",
+      "placeLabel": "Placer la suggestion {n}",
+      "reasons": {
+        "entrance": "Près d’une entrée",
+        "aisle": "Le long d’une allée",
+        "checkout": "Visible depuis les caisses",
+        "shelfEnd": "En bout de rayon",
+        "open": "Espace dégagé"
+      }
     }
   },
   "Maintenance": {

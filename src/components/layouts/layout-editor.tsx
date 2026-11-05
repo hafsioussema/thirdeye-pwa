@@ -10,6 +10,10 @@ import { ImportedPlans, PLAN_ASSET_DRAG_TYPE } from './imported-plans';
 import { DimensionInput } from './dimension-input';
 import { PublishChecklist } from './publish-checklist';
 import { useConfirm } from '@/components/ui/confirm-dialog';
+import { PlanAnalysisPanel } from './plan-analysis-panel';
+import { analysePlan } from '@/lib/layouts/plan-analysis';
+import { blueprintPixels } from '@/lib/layouts/plan-pixels';
+import { recommendStands, type StandSuggestion } from '@/lib/layouts/stand-recommendations';
 import { publishIssues, removeImport, renameImport, standStatus, type CommercialOffer, type PublishIssue } from '@/lib/layouts/checklist';
 import { StudioHeader, type StudioRoute } from '@/components/app/studio-header-slot';
 import { useRouter } from 'next/navigation';
@@ -80,6 +84,8 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
   const [protectedSpaceIds, setProtectedSpaceIds] = useState<string[] | undefined>(undefined);
   const checklistRef = useRef<HTMLDialogElement>(null);
   const [confirm, confirmDialog] = useConfirm();
+  const [suggestions, setSuggestions] = useState<{ for: StoreLayout; items: StandSuggestion[] } | null>(null);
+  const analysing = useRef(false);
   const svgRef = useRef<SVGSVGElement>(null);
   const drag = useRef<{ startX: number; startZ: number; original: StoreLayout; ids: string[] } | null>(null);
   const panning = useRef<{ clientX: number; clientY: number; x: number; z: number } | null>(null);
@@ -94,6 +100,35 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
   const edit = (next: StoreLayout) => { setLocalSaved(''); setHistory(h => editHistory(h, next)); setMessage(''); };
   const patch = (patches: Partial<LayoutObject>) => edit({ ...layout, objects: layout.objects.map(o => selection.includes(o.id) && !o.locked ? { ...o, ...patches } : o) });
   const select = (id: string, multiple = false) => { setSelection(ids => multiple ? ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id] : [id]); setPropertiesOpen(true); setToolsOpen(false); };
+  async function analyse() {
+    const current = liveLayout.current;
+    if (!current.blueprint || busy || preview || analysing.current) return;
+    analysing.current = true; setBusy(true); setMessage(t('analysis.running'));
+    try {
+      const pixels = await blueprintPixels(current.blueprint.data);
+      const result = analysePlan(pixels, { width: current.width, depth: current.depth }, (type, n, unknown) => unknown ? t('analysis.unknown') : `${t(`types.${type}`)} ${n}`);
+      if (!result.objects.length) { setMessage(t('analysis.none')); return; }
+      const kept = current.objects.filter(o => !o.id.startsWith('scan:'));
+      const added = result.objects.map(d => d.object).slice(0, Math.max(0, 1000 - kept.length));
+      edit({ ...current, objects: [...kept, ...added] });
+      setSelection([]); setSuggestions(null);
+      setMessage(t('analysis.done', { count: added.length, details: Object.entries(result.summary).map(([type, n]) => `${t(`types.${type}`)} : ${n}`).join(', ') }));
+    } catch { setMessage(t('analysis.decodeError')); }
+    finally { analysing.current = false; setBusy(false); }
+  }
+  function suggest() {
+    const items = recommendStands(layout);
+    setSuggestions({ for: layout, items });
+    setMessage(!items.length ? t('analysis.noSuggestion') : layout.objects.some(o => o.type === 'entrance') ? '' : t('analysis.noEntrance'));
+  }
+  function placeSuggestion(s: StandSuggestion) {
+    if (preview || layout.objects.length >= 1000) return;
+    const stand = { ...makeObject('stand', crypto.randomUUID(), t('types.stand'), s.x, s.z), width: s.width, depth: s.depth, rotation: s.rotation };
+    const next = { ...layout, objects: [...layout.objects, stand] };
+    edit(next); setSelection([stand.id]); setPropertiesOpen(true);
+    setSuggestions({ for: next, items: recommendStands(next) });
+  }
+  const visibleSuggestions = suggestions?.for === layout ? suggestions.items : [];
   function focusIssue(issue: PublishIssue) {
     const target = layout.objects.find(o => o.id === issue.objectId);
     setSelection(target ? [target.id] : []); setInspectorTab('properties'); setPropertiesOpen(true); setSheetExpanded(true); setToolsOpen(false);
@@ -391,6 +426,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
           <button className="studio-tool-card" aria-pressed={tool === 'stand'} onClick={() => activateTool('stand')}><span className="studio-tool-icon"><Store /></span><span><strong>{t('studio.addStand')}</strong><small>{t('studio.standHint')}</small></span></button>
         </div>
         <ImportedPlans plans={importedPlans} busy={busy} activeData={layout.blueprint?.data} onPlace={placeImported} onPdfPage={changePdfPage} onRename={(id, name) => { const next = renameImport(importedPlans, layout, id, name); setImportedPlans(next.plans); if (next.layout !== layout) edit(next.layout); }} onRemove={id => { const next = removeImport(importedPlans, layout, id); setImportedPlans(next.plans); if (next.layout !== layout) edit(next.layout); }} />
+        <PlanAnalysisPanel hasBlueprint={!!layout.blueprint} busy={busy || preview} suggestions={visibleSuggestions} onAnalyse={() => void analyse()} onSuggest={suggest} onPlace={placeSuggestion} />
         {uploadProgress > 0 && uploadProgress < 100 && <progress value={uploadProgress} max={100} aria-label={t('import')} className="w-full" />}
         <details className="studio-disclosure studio-display"><summary>{t('studio.display')}<ChevronDown /></summary><div>
           <StudioToggle icon={<Grid2X2 />} label={t('studio.grid')} checked={grid} onChange={setGrid} />
@@ -482,6 +518,10 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
               </g>)}
             {polygonMode && points.length > 1 && <polyline points={points.map(p => `${p.x},${p.z}`).join(' ')} className="fill-primary/20 stroke-primary" strokeWidth="0.1" />}
             {points.length === 2 && <line x1={points[0].x} y1={points[0].z} x2={points[1].x} y2={points[1].z} className="stroke-primary" strokeWidth="0.1" />}
+            {!preview && visibleSuggestions.map((s, i) => <g key={s.id} data-suggestion={i + 1} transform={`translate(${s.x} ${s.z}) rotate(${-s.rotation * 180 / Math.PI})`} pointerEvents="none">
+              <rect x={-s.width / 2} y={-s.depth / 2} width={s.width} height={s.depth} className="fill-primary/10 stroke-primary" strokeWidth={2 * canvasScale} strokeDasharray={`${8 * canvasScale} ${5 * canvasScale}`} />
+              <text fontSize={14 * canvasScale} textAnchor="middle" dominantBaseline="central" className="fill-primary">{i + 1}</text>
+            </g>)}
           </svg>}
           {mode !== '2d' && <div className="twin-scene relative h-full min-h-0 overflow-hidden rounded-md border border-input"><Canvas onDropObject={preview ? undefined : (type, x, z) => add(type, x, z)} key={preview ? 'preview' : 'editor'} plan={toFloorPlan(layout)} layout={preview ? { ...layout, objects: layout.objects.filter(o => o.visibility === 'company' && o.type !== 'restricted') } : layout} stands={[]} selectedStandId={selection[0] ?? null} onSelectStand={id => select(id)} drawMode={false} onPlaceStand={() => {}} cameraPreset={preset} cameraRequest={cameraRequest} /></div>}
         </div>
@@ -502,6 +542,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
           <div className="studio-inspector-tabs"><button aria-pressed={inspectorTab === 'properties'} onClick={() => setInspectorTab('properties')}>{t('studio.properties')}</button><button aria-pressed={inspectorTab === 'style'} onClick={() => setInspectorTab('style')}>{t('studio.style')}</button></div>
           <div hidden={inspectorTab !== 'properties'} className="studio-object-properties">
             <div><Label htmlFor="object-name">{t('name')}</Label><Input id="object-name" value={object.name} disabled={object.locked} onChange={e => patch({ name: e.target.value })} /></div>
+            <div><Label htmlFor="object-type">{t('analysis.type')}</Label><select id="object-type" className="min-h-11 w-full border border-input rounded-sm bg-card" value={object.type} disabled={object.locked || !!object.linkedSpaceId} onChange={e => { const type = e.target.value as LayoutObject['type']; patch({ type, ...(type === 'restricted' ? { visibility: 'owner' as const } : {}) }); }}>{(object.polygon ? (['zone', 'aisle', 'restricted'] as const) : objectTypes).map(type => <option key={type} value={type}>{t(`types.${type}`)}</option>)}</select></div>
             <div className="studio-object-fields">
           {(['width', 'depth'] as const).map(field => <div key={field}><Label htmlFor={`object-${field}`}><span className="studio-dimension-label-full">{t('metricLabel', { label: t(field), unit: layout.displayUnits })}</span><span className="studio-dimension-label-short" aria-hidden="true">{t(field)}</span></Label><DimensionInput id={`object-${field}`} step="0.25" min={0.1 / unitFactor} max={200 / unitFactor} disabled={object.locked} value={shown(object[field])} onValueChange={value => { const n = value * unitFactor; if (Number.isFinite(n)) patch({ [field]: n, ...(object.polygon && (field === 'width' || field === 'depth') && object[field] > 0 ? { polygon: object.polygon.map(p => ({ ...p, [field === 'width' ? 'x' : 'z']: p[field === 'width' ? 'x' : 'z'] * n / object[field] })) } : {}) }); }} /></div>)}
 
