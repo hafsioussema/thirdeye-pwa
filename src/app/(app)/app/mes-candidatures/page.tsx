@@ -1,3 +1,4 @@
+import { titleIn } from "@/i18n/title";
 import Link from "next/link";
 import { Briefcase } from "lucide-react";
 import { getTranslations } from "next-intl/server";
@@ -9,7 +10,7 @@ import { localeFor } from "@/i18n/locale";
 
 export const instant = false;
 
-export const metadata = { title: "Mes candidatures" };
+export const generateMetadata = titleIn("Mes candidatures", "My applications");
 
 export default async function Page() {
   const user = await requireRole([Role.SALES_PROMOTER, Role.PROJECT_MANAGER], { allowRestricted: true, next: "/app/mes-candidatures" });

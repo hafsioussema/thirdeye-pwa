@@ -949,7 +949,159 @@
       "report": "Écrire le rapport",
       "empty": "Aucune mission aujourd'hui. Profitez-en pour compléter votre profil.",
       "slot": "09:00-13:00",
-      "idle": "Appuyez sur le bouton une fois arrivé au rayon."
+      "idle": "Appuyez sur le bouton une fois arrivé au rayon.",
+      "checkedInLate": "Arrivée pointée à {time}, {minutes} min de retard",
+      "sending": "Envoi…",
+      "noLocation": "Position non partagée",
+      "withoutLocation": "Pointer sans ma position",
+      "offSite": "Vous semblez loin du stand. Votre chef de projet le verra.",
+      "already": "Arrivée déjà pointée aujourd'hui.",
+      "tooEarly": "Le pointage ouvre 2 h avant {from}.",
+      "shiftOver": "Le service s'est terminé à {to}.",
+      "notToday": "Cette mission n'est pas aujourd'hui.",
+      "failed": "Le pointage n'a pas abouti. Réessayez.",
+      "network": "Pas de connexion. Réessayez une fois en ligne.",
+      "noStore": "Lieu à préciser",
+      "shift": "{from} à {to}",
+      "manager": "Chef de projet : {name}",
+      "lead": "Vos missions d'équipe et votre suivi.",
+      "upcomingEmpty": "Aucune mission dans les 7 prochains jours.",
+      "period": "Du {from} au {to}",
+      "hello": "Bonjour {name}",
+      "leadToday": "{count, plural, one {# mission prévue aujourd'hui.} other {# missions prévues aujourd'hui.}}",
+      "noneToday": "Pas de mission aujourd'hui",
+      "nextOne": "Prochaine mission : {day}.",
+      "status": {
+        "ready": "Pointez votre arrivée une fois au stand",
+        "missing": "Votre service a commencé à {from} : pointez votre arrivée",
+        "early": "Le pointage ouvre 2 h avant {from}",
+        "closed": "Le service est terminé",
+        "late": "En poste, arrivée avec {minutes} min de retard",
+        "onDuty": "En poste",
+        "done": "Journée terminée : {worked} travaillées",
+        "absent": "Absence signalée"
+      },
+      "steps": {
+        "label": "Votre journée",
+        "in": "Arrivée",
+        "duty": "En poste",
+        "out": "Départ",
+        "now": "En cours",
+        "done": "fait",
+        "late": "+{minutes} min"
+      },
+      "absentNote": "Absence signalée ({reason}). {name} est prévenu et organise votre remplacement.",
+      "yourPm": "Votre chef de projet",
+      "callPm": "Appeler",
+      "directions": "Itinéraire",
+      "cantCome": "Je ne peux pas venir",
+      "checkout": "Pointer mon départ",
+      "alreadyOut": "Départ déjà pointé aujourd'hui.",
+      "days": "Jours de la mission",
+      "reported": "absence signalée",
+      "until": "jusqu'au {day}",
+      "presence": {
+        "present": "À l'heure, {time}",
+        "late": "Retard de {minutes} min",
+        "missing": "Pas encore pointé",
+        "reported": "Absence signalée",
+        "absent": "Absent",
+        "due": "À venir",
+        "upcoming": "À venir"
+      },
+      "record": {
+        "title": "Mon suivi",
+        "lead": "Vos 30 derniers jours, tels que votre chef de projet les voit. Les 7 derniers jours ci-dessous.",
+        "level": "Niveau {level}",
+        "tiles": {
+          "punctuality": "Ponctualité",
+          "attendance": "Présence",
+          "hours": "Heures travaillées",
+          "rating": "Note moyenne"
+        },
+        "counts": "{present} jours à l'heure, {late} en retard, {absent} absences.",
+        "evaluations": "Dernières évaluations",
+        "stars": "{rating} sur 5",
+        "lateWord": "En retard",
+        "ringDetail": "{count} jours sur {total}",
+        "calendar": "Mes 14 derniers jours",
+        "last14": "14 derniers jours",
+        "onTimeWord": "À l'heure"
+      },
+      "absence": {
+        "title": "Je ne peux pas venir",
+        "lead": "Votre chef de projet est prévenu tout de suite et organise votre remplacement.",
+        "day": "Jour",
+        "reason": "Motif",
+        "reasons": {
+          "sick": "Malade",
+          "transport": "Transport",
+          "family": "Raison familiale",
+          "other": "Autre"
+        },
+        "note": "Un mot pour votre chef de projet (facultatif)",
+        "send": "Prévenir mon chef de projet",
+        "sending": "Envoi…",
+        "cancel": "Annuler",
+        "pickReason": "Choisissez un motif.",
+        "already": "Absence déjà signalée pour ce jour.",
+        "checkedIn": "Vous avez déjà pointé ce jour-là.",
+        "failed": "L'envoi n'a pas abouti. Réessayez.",
+        "network": "Pas de connexion. Réessayez une fois en ligne.",
+        "storageFull": "Le téléphone est plein : l'absence n'a pas pu être gardée. Réessayez avec du réseau."
+      },
+      "offline": {
+        "title": "Hors ligne",
+        "lead": "Pas de réseau : vous pouvez quand même pointer ou signaler une absence. C'est gardé sur le téléphone et envoyé dès le retour du réseau.",
+        "waiting": "{count, plural, one {# action en attente d'envoi, gardée sur le téléphone.} other {# actions en attente d'envoi, gardées sur le téléphone.}}",
+        "sending": "Envoi…",
+        "sendNow": "Envoyer maintenant",
+        "sent": "{count, plural, one {# action envoyée à votre chef de projet.} other {# actions envoyées à votre chef de projet.}}",
+        "refused": "{count, plural, one {# action n'a pas pu être enregistrée (trop ancienne ou mission changée).} other {# actions n'ont pas pu être enregistrées (trop anciennes ou mission changée).}}",
+        "pending": "Gardé sur le téléphone, envoi au retour du réseau",
+        "storageFull": "Le téléphone est plein : le pointage n'a pas pu être gardé. Réessayez avec du réseau."
+      },
+      "plan": {
+        "title": "Votre stand dans le magasin",
+        "stands": "{count, plural, one {# stand} other {# stands}}",
+        "yourStand": "Votre stand",
+        "label": "{stand} : {where}, en entrant par l'entrée principale.",
+        "noStand": "Votre chef de projet n'a pas encore placé de stand.",
+        "legendMine": "Votre stand",
+        "legendOther": "Autres stands",
+        "legendDoor": "Entrée",
+        "where": {
+          "front": {
+            "left": "près de l'entrée, à gauche",
+            "centre": "juste après l'entrée",
+            "right": "près de l'entrée, à droite"
+          },
+          "middle": {
+            "left": "au milieu, à gauche",
+            "centre": "au milieu du magasin",
+            "right": "au milieu, à droite"
+          },
+          "back": {
+            "left": "au fond à gauche",
+            "centre": "au fond du magasin",
+            "right": "au fond à droite"
+          }
+        }
+      },
+      "goal": "Objectif du jour : {sales} ventes, {contacts} personnes",
+      "photos": {
+        "title": "Photos de mon stand",
+        "add": "Prendre une photo",
+        "sending": "Envoi…",
+        "thumb": "Photo de votre stand",
+        "remove": "Retirer cette photo",
+        "hint": "Montrez à votre chef de projet que le stand est bien installé (3 photos par jour).",
+        "full": "3 photos envoyées aujourd'hui, c'est le maximum.",
+        "failed": "La photo n'a pas pu être envoyée. Réessayez.",
+        "waiting": "Photo gardée sur le téléphone, en attente d'envoi",
+        "waitingShort": "En attente",
+        "storageFull": "Le téléphone est plein : la photo n'a pas pu être gardée. Libérez de la place ou réessayez avec du réseau."
+      }
     },
     "pendingRoute": "Accès bloqué : votre profil est en cours de validation.",
     "comingSoon": {
@@ -1005,8 +1157,9 @@
       "bookings": "Réserv.",
       "payments": "Paiements",
       "applicants": "Candidats",
-      "myApplications": "Mes candidatures",
-      "profile": "Profil"
+      "myApplications": "Candidatures",
+      "profile": "Profil",
+      "available": "Offres"
     },
     "spaces": {
       "title": "Gestion des espaces",
@@ -1745,6 +1898,67 @@
         "reliability": "Fiabilité",
         "ratingCount": "Évaluations reçues"
       }
+    },
+    "dayReport": {
+      "title": "Mes rapports",
+      "lead": "Le bilan de chaque journée sur votre stand, lu par votre chef de projet.",
+      "contacts": "Personnes abordées",
+      "contactsHint": "Clients à qui vous avez parlé",
+      "samples": "Échantillons",
+      "samplesHint": "Dégustations ou échantillons donnés",
+      "sales": "Ventes",
+      "salesHint": "Unités vendues",
+      "stock": "Stock en fin de journée",
+      "stockLevels": {
+        "ok": "Suffisant",
+        "low": "Bas",
+        "out": "Épuisé"
+      },
+      "note": "Un mot pour votre chef de projet (facultatif)",
+      "notePlaceholder": "Ce qui a bien marché, ce qui manque…",
+      "send": "Envoyer le rapport",
+      "update": "Mettre à jour le rapport",
+      "sending": "Envoi…",
+      "edit": "Modifier",
+      "pickStock": "Indiquez l'état du stock.",
+      "notCheckedIn": "Pointez d'abord votre arrivée ce jour-là.",
+      "failed": "L'envoi n'a pas abouti. Réessayez.",
+      "network": "Pas de connexion. Réessayez une fois en ligne.",
+      "noStore": "Lieu à préciser",
+      "toWrite": "À rédiger",
+      "toWriteTitle": "{count, plural, one {# journée à rédiger} other {# journées à rédiger}}",
+      "allWritten": "Tous vos rapports sont envoyés.",
+      "sentTitle": "Rapports envoyés",
+      "noneSent": "Aucun rapport sur les 30 derniers jours.",
+      "tooLate": "Ce jour ne peut plus être rédigé (plus de 3 jours).",
+      "write": "Écrire mon rapport de la journée",
+      "totals": {
+        "reports": "Rapports, 30 j",
+        "contacts": "Personnes abordées",
+        "samples": "Échantillons",
+        "sales": "Ventes"
+      },
+      "waiting": "En attente d'envoi",
+      "goal": {
+        "sales": "Objectif ventes : {goal}",
+        "contacts": "Objectif personnes abordées : {goal}",
+        "reached": "Atteint"
+      },
+      "storageFull": "Le téléphone est plein : le rapport n'a pas pu être gardé. Réessayez avec du réseau."
+    },
+    "briefs": {
+      "title": "Consignes",
+      "new": "Nouveau",
+      "unread": "{count, plural, one {# non lue} other {# non lues}}",
+      "readAt": "Lu à {time}",
+      "gotIt": "Bien reçu",
+      "yourAnswer": "Votre réponse",
+      "answer": "Répondre à votre chef de projet",
+      "answerAgain": "Modifier votre réponse",
+      "send": "Envoyer la réponse",
+      "failed": "L'envoi n'a pas abouti. Réessayez.",
+      "showAll": "Voir les {count} consignes",
+      "waiting": "en attente d'envoi"
     }
   },
   "recruitment": {

@@ -28,8 +28,8 @@
 |---|---|---|---|---|
 | 1 | Discovery and validation | README, this plan, approved decisions | 3 d | Docs done; decisions waiting for the professor |
 | 2 | Overview and assignments | `TeamAssignment` model, team API, real `/app/teams` on phone and desktop, demo data | 6 d | Done (axe scan and installed-PWA check left) |
-| 3 | Team coordination and Team map | Week planner, **real 3D Team map (city view)**, conflicts, member page, replacement | 8.5 d | In progress: Team map done (S3-7, S3-8, S3-9), replacement and inactive flag done on the map (S3-3, S3-5), gaps shown on the map (part of S3-1), visit plan added |
-| 4 | Monitoring, 3D store plan and quality | PM dashboard, PM reports, **3D store plan with stands and promoters**, attendance (if available), quality pass | 7 d | In progress: 3D store plan done, stands placed by the PM (S4-6, S4-7), walk in the store with the guided round and animated promoters (S4-8) |
+| 3 | Team coordination and Team map | Week planner, **real 3D Team map (city view)**, conflicts, member page, replacement | 8.5 d | Done: Team map, replacement, inactive flag, visit plan, week planner (S3-1), conflicts before submit (S3-2), member page (S3-4), campaign plannings through job offers (S3-6) |
+| 4 | Monitoring, 3D store plan and quality | PM dashboard, PM reports, **3D store plan with stands and promoters**, attendance (if available), quality pass | 7 d | Done except the quality pass: 3D store and walk (S4-6 to S4-8), attendance with stored check-ins and alerts (S4-3), PM dashboard (S4-1), attendance and coverage report (S4-4), today's missions (S4-5), permission matrix e2e (S4-2). Left: axe-core, installed PWA |
 
 ```mermaid
 gantt

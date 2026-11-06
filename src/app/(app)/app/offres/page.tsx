@@ -1,3 +1,4 @@
+import { titleIn } from "@/i18n/title";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { OfferList } from "@/components/recruitment/offer-list";
@@ -7,7 +8,7 @@ import { localeFor } from "@/i18n/locale";
 
 export const instant = false;
 
-export const metadata = { title: "Mes offres" };
+export const generateMetadata = titleIn("Mes offres", "My offers");
 
 export default async function Page() {
   const user = await requireRole([Role.PROJECT_MANAGER], { next: "/app/offres" }); // HR managers have no offers section
