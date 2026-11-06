@@ -6,12 +6,13 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { PLACE_FOR_STATUS, type Asset, type AssetStatus } from "@/lib/logistics/schemas";
+import { moveAssetsBody, type Asset, type AssetStatus } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { ConditionBadge, StatusBadge } from "./badges";
 import { LLink } from "./nav";
 import { currentGps, DestinationFields, placesFor, useDestinationLabel, type PlaceOption } from "./passport-actions";
 import { useMove } from "./use-move";
+import { FieldError, useChecks } from "./validation";
 import { useGpsPreference } from "./use-stored";
 
 /**
@@ -100,14 +101,16 @@ function MoveDialog({ dialog, codes, places, onDone }: { dialog: React.RefObject
   const [note, setNote] = React.useState("");
   const [withGps, setWithGps] = useGpsPreference();
   const [pending, setPending] = React.useState(false);
-  const can = codes.length > 0 && (PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId)) && !pending;
+  const v = useChecks();
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
+    const body = v.check(moveAssetsBody, { codes, to: dest, ...(note.trim() && { note }) }, e.currentTarget);
+    if (!body) return;
     setPending(true);
     const gps = withGps ? await currentGps() : undefined;
-    const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
-    const r = await doMove({ codes, to: dest, ...(note.trim() && { note }), ...(gps && { gps }) }, label(dest));
+    const r = await doMove({ ...body, to: dest, ...(gps && { gps }) }, label(dest));
     setPending(false);
     if (r) { // moved, or kept on the phone until the network is back
       setNote("");
@@ -118,19 +121,20 @@ function MoveDialog({ dialog, codes, places, onDone }: { dialog: React.RefObject
 
   return (
     <dialog ref={dialog} aria-labelledby="bulk-move-title" className="m-0 h-dvh max-h-none w-full max-w-none bg-background p-0 text-foreground backdrop:bg-foreground/40 sm:m-auto sm:h-auto sm:max-w-md sm:rounded-lg sm:border sm:border-border">
-      <form onSubmit={submit} className="grid gap-4 p-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
+      <form onSubmit={submit} noValidate className="grid gap-4 p-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
         <div className="flex items-center justify-between gap-3">
           <h2 id="bulk-move-title" className="text-xl font-semibold">{t("select.moveTitle", { count: codes.length })}</h2>
           <Button type="button" variant="ghost" size="icon" aria-label={t("add.cancel")} onClick={() => dialog.current?.close()}><X /></Button>
         </div>
         <DestinationFields idPrefix="bulk" status={to.status} placeId={to.placeId} places={places} onChange={(s, p) => setTo({ status: s, placeId: p })} />
-        <label className="grid gap-1.5 text-sm font-medium">{t("passport.note")}<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={280} className="h-11 rounded-md border border-input bg-card px-3 text-base" /></label>
+        <FieldError id="bulk-to-error" message={v.error("to", t("passport.needPlace"))} />
+        <label className="grid gap-1.5 text-sm font-medium">{t("passport.note")}<input value={note} onChange={(e) => setNote(e.target.value)} maxLength={280} aria-invalid={v.has("note") || undefined} aria-describedby="bulk-note-error" className="h-11 rounded-md border border-input bg-card px-3 text-base" /><FieldError id="bulk-note-error" message={v.error("note")} /></label>
         <label className="flex min-h-11 items-center gap-3 text-sm">
           <input type="checkbox" checked={withGps} onChange={(e) => setWithGps(e.target.checked)} className="size-5 accent-[var(--color-primary)]" />{t("passport.gps")}
         </label>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={() => dialog.current?.close()}>{t("add.cancel")}</Button>
-          <Button type="submit" disabled={!can}><ArrowRightLeft aria-hidden="true" />{t("scan.validate", { count: codes.length })}</Button>
+          <Button type="submit" disabled={pending || !codes.length}><ArrowRightLeft aria-hidden="true" />{t("scan.validate", { count: codes.length })}</Button>
         </div>
       </form>
     </dialog>

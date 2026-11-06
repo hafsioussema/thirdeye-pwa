@@ -1,8 +1,13 @@
 import { z } from 'zod';
-import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, objectId, snapshotResponse, text } from './schemas';
+import { SUPPLY_KINDS, supplyMoveResponse, supplyResponse } from './supply-schemas';
+import { ASSET_CATEGORIES, ASSET_CONDITIONS, ASSET_STATUSES, PLACE_KINDS, assetResponse, batchId, code, gps, loadSpec, objectId, repairResponse, snapshotResponse, text } from './schemas';
 
-// Lot 2 (orders and delivery runs) and lot 4 (reception on site). No server-only imports: client components read these.
+// Lot 2 (orders and delivery runs), lot 4 (reception on site) and lot 6 (returns). No server-only imports: client
+// components read these.
 
+/** A return (lot 6) is an order going back: from its site to the depot, on a run of its own, checked at the depot. */
+export const ORDER_KINDS = ['delivery', 'return'] as const;
+export type OrderKind = (typeof ORDER_KINDS)[number];
 export const ORDER_STATUSES = ['draft', 'confirmed', 'preparing', 'ready', 'in_transit', 'delivered', 'delivered_issues', 'cancelled'] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 /** An order in one of these holds its picked pieces: no other order can take them. */
@@ -13,16 +18,21 @@ export const PHOTO_KINDS = ['stand', 'delivery_note', 'damage'] as const;
 export type PhotoKind = (typeof PHOTO_KINDS)[number];
 export const INCIDENT_TYPES = ['missing', 'extra', 'damaged'] as const;
 export type IncidentType = (typeof INCIDENT_TYPES)[number];
-export const PICK_REFUSALS = ['not_found', 'retired', 'wrong_place', 'taken', 'not_needed'] as const;
+export const PICK_REFUSALS = ['not_found', 'retired', 'in_repair', 'wrong_place', 'taken', 'not_needed'] as const;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be a date (YYYY-MM-DD)');
 /** A Tunisian phone number: 8 digits (spaces allowed), or empty to clear it. */
 const phone = z.string().transform((s) => s.replace(/\s/g, '')).pipe(z.string().regex(/^(\d{8})?$/, 'must be 8 digits'));
 const lines = z
   .array(z.strictObject({ category: z.enum(ASSET_CATEGORIES), quantity: z.number().int().min(1).max(200) }))
-  .min(1)
   .max(ASSET_CATEGORIES.length)
   .refine((l) => new Set(l.map((x) => x.category)).size === l.length, { message: 'one line per category' });
+/** Consumables (lot 5): a quantity per product. */
+const supplyLines = z
+  .array(z.strictObject({ supplyId: objectId, quantity: z.number().int().min(1).max(100_000) }))
+  .max(50)
+  .refine((l) => new Set(l.map((x) => x.supplyId)).size === l.length, { message: 'one line per product' });
+const somethingAsked = (b: { lines?: unknown[]; supplies?: unknown[] }) => (b.lines?.length ?? 0) + (b.supplies?.length ?? 0) > 0;
 
 // ---- Orders ----
 
@@ -33,9 +43,11 @@ export const createOrderBody = z
     from: day.describe('First day on site'),
     to: day.describe('Last day on site'),
     lines: lines.describe('What is needed: a quantity per category, the pieces are chosen by scanning them'),
+    supplies: supplyLines.optional().describe('Consumables (lot 5): a quantity per product'),
     note: text(280).optional(),
   })
-  .refine((b) => b.from <= b.to, { message: 'to: must not be before from', path: ['to'] });
+  .refine((b) => b.from <= b.to, { message: 'to: must not be before from', path: ['to'] })
+  .refine(somethingAsked, { message: 'lines: ask for at least one piece or one consumable', path: ['lines'] });
 
 export const updateOrderBody = z
   .strictObject({
@@ -44,10 +56,22 @@ export const updateOrderBody = z
     from: day.optional(),
     to: day.optional(),
     lines: lines.optional(),
+    supplies: supplyLines.optional(),
     note: text(280).optional(),
     status: z.enum(['confirmed', 'cancelled']).optional().describe('confirmed: a draft goes to preparation; cancelled: releases the picked pieces'),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' });
+
+export const createReturnBody = z.strictObject({
+  date: day.describe('The day it should be picked up'),
+  depotId: objectId.optional().describe('Where it comes back to; default: the depot it left from'),
+  codes: z.array(code).min(1).max(200).optional().describe('Only these pieces; default: every piece still on site'),
+});
+
+export const prepareSuppliesBody = z.strictObject({
+  prepared: z.array(z.strictObject({ supplyId: objectId, quantity: z.number().int().min(0).max(100_000) })).min(1).max(50)
+    .describe('How many of each product are set aside now (not added: the same call twice changes nothing)'),
+});
 
 export const listOrdersQuery = z.strictObject({ status: z.enum(ORDER_STATUSES).optional() });
 
@@ -60,12 +84,21 @@ export const pickBody = z.strictObject({
 
 // ---- Tours ----
 
+/** The van's load space in cm (lot 3): a model of the catalogue (vehicles.ts), or one typed in with its size. */
+export const cargoBody = z.strictObject({
+  model: text(80).nullable().describe('A catalogue id (vehicles.ts) or the model as typed; null: size only'),
+  l: z.number().int().min(50).max(1400),
+  w: z.number().int().min(50).max(300),
+  h: z.number().int().min(50).max(400),
+});
+
 export const createTourBody = z.strictObject({
   date: day,
   depotId: objectId,
   vehicle: text(60).min(1),
   driverName: text(80).min(1),
   driverPhone: phone.optional(),
+  cargo: cargoBody.optional().describe('The van, for the load plan'),
   orderIds: z.array(objectId).min(1).max(30).describe('Ready orders prepared in this depot; their stops are ordered to drive the least'),
 });
 
@@ -74,6 +107,7 @@ export const updateTourBody = z
     vehicle: text(60).min(1).optional(),
     driverName: text(80).min(1).optional(),
     driverPhone: phone.optional(),
+    cargo: cargoBody.nullable().optional().describe('The van, for the load plan; null: none chosen'),
     costCents: z.number().int().min(0).max(100_000_000).nullable().optional().describe('Transport cost in TND cents, shared between its orders'),
     orderIds: z.array(objectId).min(1).max(30).optional().describe('The stops in a new order (the same orders)'),
     action: z.enum(['optimize', 'start', 'finish']).optional(),
@@ -107,6 +141,8 @@ export const confirmReceptionBody = z.strictObject({
   extra: z.array(code).max(50).default([]).describe('Codes scanned that were not expected'),
   damaged: z.array(z.strictObject({ code, note: text(280).optional(), photoId: objectId.optional() })).max(200).default([]),
   photoIds: z.array(objectId).max(20).default([]),
+  supplies: z.array(z.strictObject({ supplyId: objectId, counted: z.number().int().min(0).max(100_000) })).max(50).default([])
+    .describe('Consumables counted on arrival; one not listed counts as none arrived'),
   gps: gps.optional(),
   by: text(80).optional().describe('Who received it (name)'),
   note: text(280).optional(),
@@ -116,7 +152,14 @@ export const confirmReceptionBody = z.strictObject({
 
 const placeBrief = z.object({ id: z.string(), name: z.string(), kind: z.enum(PLACE_KINDS), address: z.string(), city: z.string(), location: z.object({ lat: z.number(), lng: z.number() }).nullable() });
 
-export const incidentResponse = z.object({ type: z.enum(INCIDENT_TYPES), code: z.string(), name: z.string(), note: z.string(), photoId: z.string().nullable(), at: z.string() });
+export const incidentResponse = z.object({
+  type: z.enum(INCIDENT_TYPES), code: z.string(), name: z.string(), note: z.string(), photoId: z.string().nullable(), at: z.string(),
+  supplyId: z.string().nullable().describe('A consumable: its product (no code)'), quantity: z.number().nullable().describe('A consumable: how many are missing or extra'),
+});
+const orderSupply = z.object({
+  id: z.string(), name: z.string(), kind: z.enum(SUPPLY_KINDS), ean: z.string().nullable(),
+  quantity: z.number(), prepared: z.number().describe('Set aside in the depot'), received: z.number().nullable().describe('Counted on arrival'),
+});
 
 export const receptionResponse = z.object({
   at: z.string(),
@@ -132,6 +175,8 @@ export const receptionResponse = z.object({
 
 export const orderResponse = z.object({
   id: z.string(),
+  kind: z.enum(ORDER_KINDS),
+  returnOf: z.string().nullable().describe('A return: the delivery it brings back'),
   number: z.string().describe('Printed on the delivery note'),
   status: z.enum(ORDER_STATUSES),
   site: placeBrief,
@@ -140,6 +185,7 @@ export const orderResponse = z.object({
   to: z.string(),
   note: z.string(),
   lines: z.array(z.object({ category: z.enum(ASSET_CATEGORIES), quantity: z.number(), picked: z.number() })),
+  supplies: z.array(orderSupply).describe('Consumables (lot 5)'),
   picked: z.array(assetResponse),
   tour: z.object({ id: z.string(), date: z.string(), status: z.enum(TOUR_STATUSES) }).nullable(),
   receptionPath: z.string().nullable().describe('The link of the QR on the delivery note (once the order is ready)'),
@@ -175,10 +221,12 @@ const stopResponse = z.object({
 
 export const tourResponse = z.object({
   id: z.string(),
+  kind: z.enum(ORDER_KINDS),
   date: z.string(),
   status: z.enum(TOUR_STATUSES),
   depot: placeBrief,
   vehicle: z.string(),
+  cargo: z.object({ model: z.string().nullable(), l: z.number(), w: z.number(), h: z.number() }).nullable(),
   driverName: z.string(),
   driverPhone: z.string(),
   stops: z.array(stopResponse),
@@ -195,17 +243,26 @@ export const driverTourResponse = tourResponse.omit({ costCents: true, driverPho
 });
 
 export const receptionViewResponse = z.object({
+  kind: z.enum(ORDER_KINDS),
   number: z.string(),
   status: z.enum(ORDER_STATUSES),
   site: placeBrief,
   from: z.string(),
   to: z.string(),
   expected: z.array(z.object({ code: z.string(), name: z.string(), category: z.enum(ASSET_CATEGORIES), condition: z.enum(ASSET_CONDITIONS), status: z.enum(ASSET_STATUSES) })),
+  supplies: z.array(orderSupply).describe('Consumables to count; `prepared` is what left'),
   reception: receptionResponse.nullable(),
   ai: z.boolean().describe('Whether "read the delivery note" is available'),
 });
 
 export const photoResponse = z.object({ id: z.string() });
+
+export const damageBody = z.strictObject({ photoId: objectId });
+export const damageResponse = z.object({
+  condition: z.enum(ASSET_CONDITIONS).describe('What the AI proposes; the person decides'),
+  summary: z.string(),
+  model: z.string().describe('The model that looked at it'),
+});
 
 export const deliveryNoteResponse = z.object({
   number: z.string(),
@@ -228,9 +285,27 @@ export const driverPathResponse = z.object({
 });
 export const tourPathResponse = z.object({ full: roadResponse.nullable().describe('Depot then every stop'), remaining: roadResponse.nullable().describe('From the last position to the next stop, while on the road') });
 
-/** The copy kept on the phone for offline use: the pieces, places and histories, plus the orders and runs. */
-export const fullSnapshotResponse = snapshotResponse.extend({ orders: z.array(orderResponse), tours: z.array(tourResponse) });
+/** The copy kept on the phone for offline use: the pieces, places and histories, plus the orders, runs, repairs and consumables. */
+export const fullSnapshotResponse = snapshotResponse.extend({
+  orders: z.array(orderResponse), tours: z.array(tourResponse), repairs: z.array(repairResponse),
+  supplies: z.array(supplyResponse), supplyMoves: z.array(supplyMoveResponse).describe('The last 90 days, oldest first'),
+});
 export type FullSnapshot = z.infer<typeof fullSnapshotResponse>;
+
+/** What the load plan needs (lot 3): the van and each piece with its stop and size; the plan itself is made on the phone. */
+export const loadResponse = z.object({
+  kind: z.enum(ORDER_KINDS).describe('A return is loaded the other way round: the first pick-up at the back'),
+  cargo: tourResponse.shape.cargo,
+  items: z.array(z.object({ code: z.string(), name: z.string(), category: z.enum(ASSET_CATEGORIES), stop: z.number().describe('Its stop\'s seq'), load: loadSpec })),
+});
+export type LoadInput = z.infer<typeof loadResponse>;
+
+export const vehicleLookupBody = z.strictObject({ model: text(80).min(2).describe('Make and model as typed, e.g. "Peugeot Boxer L3H2"') });
+export const vehicleLookupResponse = z.object({
+  l: z.number(), w: z.number(), h: z.number(),
+  note: z.string().describe('What the size stands for, as the model said it'),
+  model: z.string().describe('The AI model that proposed it'),
+});
 
 export type Road = z.infer<typeof roadResponse>;
 export type DriverPath = z.infer<typeof driverPathResponse>;

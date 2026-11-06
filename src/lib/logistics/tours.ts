@@ -8,9 +8,12 @@ import { LogisticsOrder } from '@/models/LogisticsOrder';
 import { LogisticsPlace } from '@/models/LogisticsPlace';
 import { LogisticsTour, type LogisticsTourDoc } from '@/models/LogisticsTour';
 import { moveAssets, NOT_FOUND, scopeFor } from './assets';
-import type { DriverPath, DriverTour, Tour, TourPath } from './delivery-schemas';
+import type { DriverPath, DriverTour, LoadInput, Tour, TourPath } from './delivery-schemas';
 import { placeBrief, type PlaceBrief } from './orders';
 import { roadRoute } from './road';
+import { outBatch, saveMoves } from './supplies';
+import { loadOf } from './sizes';
+import type { Cargo } from './vehicles';
 import { etas, planRoute, routeKm, type LatLng } from './route-plan';
 import { linkId, linkToken, verifyLink } from './tokens';
 
@@ -47,10 +50,12 @@ async function toTours(rows: LogisticsTourDoc[]): Promise<Tour[]> {
     const eta = t.status === 'started' && from ? etas(from, t.position?.at ?? new Date(), stops.map((x) => ({ id: String(x.o._id), location: x.site.location, done: done(x) }))) : new Map();
     return {
       id: String(t._id),
+      kind: t.kind ?? 'delivery',
       date: day(t.date),
       status: t.status,
       depot,
       vehicle: t.vehicle,
+      cargo: t.cargo ? { model: t.cargo.model ?? null, l: t.cargo.l, w: t.cargo.w, h: t.cargo.h } : null,
       driverName: t.driverName,
       driverPhone: t.driverPhone ?? '',
       stops: stops.map(({ s, o, site }) => ({
@@ -87,7 +92,7 @@ async function plan(depotId: Types.ObjectId | string, orderIds: (Types.ObjectId 
   return { stops: route.order.map((orderId, i) => ({ orderId: new Types.ObjectId(orderId), seq: i + 1, arrivedAt: null })), distanceKm: route.distanceKm };
 }
 
-export async function createTour(company: Principal, b: { date: string; depotId: string; vehicle: string; driverName: string; driverPhone?: string; orderIds: string[] }) {
+export async function createTour(company: Principal, b: { date: string; depotId: string; vehicle: string; cargo?: Cargo; driverName: string; driverPhone?: string; orderIds: string[] }) {
   const depot = await LogisticsPlace.findOne({ $and: [scopeFor(company), { _id: b.depotId, kind: 'depot', archivedAt: null }] }).lean();
   if (!depot) throw new HttpError(400, 'depotId: must be one of your depots');
   const ids = [...new Set(b.orderIds)];
@@ -96,26 +101,35 @@ export async function createTour(company: Principal, b: { date: string; depotId:
   const bad = orders.find((o) => o.status !== 'ready' || o.tourId || String(o.depotId) !== b.depotId);
   if (bad) throw new HttpError(409, `Order ${bad.number} is not ready in this depot, or is already on a run`, 'ORDER_NOT_READY');
 
+  const kinds = new Set(orders.map((o) => o.kind ?? 'delivery'));
+  if (kinds.size > 1) throw new HttpError(409, 'A run either delivers or brings back, not both', 'MIXED_RUN');
+
   const { stops, distanceKm } = await plan(depot._id, ids);
   const tour = await LogisticsTour.create({
-    ...scopeFor(company), date: new Date(`${b.date}T00:00:00.000Z`), depotId: depot._id, vehicle: b.vehicle, driverName: b.driverName, driverPhone: b.driverPhone ?? '', stops, distanceKm,
+    ...scopeFor(company), kind: [...kinds][0], date: new Date(`${b.date}T00:00:00.000Z`), depotId: depot._id, vehicle: b.vehicle, cargo: b.cargo ?? null, driverName: b.driverName, driverPhone: b.driverPhone ?? '', stops, distanceKm,
   });
   await LogisticsOrder.updateMany({ _id: { $in: ids } }, { $set: { tourId: tour._id } });
   audit('logistics.tour_created', { actorId: company.id, tourId: String(tour._id), stops: stops.length });
   return getTour(company, String(tour._id));
 }
 
-/** The run leaves the depot: every picked piece goes "in transit" to its site, one history line each. */
+/** The run leaves the depot: every picked piece goes "in transit" to its site, one history line each. A return run's pieces wait on site until the driver loads them. */
 async function start(company: Principal, tour: LogisticsTourDoc, by: string) {
   if (tour.status !== 'planned') throw new HttpError(409, 'This run has already started', 'TOUR_STARTED');
   const orders = await LogisticsOrder.find({ _id: { $in: tour.stops.map((s) => s.orderId) } }).lean();
   const notReady = orders.find((o) => o.status !== 'ready');
   if (notReady) throw new HttpError(409, `Order ${notReady.number} is not ready`, 'ORDER_NOT_READY');
-  for (const o of orders) {
-    const codes = (await AssetModel.find({ _id: { $in: o.picked } }, { code: 1 }).lean()).map((a) => a.code);
-    await moveAssets(company, { batchId: `tour:${tour._id}:${o._id}`, codes, to: { status: 'transit', placeId: String(o.siteId) }, note: `Tournée ${o.number}, ${tour.vehicle} (${by})` });
+  if (tour.kind !== 'return') {
+    for (const o of orders) {
+      const codes = (await AssetModel.find({ _id: { $in: o.picked } }, { code: 1 }).lean()).map((a) => a.code);
+      await moveAssets(company, { batchId: `tour:${tour._id}:${o._id}`, codes, to: { status: 'transit', placeId: String(o.siteId) }, note: `Tournée ${o.number}, ${tour.vehicle} (${by})` });
+      // The consumables set aside leave the depot's stock (lot 5); they enter the site's when counted there.
+      await saveMoves(o.companyId, (o.supplies ?? []).filter((s) => s.prepared > 0).map((s) => ({
+        consumableId: s.consumableId, placeId: o.depotId, type: 'out' as const, quantity: s.prepared, batchId: outBatch(o._id, s.consumableId), by, orderId: o._id, note: `Tournée ${o.number}`,
+      })));
+    }
+    await LogisticsOrder.updateMany({ _id: { $in: orders.map((o) => o._id) } }, { $set: { status: 'in_transit' } });
   }
-  await LogisticsOrder.updateMany({ _id: { $in: orders.map((o) => o._id) } }, { $set: { status: 'in_transit' } });
   await LogisticsTour.updateOne({ _id: tour._id }, { $set: { status: 'started' } });
   audit('logistics.tour_started', { actorId: company.id, tourId: String(tour._id) });
 }
@@ -123,11 +137,12 @@ async function start(company: Principal, tour: LogisticsTourDoc, by: string) {
 export async function updateTour(
   company: Principal,
   id: string,
-  b: { vehicle?: string; driverName?: string; driverPhone?: string; costCents?: number | null; orderIds?: string[]; action?: 'optimize' | 'start' | 'finish' },
+  b: { vehicle?: string; cargo?: Cargo | null; driverName?: string; driverPhone?: string; costCents?: number | null; orderIds?: string[]; action?: 'optimize' | 'start' | 'finish' },
 ) {
   const tour = await findTour(company, id);
   const $set: Record<string, unknown> = {};
   if (b.vehicle) $set.vehicle = b.vehicle;
+  if (b.cargo !== undefined) $set.cargo = b.cargo;
   if (b.driverName) $set.driverName = b.driverName;
   if (b.driverPhone !== undefined) $set.driverPhone = b.driverPhone;
 
@@ -188,7 +203,9 @@ export async function driverView(token: string): Promise<DriverTour> {
   const rest: Omit<Tour, 'costCents' | 'driverPhone'> & Partial<Tour> = { ...view };
   delete rest.costCents;
   delete rest.driverPhone;
-  return { ...rest, stops: view.stops.map((s) => ({ ...s, receptionPath: ['in_transit', 'ready', 'delivered', 'delivered_issues'].includes(s.status) ? `/reception/${linkToken('reception', s.orderId)}` : null })) };
+  // A return is checked at the depot, not by the driver at the stop.
+  const receivable = (s: Tour['stops'][number]) => view.kind === 'delivery' && ['in_transit', 'ready', 'delivered', 'delivered_issues'].includes(s.status);
+  return { ...rest, stops: view.stops.map((s) => ({ ...s, receptionPath: receivable(s) ? `/reception/${linkToken('reception', s.orderId)}` : null })) };
 }
 
 export async function driverStart(token: string) {
@@ -209,6 +226,23 @@ export async function driverArrived(token: string, orderId: string) {
   const tour = await tourFromLink(token);
   const res = await LogisticsTour.updateOne({ _id: tour._id, 'stops.orderId': new Types.ObjectId(orderId) }, { $set: { 'stops.$.arrivedAt': new Date() } });
   if (!res.matchedCount) throw NOT_FOUND();
+  return driverView(token);
+}
+
+/** Lot 6: on a return run, the pieces of a stop are in the van: they are on their way to the depot. Sent twice, once. */
+export async function driverLoaded(token: string, orderId: string) {
+  const tour = await tourFromLink(token);
+  if (tour.kind !== 'return') throw new HttpError(409, 'Only a return run loads at its stops', 'NOT_A_RETURN_RUN');
+  if (tour.status !== 'started') throw new HttpError(409, 'Start the run first', 'TOUR_NOT_STARTED');
+  if (!tour.stops.some((s) => String(s.orderId) === orderId)) throw NOT_FOUND();
+  const order = await LogisticsOrder.findById(orderId).lean();
+  if (!order) throw NOT_FOUND();
+  if (order.status === 'ready') {
+    const codes = (await AssetModel.find({ _id: { $in: order.picked } }, { code: 1 }).lean()).map((a) => a.code);
+    await moveAssets(asCompany(tour.companyId), { batchId: `load:${tour._id}:${order._id}`, codes, to: { status: 'transit', placeId: String(order.depotId) }, note: `Retour ${order.number}, ${tour.vehicle} (chauffeur ${tour.driverName})` });
+    await LogisticsOrder.updateOne({ _id: order._id }, { $set: { status: 'in_transit' } });
+  }
+  await LogisticsTour.updateOne({ _id: tour._id, stops: { $elemMatch: { orderId: order._id, arrivedAt: null } } }, { $set: { 'stops.$.arrivedAt': new Date() } });
   return driverView(token);
 }
 
@@ -240,3 +274,21 @@ export async function tourPath(company: Principal, id: string): Promise<TourPath
   ]);
   return { full, remaining };
 }
+
+// ---- Load plan (lot 3) ----
+
+/** The van and every piece the run carries, each with its stop and size: what the load plan is made from. */
+async function loadInput(tour: LogisticsTourDoc): Promise<LoadInput> {
+  const orders = await LogisticsOrder.find({ _id: { $in: tour.stops.map((s) => s.orderId) } }, { picked: 1 }).lean();
+  const seq = new Map(tour.stops.map((s) => [String(s.orderId), s.seq]));
+  const stopOf = new Map(orders.flatMap((o) => o.picked.map((a) => [String(a), seq.get(String(o._id)) ?? 0] as const)));
+  const assets = await AssetModel.find({ _id: { $in: [...stopOf.keys()] }, companyId: tour.companyId }, { code: 1, name: 1, category: 1, load: 1 }).lean();
+  return {
+    kind: tour.kind ?? 'delivery',
+    cargo: tour.cargo ? { model: tour.cargo.model ?? null, l: tour.cargo.l, w: tour.cargo.w, h: tour.cargo.h } : null,
+    items: assets.map((a) => ({ code: a.code, name: a.name, category: a.category, stop: stopOf.get(String(a._id)) ?? 0, load: loadOf(a) })),
+  };
+}
+
+export const tourLoad = async (company: Principal, id: string) => loadInput(await findTour(company, id));
+export const driverLoad = async (token: string) => loadInput(await tourFromLink(token));

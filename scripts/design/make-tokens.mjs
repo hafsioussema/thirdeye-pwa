@@ -1,7 +1,7 @@
 // Generates src/styles/tokens.css from scripts/design/palettes.mjs (the palette that passes the WCAG check).
 // Usage: npm run tokens [A|B|C]   (default A). Never edit tokens.css by hand.
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { palettes, status } from './palettes.mjs';
+import { charts, palettes, status, stops } from './palettes.mjs';
 
 const id = process.argv[2] ?? 'A';
 const pal = palettes[id];
@@ -12,6 +12,8 @@ const block = (theme) => {
   const t = pal[theme];
   const lines = Object.entries(t).map(([k, v]) => `  --${kebab(k)}: ${v};`);
   for (const [k, v] of Object.entries(status[theme])) lines.push(`  --${k}-bg: ${v.bg};`, `  --${k}-fg: ${v.text};`);
+  stops[theme].forEach((s, i) => lines.push(`  --stop-${i + 1}: ${s.fill};`, `  --stop-${i + 1}-fg: ${s.text};`));
+  charts[theme].forEach((c, i) => lines.push(`  --chart-${i + 1}: ${c};`));
   return lines.join('\n');
 };
 

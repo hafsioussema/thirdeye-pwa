@@ -1,6 +1,6 @@
 // WCAG 2.2 contrast check for the design palettes. Usage: node scripts/design/check-contrast.mjs [A|B|C] [--json]
 // AA text >= 4.5:1, non-text UI (control borders, focus rings, icons) >= 3:1.
-import { palettes, status } from './palettes.mjs';
+import { charts, palettes, status, stops } from './palettes.mjs';
 
 const lin = (c) => ((c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
 const lum = (hex) => {
@@ -13,7 +13,7 @@ export const ratio = (a, b) => {
 };
 
 /** Every pair we ship: [label, foreground, background, minimum ratio]. */
-export function pairs(t, st) {
+export function pairs(t, st, sp = [], ch = []) {
   const p = [
     ['ink on bg', t.ink, t.bg, 4.5],
     ['ink on surface', t.ink, t.surface, 4.5],
@@ -35,6 +35,8 @@ export function pairs(t, st) {
     ['primary (graphics) vs surface', t.primary, t.surface, 3],
   ];
   for (const [k, v] of Object.entries(st)) p.push([`status ${k}: text on bg`, v.text, v.bg, 4.5]);
+  sp.forEach((s, i) => p.push([`stop ${i + 1}: number on its fill`, s.text, s.fill, 4.5], [`stop ${i + 1}: fill vs surface`, s.fill, t.surface, 3]));
+  ch.forEach((c, i) => p.push([`chart ${i + 1}: fill vs surface`, c, t.surface, 3]));
   return p;
 }
 
@@ -42,7 +44,7 @@ export function run(set = palettes, { quiet = false } = {}) {
   const results = [];
   for (const [id, pal] of Object.entries(set)) {
     for (const theme of ['light', 'dark']) {
-      for (const [label, fg, bg, min] of pairs(pal[theme], status[theme])) {
+      for (const [label, fg, bg, min] of pairs(pal[theme], status[theme], stops[theme], charts[theme])) {
         const r = ratio(fg, bg);
         results.push({ direction: id, theme, label, fg, bg, ratio: Math.round(r * 100) / 100, min, pass: r >= min });
       }

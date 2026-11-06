@@ -39,6 +39,18 @@
   --color-danger-soft: var(--danger-bg);
   --color-info: var(--info-fg);
   --color-info-soft: var(--info-bg);
+  --color-stop-1: var(--stop-1);
+  --color-stop-1-foreground: var(--stop-1-fg);
+  --color-stop-2: var(--stop-2);
+  --color-stop-2-foreground: var(--stop-2-fg);
+  --color-stop-3: var(--stop-3);
+  --color-stop-3-foreground: var(--stop-3-fg);
+  --color-stop-4: var(--stop-4);
+  --color-stop-4-foreground: var(--stop-4-fg);
+  --color-stop-5: var(--stop-5);
+  --color-stop-5-foreground: var(--stop-5-fg);
+  --color-stop-6: var(--stop-6);
+  --color-stop-6-foreground: var(--stop-6-fg);
 
   --font-sans: var(--font-sans);
   --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;

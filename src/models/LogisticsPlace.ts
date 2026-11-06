@@ -16,6 +16,8 @@ export interface LogisticsPlaceDoc {
   /** The pin chosen on the map (or found from the address), shown on the places map. */
   location?: { lat: number; lng: number } | null;
   refs?: { bookingId?: Types.ObjectId; storeId?: Types.ObjectId; standId?: Types.ObjectId; campaignId?: Types.ObjectId };
+  /** The QR of the site's count page (lot 5): a new link (version + 1) stops the one printed before. */
+  countLinkVersion?: number;
   /** Hidden from pickers; only possible once nothing is stored there. */
   archivedAt?: Date | null;
   createdAt: Date;
@@ -34,6 +36,7 @@ const schema = new Schema<LogisticsPlaceDoc>(
       type: { _id: false, bookingId: Schema.Types.ObjectId, storeId: Schema.Types.ObjectId, standId: Schema.Types.ObjectId, campaignId: Schema.Types.ObjectId },
       default: undefined,
     },
+    countLinkVersion: { type: Number, default: 0 },
     archivedAt: { type: Date },
   },
   { timestamps: true },

@@ -7,11 +7,11 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
-import { fieldErrors } from "@/lib/client/field-errors";
-import { ASSET_CATEGORIES, type Asset, type AssetCategory } from "@/lib/logistics/schemas";
+import { ASSET_CATEGORIES, createAssetsBody, type Asset, type AssetCategory } from "@/lib/logistics/schemas";
 import { MoneyField, NumberStepper, toCents } from "./inputs";
 import { LLink } from "./nav";
 import { useOnlineOnly } from "./use-offline";
+import { useChecks } from "./validation";
 
 const selectClass = "h-11 w-full rounded-md border border-input bg-card px-3 text-base";
 
@@ -27,7 +27,8 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState(false);
-  const [invalid, setInvalid] = React.useState<Set<string>>(new Set());
+  const v = useChecks();
+  const [moneyBad, setMoneyBad] = React.useState(false);
   const [made, setMade] = React.useState<Asset[] | null>(null);
   const [round, setRound] = React.useState(0); // remounts the form with fresh defaults each time it opens
 
@@ -35,7 +36,8 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
   function open() {
     setMade(null);
     setError(false);
-    setInvalid(new Set());
+    v.clear();
+    setMoneyBad(false);
     setRound((n) => n + 1);
     dialog.current?.showModal();
   }
@@ -44,23 +46,22 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const cents = toCents(String(f.get("value") ?? ""));
-    if (Number.isNaN(cents)) { setInvalid(new Set(["valueCents"])); return setError(true); }
+    setMoneyBad(Number.isNaN(cents));
+    const body = v.check(createAssetsBody, {
+      name: String(f.get("name") ?? ""),
+      category: String(f.get("category")),
+      quantity: Number(f.get("quantity")),
+      placeId: String(f.get("placeId") ?? ""),
+      ...(cents !== null && !Number.isNaN(cents) && { valueCents: cents }),
+      ...(String(f.get("note") ?? "").trim() && { note: String(f.get("note")) }),
+    }, e.currentTarget);
+    if (!body || Number.isNaN(cents)) return setError(true);
     setPending(true);
     setError(false);
-    const r = await api<Asset[]>("/api/logistics/assets", {
-      method: "POST",
-      body: {
-        name: String(f.get("name") ?? ""),
-        category: String(f.get("category")),
-        quantity: Number(f.get("quantity")),
-        placeId: String(f.get("placeId")),
-        ...(cents !== null && { valueCents: cents }),
-        ...(String(f.get("note") ?? "").trim() && { note: String(f.get("note")) }),
-      },
-    });
+    const r = await api<Asset[]>("/api/logistics/assets", { method: "POST", body });
     setPending(false);
     if (!r.ok) {
-      setInvalid(fieldErrors(r.data));
+      v.fromServer(r.data);
       return setError(true);
     }
     setMade(r.data);
@@ -99,8 +100,8 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
             </div>
           ) : (
             <form key={round} onSubmit={submit} className="grid gap-4" noValidate>
-              <Field id="asset-name" name="name" label={t("add.name")} placeholder={t("add.namePlaceholder")} required maxLength={80} defaultValue={preset?.name}
-                error={invalid.has("name") ? t("errors.name") : undefined} />
+              <Field id="asset-name" name="name" label={t("add.name")} placeholder={t("add.namePlaceholder")} aria-required="true" maxLength={80} defaultValue={preset?.name}
+                error={v.error("name", t("errors.name"))} />
               <div className="grid grid-cols-2 gap-3">
                 <label className="grid gap-1.5 text-sm font-medium">
                   {t("add.category")}
@@ -108,7 +109,7 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
                     {ASSET_CATEGORIES.map((c) => <option key={c} value={c}>{t(`category.${c}`)}</option>)}
                   </select>
                 </label>
-                <NumberStepper id="asset-qty" name="quantity" label={t("add.quantity")} min={1} max={50} defaultValue={1} error={invalid.has("quantity") ? t("errors.quantity") : undefined} />
+                <NumberStepper id="asset-qty" name="quantity" label={t("add.quantity")} min={1} max={50} defaultValue={1} error={v.error("quantity", t("errors.quantity"))} />
               </div>
               <p className="-mt-2 text-sm text-muted-foreground">{t("add.quantityHint")}</p>
               <label className="grid gap-1.5 text-sm font-medium">
@@ -118,7 +119,7 @@ export function AddAssetsDialog({ depots, preset }: { depots: { id: string; name
                 </select>
               </label>
               <MoneyField id="asset-value" name="value" label={t("add.value")} hint={t("add.valueHint")}
-                defaultValue={preset?.valueCents != null ? String(preset.valueCents / 100).replace(".", ",") : undefined} error={invalid.has("valueCents") ? t("inputs.moneyError") : undefined} />
+                defaultValue={preset?.valueCents != null ? String(preset.valueCents / 100).replace(".", ",") : undefined} error={moneyBad || v.has("valueCents") ? t("inputs.moneyError") : undefined} />
               <Field id="asset-note" name="note" label={t("add.note")} maxLength={280} />
               {error && <p role="alert" className="text-sm font-medium text-danger">{t("add.error")}</p>}
               <Button type="submit" disabled={pending}><PackagePlus aria-hidden="true" />{t("add.submit")}</Button>

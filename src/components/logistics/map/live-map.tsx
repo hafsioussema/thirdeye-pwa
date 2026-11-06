@@ -60,15 +60,18 @@ export default function LiveMap({ depot, stops, truck, path, remaining, follow, 
       cooperativeGestures: mode === "overview", attributionControl: { compact: true },
     });
     foldAttribution(m);
+    let loaded = false;
     m.on("load", () => {
-      const color = token("--color-primary") || "#0F6B63";
+      loaded = true;
+      const color = token("--primary") || "#0F6B63";
       m.addSource("path", { type: "geojson", data: line(null) });
       m.addSource("remaining", { type: "geojson", data: line(null) });
       m.addLayer({ id: "path", type: "line", source: "path", paint: { "line-color": color, "line-width": 4, "line-opacity": 0.35 }, layout: { "line-cap": "round", "line-join": "round" } });
       m.addLayer({ id: "remaining", type: "line", source: "remaining", paint: { "line-color": color, "line-width": 7, "line-opacity": 0.9 }, layout: { "line-cap": "round", "line-join": "round" } });
       setReady(true);
     });
-    m.on("error", () => latest.current());
+    // Only a map that never loaded is unavailable: a tile failing later just leaves a gap (offline, areas not seen yet).
+    m.on("error", () => { if (!loaded) latest.current(); });
     map.current = m;
     return () => { m.remove(); map.current = null; layer.current = null; setReady(false); };
   }, [mode]);
@@ -112,7 +115,7 @@ export default function LiveMap({ depot, stops, truck, path, remaining, follow, 
     const heading = truck.heading ?? (moved && prev ? bearing(prev, truck) : (layer.current?.current().heading ?? 0));
     lastTruck.current = truck;
     if (!layer.current) {
-      layer.current = new TruckLayer({ lng: truck.lng, lat: truck.lat, heading }, token("--color-primary") || "#0F6B63", reducedMotion());
+      layer.current = new TruckLayer({ lng: truck.lng, lat: truck.lat, heading }, token("--primary") || "#0F6B63", reducedMotion());
       m.addLayer(layer.current);
     } else layer.current.moveTo({ lng: truck.lng, lat: truck.lat, heading }, moveMs);
     if (follow) {

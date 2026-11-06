@@ -60,9 +60,9 @@ function ConnectionPill() {
  * (`/livraison/offline?t=…`, `/reception/offline?t=…`).
  */
 export function useLinkToken() {
-  const params = useParams<{ token: string }>();
+  const params = useParams<{ token?: string }>();
   const search = useSearchParams();
-  const token = params.token === "offline" ? search.get("t") : params.token;
+  const token = params.token ?? search.get("t"); // the offline copies are static routes, told the token with ?t=
   return token && /^[a-f\d]{24}\.[\w-]{32}$/i.test(token) ? token : null;
 }
 

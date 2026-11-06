@@ -28,5 +28,5 @@ export default async function Page({ params }: PageProps<"/app/logistique/m/[cod
     }),
     listPlaces(user),
   ]);
-  return <PassportView asset={passport.asset} events={passport.events} places={places} />;
+  return <PassportView asset={passport.asset} events={passport.events} repairs={passport.repairs} places={places} />;
 }

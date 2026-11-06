@@ -80,8 +80,6 @@ export function MoneyField({ id, name, label, defaultValue, value, onChange, hin
   );
 }
 
-export const isPhone = (s: string) => s === "" || /^\d{8}$/.test(s);
-
 /** A Tunisian phone number: 8 digits (the +216 shows in front), numeric keypad. */
 export function PhoneField({ id, name, label, defaultValue, error }: { id: string; name?: string; label: string; defaultValue?: string; error?: string }) {
   const t = useTranslations("App.logistics.inputs");
@@ -91,7 +89,7 @@ export function PhoneField({ id, name, label, defaultValue, error }: { id: strin
       <label htmlFor={id} className="text-sm font-medium">{label}</label>
       <div className="relative">
         <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 start-3 grid place-items-center text-base text-muted-foreground">+216</span>
-        <input id={id} name={name} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={8} pattern="[0-9]{8}" placeholder="22 123 456" defaultValue={defaultValue}
+        <input id={id} name={name} type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={8} placeholder="22 123 456" defaultValue={defaultValue}
           onInput={(e) => { e.currentTarget.value = e.currentTarget.value.replace(/\D/g, "").slice(0, 8); }}
           aria-describedby={h.describedBy} aria-invalid={error ? true : undefined} className={cn(box, "ps-16 tabular-nums tracking-wider")} />
       </div>

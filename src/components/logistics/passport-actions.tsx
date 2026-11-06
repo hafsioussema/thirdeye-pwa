@@ -8,10 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useToast } from "@/components/ui/toast";
 import { api, retryLater } from "@/lib/client/api";
-import { ASSET_CONDITIONS, ASSET_STATUSES, PLACE_FOR_STATUS, type AssetCondition, type AssetStatus, type PlaceKind } from "@/lib/logistics/schemas";
+import { ASSET_CONDITIONS, ASSET_STATUSES, conditionBody, moveAssetsBody, PLACE_FOR_STATUS, type AssetCondition, type AssetStatus, type PlaceKind } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { useMove } from "./use-move";
 import { queueAction } from "./use-offline";
+import { FieldError, useChecks } from "./validation";
 import { useGpsPreference } from "./use-stored";
 
 export type PlaceOption = { id: string; name: string; kind: PlaceKind };
@@ -103,29 +104,33 @@ export function PassportActions({ code, status, placeId, condition, places }: {
   const [conditionNote, setConditionNote] = React.useState("");
   const [withGps, setWithGps] = useGpsPreference();
   const [saving, setSaving] = React.useState(false);
+  const v = useChecks();
 
   const here = to.status === status && to.placeId === (placeId ?? "");
-  const canMove = !here && (PLACE_FOR_STATUS[to.status] === null || Boolean(to.placeId));
   const sameCondition = newCondition === condition && !conditionNote.trim();
   const current = label({ status, placeId: placeId ?? undefined });
 
-  async function move(e: React.FormEvent) {
+  async function move(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!canMove) return;
+    if (here) return;
+    const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
+    const body = v.check(moveAssetsBody, { codes: [code], to: dest, ...(moveNote.trim() && { note: moveNote }) }, e.currentTarget);
+    if (!body) return;
     setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
-    const dest = { status: to.status, ...(to.placeId && { placeId: to.placeId }) };
-    const r = await doMove({ codes: [code], to: dest, ...(moveNote.trim() && { note: moveNote }), ...(gps && { gps }) }, label(dest));
+    const r = await doMove({ ...body, to: dest, ...(gps && { gps }) }, label(dest));
     setSaving(false);
     if (r) setMoveNote(""); // saved, or kept on the phone until the network is back
   }
 
-  async function report(e: React.FormEvent) {
+  async function report(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (sameCondition) return;
+    const checked = v.check(conditionBody, { batchId: crypto.randomUUID(), condition: newCondition, ...(conditionNote.trim() && { note: conditionNote }) }, e.currentTarget);
+    if (!checked) return;
     setSaving(true);
     const gps = withGps ? await currentGps() : undefined;
-    const body = { batchId: crypto.randomUUID(), condition: newCondition, ...(conditionNote.trim() && { note: conditionNote }), ...(gps && { gps }) };
+    const body = { batchId: checked.batchId!, condition: checked.condition, ...(checked.note && { note: checked.note }), ...(gps && { gps }) };
     const r = await api(`/api/logistics/assets/${code}/condition`, { method: "POST", body });
     setSaving(false);
     if (retryLater(r)) {
@@ -162,17 +167,18 @@ export function PassportActions({ code, status, placeId, condition, places }: {
       </fieldset>
 
       {tab === "move" ? (
-        <form aria-label={t("move")} onSubmit={move} className="grid gap-3">
+        <form aria-label={t("move")} onSubmit={move} noValidate className="grid gap-3">
           <p className="text-sm text-muted-foreground">{t("current", { where: current })}</p>
           <DestinationFields idPrefix="move" status={to.status} placeId={to.placeId} places={places}
             onChange={(s, p) => setTo({ status: s, placeId: s === status && placeId && placesFor(s, places).some((x) => x.id === placeId) ? placeId : p })} />
-          <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={moveNote} onChange={(e) => setMoveNote(e.target.value)} maxLength={280} className="h-11 rounded-md border border-input bg-card px-3 text-base" /></label>
+          <FieldError id="move-to-error" message={v.error("to", t("needPlace"))} />
+          <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={moveNote} onChange={(e) => setMoveNote(e.target.value)} maxLength={280} aria-invalid={v.has("note") || undefined} aria-describedby="move-note-error" className="h-11 rounded-md border border-input bg-card px-3 text-base" /><FieldError id="move-note-error" message={v.error("note")} /></label>
           {gpsField}
           {here && <p id="move-hint" className="text-sm text-muted-foreground">{t("sameDestination")}</p>}
-          <Button type="submit" disabled={!canMove || saving} aria-describedby={here ? "move-hint" : undefined}>{t("submitMove")}</Button>
+          <Button type="submit" disabled={here || saving} aria-describedby={here ? "move-hint" : undefined}>{t("submitMove")}</Button>
         </form>
       ) : (
-        <form aria-label={t("report")} onSubmit={report} className="grid gap-3">
+        <form aria-label={t("report")} onSubmit={report} noValidate className="grid gap-3">
           <p className="text-sm text-muted-foreground">{t("currentCondition", { condition: tl(`condition.${condition}`) })}</p>
           <fieldset className="grid min-w-0 grid-cols-3 gap-2">
             <legend className="sr-only">{t("condition")}</legend>
@@ -183,7 +189,7 @@ export function PassportActions({ code, status, placeId, condition, places }: {
               </label>
             ))}
           </fieldset>
-          <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={conditionNote} onChange={(e) => setConditionNote(e.target.value)} maxLength={280} className="h-11 rounded-md border border-input bg-card px-3 text-base" /></label>
+          <label className="grid gap-1.5 text-sm font-medium">{t("note")}<input value={conditionNote} onChange={(e) => setConditionNote(e.target.value)} maxLength={280} aria-invalid={v.has("note") || undefined} aria-describedby="condition-note-error" className="h-11 rounded-md border border-input bg-card px-3 text-base" /><FieldError id="condition-note-error" message={v.error("note")} /></label>
           {gpsField}
           {sameCondition && <p id="condition-hint" className="text-sm text-muted-foreground">{t("sameCondition")}</p>}
           <Button type="submit" disabled={sameCondition || saving} aria-describedby={sameCondition ? "condition-hint" : undefined}>{t("submitCondition")}</Button>

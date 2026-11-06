@@ -133,6 +133,19 @@ import * as financeTransaction from '@/app/api/finance/transactions/[id]/route';
 import * as financeTransactionReceipt from '@/app/api/finance/transactions/[id]/receipt/route';
 import * as financeSummary from '@/app/api/finance/summary/route';
 import * as financeReportPdf from '@/app/api/finance/report/pdf/route';
+import * as logisticsDriverLoad from '@/app/api/logistics/driver/[token]/load/route';
+import * as logisticsVehicleLookup from '@/app/api/logistics/vehicles/lookup/route';
+import * as logisticsOrderReturn from '@/app/api/logistics/orders/[id]/return/route';
+import * as logisticsDriverLoaded from '@/app/api/logistics/driver/[token]/stops/[orderId]/loaded/route';
+import * as logisticsDamage from '@/app/api/logistics/reception/[token]/damage/route';
+import * as logisticsRepairs from '@/app/api/logistics/repairs/route';
+import * as logisticsRepair from '@/app/api/logistics/repairs/[id]/route';
+import * as logisticsAssetRepairs from '@/app/api/logistics/assets/[code]/repairs/route';
+import * as logisticsSupplies from '@/app/api/logistics/supplies/route';
+import * as logisticsSupply from '@/app/api/logistics/supplies/[id]/route';
+import * as logisticsSupplyStock from '@/app/api/logistics/supplies/[id]/stock/route';
+import * as logisticsCount from '@/app/api/logistics/count/[token]/route';
+import * as logisticsOrderSupplies from '@/app/api/logistics/orders/[id]/supplies/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/stores/mine/layout', module: storeLayout },
@@ -268,4 +281,17 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/finance/transactions/[id]/receipt', module: financeTransactionReceipt },
   { path: '/api/finance/summary', module: financeSummary },
   { path: '/api/finance/report/pdf', module: financeReportPdf },
+  { path: '/api/logistics/driver/[token]/load', module: logisticsDriverLoad },
+  { path: '/api/logistics/vehicles/lookup', module: logisticsVehicleLookup },
+  { path: '/api/logistics/orders/[id]/return', module: logisticsOrderReturn },
+  { path: '/api/logistics/driver/[token]/stops/[orderId]/loaded', module: logisticsDriverLoaded },
+  { path: '/api/logistics/reception/[token]/damage', module: logisticsDamage },
+  { path: '/api/logistics/repairs', module: logisticsRepairs },
+  { path: '/api/logistics/repairs/[id]', module: logisticsRepair },
+  { path: '/api/logistics/assets/[code]/repairs', module: logisticsAssetRepairs },
+  { path: '/api/logistics/supplies', module: logisticsSupplies },
+  { path: '/api/logistics/supplies/[id]', module: logisticsSupply },
+  { path: '/api/logistics/supplies/[id]/stock', module: logisticsSupplyStock },
+  { path: '/api/logistics/count/[token]', module: logisticsCount },
+  { path: '/api/logistics/orders/[id]/supplies', module: logisticsOrderSupplies },
 ];
