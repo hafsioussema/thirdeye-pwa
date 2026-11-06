@@ -16,7 +16,8 @@ import { navFor } from "@/lib/nav";
 import { AttendanceReportView } from "@/components/teams/attendance-report";
 import { storeToday } from "@/lib/teams/attendance";
 import { addDays, dayString, isRealDay, toDay } from "@/lib/teams/days";
-import { listInspections } from "@/lib/teams/inspections";
+import { checkableStores, listInspections } from "@/lib/teams/inspections";
+import { StoreCheckDialog } from "@/components/teams/store-check-dialog";
 import { myDayReports, teamDayReports } from "@/lib/teams/day-reports";
 import { attendanceReport } from "@/lib/teams/presence";
 import { cn } from "@/lib/utils";
@@ -99,12 +100,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ t
     );
   }
 
-  const visits = await listInspections(user); // straight from the service, no API round trip
+  const [visits, checkable] = await Promise.all([listInspections(user), checkableStores(user)]); // straight from the services
 
   const days = [...new Set(visits.map((v) => v.day))];
   return (
     <div className="grid max-w-4xl gap-6">
-      <PageHeader className="mb-0" title={t("reports.title")} lead={t("reports.lead")} />
+      <PageHeader
+        className="mb-0"
+        title={t("reports.title")}
+        lead={t("reports.lead")}
+        action={<StoreCheckDialog stores={checkable} label={t("storeCheck.newVisit")} variant="pop" size="default" />}
+      />
       {tabs}
       {visits.length === 0 ? (
         <div className="grid justify-items-start gap-3 rounded-lg border border-dashed border-input bg-card p-6 sm:p-8">

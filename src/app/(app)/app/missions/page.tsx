@@ -15,6 +15,7 @@ import { me } from "@/lib/users/service";
 import { isRealDay } from "@/lib/teams/days";
 import { formatWorked, storeTime, storeToday } from "@/lib/teams/attendance";
 import { nextDays } from "@/lib/teams/map";
+import { checkableStores } from "@/lib/teams/inspections";
 import { dayAttendance, myHistory, myMissions } from "@/lib/teams/presence";
 
 export const instant = false; // per-user page, see layout.tsx
@@ -37,7 +38,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
   if (user.role === Role.PROJECT_MANAGER) {
     const { day } = await searchParams;
     const today = storeToday();
-    return <TodayView data={await dayAttendance(user, day && isRealDay(day) ? day : today)} today={today} />;
+    const [data, checkable] = await Promise.all([dayAttendance(user, day && isRealDay(day) ? day : today), checkableStores(user)]);
+    return <TodayView data={data} today={today} checkable={checkable} />;
   }
 
   const t = await getTranslations({ locale: localeFor(user.role), namespace: "App.missions" });

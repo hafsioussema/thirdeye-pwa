@@ -81,3 +81,54 @@ async function toInspections(rows: StoreInspectionDoc[]): Promise<Inspection[]> 
     };
   });
 }
+
+export type CheckableStore = {
+  key: string;
+  name: string;
+  location: { lat: number; lng: number };
+  stands: { key: string; place: string | null; promoters: string[]; checks: Inspection['stands'][number]['checks']; note: string }[];
+  /** A check was already saved for this store today (it is updated, not added). */
+  saved: boolean;
+};
+
+/**
+ * The stores the PM can check today, without the 3D walk: those where their team works today, each stand with who is
+ * on it, and what was already checked today (from the walk or this form), so a visit can be finished later.
+ */
+export async function checkableStores(pm: Principal): Promise<CheckableStore[]> {
+  const day = today();
+  const rows = await TeamAssignment.find(
+    { $and: [scopeFor(pm), { cancelledAt: null, startsAt: { $lte: day }, endsAt: { $gte: day }, storeName: { $ne: null }, 'location.lat': { $exists: true } }] },
+    { storeName: 1, location: 1, place: 1, promoterId: 1 },
+  ).lean();
+  if (!rows.length) return [];
+  const [people, saved] = await Promise.all([
+    User.find({ _id: { $in: rows.map((r) => r.promoterId) } }, { name: 1 }).lean(),
+    StoreInspection.find({ $and: [scopeFor(pm), { day }] }).lean(),
+  ]);
+  const names = new Map(people.map((p) => [String(p._id), p.name]));
+  const stores = new Map<string, CheckableStore>();
+  for (const r of rows) {
+    if (!r.storeName || !r.location) continue;
+    const key = `${r.storeName}|${r.location.lat}|${r.location.lng}`;
+    const s = stores.get(key) ?? { key, name: r.storeName, location: { lat: r.location.lat, lng: r.location.lng }, stands: [], saved: false };
+    stores.set(key, s);
+    const sk = standKey(r.place);
+    const stand = s.stands.find((x) => x.key === sk) ?? { key: sk, place: r.place ?? null, promoters: [], checks: { stand: null, stock: null, signage: null, promoter: null }, note: '' };
+    if (!s.stands.includes(stand)) s.stands.push(stand);
+    const n = names.get(String(r.promoterId));
+    if (n && !stand.promoters.includes(n)) stand.promoters.push(n);
+  }
+  for (const v of saved) {
+    const s = stores.get(`${v.storeName}|${v.location.lat}|${v.location.lng}`);
+    if (!s) continue;
+    s.saved = true;
+    for (const st of v.stands) {
+      const stand = s.stands.find((x) => x.key === standKey(st.place));
+      if (!stand) continue;
+      stand.checks = { stand: st.checks?.stand ?? null, stock: st.checks?.stock ?? null, signage: st.checks?.signage ?? null, promoter: st.checks?.promoter ?? null };
+      stand.note = st.note ?? '';
+    }
+  }
+  return [...stores.values()].sort((a, b) => a.name.localeCompare(b.name));
+}

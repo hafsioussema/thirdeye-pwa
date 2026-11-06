@@ -479,6 +479,30 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
     [mode, activeGrid, walker, nudge],
   );
 
+  /**
+   * Straight to a stand, at once, in either mode: the PM who has no time for the round (or wants one stand) gets its
+   * card and check-list now. In the guided round, the round goes on from that stand.
+   */
+  const jumpTo = React.useCallback(
+    (key: string) => {
+      const stop = stops.find((x) => x.stand.key === key);
+      if (!stop) return;
+      window.clearTimeout(timer.current);
+      const i = order.findIndex((o) => o.stand.key === key);
+      if (mode === "round" && i >= 0) {
+        setDone(false);
+        setStep(i);
+      }
+      goal.current = key;
+      walker.teleport(stop.at, stop.look);
+      setCard(key);
+      const st = stands.find((x) => x.key === key);
+      if (st) setAnnounce(t("walk.arrived", { place: st.place ?? t("plan.noPlace") }));
+      nudge();
+    },
+    [stops, order, mode, walker, stands, t, nudge],
+  );
+
   const onStand = React.useCallback(
     (key: string) => {
       if (mode === "round") {
@@ -889,15 +913,19 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                   <Button size="sm" onClick={() => goStep(step + 1)}>{t("walk.next")}<ChevronRight /></Button>
                 </div>
               )}
-              {mode === "free" && interior.stands.length > 0 && (
+              {interior.stands.length > 0 && (
                 <div className="grid gap-1">
-                  <p className="text-sm font-medium">{t("walk.goTo")}</p>
+                  <p className="text-sm font-medium">{t("walk.goStraight")}</p>
                   <div className="flex flex-wrap gap-2">
-                    {interior.stands.map((s) => (
-                      <Button key={s.key} size="sm" variant={card === s.key ? "default" : "outline"} onClick={() => onStand(s.key)} aria-pressed={card === s.key}>
-                        {name(s)}
-                      </Button>
-                    ))}
+                    {interior.stands.map((s) => {
+                      const x = tally(checks[s.key]);
+                      return (
+                        <Button key={s.key} size="sm" variant={card === s.key ? "default" : "outline"} onClick={() => jumpTo(s.key)} aria-pressed={card === s.key}>
+                          {name(s)}
+                          {live && x.checked > 0 && <span className="text-xs opacity-80">{x.issues ? `· ${t("walk.check.issuesTag", { count: x.issues })}` : `· ${t("walk.check.checkedTag")}`}</span>}
+                        </Button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

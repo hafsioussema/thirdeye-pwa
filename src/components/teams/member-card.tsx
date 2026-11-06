@@ -11,13 +11,15 @@ import { Card } from "@/components/ui/card";
 import { api } from "@/lib/client/api";
 import type { TeamMember } from "@/lib/teams/schemas";
 import { EvaluateDialog } from "./evaluate-dialog";
+import { EditAssignmentDialog } from "./edit-assignment-dialog";
+import { ReplaceDialog } from "./replace-dialog";
 import { formatDay, initials } from "./format";
 
 const tone = { planned: "info", active: "success", finished: "neutral", ended: "neutral", cancelled: "neutral" } as const;
 const icon = { planned: <CalendarClock />, active: <CircleCheck />, finished: <History />, ended: <History />, cancelled: <Ban /> };
 
 /** One promoter in the PM's team. Ending asks for a second tap, so a stray touch on a phone changes nothing. */
-export function MemberCard({ member: m }: { member: TeamMember }) {
+export function MemberCard({ member: m, today }: { member: TeamMember; today?: string }) {
   const t = useTranslations("App.teams");
   const router = useRouter();
   const [confirming, setConfirming] = React.useState(false);
@@ -93,6 +95,8 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
             </Button>
           )}
           {canEvaluate && <EvaluateDialog member={m} />}
+          {canEnd && today && <ReplaceDialog member={m} today={today} />}
+          {canEnd && today && <EditAssignmentDialog member={m} today={today} />}
           {canEnd && !confirming && (
             <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setConfirming(true)}>{t(`end.${m.status}`)}</Button>
           )}

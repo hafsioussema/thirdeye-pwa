@@ -96,7 +96,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
       {current.length > 0 && (
         <section aria-labelledby="member-current" className="grid gap-3">
           <h2 id="member-current" className="text-lg font-semibold">{t("member.current")}</h2>
-          <ul className="grid gap-3 md:grid-cols-2">{current.map((m) => <li key={m.id}><MemberCard member={m} /></li>)}</ul>
+          <ul className="grid gap-3 md:grid-cols-2">{current.map((m) => <li key={m.id}><MemberCard member={m} today={storeToday()} /></li>)}</ul>
         </section>
       )}
 

@@ -611,7 +611,8 @@
             "loadingPct": "Downloading the 3D scan of the store… {pct}%"
           },
           "addStand": "Add a stand and promoters here",
-          "noRoom": "No free spot for a stand near you: walk to a clearer place and try again."
+          "noRoom": "No free spot for a stand near you: walk to a clearer place and try again.",
+          "goStraight": "Go straight to a stand (check it now)"
         },
         "noPromoter": "No promoter yet",
         "markerEmpty": "{store}: no promoter yet",
@@ -1001,7 +1002,8 @@
           "ok": "stock OK",
           "low": "stock low",
           "out": "out of stock"
-        }
+        },
+        "check": "Check the stand"
       },
       "tabs": {
         "label": "Team views",
@@ -1106,6 +1108,60 @@
           "reported": "Absence reported",
           "absent": "Absent",
           "summary": "Last 30 days: {present} days on time, {late} late, {reported} absences reported, {absent} absent."
+        }
+      },
+      "storeCheck": {
+        "title": "Check the stands",
+        "lead": "The same check as in the 3D walk: four items per stand and a note. Saved in Reports, and the promoters of a stand with issues are told.",
+        "close": "Close",
+        "store": "Store",
+        "resume": "Already checked today: you are updating that visit.",
+        "noPlace": "Stand without a name",
+        "nobody": "Nobody on this stand today",
+        "summary": "{checked} of {count} stands checked, {issues} issues",
+        "save": "Save the visit",
+        "update": "Update today's visit",
+        "saving": "Saving…",
+        "saved": "Visit saved. It is in Reports, Store visits.",
+        "failed": "Could not save the visit. Try again.",
+        "newVisit": "New store visit"
+      },
+      "replace": {
+        "open": "Replace",
+        "title": "Replace {name}",
+        "lead": "{store}, from {from} to {to}. The new promoter takes the same stand and hours; both are notified.",
+        "close": "Close",
+        "loading": "Looking for free promoters…",
+        "none": "Nobody is free for the whole period. Shorten it from the promoter's stand, or look on the Team map.",
+        "pick": "Free for the whole period, same skills first:",
+        "noStore": "no store given",
+        "noSkills": "No skills given",
+        "fit": "Same skills: {skills}",
+        "confirm": "Replace",
+        "saving": "Replacing…",
+        "failed": "The replacement did not go through. Try again.",
+        "busy": "That promoter was just booked by someone else. Pick another one."
+      },
+      "edit": {
+        "open": "Edit",
+        "title": "Edit {name}'s assignment",
+        "close": "Close",
+        "noStore": "No store given",
+        "from": "First day",
+        "to": "Last day",
+        "started": "Already started",
+        "shiftFrom": "Starts at",
+        "shiftTo": "Ends at",
+        "place": "Stand",
+        "placeHint": "In the same store, e.g. Aisle 7. To change the store, replace or add the promoter again.",
+        "save": "Save changes",
+        "saving": "Saving…",
+        "errors": {
+          "dates": "The last day must be on or after the first day.",
+          "shift": "The shift must end after it starts.",
+          "conflict": "The promoter has another assignment on these days: {detail}",
+          "network": "No connection. Try again once online.",
+          "generic": "The change did not go through."
         }
       }
     },

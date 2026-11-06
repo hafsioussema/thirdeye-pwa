@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { formatWorked, storeTime } from "@/lib/teams/attendance";
 import type { AttendanceRow, DayAttendance } from "@/lib/teams/schemas";
+import { standKey } from "@/lib/teams/map";
+import type { CheckableStore } from "@/lib/teams/inspections";
 import { AutoRefresh } from "./auto-refresh";
+import { ReplaceDialog } from "./replace-dialog";
+import { StoreCheckDialog } from "./store-check-dialog";
 import { formatDay, formatKm, initials } from "./format";
 import { PresenceBadge } from "./presence-badge";
 
@@ -31,7 +35,7 @@ export function presenceLabel(t: T, r: Pick<AttendanceRow, "presence" | "lateMin
  * The Project Manager's "Missions": the team's missions of a day and who checked in, who is late, who has not checked
  * in although the shift started (an alert), who was absent. Refreshes itself every minute.
  */
-export async function TodayView({ data, today }: { data: DayAttendance; today: string }) {
+export async function TodayView({ data, today, checkable = [] }: { data: DayAttendance; today: string; checkable?: CheckableStore[] }) {
   const t = await getTranslations({ locale: "en", namespace: "App.teams" });
   const isToday = data.day === today;
   const missing = data.rows.filter((r) => r.presence === "missing");
@@ -101,17 +105,19 @@ export async function TodayView({ data, today }: { data: DayAttendance; today: s
         </div>
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
-          {data.rows.map((r) => <li key={r.member.id}><Row row={r} t={t} /></li>)}
+          {data.rows.map((r) => <li key={r.member.id}><Row row={r} t={t} today={today} checkable={isToday ? checkable : []} /></li>)}
         </ul>
       )}
     </div>
   );
 }
 
-function Row({ row: r, t }: { row: AttendanceRow; t: T }) {
+function Row({ row: r, t, today, checkable }: { row: AttendanceRow; t: T; today: string; checkable: CheckableStore[] }) {
   const m = r.member;
   const shift = m.shift ?? { from: "09:00", to: "17:00" };
   const needsCover = r.presence === "missing" || r.presence === "absent" || r.presence === "reported";
+  // Check this promoter's stand today, without the 3D walk.
+  const store = m.storeName && m.location ? checkable.find((s) => s.key === `${m.storeName}|${m.location!.lat}|${m.location!.lng}`) : undefined;
   return (
     <Card className="grid gap-3 p-4">
       <div className="flex items-start gap-3">
@@ -156,9 +162,11 @@ function Row({ row: r, t }: { row: AttendanceRow; t: T }) {
           </Button>
         )}
         <Button asChild variant="outline" size="sm"><Link href={`/app/teams/${m.promoter.id}`}><UserRound />{t("today.profile")}<span className="sr-only">: {m.promoter.name}</span></Link></Button>
+        {needsCover && <ReplaceDialog member={m} today={today} variant="default" />}
         {needsCover && m.location && (
           <Button asChild variant="outline" size="sm"><Link href={`/app/map?focus=${m.id}`}><MapIcon />{t("today.findCover")}<span className="sr-only">: {m.promoter.name}</span></Link></Button>
         )}
+        {store && <StoreCheckDialog stores={checkable} storeKey={store.key} standKey={standKey(m.place)} label={t("today.check")} />}
       </div>
     </Card>
   );
