@@ -15,7 +15,7 @@ import { Role } from '../auth/roles';
 import { HttpError } from '../http/errors';
 import { dayString } from '../teams/days';
 import { agreementIdOf, judgeAgreement, signAgreementTypedData } from './agreement';
-import { agreementAddressOf, chainConfigured, createAgreement, readAgreement, submitSignature } from './chain';
+import { agreementAddressOf, agreementExists, chainConfigured, createAgreement, findAgreementTx, readAgreement, submitSignature } from './chain';
 import { CHAINS, chainOf, type ChainKey } from './chains';
 import { buildContractPdf } from './contract-pdf';
 import { issueInvoice } from './invoices';
@@ -52,6 +52,7 @@ function toContract(c: CampaignContractDoc, campaignName: string): ContractView 
     agreementId: c.agreementId,
     chain: chainOf(c.chainKey).key,
     contractAddress: c.chain?.contractAddress ?? c.agreementAddress ?? null,
+    registered: Boolean(c.chain),
     registerTx: c.chain?.registerTx ?? null,
     brandWallet: c.brandWallet ?? null,
     hypermarketWallet: c.hypermarketWallet ?? null,
@@ -356,13 +357,27 @@ export async function signContract(user: Principal, id: string, contractId: stri
  * signature to it, the party who signed first going first. A signature only counts as signed once its transaction is
  * mined (or it was signed while waiting for the other wallet). Throws 502 `CHAIN_FAILED` and stops at the first
  * failure; calling it again resumes.
+ *
+ * The chain and the database can't change together: a transaction may be mined while its result never reaches the
+ * database (Atlas down, server restarted, RPC timeout). So each step first checks what the chain already holds and
+ * only records it, instead of sending it again (which would revert with AlreadyCreated or AlreadySigned for good).
  */
 async function settleOnChain(contractId: string, key: ChainKey, address: Address): Promise<void> {
   let row = (await CampaignContract.findById(contractId).lean())!;
   if (!row.chain) {
     const brand = getAddress(row.brandWallet ?? (await brandWalletOf(row.companyId)) ?? '');
     const hypermarket = getAddress(row.hypermarketWallet ?? (await hypermarketWallets.walletOf(row.stand.hypermarketId)) ?? '');
-    const registerTx = await createAgreement(key, row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket);
+    let registerTx: Hex | null;
+    if (await agreementExists(key, address)) {
+      // Created by an earlier attempt: keep it only if it is exactly this contract.
+      const onChain = await readAgreement(key, address);
+      const same = onChain.documentHash.toLowerCase() === row.documentHash!.toLowerCase() && getAddress(onChain.brand) === brand && getAddress(onChain.hypermarket) === hypermarket;
+      if (!same) throw new HttpError(409, 'The contract on chain does not match this one', 'CHAIN_MISMATCH');
+      registerTx = await findAgreementTx(key, address, 'AgreementRegistered');
+      audit('campaign.contract_creation_recovered', { contractId, tx: registerTx });
+    } else {
+      registerTx = await createAgreement(key, row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket);
+    }
     await CampaignContract.updateOne(
       { _id: row._id, chain: null },
       { $set: { brandWallet: brand, hypermarketWallet: hypermarket, chain: { chainId: CHAINS[key].viem.id, contractAddress: address, registerTx } } },
@@ -370,10 +385,21 @@ async function settleOnChain(contractId: string, key: ChainKey, address: Address
     row = (await CampaignContract.findById(contractId).lean())!;
   }
   const order: Side[] = row.hypermarketSignedAt && !row.brandSignedAt ? ['hypermarket', 'brand'] : ['brand', 'hypermarket'];
+  let onChain: Awaited<ReturnType<typeof readAgreement>> | null = null; // read once, only if a signature is to relay
   for (const s of order) {
     const f = FIELDS[s];
     const waiting = row[f.signature];
     if (!waiting || row[f.tx]) continue;
+    onChain ??= await readAgreement(key, address);
+    const signedOnChainAt = s === 'brand' ? onChain.brandSignedAt : onChain.hypermarketSignedAt;
+    if (signedOnChainAt > BigInt(0)) {
+      // Relayed by an earlier attempt: record it, with its transaction when it can be found.
+      const tx = await findAgreementTx(key, address, 'AgreementSigned', getAddress(row[f.wallet]!));
+      const signedAt = row[f.signedAt] ?? new Date(Number(signedOnChainAt) * 1000);
+      await CampaignContract.updateOne({ _id: row._id }, { $set: { [f.tx]: tx, [f.signedAt]: signedAt } });
+      audit('campaign.contract_signature_recovered', { contractId, side: s, tx });
+      continue;
+    }
     const tx = await submitSignature(key, address, waiting as Hex);
     await CampaignContract.updateOne({ _id: row._id }, { $set: { [f.tx]: tx, [f.signedAt]: row[f.signedAt] ?? new Date() } });
     audit('campaign.contract_signature_relayed', { contractId, side: s, tx });

@@ -55,7 +55,8 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
   const canSign = (c.status === "to_sign" || c.status === otherSigned) && !readOnly;
   const tx = c.hypermarketSignTx ?? c.brandSignTx ?? c.registerTx;
   // Signed before the other party had a wallet: the signature is kept, not on chain yet.
-  const mySignatureWaiting = side === "brand" ? Boolean(c.brandSignedAt && !c.brandSignTx) : Boolean(c.hypermarketSignedAt && !c.hypermarketSignTx);
+  // Fully signed means both are on chain, even when a recovered signature's transaction couldn't be found.
+  const mySignatureWaiting = c.status !== "signed" && (side === "brand" ? Boolean(c.brandSignedAt && !c.brandSignTx) : Boolean(c.hypermarketSignedAt && !c.hypermarketSignTx));
 
   function showProblem(p: WalletProblem) {
     if (p === "noWallet") {
@@ -217,7 +218,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
       {mySignatureWaiting && <p className="text-sm text-muted-foreground">{t("signatureWaiting")}</p>}
       {/* A div, not a p: some errors carry a paragraph and a button (wallet not linked). */}
       {error && <div role="alert" className="text-sm font-medium text-danger">{error}</div>}
-      {c.registerTx && <ContractVerification campaignId={c.campaignId} contractId={c.id} chain={c.chain} />}
+      {c.registered && <ContractVerification campaignId={c.campaignId} contractId={c.id} chain={c.chain} />}
     </Card>
   );
 }

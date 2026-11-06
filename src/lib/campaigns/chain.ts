@@ -89,6 +89,43 @@ export async function agreementAddressOf(key: ChainKey, agreementId: Hex): Promi
   }
 }
 
+/**
+ * True when the rental's StandAgreement already exists on chain. Only the factory's owner (the app) can create it there,
+ * so an existing one is ours: created by an earlier attempt whose result never reached the database. 502 `CHAIN_FAILED`.
+ */
+export async function agreementExists(key: ChainKey, agreement: Address): Promise<boolean> {
+  const { publicClient } = clients(key);
+  try {
+    const code = await publicClient.getCode({ address: agreement });
+    return Boolean(code && code !== '0x');
+  } catch (e) {
+    console.error(`getCode failed on ${key}`, e instanceof Error ? e.name : 'unknown');
+    throw new HttpError(502, 'The blockchain could not be read, try again', 'CHAIN_FAILED');
+  }
+}
+
+/**
+ * The transaction that created the rental's contract (`AgreementRegistered`) or relayed `signer`'s signature
+ * (`AgreementSigned`), found in that contract's own events. Used to recover a transaction the app sent but whose hash
+ * was lost. Best effort: null when the RPC can't search that far back (never throws).
+ */
+export async function findAgreementTx(key: ChainKey, agreement: Address, event: 'AgreementRegistered' | 'AgreementSigned', signer?: Address): Promise<Hex | null> {
+  try {
+    const { publicClient } = clients(key);
+    const logs = await publicClient.getContractEvents({
+      address: agreement,
+      abi: standAgreementAbi,
+      eventName: event,
+      ...(event === 'AgreementSigned' && signer ? { args: { signer } } : {}),
+      fromBlock: 'earliest',
+    });
+    return logs[0]?.transactionHash ?? null;
+  } catch (e) {
+    console.error(`${event} lookup failed on ${key}`, e instanceof Error ? e.name : 'unknown');
+    return null;
+  }
+}
+
 /** Creates the rental's StandAgreement (at agreementAddressOf), with its document and both parties. */
 export const createAgreement = (key: ChainKey, agreementId: Hex, documentHash: Hex, brand: Address, hypermarket: Address) =>
   send(key, clients(key).factory, bookingFactoryAbi, 'create', [agreementId, documentHash, brand, hypermarket]);

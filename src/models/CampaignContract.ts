@@ -34,7 +34,8 @@ export interface CampaignContractDoc {
   brandWallet?: string | null;
   hypermarketWallet?: string | null;
   /** Set when registered on chain: as soon as both parties' wallets are known. */
-  chain?: { chainId: number; contractAddress: string; registerTx: string } | null;
+  /** registerTx is null when the creation was recovered from the chain and its transaction couldn't be found. */
+  chain?: { chainId: number; contractAddress: string; registerTx: string | null } | null;
   /**
    * A party's EIP-712 signature, checked by the server, kept until it is relayed on chain (its *SignTx). A party may
    * sign before the other has a wallet: its signature waits here and is relayed at registration.
@@ -85,7 +86,7 @@ const schema = new Schema<CampaignContractDoc>(
     brandWallet: optional,
     hypermarketWallet: optional,
     chain: {
-      type: new Schema({ chainId: { type: Number, required: true }, contractAddress: { type: String, required: true }, registerTx: { type: String, required: true } }, { _id: false }),
+      type: new Schema({ chainId: { type: Number, required: true }, contractAddress: { type: String, required: true }, registerTx: { type: String, default: null } }, { _id: false }),
       default: null,
     },
     brandSignature: optional,

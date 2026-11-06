@@ -18,6 +18,9 @@ export const standAgreementAbi = parseAbi([
   'function sign(bytes signature)',
   'function getAgreement() view returns ((bytes32 documentHash, address brand, address hypermarket, uint64 registeredAt, uint64 brandSignedAt, uint64 hypermarketSignedAt))',
   'function verify(bytes32 documentHash) view returns (bool)',
+  // Emitted by the rental's own contract: its creation (in the factory's transaction) and each relayed signature.
+  'event AgreementRegistered(bytes32 indexed agreementId, bytes32 documentHash, address indexed brand, address indexed hypermarket)',
+  'event AgreementSigned(bytes32 indexed agreementId, address indexed signer)',
 ]);
 
 /** Salt used in agreementId generation to prevent collision or precomputation. */
