@@ -11,7 +11,9 @@ import { DimensionInput } from './dimension-input';
 import { PublishChecklist } from './publish-checklist';
 import { useConfirm } from '@/components/ui/confirm-dialog';
 import { PlanAnalysisPanel } from './plan-analysis-panel';
-import { analysePlan } from '@/lib/layouts/plan-analysis';
+import { analysePlan, type Namer } from '@/lib/layouts/plan-analysis';
+import { analyseBlueprint } from '@/lib/layouts/analyse-blueprint';
+import { detectWithModel } from '@/lib/layouts/plan-model';
 import { blueprintPixels } from '@/lib/layouts/plan-pixels';
 import { recommendStands, type StandSuggestion } from '@/lib/layouts/stand-recommendations';
 import { publishIssues, removeImport, renameImport, standStatus, type CommercialOffer, type PublishIssue } from '@/lib/layouts/checklist';
@@ -105,15 +107,16 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     if (!current.blueprint || busy || preview || analysing.current) return;
     analysing.current = true; setBusy(true); setMessage(t('analysis.running'));
     try {
-      const pixels = await blueprintPixels(current.blueprint.data);
-      const result = analysePlan(pixels, { width: current.width, depth: current.depth }, (type, n, unknown) => unknown ? t('analysis.unknown') : `${t(`types.${type}`)} ${n}`);
-      if (!result.objects.length) { setMessage(current.calibrated ? t('analysis.none') : `${t('analysis.none')} ${t('analysis.uncalibrated')}`); return; }
+      const namer: Namer = (type, n, unknown) => unknown ? t('analysis.unknown') : `${t(`types.${type}`)} ${n}`;
+      const { analysis: result, usedModel } = await analyseBlueprint(current.blueprint.data, { width: current.width, depth: current.depth }, namer, { pixels: blueprintPixels, model: detectWithModel, rules: analysePlan });
+      const lead = usedModel ? '' : `${t('analysis.modelUnavailable')} `, tail = current.calibrated ? '' : ` ${t('analysis.uncalibrated')}`;
+      if (!result.objects.length) { setMessage(`${lead}${t('analysis.none')}${tail}`); return; }
       const kept = current.objects.filter(o => !o.id.startsWith('scan:'));
       const added = result.objects.map(d => d.object).slice(0, Math.max(0, 1000 - kept.length));
       edit({ ...current, objects: [...kept, ...added] });
       setSelection([]); setSuggestions(null);
       const done = t('analysis.done', { count: added.length, details: Object.entries(result.summary).map(([type, n]) => `${t(`types.${type}`)} : ${n}`).join(', ') });
-      setMessage(current.calibrated ? done : `${done} ${t('analysis.uncalibrated')}`);
+      setMessage(`${lead}${done}${tail}`);
     } catch { setMessage(t('analysis.decodeError')); }
     finally { analysing.current = false; setBusy(false); }
   }

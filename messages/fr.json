@@ -1125,7 +1125,9 @@
         "shelfEnd": "En bout de rayon",
         "open": "Espace dégagé"
       },
-      "uncalibrated": "Ce plan n’est pas encore calibré : confirmez ses dimensions réelles pour une analyse plus juste."
+      "uncalibrated": "Ce plan n’est pas encore calibré : confirmez ses dimensions réelles pour une analyse plus juste.",
+      "modelUnavailable": "Modèle indisponible : analyse simplifiée utilisée.",
+      "exportTraining": "Exporter pour l’entraînement"
     }
   },
   "Maintenance": {
