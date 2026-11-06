@@ -27,7 +27,7 @@ const category = z.enum(EXPENSE_CATEGORIES);
 const needs = z.strictObject({
   promoters: z.strictObject({ count: z.number().int().min(0).max(500), level: z.enum(PROMOTER_LEVELS).nullable() }),
   logistics: z
-    .array(z.strictObject({ itemId: z.string().trim().min(1).max(60), quantity: z.number().int().min(1).max(1000) }))
+    .array(z.strictObject({ itemId: z.string().trim().min(1).max(120).describe('An item of the brand\'s catalogue: category:name of its equipment'), quantity: z.number().int().min(1).max(1000) }))
     .max(30)
     .refine((a) => new Set(a.map((x) => x.itemId)).size === a.length, 'each item at most once'),
 });
@@ -92,7 +92,7 @@ export const updateCampaignBody = z
 
 /** What the AI needs to suggest campaigns: no names, no free text. Dates are optional (a week is assumed). */
 export const ideasBody = z
-  .strictObject({ objective, budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
+  .strictObject({ objective, type: type.describe('Mission type chosen in the form: every idea keeps it'), budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
   .refine((b) => !b.startsAt === !b.endsAt && (!b.startsAt || b.endsAt! >= b.startsAt), { path: ['endsAt'], message: 'give both days, the end on or after the start' });
 
 export const listCampaignsQuery = z.strictObject({

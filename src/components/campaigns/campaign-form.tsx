@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus, Rocket, Save, Trash2, TriangleAlert } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -162,6 +163,10 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
     if (!/^\d+$/.test(promoters) || Number(promoters) > 500) next.push(t("form.errorPromoters"));
     if (itemRows.some((r) => !r.itemId)) next.push(t("form.errorItemMissing"));
     if (pickedItems.length !== itemRows.filter((r) => r.itemId).length || pickedItems.some((i) => i.quantity > 1000)) next.push(t("form.errorQuantity"));
+    for (const p of pickedItems) {
+      const max = itemsById.get(p.itemId)?.available;
+      if (max !== undefined && p.quantity > max) next.push(t("form.errorStock", { label: p.label, count: max }));
+    }
     if (standRows.some((r) => !r.standId)) next.push(t("form.errorStandMissing"));
     if (standRows.some((r) => !r.from || !r.to || r.to < r.from || r.from < startsAt || r.to > endsAt || r.from < today)) next.push(t("form.errorStandDates"));
     setErrors(next);
@@ -250,7 +255,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
           <Field id="c-budget" name="budget" required inputMode="decimal" autoComplete="off" label={t("form.budget")} hint={t("form.budgetHint")}
             value={budget} onChange={(e) => setBudget(e.target.value)} className="sm:max-w-xs" />
           {aiEnabled && !edit && (
-            <IdeasPanel objective={objective || null} budget={budgetValue} startsAt={startsAt} endsAt={endsAt} onUse={applyIdea} />
+            <IdeasPanel key={`${objective}-${type}`} objective={objective || null} type={type} budget={budgetValue} startsAt={startsAt} endsAt={endsAt} onUse={applyIdea} />
           )}
         </Section>
 
@@ -328,20 +333,32 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
                       <select id={`it-${r.key}`} value={r.itemId} onChange={(e) => updateItem(r.key, { itemId: e.target.value })} className={select}>
                         <option value="" disabled>{t("form.itemChoose")}</option>
                         {items.map((it) => (
-                          <option key={it.id} value={it.id} disabled={itemRows.some((o) => o.key !== r.key && o.itemId === it.id)}>{it.label} ({formatTnd(it.unitPrice)})</option>
+                          <option key={it.id} value={it.id} disabled={itemRows.some((o) => o.key !== r.key && o.itemId === it.id)}>
+                            {it.label} ({it.available !== undefined ? t("form.inFleet", { count: it.available }) : formatTnd(it.unitPrice)})
+                          </option>
                         ))}
                       </select>
                     </div>
-                    <Field id={`it-${r.key}-q`} type="number" min={1} max={1000} step={1} inputMode="numeric" label={t("form.quantity")} value={r.quantity}
+                    <Field id={`it-${r.key}-q`} type="number" min={1} max={item?.available ?? 1000} step={1} inputMode="numeric" label={t("form.quantity")} value={r.quantity}
                       onChange={(e) => updateItem(r.key, { quantity: e.target.value })} className="min-w-0 grid-cols-[minmax(0,1fr)]" />
                     <Button type="button" variant="ghost" size="sm" className="justify-self-start sm:justify-self-auto" onClick={() => setItemRows((rows) => rows.filter((o) => o.key !== r.key))}>
                       <Trash2 />{t("form.removeItem")}<span className="sr-only"> {i + 1}</span>
                     </Button>
-                    {item && <p className="-mt-1.5 text-sm text-muted-foreground sm:col-span-full">{t("form.unitPrice", { price: formatTnd(item.unitPrice) })}</p>}
+                    {item && (
+                      <p className="-mt-1.5 text-sm text-muted-foreground sm:col-span-full">
+                        {item.available !== undefined ? t("form.ownedHint", { count: item.available }) : t("form.unitPrice", { price: formatTnd(item.unitPrice) })}
+                      </p>
+                    )}
                   </li>
                 );
               })}
             </ul>
+          )}
+          {items.length === 0 && (
+            <p className="text-sm text-muted-foreground">
+              {t("form.logisticsEmpty")}{" "}
+              <Link href="/app/logistique" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">{t("form.logisticsOpen")}</Link>
+            </p>
           )}
           {items.length > itemRows.length && (
             <Button type="button" variant="outline" className="justify-self-start" onClick={() => setItemRows((rows) => [...rows, { key: nextKey.current++, itemId: "", quantity: "1" }])}>

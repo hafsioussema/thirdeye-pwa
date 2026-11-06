@@ -23,7 +23,7 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]/mo
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
   const t = await getTranslations("Campaigns");
   await connectDb();
-  const [campaign, options] = await Promise.all([getCampaign(user, id), campaignFormOptions()]).catch((e) => {
+  const [campaign, options] = await Promise.all([getCampaign(user, id), campaignFormOptions(user)]).catch((e) => {
     if (e instanceof HttpError && e.status === 404) notFound();
     throw e;
   });

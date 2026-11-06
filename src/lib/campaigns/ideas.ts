@@ -1,7 +1,9 @@
 import { createGroq } from '@ai-sdk/groq';
 import { generateText, Output } from 'ai';
+import { User } from '@/models/User';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
+import { Role } from '../auth/roles';
 import { env } from '../env';
 import { HttpError } from '../http/errors';
 import type { z } from 'zod';
@@ -10,34 +12,50 @@ import { type IdeaView, type IdeasView, ideasOutput } from './ideas-schema';
 import { clean } from './insight';
 import { logisticsCatalog, promoterRates } from './providers';
 import type { IdeasBody } from './schemas';
-import { CAMPAIGN_TYPES, dayCount, needsCost, sumTnd } from './types';
+import { type CampaignType, dayCount, needsCost, sumTnd } from './types';
 
 const SYSTEM = [
   'Tu es le conseiller marketing d\'une marque qui mène des campagnes de terrain en hypermarché en Tunisie.',
-  'Tu reçois un objectif, un budget en dinars tunisiens (TND), une durée, les types de mission possibles, un catalogue de logistique et le tarif journalier d\'un promoteur.',
-  'Propose trois idées de campagne différentes et réalistes qui servent l\'objectif.',
-  'Règles : utilise seulement les types de mission et les articles du catalogue fournis (id exact). N\'invente aucun prix.',
-  'Coût d\'une idée = promoteurs x jours x tarif journalier + somme des articles. Il doit laisser au moins 30 % du budget pour louer les stands.',
+  'La marque a déjà choisi l\'objectif et le type de mission dans son formulaire. Tu ne les changes jamais.',
+  'Propose trois façons différentes et réalistes de mener exactement ce type de mission, chacune au service de cet objectif.',
+  'Règles :',
+  '- Matériel : utilise seulement les articles de materielDeLaMarque (id exact), sans dépasser leur quantité disponible. Si la liste est vide, ne propose aucun matériel. N\'invente jamais de matériel.',
+  '- Promoteurs : au plus promoteursDisponibles. S\'il n\'y en a aucun, propose 0 promoteur.',
+  '- Coût d\'une idée = promoteurs x jours x tarif journalier (le matériel appartient déjà à la marque). Il doit laisser au moins 30 % du budget pour louer les stands.',
+  '- N\'invente aucun prix.',
+  '- Dans la description, dis ce que font les promoteurs et comment cela sert l\'objectif.',
   'Écris en français simple, phrases courtes, sans tirets longs, sans emoji, sans markdown.',
 ].join('\n');
+
+/** What each mission type means, so the model stays inside it. */
+const MISSION: Record<CampaignType, string> = {
+  degustation: 'faire goûter le produit aux clients sur le stand',
+  vente_directe: 'vendre le produit directement sur le stand',
+  animation: 'attirer les clients avec un jeu ou une animation autour du produit',
+  lancement_produit: 'présenter un nouveau produit et le faire découvrir',
+  street_marketing: 'aller au devant des clients dans la galerie et le parking',
+};
 
 /** Days the estimate is computed on when the brand has not picked dates yet. */
 const DEFAULT_DAYS = 7;
 const MAX_PROMOTERS = 50;
 
+type Limits = { catalogue: LogisticsItem[]; rate: number; days: number; budget: number; type: CampaignType; maxPromoters: number };
+
 /**
- * Turns the model's ideas into safe ones: known catalogue items only (each once), whole bounded numbers, cleaned text,
- * costs recomputed here; ideas over the budget are dropped. The model's output is never trusted as is.
+ * Turns the model's ideas into safe ones: the mission type asked for, the brand's own equipment only (each once, never
+ * more than it has), no more promoters than exist, whole bounded numbers, cleaned text, costs recomputed here; ideas
+ * over the budget are dropped. The model's output is never trusted as is.
  */
-export function keepIdeas(output: z.infer<typeof ideasOutput>, catalogue: LogisticsItem[], rate: number, days: number, budget: number): IdeaView[] {
+export function keepIdeas(output: z.infer<typeof ideasOutput>, { catalogue, rate, days, budget, type, maxPromoters }: Limits): IdeaView[] {
   const items = new Map(catalogue.map((i) => [i.id, i]));
   return output.idees.flatMap((idea) => {
-    const promoters = Math.min(MAX_PROMOTERS, Math.max(0, Math.round(idea.promoteurs)));
+    const promoters = Math.min(MAX_PROMOTERS, maxPromoters, Math.max(0, Math.round(idea.promoteurs)));
     const seen = new Set<string>();
     const logistics = idea.logistique.flatMap((l) => {
       const item = items.get(l.article);
-      const quantity = Math.min(50, Math.max(1, Math.round(l.quantite)));
       if (!item || seen.has(item.id)) return []; // unknown or repeated item: dropped, never trusted
+      const quantity = Math.min(item.available ?? 50, Math.max(1, Math.round(l.quantite)));
       seen.add(item.id);
       return [{ itemId: item.id, label: item.label, unitPrice: item.unitPrice, quantity }];
     });
@@ -45,13 +63,14 @@ export function keepIdeas(output: z.infer<typeof ideasOutput>, catalogue: Logist
     const estimatedCost = sumTnd([cost.promoters, cost.logistics]);
     const title = clean(idea.titre, 80);
     if (estimatedCost > budget || title.length < 2) return [];
-    return [{ title, type: idea.type, description: clean(idea.description, 320), promoters, logistics, estimatedCost }];
+    return [{ title, type, description: clean(idea.description, 320), promoters, logistics, estimatedCost }];
   });
 }
 
 /**
- * Three campaign ideas for an objective and a budget, written by a Groq model. The model only receives the objective,
- * the budget, the duration and the catalogues: no names, no free text. Costs are recomputed here, and ideas that
+ * Three ways to run the brand's chosen mission for its chosen objective and budget, written by a Groq model. The model
+ * only receives the objective, the mission type, the budget, the duration, the brand's own equipment (names and
+ * counts) and how many promoters exist: no names of people, no free text. Costs are recomputed here, and ideas that
  * don't fit the budget are dropped.
  */
 export async function suggestCampaigns(company: Principal, b: IdeasBody): Promise<IdeasView> {
@@ -59,14 +78,21 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
   if (!groqApiKey) throw new HttpError(503, 'AI ideas are not configured', 'AI_DISABLED');
 
   const days = b.startsAt && b.endsAt ? dayCount(b.startsAt, b.endsAt) : DEFAULT_DAYS;
-  const [catalogue, rate] = await Promise.all([logisticsCatalog.items(), promoterRates.dailyRate(null)]);
+  const [catalogue, rate, maxPromoters, t] = await Promise.all([
+    logisticsCatalog.items(company),
+    promoterRates.dailyRate(null),
+    User.countDocuments({ role: Role.SALES_PROMOTER }),
+    // The labels the brand saw in the form (loaded here so keepIdeas stays importable by unit tests).
+    import('next-intl/server').then(({ getTranslations }) => getTranslations({ locale: 'fr', namespace: 'Campaigns' })),
+  ]);
   const facts = {
-    objectif: b.objective,
+    objectifImpose: t(`objectives.${b.objective}`),
+    typeDeMissionImpose: { nom: t(`types.${b.type}`), consiste: MISSION[b.type] },
     budget: b.budget,
     jours: days,
-    typesDeMission: CAMPAIGN_TYPES,
     tarifPromoteurParJour: rate,
-    catalogueLogistique: catalogue.map((i) => ({ id: i.id, article: i.label, prixUnitaire: i.unitPrice })),
+    promoteursDisponibles: maxPromoters,
+    materielDeLaMarque: catalogue.map((i) => ({ id: i.id, article: i.label, disponible: i.available ?? null })),
   };
 
   const groq = createGroq({ apiKey: groqApiKey });
@@ -75,7 +101,7 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
     ({ output } = await generateText({
       model: groq(groqModel),
       system: SYSTEM,
-      prompt: `Données (JSON) :\n${JSON.stringify(facts)}\n\nPropose trois idées de campagne.`,
+      prompt: `Données (JSON) :\n${JSON.stringify(facts)}\n\nPropose trois façons de mener cette mission pour cet objectif.`,
       output: Output.object({ schema: ideasOutput }),
       maxOutputTokens: 1500,
       temperature: 0.7,
@@ -87,8 +113,8 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
     throw new HttpError(502, 'The AI ideas could not be generated, try again', 'AI_FAILED');
   }
 
-  const ideas = keepIdeas(output, catalogue, rate, days, b.budget);
+  const ideas = keepIdeas(output, { catalogue, rate, days, budget: b.budget, type: b.type, maxPromoters });
 
-  audit('campaign.ideas', { actorId: company.id, model: groqModel, kept: ideas.length });
+  audit('campaign.ideas', { actorId: company.id, model: groqModel, type: b.type, objective: b.objective, kept: ideas.length });
   return { ideas: ideas.slice(0, 3), days, model: groqModel, generatedAt: new Date().toISOString() };
 }

@@ -20,7 +20,7 @@ export default async function Page() {
   const user = await requireRole([Role.COMPANY], { next: "/app/campagnes/nouvelle" });
   const t = await getTranslations("Campaigns");
   await connectDb();
-  const [options, profile] = await Promise.all([campaignFormOptions(), me(user)]);
+  const [options, profile] = await Promise.all([campaignFormOptions(user), me(user)]);
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">

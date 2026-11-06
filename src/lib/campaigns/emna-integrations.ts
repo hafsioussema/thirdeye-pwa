@@ -146,12 +146,15 @@ export interface LogisticsCosts {
   forCampaign(company: Principal, campaignId: string): Promise<LogisticsCost[]>;
 }
 
-/** A logistics item a brand can ask for (material, transport), priced per unit for the whole campaign. */
-export type LogisticsItem = { id: string; label: string; unitPrice: number };
+/**
+ * A logistics item a brand can ask for, priced per unit for the whole campaign. `available`: how many pieces the brand
+ * has in working order in its own fleet (the most a campaign can ask for); absent for items without a stock.
+ */
+export type LogisticsItem = { id: string; label: string; unitPrice: number; available?: number };
 
 export interface LogisticsCatalog {
-  /** Everything that can be asked for, at creation. */
-  items(): Promise<LogisticsItem[]>;
+  /** Everything this brand can ask for, at creation: its own equipment. */
+  items(company: Principal): Promise<LogisticsItem[]>;
 }
 
 /** BF-24: What hypermarkets trigger when validating bank receipts for campaign invoices */

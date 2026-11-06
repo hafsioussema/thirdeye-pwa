@@ -6,9 +6,10 @@ import { route } from '@/lib/http/route';
 
 export const POST = route(
   {
-    summary: 'AI campaign ideas for an objective and a budget (Groq, French)',
+    summary: 'AI campaign ideas for an objective, a mission type and a budget (Groq, French)',
     description:
-      'Up to 3 ideas (type, promoters, logistics from the catalogue), written by a Groq model from the objective, budget, duration and catalogues only (no personal data). ' +
+      'Up to 3 ways to run the given mission type for the given objective, written by a Groq model from the objective, type, budget, duration, the brand\'s own equipment (logistics module) and the number of promoters (no personal data). ' +
+      'Every idea keeps the type asked for, only uses equipment the brand has in working order (never more pieces than it has) and no more promoters than exist. ' +
       'Costs are recomputed by the app (stands not included) and ideas over the budget are dropped. Limited to 10 per minute. 503 `AI_DISABLED` without GROQ_API_KEY, 502 `AI_FAILED` if the model fails.',
     access: [Role.COMPANY],
     limit: { name: 'campaign-ideas', max: 10, windowSec: 60 },

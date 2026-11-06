@@ -90,12 +90,16 @@ export async function getCampaign(company: Principal, id: string): Promise<Campa
   return toCampaign(row, await spentOn(company, row._id));
 }
 
-/** Prices the logistics items from the catalogue (400 for an unknown item), so the campaign keeps what was chosen. */
-async function resolveNeeds(n: NeedsInput): Promise<CampaignNeeds> {
-  const catalogue = new Map((await logisticsCatalog.items()).map((i) => [i.id, i]));
+/**
+ * Prices the logistics items from the brand's own catalogue, so the campaign keeps what was chosen. 400 for an item the
+ * brand doesn't have, or more pieces than it has in working order.
+ */
+async function resolveNeeds(company: Principal, n: NeedsInput): Promise<CampaignNeeds> {
+  const catalogue = new Map((await logisticsCatalog.items(company)).map((i) => [i.id, i]));
   const logistics = n.logistics.map(({ itemId, quantity }) => {
     const item = catalogue.get(itemId);
     if (!item) throw new HttpError(400, `needs.logistics: unknown item ${itemId}`);
+    if (item.available !== undefined && quantity > item.available) throw new HttpError(400, `needs.logistics: only ${item.available} of ${itemId} in working order`);
     return { itemId, label: item.label, unitPrice: item.unitPrice, quantity };
   });
   return { promoters: n.promoters, logistics };
@@ -114,7 +118,7 @@ export async function createCampaign(company: Principal, b: CreateCampaignBody):
     objective: b.objective,
     type: b.type,
     chain: b.chain ?? available[0] ?? DEFAULT_CHAIN,
-    needs: await resolveNeeds(b.needs),
+    needs: await resolveNeeds(company, b.needs),
     ...(b.launch && { launchedAt: new Date() }),
     budget: normalizeTnd(b.budget),
     allocations: b.allocations,
@@ -162,7 +166,7 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
   }
 
   const { name, client, type, objective, allocations } = b;
-  const needs = b.needs && (await resolveNeeds(b.needs));
+  const needs = b.needs && (await resolveNeeds(company, b.needs));
   const set = { name, client, type, objective, needs, budget: b.budget, startsAt, endsAt, ...(allocations && { allocations }) };
   const unset = { ...(allocations === null && { allocations: 1 }) };
   const update: Record<string, unknown> = { $set: Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined)) };

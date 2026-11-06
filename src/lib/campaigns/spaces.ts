@@ -263,11 +263,11 @@ export async function createCampaignWithStands(company: Principal, b: CreateCamp
   return { campaign, spaces, failedStands };
 }
 
-/** What the campaign form offers: every published stand, the logistics catalogue and the promoter rates. */
-export async function campaignFormOptions() {
+/** What the campaign form offers: every published stand, the brand's own equipment and the promoter rates. */
+export async function campaignFormOptions(company: Principal) {
   const [stands, items, any, ...byLevel] = await Promise.all([
     standDirectory.search({}),
-    logisticsCatalog.items(),
+    logisticsCatalog.items(company),
     promoterRates.dailyRate(null),
     ...PROMOTER_LEVELS.map((l) => promoterRates.dailyRate(l)),
   ]);

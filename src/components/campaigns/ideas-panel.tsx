@@ -5,17 +5,18 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import type { IdeaView, IdeasView } from "@/lib/campaigns/ideas-schema";
-import type { CampaignObjective } from "@/lib/campaigns/types";
+import type { CampaignObjective, CampaignType } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 import { formatTnd } from "./format";
 
 /**
- * AI campaign ideas for the chosen objective and budget. Ideas are only suggestions: "Utiliser" fills the form,
- * the brand still reviews everything before creating.
+ * AI campaign ideas for the chosen objective, mission type and budget, with the brand's own equipment. Ideas are only
+ * suggestions: "Utiliser" fills the form, the brand still reviews everything before creating. The form remounts this
+ * panel (key) when the objective or the type changes, so ideas made for other choices never linger.
  */
-export function IdeasPanel({ objective, budget, startsAt, endsAt, onUse }: {
-  objective: CampaignObjective | null; budget: number | null; startsAt: string; endsAt: string; onUse: (idea: IdeaView) => void;
+export function IdeasPanel({ objective, type, budget, startsAt, endsAt, onUse }: {
+  objective: CampaignObjective | null; type: CampaignType; budget: number | null; startsAt: string; endsAt: string; onUse: (idea: IdeaView) => void;
 }) {
   const t = useTranslations("Campaigns.ideas");
   const tc = useTranslations("Campaigns");
@@ -31,7 +32,7 @@ export function IdeasPanel({ objective, budget, startsAt, endsAt, onUse }: {
     setError(null);
     setUsed(null);
     const dates = startsAt && endsAt && endsAt >= startsAt ? { startsAt, endsAt } : {};
-    const r = await api<IdeasView>("/api/campaigns/ideas", { method: "POST", body: { objective, budget, ...dates } });
+    const r = await api<IdeasView>("/api/campaigns/ideas", { method: "POST", body: { objective, type, budget, ...dates } });
     setLoading(false);
     if (r.ok) return setResult(r.data);
     setError(r.network ? t("errors.network") : r.status === 429 ? t("errors.rate") : r.status === 503 ? t("errors.disabled") : t("errors.failed"));
