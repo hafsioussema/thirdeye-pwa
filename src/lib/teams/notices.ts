@@ -77,20 +77,33 @@ export async function notifyStock(row: TeamAssignmentDoc, day: string, stock: 'l
 
 const ITEMS: Record<string, string> = { stand: 'installation du stand', stock: 'produits en stock', signage: 'signalétique', promoter: 'tenue et présence' };
 
-/** After a store check, tells each promoter of a stand with issues what to fix (once per check result). */
-export async function notifyInspection(inspectionId: string, storeName: string, stands: { place: string | null; checks: Record<string, string | null>; note?: string; promoterIds: Types.ObjectId[] }[]) {
+/**
+ * After a store check, tells each promoter of a stand what to fix (once per check result): the stand's issues (set up,
+ * stock, signage) go to everyone on it; "there and in uniform", when checked person by person, only to whom it concerns.
+ */
+export async function notifyInspection(
+  inspectionId: string,
+  storeName: string,
+  stands: { place: string | null; checks: Record<string, string | null>; note?: string; promoterIds: Types.ObjectId[]; promoterChecks?: { promoterId: string; value: string | null }[] }[],
+) {
   await Promise.all(
     stands.flatMap((s) => {
-      const issues = Object.entries(s.checks).filter(([, v]) => v === 'issue').map(([k]) => ITEMS[k] ?? k);
-      if (!issues.length) return [];
-      const id = (p: Types.ObjectId) => noticeId('inspection', inspectionId, String(p), issues.join(','), s.note ?? '');
-      return s.promoterIds.map((p) =>
-        send(p, id(p), NotificationType.INSPECTION_FEEDBACK, {
-          title: `Contrôle de votre stand : ${issues.length} point${issues.length > 1 ? 's' : ''} à corriger`,
-          message: `${storeName}${s.place ? `, ${s.place}` : ''} : ${issues.join(', ')}.${s.note ? ` Note de votre chef de projet : « ${s.note} »` : ''}`,
-          link: '/app/missions',
-        }),
-      );
+      const perPerson = Boolean(s.promoterChecks?.length);
+      const own = new Map((s.promoterChecks ?? []).map((p) => [p.promoterId, p.value]));
+      const common = Object.entries(s.checks)
+        .filter(([k, v]) => v === 'issue' && (!perPerson || k !== 'promoter'))
+        .map(([k]) => ITEMS[k] ?? k);
+      return s.promoterIds.flatMap((p) => {
+        const issues = perPerson && own.get(String(p)) === 'issue' ? [...common, ITEMS.promoter] : common;
+        if (!issues.length) return [];
+        return [
+          send(p, noticeId('inspection', inspectionId, String(p), issues.join(','), s.note ?? ''), NotificationType.INSPECTION_FEEDBACK, {
+            title: `Contrôle de votre stand : ${issues.length} point${issues.length > 1 ? 's' : ''} à corriger`,
+            message: `${storeName}${s.place ? `, ${s.place}` : ''} : ${issues.join(', ')}.${s.note ? ` Note de votre chef de projet : « ${s.note} »` : ''}`,
+            link: '/app/missions',
+          }),
+        ];
+      });
     }),
   );
 }

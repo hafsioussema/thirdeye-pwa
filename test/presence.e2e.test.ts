@@ -499,3 +499,35 @@ describe("the promoter's end-of-day report", () => {
     expect((await myReports(pm)).status).toBe(403);
   });
 });
+
+describe('store check, person by person', () => {
+  it('checks "there and in uniform" for each promoter of a stand and tells only whom it concerns', async () => {
+    const { pm, sp1, sp2, sp1Id, sp2Id, pmId } = await team();
+    await assign(pm, { promoterId: sp1Id, startsAt: day(0), endsAt: day(1), ...marsa });
+    await assign(pm, { promoterId: sp2Id, startsAt: day(0), endsAt: day(1), ...marsa }); // same stand, Aisle 7
+    const saved = await inspect(pm, {
+      storeName: marsa.storeName,
+      location: marsa.location,
+      stands: [
+        {
+          place: 'Aisle 7',
+          checks: { stand: 'ok', stock: 'ok', signage: 'ok', promoter: null },
+          promoters: [{ id: sp1Id, value: 'ok' }, { id: sp2Id, value: 'issue' }, { id: pmId, value: 'issue' }], // the PM is not on the stand: ignored
+        },
+      ],
+    });
+    expect(saved.status).toBe(200);
+    const stand = saved.body.stands[0];
+    expect(stand.checks.promoter).toBe('issue'); // the stand's summary
+    expect(stand.promoters.map((p: { id: string; check: string }) => [p.id, p.check]).sort()).toEqual([[sp1Id, 'ok'], [sp2Id, 'issue']].sort());
+    expect(saved.body.issues).toBe(1);
+
+    expect(await ofType(sp1, 'INSPECTION_FEEDBACK')).toEqual([]);
+    const told = await ofType(sp2, 'INSPECTION_FEEDBACK');
+    expect(told).toHaveLength(1);
+    expect(told[0].title).toBe('Contrôle de votre stand : 1 point à corriger');
+    expect(told[0].message).toContain('tenue et présence');
+
+    expect((await inspect(pm, { storeName: marsa.storeName, location: marsa.location, stands: [{ place: 'Aisle 7', checks: { stand: 'ok', stock: 'ok', signage: 'ok', promoter: null }, promoters: [{ id: 'bad', value: 'ok' }] }] })).status).toBe(400);
+  });
+});

@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 import type { CheckableStore } from "@/lib/teams/inspections";
 import { cn } from "@/lib/utils";
-import { NO_CHECKS, StandChecklist, type StandState, tally } from "./map/walk/checklist";
+import { NO_CHECKS, StandChecklist, type StandState, tally, toStandBody } from "./map/walk/checklist";
 
 /**
  * "Check the stand" without the 3D walk: the same four items and note per stand, the same visit saved through
@@ -29,7 +29,12 @@ export function StoreCheckDialog({ stores, storeKey, standKey, label, variant = 
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [key, setKey] = React.useState(storeKey ?? stores[0]?.key ?? "");
   const store = stores.find((s) => s.key === key) ?? null;
-  const initial = React.useCallback((s: CheckableStore | null) => Object.fromEntries((s?.stands ?? []).map((st) => [st.key, { checks: st.checks, note: st.note }])) as Record<string, StandState>, []);
+  // Saved today already (walk or form): the stand's items, the note, and each promoter's "there and in uniform".
+  const initial = React.useCallback(
+    (s: CheckableStore | null) =>
+      Object.fromEntries((s?.stands ?? []).map((st) => [st.key, { checks: st.checks, note: st.note, people: Object.fromEntries(st.promoters.map((p) => [p.id, p.check])) }])) as Record<string, StandState>,
+    [],
+  );
   const [checks, setChecks] = React.useState<Record<string, StandState>>(() => initial(store));
   const [state, setState] = React.useState<"idle" | "saving" | "saved" | "failed">("idle");
   const [, startTransition] = React.useTransition();
@@ -58,11 +63,7 @@ export function StoreCheckDialog({ stores, storeKey, standKey, label, variant = 
       body: {
         storeName: store.name,
         location: store.location,
-        stands: store.stands.map((st) => {
-          const c = checks[st.key];
-          const note = c?.note.trim();
-          return { place: st.place, checks: c?.checks ?? NO_CHECKS, ...(note ? { note } : {}) };
-        }),
+        stands: store.stands.map((st) => ({ place: st.place, ...toStandBody(checks[st.key]) })),
       },
     });
     setState(r.ok ? "saved" : "failed");
@@ -103,7 +104,7 @@ export function StoreCheckDialog({ stores, storeKey, standKey, label, variant = 
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="grid gap-0.5">
                     <h3 id={`store-check-h-${st.key || "none"}`} className="font-semibold">{st.place ?? t("noPlace")}</h3>
-                    <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Users className="size-4 shrink-0" aria-hidden="true" />{st.promoters.length ? st.promoters.join(", ") : t("nobody")}</p>
+                    <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Users className="size-4 shrink-0" aria-hidden="true" />{st.promoters.length ? st.promoters.map((p) => p.name).join(", ") : t("nobody")}</p>
                   </div>
                   {x.checked > 0 && (
                     <span className={cn("rounded-pill px-2.5 py-0.5 text-xs font-semibold", x.issues ? "bg-warning-soft text-warning" : "bg-success-soft text-success")}>
@@ -111,7 +112,12 @@ export function StoreCheckDialog({ stores, storeKey, standKey, label, variant = 
                     </span>
                   )}
                 </div>
-                <StandChecklist id={`form-${st.key || "none"}`} value={checks[st.key] ?? { checks: NO_CHECKS, note: "" }} onChange={(v) => { setChecks({ ...checks, [st.key]: v }); setState("idle"); }} />
+                <StandChecklist
+                  id={`form-${st.key || "none"}`}
+                  people={st.promoters}
+                  value={checks[st.key] ?? { checks: NO_CHECKS, note: "" }}
+                  onChange={(v) => { setChecks({ ...checks, [st.key]: v }); setState("idle"); }}
+                />
               </section>
             );
           })}

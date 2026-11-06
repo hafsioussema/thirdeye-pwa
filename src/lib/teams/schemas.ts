@@ -82,6 +82,11 @@ export const saveInspectionBody = z.strictObject({
         place: z.string().trim().min(1).max(120).nullable().describe('The stand as the assignments name it; null when no place is given'),
         checks: z.strictObject({ stand: checkValue, stock: checkValue, signage: checkValue, promoter: checkValue }),
         note: z.string().trim().max(280).optional(),
+        promoters: z
+          .array(z.strictObject({ id: objectId, value: checkValue }))
+          .max(20)
+          .optional()
+          .describe('"There and in uniform" per promoter; only promoters working on that stand that day are kept, and checks.promoter becomes their summary'),
       }),
     )
     .min(1)
@@ -150,10 +155,10 @@ export const inspectionResponse = z.object({
       place: z.string().nullable(),
       checks: z.object({ stand: checkValue, stock: checkValue, signage: checkValue, promoter: checkValue }),
       note: z.string().nullable(),
-      promoters: z.array(z.object({ id: z.string(), name: z.string() })),
+      promoters: z.array(z.object({ id: z.string(), name: z.string(), check: checkValue.describe('"There and in uniform" for this person; null when not checked one by one') })),
     }),
   ),
-  issues: z.number().describe('Checks marked "issue", all stands together'),
+  issues: z.number().describe('Checks marked "issue", all stands together (each promoter counted on their own)'),
 });
 
 export const availablePromoterResponse = z.object({ id: z.string(), name: z.string(), skills: z.array(z.string()) });

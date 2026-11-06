@@ -154,20 +154,27 @@ function Visit({ visit: v, t }: { visit: Inspection; t: Awaited<ReturnType<typeo
               <span className="font-semibold">{s.place ?? t("reports.noPlace")}</span>
               <span className="text-sm text-muted-foreground">{s.promoters.length ? s.promoters.map((p) => p.name).join(", ") : t("reports.nobody")}</span>
             </div>
-            <dl className="grid gap-1 sm:grid-cols-2">
-              {CHECK_ITEMS.map((item) => {
-                const value = s.checks[item];
-                return (
-                  <div key={item} className="flex items-center justify-between gap-2 text-sm">
-                    <dt className="text-muted-foreground">{t(`map.walk.check.items.${item}`)}</dt>
-                    <dd className={value === "ok" ? "inline-flex items-center gap-1 font-medium text-success" : value === "issue" ? "inline-flex items-center gap-1 font-medium text-warning" : "inline-flex items-center gap-1 text-muted-foreground"}>
-                      {value === "ok" ? <CircleCheck className="size-4" aria-hidden="true" /> : value === "issue" ? <TriangleAlert className="size-4" aria-hidden="true" /> : <Minus className="size-4" aria-hidden="true" />}
-                      {value === "ok" ? t("map.walk.check.ok") : value === "issue" ? t("map.walk.check.issue") : t("reports.notChecked")}
-                    </dd>
-                  </div>
-                );
-              })}
-            </dl>
+            {(() => {
+              // "There and in uniform" was checked person by person: one line per promoter instead of one for the stand.
+              const perPerson = s.promoters.some((p) => p.check !== null);
+              const lines = [
+                ...CHECK_ITEMS.filter((item) => !(perPerson && item === "promoter")).map((item) => ({ key: item, label: t(`map.walk.check.items.${item}`), value: s.checks[item] })),
+                ...(perPerson ? s.promoters.map((p) => ({ key: p.id, label: `${p.name}: ${t("map.walk.check.items.promoter")}`, value: p.check })) : []),
+              ];
+              return (
+                <dl className="grid gap-1 sm:grid-cols-2">
+                  {lines.map(({ key, label, value }) => (
+                    <div key={key} className="flex items-center justify-between gap-2 text-sm">
+                      <dt className="text-muted-foreground">{label}</dt>
+                      <dd className={value === "ok" ? "inline-flex items-center gap-1 font-medium text-success" : value === "issue" ? "inline-flex items-center gap-1 font-medium text-warning" : "inline-flex items-center gap-1 text-muted-foreground"}>
+                        {value === "ok" ? <CircleCheck className="size-4" aria-hidden="true" /> : value === "issue" ? <TriangleAlert className="size-4" aria-hidden="true" /> : <Minus className="size-4" aria-hidden="true" />}
+                        {value === "ok" ? t("map.walk.check.ok") : value === "issue" ? t("map.walk.check.issue") : t("reports.notChecked")}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              );
+            })()}
             {s.note && (
               <p className="rounded-sm bg-muted px-3 py-2 text-sm"><span className="font-medium">{t("reports.note")}:</span> {s.note}</p>
             )}

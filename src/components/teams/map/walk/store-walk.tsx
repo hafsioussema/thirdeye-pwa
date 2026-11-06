@@ -18,7 +18,7 @@ import { formatDay, initials } from "../../format";
 import { inCatalog, type StandDraft, StandEditor } from "../stand-editor";
 import { type Added, addedMessages, StandTeamDialog, standMembers, type TeamStand } from "../stand-team";
 import { MemberRow } from "../store-list";
-import { NO_CHECKS, StandChecklist, type StandState, tally } from "./checklist";
+import { NO_CHECKS, StandChecklist, type StandState, tally, toStandBody } from "./checklist";
 import { Joystick, startAmbience, startPhoneLook } from "./controls";
 import { buildInterior, type WalkStand } from "./interior";
 import { findPath, type Grid, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
@@ -180,7 +180,10 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
       if (!mine) return;
       setChecks((now) => {
         const next = { ...now };
-        for (const s of mine.stands) next[standKey(s.place)] ??= { checks: s.checks, note: s.note ?? "" };
+        for (const s of mine.stands) {
+          const people = Object.fromEntries(s.promoters.filter((p) => p.check !== null).map((p) => [p.id, p.check]));
+          next[standKey(s.place)] ??= { checks: s.checks, note: s.note ?? "", ...(Object.keys(people).length && { people }) };
+        }
         return next;
       });
       setSave("saved");
@@ -575,11 +578,7 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
       body: {
         storeName: store.name,
         location: { lat: store.lat, lng: store.lng },
-        stands: interior.stands.map((s) => {
-          const c = checks[s.key];
-          const note = c?.note.trim();
-          return { place: s.place, checks: c?.checks ?? NO_CHECKS, ...(note ? { note } : {}) };
-        }),
+        stands: interior.stands.map((s) => ({ place: s.place, ...toStandBody(checks[s.key]) })),
       },
     });
     setSave(r.ok ? "saved" : "failed");
@@ -863,7 +862,12 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                   )}
                   {live ? (
                     <div className="mt-1 border-t border-border pt-2">
-                      <StandChecklist id={`check-${standKey(current.place) || "none"}`} value={checks[current.key] ?? { checks: NO_CHECKS, note: "" }} onChange={(v) => setStand(current.key, v)} />
+                      <StandChecklist
+                        id={`check-${standKey(current.place) || "none"}`}
+                        people={current.members.map((m) => ({ id: m.promoter.id, name: m.promoter.name }))}
+                        value={checks[current.key] ?? { checks: NO_CHECKS, note: "" }}
+                        onChange={(v) => setStand(current.key, v)}
+                      />
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">{t("walk.check.notToday")}</p>
@@ -882,11 +886,19 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                   </p>
                   {done && totals.issues > 0 && (
                     <ul className="grid gap-0.5 text-sm text-muted-foreground">
-                      {interior.stands.flatMap((s) =>
-                        CHECK_ITEMS.filter((item) => checks[s.key]?.checks[item] === "issue").map((item) => (
-                          <li key={`${s.key}-${item}`} className="flex items-center gap-1.5"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden="true" />{name(s)}: {t(`walk.check.items.${item}`)}</li>
-                        )),
-                      )}
+                      {interior.stands.flatMap((s) => {
+                        const c = checks[s.key];
+                        const perPerson = Boolean(c?.people && Object.keys(c.people).length);
+                        return [
+                          ...CHECK_ITEMS.filter((item) => c?.checks[item] === "issue" && !(perPerson && item === "promoter")).map((item) => (
+                            <li key={`${s.key}-${item}`} className="flex items-center gap-1.5"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden="true" />{name(s)}: {t(`walk.check.items.${item}`)}</li>
+                          )),
+                          // "There and in uniform", person by person: the name of whom it concerns.
+                          ...s.members.filter((m) => c?.people?.[m.promoter.id] === "issue").map((m) => (
+                            <li key={`${s.key}-${m.promoter.id}`} className="flex items-center gap-1.5"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden="true" />{name(s)}: {m.promoter.name}, {t("walk.check.items.promoter")}</li>
+                          )),
+                        ];
+                      })}
                     </ul>
                   )}
                   <div className="flex flex-wrap items-center gap-2">

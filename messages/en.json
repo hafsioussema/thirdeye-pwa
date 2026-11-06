@@ -573,7 +573,8 @@
             "saveFailed": "The visit could not be saved. Check your connection and try again.",
             "openReports": "Open Reports",
             "checkedTag": "Checked",
-            "issuesTag": "{count, plural, one {# issue} other {# issues}}"
+            "issuesTag": "{count, plural, one {# issue} other {# issues}}",
+            "perPerson": "There and in uniform, person by person"
           },
           "tilt": "Phone look",
           "sound": "Store sound",
