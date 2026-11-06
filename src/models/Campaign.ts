@@ -8,6 +8,7 @@ import {
   type ExpenseCategory,
   PROMOTER_LEVELS,
 } from '@/lib/campaigns/types';
+import { CHAIN_KEYS, type ChainKey } from '@/lib/campaigns/chains';
 
 /**
  * A brand's (COMPANY) marketing campaign in hypermarkets.
@@ -22,6 +23,8 @@ export interface CampaignDoc {
   /** One of CAMPAIGN_OBJECTIVES; older campaigns may hold free text, read back as null. */
   objective?: string;
   type: CampaignType;
+  /** The testnet its stand contracts are signed on, chosen at creation. Absent on older campaigns (Sepolia). */
+  chain?: ChainKey;
   /** Promoters and logistics asked for at creation (logistics priced when chosen). Absent on older campaigns. */
   needs?: CampaignNeeds;
   /** Planned budget in TND. */
@@ -46,6 +49,7 @@ const schema = new Schema<CampaignDoc>(
     client: { type: String, required: true, trim: true, maxlength: 80 },
     objective: { type: String, enum: CAMPAIGN_OBJECTIVES },
     type: { type: String, enum: CAMPAIGN_TYPES, required: true },
+    chain: { type: String, enum: CHAIN_KEYS },
     needs: {
       type: new Schema(
         {

@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
  * Icons come in as components through `icons` so the shell stays a plain client component.
  * `currentPath` stands in for the URL on a page shown in place of another (the offline logistics page).
  */
-export function AppShell({ items, user, currentPath, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string; walletAddress?: string | null }; currentPath?: string; children: React.ReactNode }) {
+export function AppShell({ items, user, currentPath, walletConnectProjectId = null, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string; walletAddress?: string | null }; currentPath?: string; walletConnectProjectId?: string | null; children: React.ReactNode }) {
   const t = useTranslations("App");
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
@@ -123,7 +123,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
           <Link href="/app" className="lg:hidden" aria-label="ThirdEye"><Logo markOnly /></Link>
           <div className="ms-auto flex items-center gap-1 py-2">
             <Button variant="ghost" size="icon" aria-label={t("search")}><Search /></Button>
-            <WalletHeaderButton initialWallet={user.walletAddress} />
+            <WalletHeaderButton initialWallet={user.walletAddress} walletConnectProjectId={walletConnectProjectId} />
             <div className="relative">
               <Button
                 variant="ghost"

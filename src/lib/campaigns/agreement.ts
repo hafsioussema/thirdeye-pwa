@@ -1,11 +1,11 @@
 import { type Address, type Hex, keccak256, parseAbi, toHex } from 'viem';
-import { sepolia } from 'viem/chains';
+import { CHAINS, type ChainKey } from './chains';
 
-// What the app shares with BookingContract (blockchain/contracts/BookingContract.sol), on Sepolia.
-// Shared with client components (no server-only imports): the browser builds the same EIP-712 message for MetaMask.
-// agreement.test.ts checks this ABI against the deployed artifact, so the two can't drift apart.
+// What the app shares with BookingContract (blockchain/contracts/BookingContract.sol), on each supported testnet
+// (chains.ts). Shared with client components (no server-only imports): the browser builds the same EIP-712 message
+// for the wallet. agreement.test.ts checks this ABI against the deployed artifact, so the two can't drift apart.
 
-export const CONTRACT_CHAIN = sepolia;
+export { explorerAddress, explorerTx } from './chains';
 
 export const bookingContractAbi = parseAbi([
   'function register(bytes32 agreementId, bytes32 documentHash, address brand, address hypermarket)',
@@ -27,18 +27,16 @@ export const agreementIdOf = (contractId: string, brandAddress?: string, hyperma
 };
 
 /** What each party signs with its wallet: this agreement, for exactly this document (see SIGN_TYPEHASH). */
-export function signAgreementTypedData(contractAddress: Address, agreementId: Hex, documentHash: Hex) {
+export function signAgreementTypedData(chain: ChainKey, contractAddress: Address, agreementId: Hex, documentHash: Hex) {
   return {
-    domain: { name: 'ThirdEye BookingContract', version: '1', chainId: CONTRACT_CHAIN.id, verifyingContract: contractAddress },
+    // The chain id is part of what is signed: a signature only counts on the contract's own chain.
+    domain: { name: 'ThirdEye BookingContract', version: '1', chainId: CHAINS[chain].viem.id, verifyingContract: contractAddress },
     types: { SignAgreement: [{ name: 'agreementId', type: 'bytes32' }, { name: 'documentHash', type: 'bytes32' }] },
     primaryType: 'SignAgreement' as const,
     message: { agreementId, documentHash },
   };
 }
 
-const explorer = CONTRACT_CHAIN.blockExplorers.default.url;
-export const explorerTx = (hash: string) => `${explorer}/tx/${hash}`;
-export const explorerAddress = (address: string) => `${explorer}/address/${address}`;
 
 /** What the app stored, and what BookingContract holds, for one contract. */
 type Stored = { documentHash: string; brandWallet: string | null; hypermarketWallet: string | null };

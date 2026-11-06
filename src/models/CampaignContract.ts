@@ -1,11 +1,10 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
+import { CHAIN_KEYS, type ChainKey } from '@/lib/campaigns/chains';
 
 /**
- * The rental contract of a stand booked for a campaign. Created only upon acceptance and price confirmation by the
- * brand; terms are fixed and the PDF is built (GridFS bucket `campaignContracts`); it is
- * registered on chain in BookingContract (blockchain/) at the first signature (brand or hypermarket) under
- * `agreementId`, with only the PDF's SHA-256 and the two
- * wallets. The status is derived (`contractStatusOf` in src/lib/campaigns/types.ts).
+ * The rental contract of a stand booked for a campaign. Created as soon as the hypermarket accepts the booking; terms
+ * are fixed and the PDF is built (GridFS bucket `campaignContracts`); it is registered on chain in BookingContract
+ * (blockchain/) under `agreementId`, with only the PDF's SHA-256 and the two wallets, once both wallets are known. The status is derived (`contractStatusOf` in src/lib/campaigns/types.ts).
  */
 export interface CampaignContractDoc {
   _id: Types.ObjectId;
@@ -18,15 +17,24 @@ export interface CampaignContractDoc {
   to: Date;
   /** 0x + keccak256 of this document's id: the key in BookingContract. */
   agreementId: string;
+  /** The testnet it is signed on: its campaign's, copied at creation. Absent on older contracts (Sepolia). */
+  chainKey?: ChainKey;
   /** Fixed at acceptance; absent while pending. */
   terms?: { campaignName: string; client: string; brandName: string; price: number } | null;
   pdf?: { fileId: Types.ObjectId; size: number } | null;
   /** 0x + SHA-256 of the PDF bytes, as registered on chain. */
   documentHash?: string | null;
-  /** Set when registered on chain, at the first signature. */
+  /** The wallet each party signed with (set at its signature), or the one registered on chain. */
   brandWallet?: string | null;
   hypermarketWallet?: string | null;
+  /** Set when registered on chain: as soon as both parties' wallets are known. */
   chain?: { chainId: number; contractAddress: string; registerTx: string } | null;
+  /**
+   * A party's EIP-712 signature, checked by the server, kept until it is relayed on chain (its *SignTx). A party may
+   * sign before the other has a wallet: its signature waits here and is relayed at registration.
+   */
+  brandSignature?: string | null;
+  hypermarketSignature?: string | null;
   brandSignedAt?: Date | null;
   brandSignTx?: string | null;
   hypermarketSignedAt?: Date | null;
@@ -57,6 +65,7 @@ const schema = new Schema<CampaignContractDoc>(
     from: { type: Date, required: true },
     to: { type: Date, required: true },
     agreementId: { type: String, required: true },
+    chainKey: { type: String, enum: CHAIN_KEYS },
     terms: {
       type: new Schema(
         { campaignName: { type: String, required: true }, client: { type: String, required: true }, brandName: { type: String, required: true }, price: { type: Number, required: true, min: 0 } },
@@ -72,6 +81,8 @@ const schema = new Schema<CampaignContractDoc>(
       type: new Schema({ chainId: { type: Number, required: true }, contractAddress: { type: String, required: true }, registerTx: { type: String, required: true } }, { _id: false }),
       default: null,
     },
+    brandSignature: optional,
+    hypermarketSignature: optional,
     brandSignedAt: { type: Date, default: null },
     brandSignTx: optional,
     hypermarketSignedAt: { type: Date, default: null },

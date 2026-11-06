@@ -6,6 +6,8 @@ import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
+import { configuredChains } from './chain';
+import { chainOf, DEFAULT_CHAIN } from './chains';
 import { logisticsCatalog } from './providers';
 import type { CampaignView, CreateCampaignBody, ListCampaignsQuery, NeedsInput, UpdateCampaignBody } from './schemas';
 import { removeReceipts } from './receipt-store';
@@ -30,6 +32,7 @@ export function toCampaign(c: CampaignDoc, spent = 0): CampaignView {
     client: c.client,
     objective: isObjective(c.objective) ? c.objective : null,
     type: c.type,
+    chain: chainOf(c.chain).key,
     needs: c.needs ? { promoters: { count: c.needs.promoters.count, level: c.needs.promoters.level ?? null }, logistics: c.needs.logistics.map(({ itemId, label, unitPrice, quantity }) => ({ itemId, label, unitPrice, quantity })) } : null,
     budget: c.budget,
     allocations: (c.allocations ?? []).map(({ category, amount }) => ({ category, amount })),
@@ -102,12 +105,15 @@ async function resolveNeeds(n: NeedsInput): Promise<CampaignNeeds> {
 export async function createCampaign(company: Principal, b: CreateCampaignBody): Promise<CampaignView> {
   const startsAt = toDay(b.startsAt);
   if (startsAt < today()) throw new HttpError(400, 'startsAt: must be today or later');
+  const available = configuredChains();
+  if (b.chain && !available.includes(b.chain)) throw new HttpError(400, 'chain: this network is not available');
   const row = await Campaign.create({
     ...scopeFor(company),
     name: b.name,
     client: b.client,
     objective: b.objective,
     type: b.type,
+    chain: b.chain ?? available[0] ?? DEFAULT_CHAIN,
     needs: await resolveNeeds(b.needs),
     ...(b.launch && { launchedAt: new Date() }),
     budget: normalizeTnd(b.budget),

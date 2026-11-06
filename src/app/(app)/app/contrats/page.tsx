@@ -5,7 +5,8 @@ import { PageHeader } from "@/components/app/page-header";
 import { ContractCard } from "@/components/campaigns/contract-card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
-import { contractsConfigured } from "@/lib/campaigns/chain";
+import { chainConfigured } from "@/lib/campaigns/chain";
+import { env } from "@/lib/env";
 import { type ContractFilter, listContracts } from "@/lib/campaigns/contracts";
 import { syncSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
@@ -30,7 +31,7 @@ export default async function Page({ searchParams }: PageProps<"/app/contrats">)
   await connectDb();
   if (side === "brand") await syncSpaces(user); // marketplace answers since the last visit
   const contracts = await listContracts(user, filter);
-  const enabled = contractsConfigured();
+  const walletConnectProjectId = env().walletConnectProjectId ?? null;
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
@@ -62,7 +63,7 @@ export default async function Page({ searchParams }: PageProps<"/app/contrats">)
         </div>
       ) : (
         <ul className="grid gap-3 lg:grid-cols-2">
-          {contracts.map((c) => <li key={c.id} className="grid"><ContractCard contract={c} enabled={enabled} showCampaign side={side} /></li>)}
+          {contracts.map((c) => <li key={c.id} className="grid"><ContractCard contract={c} enabled={chainConfigured(c.chain)} showCampaign side={side} walletConnectProjectId={walletConnectProjectId} /></li>)}
         </ul>
       )}
     </div>

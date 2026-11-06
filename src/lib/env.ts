@@ -37,11 +37,25 @@ function load() {
     groqApiKey: process.env.GROQ_API_KEY || undefined,
     // A Groq model that supports structured outputs (json_schema).
     groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
-    // Optional: booking contracts on Sepolia (blockchain/). All three are needed, else contract generation is hidden.
-    // The owner key is the account that deployed BookingContract: the app registers contracts and relays signatures with it.
-    bookingContractAddress: process.env.BOOKING_CONTRACT_ADDRESS || undefined,
-    sepoliaRpcUrl: process.env.SEPOLIA_RPC_URL || undefined,
-    contractOwnerKey: process.env.CONTRACT_OWNER_PRIVATE_KEY || undefined,
+    // Optional: booking contracts (blockchain/), one block per testnet of src/lib/campaigns/chains.ts. A chain needs its
+    // three values, else it isn't offered. The owner key is the account that deployed BookingContract there: the app
+    // registers contracts and relays signatures with it (it pays the gas).
+    chains: {
+      sepolia: {
+        contractAddress: process.env.BOOKING_CONTRACT_ADDRESS || undefined,
+        rpcUrl: process.env.SEPOLIA_RPC_URL || undefined,
+        ownerKey: process.env.CONTRACT_OWNER_PRIVATE_KEY || undefined,
+      },
+      // Hedera testnet through its JSON-RPC relay (Hashio by default). The owner must be an ECDSA account with test HBAR.
+      'hedera-testnet': {
+        contractAddress: process.env.HEDERA_BOOKING_CONTRACT_ADDRESS || undefined,
+        rpcUrl: process.env.HEDERA_RPC_URL || 'https://testnet.hashio.io/api',
+        ownerKey: process.env.HEDERA_CONTRACT_OWNER_PRIVATE_KEY || undefined,
+      },
+    },
+    // WalletConnect Cloud project id (free, cloud.reown.com): lets HashPack sign on Hedera. Public by nature (the
+    // browser sends it), passed to client components as a prop. Without it, Hedera contracts are signed with MetaMask.
+    walletConnectProjectId: process.env.WALLETCONNECT_PROJECT_ID || undefined,
     // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
     // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,

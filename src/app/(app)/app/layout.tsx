@@ -12,6 +12,7 @@ import { navFor } from "@/lib/nav";
 import { createElement } from "react";
 import { me } from "@/lib/users/service";
 import { connectDb } from "@/lib/db";
+import { env } from "@/lib/env";
 import { isProfileComplete } from "@/lib/profiles/service";
 
 async function Shell({ children }: { children: React.ReactNode }) {
@@ -27,7 +28,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const locale = localeFor(principal.role);
   const loading = locale === "fr" ? undefined : (await getTranslations({ locale, namespace: "App" }))("loading");
   const shell = (
-    <PlanAccount accountId={principal.id}><AppShell items={items} user={{ name: profile.name, role: principal.role, walletAddress: profile.walletAddress }}>
+    <PlanAccount accountId={principal.id}><AppShell items={items} user={{ name: profile.name, role: principal.role, walletAddress: profile.walletAddress }} walletConnectProjectId={env().walletConnectProjectId ?? null}>
       <Suspense fallback={<PageSkeleton label={loading} />}>{children}</Suspense>
     </AppShell></PlanAccount>
   );

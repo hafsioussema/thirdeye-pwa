@@ -7,6 +7,7 @@ import type { CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
 import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
+import { configuredChains } from './chain';
 import { closeContract, prepareContract } from './contracts';
 import type { Booking, BookingEvents, StandSearch } from './emna-integrations';
 import { bookingById, bookings, standDirectory } from './marketplace';
@@ -271,5 +272,5 @@ export async function campaignFormOptions() {
     ...PROMOTER_LEVELS.map((l) => promoterRates.dailyRate(l)),
   ]);
   const rates = { any, ...Object.fromEntries(PROMOTER_LEVELS.map((l, i) => [l, byLevel[i]])) } as Record<PromoterLevel | 'any', number>;
-  return { stands, items, rates, sample: { promoters: PROMOTER_RATES_IS_SAMPLE, logistics: LOGISTICS_IS_SAMPLE } };
+  return { stands, items, rates, chains: configuredChains(), sample: { promoters: PROMOTER_RATES_IS_SAMPLE, logistics: LOGISTICS_IS_SAMPLE } };
 }

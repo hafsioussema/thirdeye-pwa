@@ -12,11 +12,11 @@ import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { Role } from '../auth/roles';
-import { env } from '../env';
 import { HttpError } from '../http/errors';
 import { dayString } from '../teams/days';
-import { agreementIdOf, CONTRACT_CHAIN, judgeAgreement, signAgreementTypedData } from './agreement';
-import { contractAddress, readAgreement, registerAgreement, submitSignature } from './chain';
+import { agreementIdOf, judgeAgreement, signAgreementTypedData } from './agreement';
+import { contractAddress, contractAddressOn, readAgreement, registerAgreement, submitSignature } from './chain';
+import { CHAINS, chainOf, type ChainKey } from './chains';
 import { buildContractPdf } from './contract-pdf';
 import { issueInvoice } from './invoices';
 import { hypermarketWallets } from './marketplace';
@@ -50,7 +50,8 @@ function toContract(c: CampaignContractDoc, campaignName: string): ContractView 
     hasPdf: Boolean(c.pdf),
     documentHash: c.documentHash ?? null,
     agreementId: c.agreementId,
-    contractAddress: c.chain?.contractAddress ?? env().bookingContractAddress ?? null,
+    chain: chainOf(c.chainKey).key,
+    contractAddress: c.chain?.contractAddress ?? contractAddressOn(chainOf(c.chainKey).key),
     registerTx: c.chain?.registerTx ?? null,
     brandWallet: c.brandWallet ?? null,
     hypermarketWallet: c.hypermarketWallet ?? null,
@@ -77,12 +78,14 @@ async function toContracts(rows: CampaignContractDoc[]): Promise<ContractView[]>
 /** BF-18: creates the contract record for an accepted stand. Generates agreementId from contract ObjectId. Idempotent. */
 export async function openContract(space: CampaignSpaceDoc): Promise<void> {
   const _id = new Types.ObjectId(); // used only if inserted: the on-chain key derives from it
+  const campaign = await Campaign.findById(space.campaignId, { chain: 1 }).lean();
   await CampaignContract.updateOne(
     { spaceId: space._id },
     {
       $setOnInsert: {
         _id,
         agreementId: agreementIdOf(String(_id), String(space.companyId), String(space.stand.hypermarketId)),
+        chainKey: chainOf(campaign?.chain).key, // the campaign's network, for good
         campaignId: space.campaignId,
         companyId: space.companyId,
         spaceId: space._id,
@@ -130,8 +133,8 @@ export async function prepareContract(space: CampaignSpaceDoc, price: number): P
       ttc: formatTnd(computeTunisianTaxes(price).ttc),
       fiscalId: computeTunisianTaxes(price).fiscalId,
     },
-    contractAddress: env().bookingContractAddress ?? null,
-    network: CONTRACT_CHAIN.name,
+    contractAddress: contractAddressOn(chainOf(contract.chainKey).key),
+    network: chainOf(contract.chainKey).label,
     generatedOn: formatDay(dayString(new Date())),
   });
   const documentHash = `0x${createHash('sha256').update(pdf).digest('hex')}`;
@@ -283,59 +286,93 @@ async function brandWalletOf(companyId: Types.ObjectId): Promise<string | null> 
   return (await User.findById(companyId, { walletAddress: 1 }).lean())?.walletAddress ?? null;
 }
 
+/** Per-side field names of a contract. */
+const FIELDS = {
+  brand: { wallet: 'brandWallet', signature: 'brandSignature', signedAt: 'brandSignedAt', tx: 'brandSignTx' },
+  hypermarket: { wallet: 'hypermarketWallet', signature: 'hypermarketSignature', signedAt: 'hypermarketSignedAt', tx: 'hypermarketSignTx' },
+} as const;
+
 /**
  * The brand or the hypermarket signs with the wallet linked to its account. The signature (EIP-712, made in the
- * browser) is checked here before any gas is spent. At the first signature, whichever party makes it, the contract is
- * registered on chain with both linked wallets; then the signature is relayed. Each party signs for itself: nobody
- * signs for the other. The invoice is issued once both have signed.
+ * browser) is checked here before any gas is spent, then kept. Each party signs for itself: nobody signs for the other.
+ * - The other party has no wallet yet: the signature waits (the contract shows as signed by this party). Nothing goes
+ *   on chain: the contract can only be registered with both wallets.
+ * - Both wallets known: the contract is registered on chain, then every waiting signature is relayed, the earlier
+ *   one first. A failed transaction (502) loses nothing: the next signature attempt picks up where it stopped.
+ * The invoice is issued once both signatures are on chain.
  * 409 `CONTRACT_NOT_READY` while pending, `CONTRACT_CANCELLED`, `CONTRACT_EXPIRED`, `ALREADY_SIGNED`,
- * `WALLET_NOT_LINKED`, `WALLET_MISMATCH` (not the linked wallet, or registered with another), `HYPERMARKET_NO_WALLET`
- * or `BRAND_NO_WALLET` (the other party has no wallet yet); 400 for a signature that isn't this wallet's for this document.
+ * `WALLET_NOT_LINKED`, `WALLET_MISMATCH` (not the linked wallet, or signed/registered with another), `SAME_WALLET`
+ * (both parties on one wallet); 400 for a signature that isn't this wallet's for this document.
  */
 export async function signContract(user: Principal, id: string, contractId: string, wallet: string, signature: Hex): Promise<ContractView> {
   const side = sideOf(user);
+  const other: Side = side === 'brand' ? 'hypermarket' : 'brand';
+  const mine = FIELDS[side];
   const { campaignName, row } = await findOwnContract(user, id, contractId);
   const status = contractStatusOf(row);
   if (status === 'cancelled') throw new HttpError(409, 'This contract was cancelled', 'CONTRACT_CANCELLED');
   if (status === 'expired') throw new HttpError(409, 'This contract has expired', 'CONTRACT_EXPIRED');
   if (status === 'pending' || !row.documentHash) throw new HttpError(409, 'The hypermarket has not accepted yet', 'CONTRACT_NOT_READY');
-  if (side === 'brand' ? row.brandSignedAt : row.hypermarketSignedAt) throw new HttpError(409, 'You have already signed', 'ALREADY_SIGNED');
+  if (row[mine.signedAt]) throw new HttpError(409, 'You have already signed', 'ALREADY_SIGNED');
 
   const linked = (await User.findById(user.id, { walletAddress: 1 }).lean())?.walletAddress;
   if (!linked) throw new HttpError(409, 'Your account has no linked wallet. Link it before signing.', 'WALLET_NOT_LINKED');
   const signer = getAddress(wallet);
   if (signer !== getAddress(linked)) throw new HttpError(409, 'Signing wallet does not match the wallet linked to your account', 'WALLET_MISMATCH');
-  const registered = side === 'brand' ? row.brandWallet : row.hypermarketWallet;
-  if (registered && getAddress(registered) !== signer) throw new HttpError(409, 'The contract is registered with another wallet', 'WALLET_MISMATCH');
-  const address = contractAddress();
-  const typed = signAgreementTypedData(address, row.agreementId as Hex, row.documentHash as Hex);
+  const registered = row[mine.wallet];
+  if (row.chain && registered && getAddress(registered) !== signer) throw new HttpError(409, 'The contract is registered with another wallet', 'WALLET_MISMATCH');
+  const key = chainOf(row.chainKey).key;
+  const address = contractAddress(key);
+  const typed = signAgreementTypedData(key, address, row.agreementId as Hex, row.documentHash as Hex);
   if (!(await verifyTypedData({ ...typed, address: signer, signature }))) throw new HttpError(400, "signature: not this wallet's signature for this contract");
 
-  if (!row.chain) {
-    const brandWallet = side === 'brand' ? signer : await brandWalletOf(row.companyId);
-    if (!brandWallet) throw new HttpError(409, 'The brand has no wallet to sign with yet', 'BRAND_NO_WALLET');
-    const hmWallet = side === 'hypermarket' ? signer : await hypermarketWallets.walletOf(row.stand.hypermarketId);
-    if (!hmWallet) throw new HttpError(409, 'The hypermarket has no wallet to sign with yet', 'HYPERMARKET_NO_WALLET');
-    const brand = getAddress(brandWallet);
-    const hypermarket = getAddress(hmWallet);
-    if (hypermarket === brand) throw new HttpError(400, "wallet: the brand's and the hypermarket's wallets must differ");
-    const registerTx = await registerAgreement(row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket);
-    await CampaignContract.updateOne(
-      { _id: row._id, chain: null },
-      { $set: { brandWallet: brand, hypermarketWallet: hypermarket, chain: { chainId: CONTRACT_CHAIN.id, contractAddress: address, registerTx } } },
-    );
-  }
+  // The other party's wallet: the one it already signed with (its waiting signature is tied to it), else its linked one.
+  const otherWallet = row[FIELDS[other].wallet]
+    ?? (other === 'brand' ? await brandWalletOf(row.companyId) : await hypermarketWallets.walletOf(row.stand.hypermarketId));
+  if (otherWallet && getAddress(otherWallet) === signer) throw new HttpError(409, "The brand's and the hypermarket's wallets must differ", 'SAME_WALLET');
 
-  const tx = await submitSignature(row.agreementId as Hex, signature);
-  await CampaignContract.updateOne(
-    { _id: row._id },
-    { $set: side === 'brand' ? { brandSignedAt: new Date(), brandSignTx: tx } : { hypermarketSignedAt: new Date(), hypermarketSignTx: tx } },
-  );
-  audit('campaign.contract_signed', { actorId: user.id, side, campaignId: id, contractId, tx });
+  // Keep the checked signature first: whatever happens on chain next, it is not lost.
+  await CampaignContract.updateOne({ _id: row._id, [mine.signedAt]: null }, { $set: { [mine.wallet]: signer, [mine.signature]: signature } });
+  audit('campaign.contract_signed', { actorId: user.id, side, campaignId: id, contractId, onChain: Boolean(otherWallet) });
+
+  if (!otherWallet) {
+    // Signed, waiting for the other party's wallet to go on chain.
+    await CampaignContract.updateOne({ _id: row._id, [mine.signedAt]: null }, { $set: { [mine.signedAt]: new Date() } });
+  } else {
+    await settleOnChain(String(row._id), key, address);
+  }
 
   const signed = (await CampaignContract.findById(row._id).lean())!;
   await issueInvoice(signed); // BF-22: only once both have really signed
   return toContract(signed, campaignName);
+}
+
+/**
+ * Registers the contract on chain (both wallets known) if not yet, then relays every waiting signature, the party who
+ * signed first going first. A signature only counts as signed once its transaction is mined (or it was signed while
+ * waiting for the other wallet). Throws 502 `CHAIN_FAILED` and stops at the first failure; calling it again resumes.
+ */
+async function settleOnChain(contractId: string, key: ChainKey, address: Hex): Promise<void> {
+  let row = (await CampaignContract.findById(contractId).lean())!;
+  if (!row.chain) {
+    const brand = getAddress(row.brandWallet ?? (await brandWalletOf(row.companyId)) ?? '');
+    const hypermarket = getAddress(row.hypermarketWallet ?? (await hypermarketWallets.walletOf(row.stand.hypermarketId)) ?? '');
+    const registerTx = await registerAgreement(key, row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket);
+    await CampaignContract.updateOne(
+      { _id: row._id, chain: null },
+      { $set: { brandWallet: brand, hypermarketWallet: hypermarket, chain: { chainId: CHAINS[key].viem.id, contractAddress: address, registerTx } } },
+    );
+    row = (await CampaignContract.findById(contractId).lean())!;
+  }
+  const order: Side[] = row.hypermarketSignedAt && !row.brandSignedAt ? ['hypermarket', 'brand'] : ['brand', 'hypermarket'];
+  for (const s of order) {
+    const f = FIELDS[s];
+    const waiting = row[f.signature];
+    if (!waiting || row[f.tx]) continue;
+    const tx = await submitSignature(key, row.agreementId as Hex, waiting as Hex);
+    await CampaignContract.updateOne({ _id: row._id }, { $set: { [f.tx]: tx, [f.signedAt]: row[f.signedAt] ?? new Date() } });
+    audit('campaign.contract_signature_relayed', { contractId, side: s, tx });
+  }
 }
 
 /**
@@ -347,8 +384,9 @@ export async function verifyContract(company: Principal, id: string, contractId:
   if (!row.chain || !row.pdf || !row.documentHash) throw new HttpError(409, 'The contract is not on chain yet: it is registered at the first signature', 'CONTRACT_NOT_REGISTERED');
   const pdf = await readFile('campaignContracts', row.pdf.fileId);
   const pdfHash = `0x${createHash('sha256').update(pdf).digest('hex')}`;
-  const chain = await readAgreement(row.agreementId as Hex);
+  const key = chainOf(row.chainKey).key;
+  const chain = await readAgreement(key, row.agreementId as Hex);
   const verdict = judgeAgreement(pdfHash, { documentHash: row.documentHash, brandWallet: row.brandWallet ?? null, hypermarketWallet: row.hypermarketWallet ?? null }, chain);
   audit('campaign.contract_verified', { actorId: company.id, campaignId: id, contractId, certified: verdict.certified });
-  return { ...verdict, contractAddress: row.chain.contractAddress, checkedAt: new Date().toISOString() };
+  return { ...verdict, chain: key, contractAddress: row.chain.contractAddress, checkedAt: new Date().toISOString() };
 }

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
+import { CHAINS, type ChainKey } from "@/lib/campaigns/chains";
 import type { LogisticsItem, Stand } from "@/lib/campaigns/emna-integrations";
 import type { IdeaView } from "@/lib/campaigns/ideas-schema";
 import type { CampaignView, CreateCampaignView } from "@/lib/campaigns/schemas";
@@ -62,7 +63,7 @@ function Section({ id, step, title, lead, sample, children }: {
  * The whole campaign on one page: details, budget, stands to book, team, logistics and launch, with a live cost
  * estimate. Creating sends everything at once; editing changes the campaign itself (its stands live on its page).
  */
-export function CampaignForm({ today, campaign, defaultClient = "", stands, items, rates, sample, aiEnabled }: {
+export function CampaignForm({ today, campaign, defaultClient = "", stands, items, rates, chains, sample, aiEnabled }: {
   today: string;
   campaign?: CampaignView;
   /** Prefills the client on creation: most brands run campaigns for themselves. */
@@ -70,6 +71,8 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
   stands: Stand[];
   items: LogisticsItem[];
   rates: Rates;
+  /** Testnets configured on the server, for the stand contracts; picked at creation, fixed afterwards. */
+  chains: ChainKey[];
   sample: { promoters: boolean; logistics: boolean };
   /** Shows the AI ideas on creation (a Groq key is configured). */
   aiEnabled: boolean;
@@ -85,6 +88,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
   const [name, setName] = React.useState(campaign?.name ?? "");
   const [objective, setObjective] = React.useState<CampaignObjective | "">(campaign?.objective ?? "");
   const [type, setType] = React.useState<CampaignType>(campaign?.type ?? CAMPAIGN_TYPES[0]);
+  const [chain, setChain] = React.useState<ChainKey | undefined>(campaign?.chain ?? chains[0]);
   const [startsAt, setStartsAt] = React.useState(campaign?.startsAt ?? today);
   const [endsAt, setEndsAt] = React.useState(campaign?.endsAt ?? today);
   const [budget, setBudget] = React.useState(campaign ? String(campaign.budget).replace(".", ",") : "");
@@ -167,7 +171,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
     const body = {
       name: name.trim(), client, objective, type, budget: budgetValue, startsAt, endsAt,
       needs: { promoters: { count: Number(promoters), level: level || null }, logistics: pickedItems.map(({ itemId, quantity }) => ({ itemId, quantity })) },
-      ...(!edit && { stands: standRows.map(({ standId, from, to }) => ({ standId, from, to })), launch }),
+      ...(!edit && { stands: standRows.map(({ standId, from, to }) => ({ standId, from, to })), launch, ...(chain && { chain }) }),
     };
     const r = campaign
       ? await api(`/api/campaigns/${campaign.id}`, { method: "PATCH", body })
@@ -227,6 +231,16 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
               </select>
               <p id="c-type-hint" className="text-sm text-muted-foreground">{t("form.typeHint")}</p>
             </div>
+            {/* The contracts' network: a choice only when several are configured; fixed once the campaign exists. */}
+            {chain && (edit || chains.length > 1) && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="c-chain">{t("form.chain")}</Label>
+                <select id="c-chain" name="chain" value={chain} disabled={edit} onChange={(e) => setChain(e.target.value as ChainKey)} aria-describedby="c-chain-hint" className={cn(select, edit && "cursor-not-allowed opacity-60")}>
+                  {(edit ? [chain] : chains).map((k) => <option key={k} value={k}>{CHAINS[k].label}</option>)}
+                </select>
+                <p id="c-chain-hint" className="text-sm text-muted-foreground">{edit ? t("form.chainLocked") : t("form.chainHint")}</p>
+              </div>
+            )}
             <Field id="c-from" name="startsAt" type="date" required label={t("form.startsAt")} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} min={edit ? undefined : today} disabled={isLaunched} />
             <Field id="c-to" name="endsAt" type="date" required label={t("form.endsAt")} value={endsAt} onChange={(e) => setEndsAt(e.target.value)} min={startsAt || today} disabled={isLaunched} />
           </div>

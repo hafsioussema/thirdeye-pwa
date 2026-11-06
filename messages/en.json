@@ -1438,12 +1438,21 @@
       "connected": "Wallet connected",
       "disconnect": "Disconnect wallet",
       "disconnecting": "Disconnecting…",
-      "title": "Ethereum wallet",
+      "title": "Wallet",
+      "choose": "Choose the wallet to link to your account. It signs your contracts on every network.",
+      "with": {
+        "injected": "MetaMask (extension)",
+        "hashpack": "HashPack"
+      },
+      "hashpackHint": "HashPack: use an ECDSA account (ED25519 accounts cannot sign contracts).",
+      "explorerOn": "View on the {network} explorer",
+      "noProjectId": "HashPack is not configured on this server.",
+      "close": "Close",
       "statusVerified": "Linked with proof of ownership",
       "network": "Ethereum Sepolia network",
       "explorer": "View on Etherscan Sepolia",
       "noExtension": "Install MetaMask extension to connect your wallet.",
-      "rejected": "Connection or signature rejected in MetaMask.",
+      "rejected": "Connection or signature rejected in the wallet.",
       "wrongNetwork": "Switch MetaMask to the Sepolia network and try again.",
       "linkFailed": "Wallet linking failed. Try again."
     }

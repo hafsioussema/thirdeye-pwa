@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isRealDay } from '../teams/days';
+import { CHAIN_KEYS } from './chains';
 import { FORECAST_STATUSES } from './forecast';
 import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
@@ -19,6 +20,7 @@ const name = z.string().trim().min(2).max(80);
 const client = z.string().trim().min(1).max(80);
 const objective = z.enum(CAMPAIGN_OBJECTIVES);
 const type = z.enum(CAMPAIGN_TYPES);
+const chain = z.enum(CHAIN_KEYS).describe('Testnet the stand contracts are signed on');
 const category = z.enum(EXPENSE_CATEGORIES);
 
 /** Promoters and logistics needed. Logistics items are priced from the catalogue by the server. */
@@ -56,6 +58,7 @@ export const createCampaignBody = z
     client: client.describe('Who the campaign is run for'),
     objective,
     type,
+    chain: chain.optional().describe('Testnet the stand contracts are signed on (default: the first configured one); fixed once created'),
     needs,
     stands: standRequests.optional().describe('Stands to book right away (sent to the marketplace once the campaign exists)'),
     launch: z.boolean().optional().describe('Create it launched instead of as a draft'),
@@ -148,6 +151,7 @@ export const campaignResponse = z.object({
     .nullable()
     .describe('Promoters and logistics asked for; null on older campaigns'),
   type,
+  chain,
   budget: z.number().describe('Planned budget in TND'),
   allocations: z.array(z.object({ category, amount: z.number() })).describe('Budget split per category; empty when not split'),
   spent: z.number().describe('Total of the expenses in TND'),
@@ -288,6 +292,7 @@ export const contractResponse = z.object({
   hasPdf: z.boolean().describe('The PDF exists once the hypermarket accepted'),
   documentHash: z.string().nullable().describe('0x + SHA-256 of the PDF, what both parties sign'),
   agreementId: z.string().describe('The key of this contract in BookingContract'),
+  chain,
   contractAddress: z.string().nullable(),
   registerTx: z.string().nullable().describe('Registration on chain, at the first signature'),
   brandWallet: z.string().nullable(),
@@ -319,6 +324,7 @@ export const contractVerificationResponse = z.object({
   registeredAt: z.string().nullable(),
   brandSignedAt: z.string().nullable(),
   hypermarketSignedAt: z.string().nullable(),
+  chain,
   contractAddress: z.string(),
   checkedAt: z.string(),
 });

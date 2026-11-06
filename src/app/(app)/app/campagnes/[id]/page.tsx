@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
-import { contractsConfigured } from "@/lib/campaigns/chain";
+import { chainConfigured } from "@/lib/campaigns/chain";
 import { listContracts } from "@/lib/campaigns/contracts";
 import { getBudget } from "@/lib/campaigns/expenses";
 import { listInvoices } from "@/lib/campaigns/invoices";
@@ -63,7 +63,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const [contracts, invoices] = await Promise.all([listContracts(user, "all", id), listInvoices(user, "all", id)]);
   const todayStr = dayString(today());
   const aiEnabled = Boolean(env().groqApiKey);
-  const contractsEnabled = contractsConfigured();
+  const walletConnectProjectId = env().walletConnectProjectId ?? null;
   const counts: Record<Tab, number | null> = { overview: null, stands: spaces.length, expenses: budget.expenses.length, invoices: invoices.length };
 
   return (
@@ -239,7 +239,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
               <p className="rounded-lg border border-dashed border-input bg-card p-4 text-muted-foreground">{t("contract.empty")}</p>
             ) : (
               <ul className="grid gap-3 lg:grid-cols-2">
-                {contracts.map((ct) => <li key={ct.id} className="grid"><ContractCard contract={ct} enabled={contractsEnabled} readOnly={archived} /></li>)}
+                {contracts.map((ct) => <li key={ct.id} className="grid"><ContractCard contract={ct} enabled={chainConfigured(ct.chain)} readOnly={archived} walletConnectProjectId={walletConnectProjectId} /></li>)}
               </ul>
             )}
           </section>
