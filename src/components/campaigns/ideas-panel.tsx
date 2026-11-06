@@ -5,19 +5,19 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import type { IdeaView, IdeasView } from "@/lib/campaigns/ideas-schema";
-import type { CampaignObjective, CampaignType } from "@/lib/campaigns/types";
+import type { CampaignObjective, CampaignProducts, CampaignType } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 import { formatTnd } from "./format";
 
 /**
- * AI campaign ideas for the chosen objective, mission type and budget, with the brand's own equipment. Ideas are only
- * suggestions: "Utiliser" fills the form, the brand still reviews everything before creating.
- * Once asked for, the ideas follow the form: any change to the objective, type, budget or dates asks again after a
- * short pause, and only the answer to the latest inputs is shown. Nothing is asked before the first click (AI quota).
+ * AI campaign ideas for the chosen objective, mission type, products and budget, with the brand's own equipment. Ideas
+ * are only suggestions: "Utiliser" fills the form, the brand still reviews everything before creating.
+ * Once asked for, the ideas follow the form: any change to the objective, type, products, budget or dates asks again
+ * after a short pause, and only the answer to the latest inputs is shown. Nothing is asked before the first click.
  */
-export function IdeasPanel({ objective, type, budget, startsAt, endsAt, onUse }: {
-  objective: CampaignObjective | null; type: CampaignType; budget: number | null; startsAt: string; endsAt: string; onUse: (idea: IdeaView) => void;
+export function IdeasPanel({ objective, type, products, budget, startsAt, endsAt, onUse }: {
+  objective: CampaignObjective | null; type: CampaignType; products: CampaignProducts | null; budget: number | null; startsAt: string; endsAt: string; onUse: (idea: IdeaView) => void;
 }) {
   const t = useTranslations("Campaigns.ideas");
   const tc = useTranslations("Campaigns");
@@ -29,10 +29,10 @@ export function IdeasPanel({ objective, type, budget, startsAt, endsAt, onUse }:
   const [following, setFollowing] = React.useState(false);
   /** Each request's number: an answer to older inputs, arriving late, is ignored. */
   const latest = React.useRef(0);
-  const ready = objective !== null && budget !== null;
+  const ready = objective !== null && budget !== null && products !== null;
   const dates = startsAt && endsAt && endsAt >= startsAt ? { startsAt, endsAt } : null;
   /** What the ideas depend on, as one value; askedFor is the last one sent. */
-  const inputs = [objective, type, budget, dates?.startsAt, dates?.endsAt].join("|");
+  const inputs = [objective, type, budget, dates?.startsAt, dates?.endsAt, products?.categories.join(","), products?.names.join(",")].join("|");
   const askedFor = React.useRef<string | null>(null);
 
   async function ask() {
@@ -42,7 +42,7 @@ export function IdeasPanel({ objective, type, budget, startsAt, endsAt, onUse }:
     setFollowing(true);
     setLoading(true);
     setError(null);
-    const r = await api<IdeasView>("/api/campaigns/ideas", { method: "POST", body: { objective, type, budget, ...dates } });
+    const r = await api<IdeasView>("/api/campaigns/ideas", { method: "POST", body: { objective, type, products, budget, ...dates } });
     if (id !== latest.current) return; // the form changed meanwhile: a newer request answers
     setLoading(false);
     setUsed(null);

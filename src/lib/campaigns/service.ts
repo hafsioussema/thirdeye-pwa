@@ -31,6 +31,7 @@ export function toCampaign(c: CampaignDoc, spent = 0): CampaignView {
     name: c.name,
     client: c.client,
     objective: isObjective(c.objective) ? c.objective : null,
+    products: c.products?.categories?.length ? { categories: [...c.products.categories], names: [...(c.products.names ?? [])] } : null,
     type: c.type,
     chain: chainOf(c.chain).key,
     needs: c.needs ? { promoters: { count: c.needs.promoters.count, level: c.needs.promoters.level ?? null }, logistics: c.needs.logistics.map(({ itemId, label, unitPrice, quantity }) => ({ itemId, label, unitPrice, quantity })) } : null,
@@ -117,6 +118,7 @@ export async function createCampaign(company: Principal, b: CreateCampaignBody):
     client: b.client,
     objective: b.objective,
     type: b.type,
+    products: b.products ?? null,
     chain: b.chain ?? available[0] ?? DEFAULT_CHAIN,
     needs: await resolveNeeds(company, b.needs),
     ...(b.launch && { launchedAt: new Date() }),
@@ -165,9 +167,9 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
     throw new HttpError(409, `Budget may not be below what is already spent (${spent} TND)`, 'BUDGET_BELOW_SPENT');
   }
 
-  const { name, client, type, objective, allocations } = b;
+  const { name, client, type, objective, products, allocations } = b;
   const needs = b.needs && (await resolveNeeds(company, b.needs));
-  const set = { name, client, type, objective, needs, budget: b.budget, startsAt, endsAt, ...(allocations && { allocations }) };
+  const set = { name, client, type, objective, products, needs, budget: b.budget, startsAt, endsAt, ...(allocations && { allocations }) };
   const unset = { ...(allocations === null && { allocations: 1 }) };
   const update: Record<string, unknown> = { $set: Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined)) };
   if (Object.keys(unset).length) update.$unset = unset;

@@ -3,9 +3,11 @@ import {
   CAMPAIGN_OBJECTIVES,
   CAMPAIGN_TYPES,
   type CampaignNeeds,
+  type CampaignProducts,
   type CampaignType,
   EXPENSE_CATEGORIES,
   type ExpenseCategory,
+  PRODUCT_CATEGORIES,
   PROMOTER_LEVELS,
 } from '@/lib/campaigns/types';
 import { CHAIN_KEYS, type ChainKey } from '@/lib/campaigns/chains';
@@ -23,6 +25,8 @@ export interface CampaignDoc {
   /** One of CAMPAIGN_OBJECTIVES; older campaigns may hold free text, read back as null. */
   objective?: string;
   type: CampaignType;
+  /** What it promotes: product categories, and product names when given. Absent on older campaigns. */
+  products?: CampaignProducts | null;
   /** The testnet its stand contracts are signed on, chosen at creation. Absent on older campaigns (Sepolia). */
   chain?: ChainKey;
   /** Promoters and logistics asked for at creation (logistics priced when chosen). Absent on older campaigns. */
@@ -48,6 +52,13 @@ const schema = new Schema<CampaignDoc>(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     client: { type: String, required: true, trim: true, maxlength: 80 },
     objective: { type: String, enum: CAMPAIGN_OBJECTIVES },
+    products: {
+      type: new Schema(
+        { categories: { type: [{ type: String, enum: PRODUCT_CATEGORIES }], default: [] }, names: { type: [{ type: String, trim: true, maxlength: 80 }], default: [] } },
+        { _id: false },
+      ),
+      default: null,
+    },
     type: { type: String, enum: CAMPAIGN_TYPES, required: true },
     chain: { type: String, enum: CHAIN_KEYS },
     needs: {

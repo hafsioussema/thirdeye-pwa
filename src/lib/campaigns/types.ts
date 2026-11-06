@@ -100,6 +100,28 @@ export const CAMPAIGN_OBJECTIVES = ['notoriete', 'ventes', 'conquete', 'fidelisa
 export type CampaignObjective = (typeof CAMPAIGN_OBJECTIVES)[number];
 export const isObjective = (v: unknown): v is CampaignObjective => CAMPAIGN_OBJECTIVES.includes(v as CampaignObjective);
 
+/** Kinds of products a campaign promotes (hypermarket departments). Labels: messages, Campaigns.productCategories. */
+export const PRODUCT_CATEGORIES = [
+  'produits_laitiers',
+  'boissons',
+  'epicerie',
+  'biscuits_confiserie',
+  'produits_frais',
+  'surgeles',
+  'hygiene_beaute',
+  'entretien',
+  'bebe',
+  'electromenager',
+  'high_tech',
+  'textile',
+  'animalerie',
+  'autre',
+] as const;
+export type ProductCategory = (typeof PRODUCT_CATEGORIES)[number];
+
+/** What a campaign promotes: one or more categories, and the products' names when the brand gives them. */
+export type CampaignProducts = { categories: ProductCategory[]; names: string[] };
+
 /** Promoter career levels (étudiant 3), lowest first. */
 export const PROMOTER_LEVELS = ['debutant', 'confirme', 'senior'] as const;
 export type PromoterLevel = (typeof PROMOTER_LEVELS)[number];

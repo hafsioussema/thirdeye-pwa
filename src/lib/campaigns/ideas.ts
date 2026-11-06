@@ -18,6 +18,7 @@ const SYSTEM = [
   'Tu es le conseiller marketing d\'une marque qui mène des campagnes de terrain en hypermarché en Tunisie.',
   'La marque a déjà choisi l\'objectif et le type de mission dans son formulaire. Tu ne les changes jamais.',
   'Propose trois façons différentes et réalistes de mener exactement ce type de mission, chacune au service de cet objectif.',
+  'Chaque idée est faite pour les produits promus (produitsPromus) : ce que font les promoteurs doit avoir du sens pour ces produits. Cite le produit dans le titre ou la description quand son nom est donné.',
   'Règles :',
   '- Matériel : utilise seulement les articles de materielDeLaMarque (id exact), sans dépasser leur quantité disponible. Si la liste est vide, ne propose aucun matériel. N\'invente jamais de matériel.',
   '- Promoteurs : au plus promoteursDisponibles. S\'il n\'y en a aucun, propose 0 promoteur.',
@@ -68,10 +69,10 @@ export function keepIdeas(output: z.infer<typeof ideasOutput>, { catalogue, rate
 }
 
 /**
- * Three ways to run the brand's chosen mission for its chosen objective and budget, written by a Groq model. The model
- * only receives the objective, the mission type, the budget, the duration, the brand's own equipment (names and
- * counts) and how many promoters exist: no names of people, no free text. Costs are recomputed here, and ideas that
- * don't fit the budget are dropped.
+ * Three ways to run the brand's chosen mission for its chosen objective, products and budget, written by a Groq model.
+ * The model only receives the objective, the mission type, the products promoted (categories and names), the budget,
+ * the duration, the brand's own equipment (names and counts) and how many promoters exist: no personal data. Costs are
+ * recomputed here, and ideas that don't fit the budget are dropped.
  */
 export async function suggestCampaigns(company: Principal, b: IdeasBody): Promise<IdeasView> {
   const { groqApiKey, groqModel } = env();
@@ -88,6 +89,9 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
   const facts = {
     objectifImpose: t(`objectives.${b.objective}`),
     typeDeMissionImpose: { nom: t(`types.${b.type}`), consiste: MISSION[b.type] },
+    produitsPromus: b.products
+      ? { categories: b.products.categories.map((c) => t(`productCategories.${c}`)), noms: b.products.names.map((n) => clean(n, 80)) }
+      : 'non précisés',
     budget: b.budget,
     jours: days,
     tarifPromoteurParJour: rate,
@@ -115,6 +119,6 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
 
   const ideas = keepIdeas(output, { catalogue, rate, days, budget: b.budget, type: b.type, maxPromoters });
 
-  audit('campaign.ideas', { actorId: company.id, model: groqModel, type: b.type, objective: b.objective, kept: ideas.length });
+  audit('campaign.ideas', { actorId: company.id, model: groqModel, type: b.type, objective: b.objective, products: b.products?.categories ?? [], kept: ideas.length });
   return { ideas: ideas.slice(0, 3), days, model: groqModel, generatedAt: new Date().toISOString() };
 }

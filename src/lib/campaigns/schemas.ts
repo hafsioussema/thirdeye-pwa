@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { isRealDay } from '../teams/days';
 import { CHAIN_KEYS } from './chains';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
+import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 
@@ -32,6 +32,20 @@ const needs = z.strictObject({
     .refine((a) => new Set(a.map((x) => x.itemId)).size === a.length, 'each item at most once'),
 });
 
+/** What the campaign promotes: 1 to 5 categories, and up to 10 product names (optional). Each at most once. */
+const products = z.strictObject({
+  categories: z
+    .array(z.enum(PRODUCT_CATEGORIES))
+    .min(1)
+    .max(5)
+    .refine((a) => new Set(a).size === a.length, 'each category at most once'),
+  names: z
+    .array(z.string().trim().min(2).max(80))
+    .max(10)
+    .refine((a) => new Set(a.map((n) => n.toLowerCase())).size === a.length, 'each product at most once')
+    .describe('Products promoted, e.g. "Yaourt fraise 125 g"; may be empty'),
+});
+
 const standId = z.string().trim().min(1).max(100);
 
 /** Stands asked for at creation, each for days within the campaign (checked in the service). */
@@ -58,6 +72,7 @@ export const createCampaignBody = z
     client: client.describe('Who the campaign is run for'),
     objective,
     type,
+    products: products.optional().describe('What the campaign promotes (the form always sends it)'),
     chain: chain.optional().describe('Testnet the stand contracts are signed on (default: the first configured one); fixed once created'),
     needs,
     stands: standRequests.optional().describe('Stands to book right away (sent to the marketplace once the campaign exists)'),
@@ -79,6 +94,7 @@ export const updateCampaignBody = z
     name: name.optional(),
     client: client.optional(),
     objective: objective.optional(),
+    products: products.optional(),
     needs: needs.optional(),
     type: type.optional(),
     budget: dinars.optional(),
@@ -90,9 +106,9 @@ export const updateCampaignBody = z
   .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
   .refine(fitsBudget, { path: ['allocations'], message: 'total may not exceed the budget' });
 
-/** What the AI needs to suggest campaigns: no names, no free text. Dates are optional (a week is assumed). */
+/** What the AI needs to suggest campaigns: no personal data (product names only). Dates are optional (a week is assumed). */
 export const ideasBody = z
-  .strictObject({ objective, type: type.describe('Mission type chosen in the form: every idea keeps it'), budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
+  .strictObject({ objective, type: type.describe('Mission type chosen in the form: every idea keeps it'), products: products.optional().describe('What is promoted: the ideas are made for these products'), budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
   .refine((b) => !b.startsAt === !b.endsAt && (!b.startsAt || b.endsAt! >= b.startsAt), { path: ['endsAt'], message: 'give both days, the end on or after the start' });
 
 export const listCampaignsQuery = z.strictObject({
@@ -143,6 +159,10 @@ export const campaignResponse = z.object({
   name: z.string(),
   client: z.string(),
   objective: objective.nullable().describe('null on older campaigns'),
+  products: z
+    .object({ categories: z.array(z.enum(PRODUCT_CATEGORIES)), names: z.array(z.string()) })
+    .nullable()
+    .describe('What the campaign promotes; null when not given'),
   needs: z
     .object({
       promoters: z.object({ count: z.number(), level: z.enum(PROMOTER_LEVELS).nullable() }),

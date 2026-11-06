@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus, Rocket, Save, Trash2, TriangleAlert } from "lucide-react";
+import { Plus, Rocket, Save, Trash2, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -23,6 +23,8 @@ import {
   estimatePrice,
   needsCost,
   percentOf,
+  PRODUCT_CATEGORIES,
+  type ProductCategory,
   PROMOTER_LEVELS,
   type PromoterLevel,
   sumTnd,
@@ -38,6 +40,9 @@ type ItemRow = { key: number; itemId: string; quantity: string };
 type Rates = Record<PromoterLevel | "any", number>;
 
 const select = "min-h-12 w-full rounded-sm border border-input bg-card px-3 text-base";
+/** Same limits as the API (src/lib/campaigns/schemas.ts, `products`). */
+const MAX_PRODUCT_CATEGORIES = 5;
+const MAX_PRODUCT_NAMES = 10;
 
 /** One numbered step of the form; the number is decorative, the heading carries the meaning. */
 function Section({ id, step, title, lead, sample, children }: {
@@ -89,6 +94,9 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
   const [name, setName] = React.useState(campaign?.name ?? "");
   const [objective, setObjective] = React.useState<CampaignObjective | "">(campaign?.objective ?? "");
   const [type, setType] = React.useState<CampaignType>(campaign?.type ?? CAMPAIGN_TYPES[0]);
+  const [productCategories, setProductCategories] = React.useState<ProductCategory[]>(campaign?.products?.categories ?? []);
+  const [productNames, setProductNames] = React.useState<string[]>(campaign?.products?.names ?? []);
+  const [productDraft, setProductDraft] = React.useState("");
   const [chain, setChain] = React.useState<ChainKey | undefined>(campaign?.chain ?? chains[0]);
   const [startsAt, setStartsAt] = React.useState(campaign?.startsAt ?? today);
   const [endsAt, setEndsAt] = React.useState(campaign?.endsAt ?? today);
@@ -138,6 +146,21 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
   const updateStand = (key: number, patch: Partial<StandRow>) => setStandRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const updateItem = (key: number, patch: Partial<ItemRow>) => setItemRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
+  function toggleCategory(c: ProductCategory) {
+    setProductCategories((all) => (all.includes(c) ? all.filter((x) => x !== c) : all.length < MAX_PRODUCT_CATEGORIES ? [...all, c] : all));
+  }
+
+  /** Adds the typed product name (2 to 80 characters, each name once, case ignored). */
+  function addProductName() {
+    const n = productDraft.trim().replace(/\s+/g, " ");
+    if (n.length < 2 || productNames.length >= MAX_PRODUCT_NAMES) return;
+    if (!productNames.some((x) => x.toLowerCase() === n.toLowerCase())) setProductNames((all) => [...all, n]);
+    setProductDraft("");
+  }
+
+  /** What the campaign promotes, as the API takes it; null until a category is picked. */
+  const products = productCategories.length ? { categories: productCategories, names: productNames } : null;
+
   /** Fills the form from an AI idea; stands, dates, budget and client stay as the brand set them. */
   function applyIdea(idea: IdeaView) {
     setName(idea.title.slice(0, 80));
@@ -157,6 +180,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
     if (name.trim().length < 2) next.push(t("errors.name"));
     if (!client) next.push(t("errors.client"));
     if (!objective) next.push(t("form.errorObjective"));
+    if (!products) next.push(t("form.errorProducts"));
     if (budgetValue === null) next.push(t("errors.budget"));
     if (!validPeriod) next.push(t("errors.dates"));
     else if (startsAt < today && startsAt !== campaign?.startsAt) next.push(t("errors.pastStart"));
@@ -174,7 +198,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
 
     setPending(true);
     const body = {
-      name: name.trim(), client, objective, type, budget: budgetValue, startsAt, endsAt,
+      name: name.trim(), client, objective, type, products, budget: budgetValue, startsAt, endsAt,
       needs: { promoters: { count: Number(promoters), level: level || null }, logistics: pickedItems.map(({ itemId, quantity }) => ({ itemId, quantity })) },
       ...(!edit && { stands: standRows.map(({ standId, from, to }) => ({ standId, from, to })), launch, ...(chain && { chain }) }),
     };
@@ -236,6 +260,47 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
               </select>
               <p id="c-type-hint" className="text-sm text-muted-foreground">{t("form.typeHint")}</p>
             </div>
+            <fieldset className="grid gap-2 sm:col-span-2" aria-describedby="c-products-hint">
+              <legend className="mb-1.5 text-sm font-medium">{t("form.products")}</legend>
+              <p id="c-products-hint" className="-mt-1 text-sm text-muted-foreground">{t("form.productsHint", { max: MAX_PRODUCT_CATEGORIES })}</p>
+              <div className="flex flex-wrap gap-2">
+                {PRODUCT_CATEGORIES.map((c) => {
+                  const checked = productCategories.includes(c);
+                  const full = !checked && productCategories.length >= MAX_PRODUCT_CATEGORIES;
+                  return (
+                    <label key={c} className={cn("inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-pill border border-input bg-card px-3 text-sm", checked && "border-primary font-medium", full && "cursor-not-allowed opacity-60")}>
+                      <input type="checkbox" checked={checked} disabled={full} onChange={() => toggleCategory(c)} className="size-5 accent-[var(--primary)]" />
+                      {t(`productCategories.${c}`)}
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+            <div className="grid gap-2 sm:col-span-2">
+              <Label htmlFor="c-product-name">{t("form.productNames")}</Label>
+              <div className="flex flex-wrap gap-2">
+                <input id="c-product-name" value={productDraft} maxLength={80} autoComplete="off" disabled={productNames.length >= MAX_PRODUCT_NAMES}
+                  onChange={(e) => setProductDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addProductName(); } }}
+                  aria-describedby="c-product-name-hint" placeholder={t("form.productNamePlaceholder")}
+                  className="min-h-12 min-w-0 flex-1 rounded-sm border border-input bg-card px-3 text-base" />
+                <Button type="button" variant="outline" onClick={addProductName} disabled={productDraft.trim().length < 2 || productNames.length >= MAX_PRODUCT_NAMES}>
+                  <Plus />{t("form.productAdd")}
+                </Button>
+              </div>
+              <p id="c-product-name-hint" className="text-sm text-muted-foreground">{t("form.productNamesHint", { max: MAX_PRODUCT_NAMES })}</p>
+              {productNames.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {productNames.map((n) => (
+                    <li key={n} className="inline-flex items-center gap-1 rounded-pill border border-border bg-muted/60 ps-3 text-sm">
+                      {n}
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setProductNames((all) => all.filter((x) => x !== n))} className="min-h-11 min-w-11 rounded-pill">
+                        <X /><span className="sr-only">{t("form.productRemove", { name: n })}</span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {/* The contracts' network: a choice only when several are configured; fixed once the campaign exists. */}
             {chain && (edit || chains.length > 1) && (
               <div className="grid gap-1.5">
@@ -255,7 +320,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
           <Field id="c-budget" name="budget" required inputMode="decimal" autoComplete="off" label={t("form.budget")} hint={t("form.budgetHint")}
             value={budget} onChange={(e) => setBudget(e.target.value)} className="sm:max-w-xs" />
           {aiEnabled && !edit && (
-            <IdeasPanel objective={objective || null} type={type} budget={budgetValue} startsAt={startsAt} endsAt={endsAt} onUse={applyIdea} />
+            <IdeasPanel objective={objective || null} type={type} products={products} budget={budgetValue} startsAt={startsAt} endsAt={endsAt} onUse={applyIdea} />
           )}
         </Section>
 
