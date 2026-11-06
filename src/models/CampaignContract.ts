@@ -3,8 +3,9 @@ import { CHAIN_KEYS, type ChainKey } from '@/lib/campaigns/chains';
 
 /**
  * The rental contract of a stand booked for a campaign. Created as soon as the hypermarket accepts the booking; terms
- * are fixed and the PDF is built (GridFS bucket `campaignContracts`); it is registered on chain in BookingContract
- * (blockchain/) under `agreementId`, with only the PDF's SHA-256 and the two wallets, once both wallets are known. The status is derived (`contractStatusOf` in src/lib/campaigns/types.ts).
+ * are fixed and the PDF is built (GridFS bucket `campaignContracts`); it gets its own StandAgreement contract on chain
+ * (blockchain/), at `agreementAddress`, holding only the PDF's SHA-256 and the two wallets, created once both wallets are
+ * known. The status is derived (`contractStatusOf` in src/lib/campaigns/types.ts).
  */
 export interface CampaignContractDoc {
   _id: Types.ObjectId;
@@ -15,10 +16,15 @@ export interface CampaignContractDoc {
   stand: { id: string; name: string; storeName: string; city: string; hypermarketId: string };
   from: Date;
   to: Date;
-  /** 0x + keccak256 of this document's id: the key in BookingContract. */
+  /** 0x + keccak256 of this document's id: the CREATE2 salt of its StandAgreement. */
   agreementId: string;
   /** The testnet it is signed on: its campaign's, copied at creation. Absent on older contracts (Sepolia). */
   chainKey?: ChainKey;
+  /**
+   * Its own StandAgreement contract, predicted at acceptance (CREATE2 through BookingFactory) and created on chain with
+   * the first signature that has both wallets. Both parties sign for this address. Null while no chain is configured.
+   */
+  agreementAddress?: string | null;
   /** Fixed at acceptance; absent while pending. */
   terms?: { campaignName: string; client: string; brandName: string; price: number } | null;
   pdf?: { fileId: Types.ObjectId; size: number } | null;
@@ -66,6 +72,7 @@ const schema = new Schema<CampaignContractDoc>(
     to: { type: Date, required: true },
     agreementId: { type: String, required: true },
     chainKey: { type: String, enum: CHAIN_KEYS },
+    agreementAddress: optional,
     terms: {
       type: new Schema(
         { campaignName: { type: String, required: true }, client: { type: String, required: true }, brandName: { type: String, required: true }, price: { type: Number, required: true, min: 0 } },

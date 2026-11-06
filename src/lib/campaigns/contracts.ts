@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Types } from 'mongoose';
 import { getTranslations } from 'next-intl/server';
-import { getAddress, type Hex, verifyTypedData } from 'viem';
+import { type Address, getAddress, type Hex, verifyTypedData } from 'viem';
 import { formatDay, formatTnd } from '@/components/campaigns/format';
 import { Campaign } from '@/models/Campaign';
 import { CampaignContract, type CampaignContractDoc } from '@/models/CampaignContract';
@@ -15,7 +15,7 @@ import { Role } from '../auth/roles';
 import { HttpError } from '../http/errors';
 import { dayString } from '../teams/days';
 import { agreementIdOf, judgeAgreement, signAgreementTypedData } from './agreement';
-import { contractAddress, contractAddressOn, readAgreement, registerAgreement, submitSignature } from './chain';
+import { agreementAddressOf, chainConfigured, createAgreement, readAgreement, submitSignature } from './chain';
 import { CHAINS, chainOf, type ChainKey } from './chains';
 import { buildContractPdf } from './contract-pdf';
 import { issueInvoice } from './invoices';
@@ -51,7 +51,7 @@ function toContract(c: CampaignContractDoc, campaignName: string): ContractView 
     documentHash: c.documentHash ?? null,
     agreementId: c.agreementId,
     chain: chainOf(c.chainKey).key,
-    contractAddress: c.chain?.contractAddress ?? contractAddressOn(chainOf(c.chainKey).key),
+    contractAddress: c.chain?.contractAddress ?? c.agreementAddress ?? null,
     registerTx: c.chain?.registerTx ?? null,
     brandWallet: c.brandWallet ?? null,
     hypermarketWallet: c.hypermarketWallet ?? null,
@@ -110,6 +110,9 @@ export async function prepareContract(space: CampaignSpaceDoc, price: number): P
   const [campaign, brand] = await Promise.all([Campaign.findById(space.campaignId).lean(), User.findById(space.companyId, { name: 1 }).lean()]);
   if (!campaign) return;
 
+  // The rental's own contract, known before it exists (CREATE2): it is printed in the PDF and both parties sign for it.
+  const network = chainOf(contract.chainKey);
+  const agreementAddress = chainConfigured(network.key) ? await agreementAddressOf(network.key, contract.agreementId as Hex) : null;
   const terms = { campaignName: campaign.name, client: campaign.client, brandName: brand?.name ?? '', price };
   const from = dayString(space.from);
   const to = dayString(space.to);
@@ -133,13 +136,13 @@ export async function prepareContract(space: CampaignSpaceDoc, price: number): P
       ttc: formatTnd(computeTunisianTaxes(price).ttc),
       fiscalId: computeTunisianTaxes(price).fiscalId,
     },
-    contractAddress: contractAddressOn(chainOf(contract.chainKey).key),
-    network: chainOf(contract.chainKey).label,
+    contractAddress: agreementAddress,
+    network: network.label,
     generatedOn: formatDay(dayString(new Date())),
   });
   const documentHash = `0x${createHash('sha256').update(pdf).digest('hex')}`;
   const fileId = await saveFile('campaignContracts', pdf, `contrat-${contract._id}.pdf`, 'application/pdf');
-  await CampaignContract.updateOne({ _id: contract._id, documentHash: null }, { $set: { terms, from: space.from, to: space.to, pdf: { fileId, size: pdf.byteLength }, documentHash } });
+  await CampaignContract.updateOne({ _id: contract._id, documentHash: null }, { $set: { terms, from: space.from, to: space.to, pdf: { fileId, size: pdf.byteLength }, documentHash, agreementAddress } });
   audit('campaign.contract_ready', { campaignId: String(space.campaignId), contractId: String(contract._id) });
 }
 
@@ -322,7 +325,8 @@ export async function signContract(user: Principal, id: string, contractId: stri
   const registered = row[mine.wallet];
   if (row.chain && registered && getAddress(registered) !== signer) throw new HttpError(409, 'The contract is registered with another wallet', 'WALLET_MISMATCH');
   const key = chainOf(row.chainKey).key;
-  const address = contractAddress(key);
+  if (!row.agreementAddress) throw new HttpError(409, 'This contract has no address on chain: its network was not configured when it was accepted', 'CONTRACT_NOT_READY');
+  const address = getAddress(row.agreementAddress);
   const typed = signAgreementTypedData(key, address, row.agreementId as Hex, row.documentHash as Hex);
   if (!(await verifyTypedData({ ...typed, address: signer, signature }))) throw new HttpError(400, "signature: not this wallet's signature for this contract");
 
@@ -348,16 +352,17 @@ export async function signContract(user: Principal, id: string, contractId: stri
 }
 
 /**
- * Registers the contract on chain (both wallets known) if not yet, then relays every waiting signature, the party who
- * signed first going first. A signature only counts as signed once its transaction is mined (or it was signed while
- * waiting for the other wallet). Throws 502 `CHAIN_FAILED` and stops at the first failure; calling it again resumes.
+ * Creates the rental's StandAgreement at `address` (both wallets known) if not yet, then relays every waiting
+ * signature to it, the party who signed first going first. A signature only counts as signed once its transaction is
+ * mined (or it was signed while waiting for the other wallet). Throws 502 `CHAIN_FAILED` and stops at the first
+ * failure; calling it again resumes.
  */
-async function settleOnChain(contractId: string, key: ChainKey, address: Hex): Promise<void> {
+async function settleOnChain(contractId: string, key: ChainKey, address: Address): Promise<void> {
   let row = (await CampaignContract.findById(contractId).lean())!;
   if (!row.chain) {
     const brand = getAddress(row.brandWallet ?? (await brandWalletOf(row.companyId)) ?? '');
     const hypermarket = getAddress(row.hypermarketWallet ?? (await hypermarketWallets.walletOf(row.stand.hypermarketId)) ?? '');
-    const registerTx = await registerAgreement(key, row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket);
+    const registerTx = await createAgreement(key, row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket);
     await CampaignContract.updateOne(
       { _id: row._id, chain: null },
       { $set: { brandWallet: brand, hypermarketWallet: hypermarket, chain: { chainId: CHAINS[key].viem.id, contractAddress: address, registerTx } } },
@@ -369,14 +374,14 @@ async function settleOnChain(contractId: string, key: ChainKey, address: Hex): P
     const f = FIELDS[s];
     const waiting = row[f.signature];
     if (!waiting || row[f.tx]) continue;
-    const tx = await submitSignature(key, row.agreementId as Hex, waiting as Hex);
+    const tx = await submitSignature(key, address, waiting as Hex);
     await CampaignContract.updateOne({ _id: row._id }, { $set: { [f.tx]: tx, [f.signedAt]: row[f.signedAt] ?? new Date() } });
     audit('campaign.contract_signature_relayed', { contractId, side: s, tx });
   }
 }
 
 /**
- * BF-20: hashes the stored PDF again and checks it against BookingContract on Sepolia (read-only, no gas).
+ * BF-20: hashes the stored PDF again and checks it against the rental's own StandAgreement (read-only, no gas).
  * 409 `CONTRACT_NOT_REGISTERED` before the first signature.
  */
 export async function verifyContract(company: Principal, id: string, contractId: string): Promise<ContractVerification> {
@@ -385,7 +390,7 @@ export async function verifyContract(company: Principal, id: string, contractId:
   const pdf = await readFile('campaignContracts', row.pdf.fileId);
   const pdfHash = `0x${createHash('sha256').update(pdf).digest('hex')}`;
   const key = chainOf(row.chainKey).key;
-  const chain = await readAgreement(key, row.agreementId as Hex);
+  const chain = await readAgreement(key, getAddress(row.chain.contractAddress));
   const verdict = judgeAgreement(pdfHash, { documentHash: row.documentHash, brandWallet: row.brandWallet ?? null, hypermarketWallet: row.hypermarketWallet ?? null }, chain);
   audit('campaign.contract_verified', { actorId: company.id, campaignId: id, contractId, certified: verdict.certified });
   return { ...verdict, chain: key, contractAddress: row.chain.contractAddress, checkedAt: new Date().toISOString() };

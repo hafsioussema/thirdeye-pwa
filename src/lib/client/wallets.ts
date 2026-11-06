@@ -6,7 +6,7 @@ import { CHAINS, type ChainKey, type WalletKind } from "@/lib/campaigns/chains";
 // The browser wallets a party can sign with, behind one EIP-1193 provider each:
 // - injected: a browser extension exposing window.ethereum (MetaMask, Rabby...), on any chain of chains.ts;
 // - hashpack: HashPack through WalletConnect, on Hedera's EVM side (eip155:296). It signs EIP-712 like MetaMask, so
-//   BookingContract checks it the same way. The account must be an ECDSA one (Hedera's ED25519 keys can't be recovered
+//   StandAgreement checks it the same way. The account must be an ECDSA one (Hedera's ED25519 keys can't be recovered
 //   on chain). Needs a WalletConnect project id, passed down from the server (env().walletConnectProjectId).
 
 export type WalletProblem = "noWallet" | "rejected" | "wrongNetwork" | "noProjectId";

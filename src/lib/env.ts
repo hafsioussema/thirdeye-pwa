@@ -38,17 +38,17 @@ function load() {
     // A Groq model that supports structured outputs (json_schema).
     groqModel: process.env.GROQ_MODEL || 'openai/gpt-oss-120b',
     // Optional: booking contracts (blockchain/), one block per testnet of src/lib/campaigns/chains.ts. A chain needs its
-    // three values, else it isn't offered. The owner key is the account that deployed BookingContract there: the app
-    // registers contracts and relays signatures with it (it pays the gas).
+    // three values, else it isn't offered. The owner key is the account that deployed BookingFactory there: the app
+    // creates one StandAgreement per stand rental and relays signatures with it (it pays the gas).
     chains: {
       sepolia: {
-        contractAddress: process.env.BOOKING_CONTRACT_ADDRESS || undefined,
+        factoryAddress: process.env.BOOKING_FACTORY_ADDRESS || undefined,
         rpcUrl: process.env.SEPOLIA_RPC_URL || undefined,
         ownerKey: process.env.CONTRACT_OWNER_PRIVATE_KEY || undefined,
       },
       // Hedera testnet through its JSON-RPC relay (Hashio by default). The owner must be an ECDSA account with test HBAR.
       'hedera-testnet': {
-        contractAddress: process.env.HEDERA_BOOKING_CONTRACT_ADDRESS || undefined,
+        factoryAddress: process.env.HEDERA_BOOKING_FACTORY_ADDRESS || undefined,
         rpcUrl: process.env.HEDERA_RPC_URL || 'https://testnet.hashio.io/api',
         ownerKey: process.env.HEDERA_CONTRACT_OWNER_PRIVATE_KEY || undefined,
       },

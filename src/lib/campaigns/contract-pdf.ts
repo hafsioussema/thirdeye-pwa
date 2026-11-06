@@ -21,7 +21,7 @@ export type ContractPdfData = {
     ttc: string;
     fiscalId: string;
   };
-  /** BookingContract's address, when contracts are configured. */
+  /** The rental's own StandAgreement address, when contracts are configured. */
   contractAddress: string | null;
   network: string;
   generatedOn: string;

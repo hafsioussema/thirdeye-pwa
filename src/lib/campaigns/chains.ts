@@ -4,7 +4,7 @@ import { hederaTestnet, sepolia } from 'viem/chains';
 // The testnets a booking contract can live on. Shared with client components (no server-only imports).
 // A campaign picks one at creation; its contracts are registered and signed there. The EIP-712 message signed by each
 // party carries the chain id, so a contract can never move to another chain once someone signed it.
-// Each chain needs BookingContract deployed on it (blockchain/) and its env vars (src/lib/env.ts), else it is hidden.
+// Each chain needs BookingFactory deployed on it (blockchain/) and its env vars (src/lib/env.ts), else it is hidden.
 
 export const CHAIN_KEYS = ['sepolia', 'hedera-testnet'] as const;
 export type ChainKey = (typeof CHAIN_KEYS)[number];
