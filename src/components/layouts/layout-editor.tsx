@@ -134,6 +134,8 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     setSuggestions({ for: next, items: recommendStands(next) });
   }
   const visibleSuggestions = suggestions?.for === layout ? suggestions.items : [];
+  /** One edit, so one undo restores every detection. */
+  const confirmDetected = () => { edit({ ...layout, objects: layout.objects.map(o => o.provenance === 'detected' ? { ...o, provenance: 'confirmed' } : o) }); setMessage(t('analysis.allConfirmed')); };
   function focusIssue(issue: PublishIssue) {
     const target = layout.objects.find(o => o.id === issue.objectId);
     setSelection(target ? [target.id] : []); setInspectorTab('properties'); setPropertiesOpen(true); setSheetExpanded(true); setToolsOpen(false);
@@ -589,7 +591,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
         }}>{t('applyScale')}</Button></div>}
 
         </div></details>
-        {issues.length > 0 && <PublishChecklist issues={issues} objects={layout.objects} onFocus={focusIssue} compact />}
+        {issues.length > 0 && <PublishChecklist issues={issues} objects={layout.objects} onFocus={focusIssue} onConfirmDetected={confirmDetected} compact />}
 
       </Card>}
       {!preview && <Button variant="outline" className="studio-mobile-properties" onClick={() => { setPropertiesOpen(!propertiesOpen); setToolsOpen(false); }}><Settings2 />{t('studio.properties')}</Button>}
@@ -598,7 +600,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     <dialog ref={checklistRef} onKeyDown={e => e.stopPropagation()} className="studio-checklist-dialog m-auto w-[min(95vw,560px)] max-h-[90dvh] overflow-y-auto rounded-lg border border-input bg-card p-5 text-foreground backdrop:bg-background/80" aria-labelledby="checklist-title">
       <h2 id="checklist-title" className="text-lg font-semibold">{t('checklist.title')}</h2>
       <p className="text-sm text-muted-foreground">{t(blocking ? 'checklist.blocked' : issues.length ? 'checklist.warningsOnly' : 'checklist.ready')}</p>
-      <PublishChecklist issues={issues} objects={layout.objects} onFocus={issue => { checklistRef.current?.close(); focusIssue(issue); }} />
+      <PublishChecklist issues={issues} objects={layout.objects} onFocus={issue => { checklistRef.current?.close(); focusIssue(issue); }} onConfirmDetected={confirmDetected} />
       <div className="mt-4 flex flex-wrap justify-end gap-2"><Button variant="outline" onClick={() => checklistRef.current?.close()}>{t('checklist.close')}</Button><Button disabled={blocking || busy || !online} onClick={() => { checklistRef.current?.close(); void save(true); }}><CloudUpload />{t('checklist.confirm')}</Button></div>
     </dialog>
     <footer className="studio-footer" role="status"><CloudCheck /><span>{!online ? t('offline.banner') + ' ' : ''}{localSaved === localVersion ? t('offline.localSaved') : t('offline.localPending')}</span><span>{t('studio.revision', { revision })}</span></footer>

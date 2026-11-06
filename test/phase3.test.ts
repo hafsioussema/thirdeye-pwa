@@ -41,6 +41,15 @@ describe('Publishing checklist', () => {
     const codes = publishIssues(draft, { spaces: [space] }).filter(i => i.blocking).map(i => `${i.code}:${i.objectId}`);
     for (const warning of layoutWarnings(draft)) expect(codes).toContain(warning.split(':').slice(0, 2).join(':'));
   });
+  it('points detected objects (ids with a colon) at the right object', () => {
+    const scan1 = { ...makeObject('shelf', 'scan:1', 'Rayonnage 1'), provenance: 'detected' as const, x: 5 };
+    const scan12 = { ...makeObject('stand', 'scan:12', 'Stand 12'), provenance: 'detected' as const, x: 5.5 };
+    const issues = publishIssues(layout({ objects: [stand, scan1, scan12] }), { spaces: [space] });
+    expect(issues).toContainEqual({ code: 'unconfirmed', blocking: true, objectId: 'scan:1', field: 'object-confirm' });
+    expect(issues).toContainEqual({ code: 'unconfirmed', blocking: true, objectId: 'scan:12', field: 'object-confirm' });
+    expect(issues).toContainEqual({ code: 'collision', blocking: true, objectId: 'scan:12', field: 'object-x' });
+    expect(issues.every(i => !i.objectId || i.objectId.startsWith('scan:') || i.objectId === 's1')).toBe(true);
+  });
   it('keeps unbookable stands as non-blocking warnings', () => {
     const issues = publishIssues(layout({ objects: [stand, { ...makeObject('stand', 's2', 'Libre'), x: 8 }] }), { spaces: [space], offers: [] });
     expect(issues.map(i => [i.code, i.blocking])).toEqual([['standNoOffer', false], ['standUnlinked', false]]);

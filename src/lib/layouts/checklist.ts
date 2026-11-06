@@ -27,8 +27,11 @@ const warningField: Record<string, string> = { bounds: 'object-x', polygon: 'obj
 export function publishIssues(layout: StoreLayout, context: { spaces: CommercialSpace[]; offers?: CommercialOffer[]; published?: StoreLayout | null; protectedSpaceIds?: string[] }): PublishIssue[] {
   const issues: PublishIssue[] = [];
   if (!layout.calibrated) issues.push({ code: 'calibration', blocking: true, field: 'layout-calibrated' });
+  // Warnings are `code:<id>` or `code:<id>:<other id>`, and ids may contain colons (detections are `scan:<n>`), so match real ids.
+  const ids = layout.objects.map(o => o.id).sort((a, b) => b.length - a.length);
   for (const warning of layoutWarnings(layout)) {
-    const [code, objectId] = warning.split(':');
+    const code = warning.slice(0, warning.indexOf(':')), rest = warning.slice(code.length + 1);
+    const objectId = ids.find(id => rest === id || rest.startsWith(`${id}:`)) ?? rest;
     issues.push({ code, blocking: true, objectId, field: warningField[code] });
   }
   for (const o of layout.objects) {

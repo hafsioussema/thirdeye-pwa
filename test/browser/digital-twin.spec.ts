@@ -660,6 +660,20 @@ test('Plan analysis places detected elements and suggests stand spots', async ({
   await page.getByRole('button', { name: 'Placer la suggestion 1', exact: true }).click();
   await expect(page.locator('.twin-plan [data-object]')).toHaveCount(before + 1);
   await expect(page.locator('#object-type')).toHaveValue('stand');
+
+  // Detections are one grouped row; "Revoir" opens the first, "Tout confirmer" clears them in one undoable edit.
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await expect(checklist.locator('[data-issue="unconfirmed"]')).toHaveCount(1);
+  await expect(checklist.locator('[data-issue="unconfirmed"]')).toContainText(/\d+ éléments détectés à confirmer/);
+  await checklist.getByRole('button', { name: /^Revoir le premier/ }).click();
+  await expect(page.locator('#object-confirm')).toBeFocused();
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await checklist.getByRole('button', { name: 'Tout confirmer', exact: true }).click();
+  await expect(checklist.locator('[data-issue="unconfirmed"]')).toHaveCount(0);
+  await checklist.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await page.getByRole('button', { name: 'Annuler', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Publier', exact: true }).click();
+  await expect(checklist.locator('[data-issue="unconfirmed"]')).toHaveCount(1);
   expect(errors).toEqual([]);
 });
 

@@ -317,6 +317,7 @@ body:has(.app-shell[data-spaces-route]) { height: 100dvh; overflow: hidden; }
 .studio-checklist li > span:first-child svg { width: 16px; height: 16px; }
 .studio-checklist small { display: block; color: var(--ink-muted); }
 .studio-checklist.is-compact { margin-top: 0; }
+.studio-checklist.is-compact .studio-checklist-detected > span:last-child { grid-column: 2 / -1; }
 .studio-import-active { font-size: 12px; font-weight: 600; color: var(--primary); }
 .studio-import-rename { display: grid; gap: 6px; margin-block: 6px; }
 .studio-import-actions { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }

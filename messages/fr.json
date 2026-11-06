@@ -1053,6 +1053,11 @@
       "warning": "À noter.",
       "fix": "Corriger",
       "fixLabel": "Corriger : {issue} ({name})",
+      "detected": "{count, plural, one {# élément détecté à confirmer.} other {# éléments détectés à confirmer.}}",
+      "detectedHint": "Vérifiez-les un par un ou confirmez-les tous après un coup d’œil au plan.",
+      "review": "Revoir",
+      "reviewLabel": "Revoir le premier des {count} éléments détectés",
+      "confirmAll": "Tout confirmer",
       "plan": "plan",
       "issues": {
         "calibration": "Confirmez les dimensions réelles du magasin.",
@@ -1101,6 +1106,7 @@
       "removeCopyAction": "Supprimer la copie"
     },
     "analysis": {
+      "allConfirmed": "Tous les éléments détectés sont confirmés. Annuler pour revenir en arrière.",
       "title": "Analyse du plan",
       "analyse": "Analyser le plan",
       "running": "Analyse en cours…",
