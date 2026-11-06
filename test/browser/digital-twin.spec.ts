@@ -662,3 +662,30 @@ test('Plan analysis places detected elements and suggests stand spots', async ({
   await expect(page.locator('#object-type')).toHaveValue('stand');
   expect(errors).toEqual([]);
 });
+
+test('Plan analysis runs the installed model in the browser and falls back without it', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = []; page.on('pageerror', error => errors.push(error.message));
+  expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
+  const current = await (await page.request.get('/api/stores/mine/layout')).json();
+  expect((await page.request.put('/api/stores/mine/layout', { data: { revision: current.revision, layout: { ...current.draft, width: 32, depth: 22, objects: [], blueprint: undefined } } })).ok()).toBeTruthy();
+  await page.route('**/vendor/plan-detector-v1/plan-detector.onnx', route => route.fulfill({ path: 'public/vendor/plan-detector-test/plan-detector.onnx', contentType: 'application/octet-stream' }));
+  await page.goto('/app/espaces/atelier');
+  const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 440; const g = c.getContext('2d')!; g.fillStyle = 'white'; g.fillRect(0, 0, 640, 440); return c.toDataURL('image/png'); });
+  await page.locator('#twin-upload').setInputFiles({ name: 'vide.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64') });
+  await page.locator('.studio-import-card').filter({ hasText: 'vide.png' }).getByRole('button', { name: 'Placer sur le plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Analyser le plan', exact: true }).click();
+  await expect(page.locator('.twin-plan [data-object^="scan:"]')).toHaveCount(2, { timeout: 60_000 });
+  await expect(page.getByRole('status').filter({ hasText: 'Rayonnage : 1' }).first()).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Modèle indisponible' })).toHaveCount(0);
+
+  await page.unroute('**/vendor/plan-detector-v1/plan-detector.onnx');
+  await page.route('**/vendor/plan-detector-v1/plan-detector.onnx', route => route.fulfill({ status: 404, body: '' }));
+  await page.reload();
+  // Fresh page: the model is loaded again (and now missing). Place the plan again rather than rely on draft recovery.
+  await page.locator('#twin-upload').setInputFiles({ name: 'vide.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64') });
+  await page.locator('.studio-import-card').filter({ hasText: 'vide.png' }).first().getByRole('button', { name: 'Placer sur le plan', exact: true }).click();
+  await page.getByRole('button', { name: 'Analyser le plan', exact: true }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Modèle indisponible' }).first()).toBeVisible();
+  expect(errors).toEqual([]);
+});
