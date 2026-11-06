@@ -7,8 +7,14 @@ import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import { hashPassword } from '../src/lib/auth/password';
 import { Role } from '../src/lib/auth/roles';
+import { minutesOf } from '../src/lib/teams/attendance';
 import { addDays, today } from '../src/lib/teams/days';
+import { ProfessionalProfile } from '../src/models/ProfessionalProfile';
+import { Skill, SkillCategory, normalizeSkillName } from '../src/models/Skill';
+import { TeamAbsence } from '../src/models/TeamAbsence';
 import { TeamAssignment } from '../src/models/TeamAssignment';
+import { TeamCheckIn } from '../src/models/TeamCheckIn';
+import { TeamDayReport } from '../src/models/TeamDayReport';
 import { User } from '../src/models/User';
 
 try {
@@ -19,6 +25,12 @@ try {
 
 const pmEmail = process.env.SEED_TEAM_PM_EMAIL?.trim().toLowerCase();
 const pmPassword = process.env.SEED_TEAM_PM_PASSWORD;
+// Optional: lets you sign in as two demo promoters to show the promoter's side of a mission: Sarah Ben Ali
+// (demo.promoter1@thirdeye.local) and Nour Ben Salah (demo.promoter7@thirdeye.local). Without it, demo promoters get a
+// random password nobody knows.
+const promoterPassword = process.env.SEED_TEAM_PROMOTER_PASSWORD;
+/** The demo promoters one can sign in as (Sarah and Nour). */
+const SIGN_IN = new Set([0, 6]);
 const uri = process.env.MONGODB_URI;
 if (!pmEmail) throw new Error('Set SEED_TEAM_PM_EMAIL (and SEED_TEAM_PM_PASSWORD, min 12 chars, to create the account)');
 if (!uri) throw new Error('Set MONGODB_URI');
@@ -48,23 +60,26 @@ const stores = {
   mgProxi: { storeName: "MG Proxi", location: { lat: 36.767878, lng: 10.269885 }, footprint: [[10.269644, 36.768183], [10.269682, 36.76768], [10.270239, 36.767712], [10.270216, 36.767914], [10.269984, 36.767906], [10.269982, 36.76793], [10.269926, 36.767932], [10.269918, 36.767989], [10.26989, 36.768007], [10.269885, 36.768046], [10.269832, 36.76805], [10.269804, 36.768191], [10.269644, 36.768183]] as [number, number][] },
 };
 
-// [promoter index, first day, last day, store, where in the store], days relative to today.
+// [promoter index, first day, last day, store, where in the store, shift], days relative to today.
 // Spread over the week so every day of the Team map's day selector looks different.
-const plan: [number, number, number, keyof typeof stores, string][] = [
-  [0, -2, 3, 'monoprixMarsa', 'Aisle 7'],
-  [1, -1, 4, 'tunisCity', 'Telecom corner'],
-  [2, 2, 6, 'monoprixTunis', 'Entrance'],
-  [3, 5, 11, 'monoprixMarsa', 'Aisle 2'],
-  [4, -12, -6, 'azizaBenArous', 'Front stand'],
-  [6, 0, 2, 'mgMaxi', 'Fresh food aisle'],
-  [7, 3, 8, 'tunisCity', 'Telecom corner'],
-  [8, 0, 5, 'azizaBenArous', 'Beauty aisle'],
-  [9, 1, 4, 'mgProxi', 'Entrance'],
+const plan: [number, number, number, keyof typeof stores, string, { from: string; to: string }][] = [
+  [0, -6, 3, 'monoprixMarsa', 'Aisle 7', { from: '09:00', to: '17:00' }],
+  [1, -5, 4, 'tunisCity', 'Telecom corner', { from: '10:00', to: '19:00' }],
+  [2, 2, 6, 'monoprixTunis', 'Entrance', { from: '09:00', to: '15:00' }],
+  [3, 5, 11, 'monoprixMarsa', 'Aisle 2', { from: '09:00', to: '17:00' }],
+  [4, -12, -6, 'azizaBenArous', 'Front stand', { from: '08:30', to: '16:30' }],
+  [6, -3, 2, 'mgMaxi', 'Fresh food aisle', { from: '08:00', to: '14:00' }],
+  [7, 3, 8, 'tunisCity', 'Telecom corner', { from: '10:00', to: '19:00' }],
+  [8, -4, 5, 'azizaBenArous', 'Beauty aisle', { from: '09:00', to: '17:00' }],
+  [9, 1, 4, 'mgProxi', 'Entrance', { from: '09:00', to: '17:00' }],
   // Karim stays free, so "Add promoter" always has someone to offer.
 ];
 
 await mongoose.connect(uri);
 await TeamAssignment.init();
+await TeamCheckIn.init();
+await TeamAbsence.init();
+await TeamDayReport.init();
 
 let pm = await User.findOne({ email: pmEmail });
 if (pm && pm.role !== Role.PROJECT_MANAGER) throw new Error(`${pmEmail} exists but is not a PROJECT_MANAGER`);
@@ -77,11 +92,15 @@ if (!pm) {
   console.log(`Hired ${pmEmail} (demo shortcut for what an HR Manager does)`);
 }
 
+// Promoters call their project manager from their mission: the demo PM gets a phone if they have none.
+if (!pm.phone) await User.updateOne({ _id: pm._id }, { $set: { phone: '+216 71 000 100' } });
+
 const ids: mongoose.Types.ObjectId[] = [];
 for (const [i, p] of promoters.entries()) {
   const email = `demo.promoter${i + 1}@thirdeye.local`;
   const existing = await User.findOne({ email });
   if (existing) {
+    if (SIGN_IN.has(i) && promoterPassword && promoterPassword.length >= 12) await User.updateOne({ _id: existing._id }, { $set: { passwordHash: await hashPassword(promoterPassword) } });
     ids.push(existing._id);
     continue;
   }
@@ -92,23 +111,92 @@ for (const [i, p] of promoters.entries()) {
     skills: p.skills,
     phone: `+216 2${i} 100 ${200 + i}`,
     hiredAt: new Date(),
-    passwordHash: await hashPassword(randomBytes(24).toString('base64url')), // nobody logs in as a demo promoter
+    passwordHash: await hashPassword(SIGN_IN.has(i) && promoterPassword && promoterPassword.length >= 12 ? promoterPassword : randomBytes(24).toString('base64url')),
   });
   ids.push(created._id);
 }
 
+// A complete professional profile (phone, city, bio, skills), so a demo promoter who signs in lands on their missions
+// rather than on the profile set-up, and their skills come from the same catalogue as everyone's.
+const LANGUAGES = new Set(['Arabic', 'French', 'English']);
+for (const [i, p] of promoters.entries()) {
+  const skills = [];
+  for (const name of p.skills) {
+    const nameKey = normalizeSkillName(name);
+    const skill = (await Skill.findOne({ nameKey })) ?? (await Skill.create({ name, nameKey, category: LANGUAGES.has(name) ? SkillCategory.LANGUES : SkillCategory.VENTE }));
+    skills.push(skill._id);
+  }
+  await ProfessionalProfile.updateOne(
+    { userId: ids[i] },
+    { $set: { phone: `+216 2${i} 100 ${200 + i}`, city: 'Tunis', bio: `Demo promoter: ${p.skills.join(', ')}. Works with the demo project manager's team.`, skills } },
+    { upsert: true },
+  );
+}
+
 await TeamAssignment.deleteMany({ promoterId: { $in: ids } });
+await TeamCheckIn.deleteMany({ promoterId: { $in: ids } });
+await TeamAbsence.deleteMany({ promoterId: { $in: ids } });
+await TeamDayReport.deleteMany({ promoterId: { $in: ids } });
 const day0 = today();
-await TeamAssignment.insertMany(
-  plan.map(([i, from, to, store, place]) => ({
+const rows = await TeamAssignment.insertMany(
+  plan.map(([i, from, to, store, place, shift]) => ({
     projectManagerId: pm._id,
     promoterId: ids[i],
     startsAt: addDays(day0, from),
     endsAt: addDays(day0, to),
     ...stores[store],
     place,
+    shift,
     createdBy: pm._id,
   })),
 );
-console.log(`Demo team ready for ${pmEmail}: ${plan.length} assignments, ${promoters.length} demo promoters`);
+
+// Attendance history: most days on time, some late, a few absences, never anything after now. Today, Nour (index 6)
+// does not check in, so the "not checked in" alert shows once her shift has started. Tunisia is UTC+1.
+const now = Date.now();
+const checkIns = rows.flatMap((row, n) => {
+  const [i, from, to, , , shift] = plan[n];
+  return Array.from({ length: Math.min(to, 0) - from + 1 }, (_, k) => from + k).flatMap((d) => {
+    if (d === 0 && i === 6) return [];
+    const seed = Math.abs(i * 7 + d * 3);
+    if (d < 0 && seed % 11 === 0) return []; // absent
+    const offset = seed % 5 === 0 ? 20 + (seed % 17) : (seed % 13) - 8; // late, or a few minutes around the start
+    const day = addDays(day0, d);
+    const at = new Date(day.getTime() + (minutesOf(shift.from) + offset - 60) * 60_000);
+    if (at.getTime() > now) return [];
+    const distanceM = 40 + (seed % 9) * 25;
+    // They leave at the end of the shift, give or take a few minutes; today only once the shift is over.
+    const leftAt = new Date(day.getTime() + (minutesOf(shift.to) + (seed % 11) - 5 - 60) * 60_000);
+    return [{ assignmentId: row._id, projectManagerId: pm._id, promoterId: row.promoterId, day, at, distanceM, accuracyM: 15, onSite: true, ...(leftAt.getTime() <= now && { leftAt }) }];
+  });
+});
+await TeamCheckIn.insertMany(checkIns);
+
+// End-of-day reports for the past days worked; Sarah (index 0) has not written yesterday's yet, so her Rapports page
+// shows a day to write. Youssef (index 1) ran low on stock two days ago: a stock alert in the PM's field reports.
+const reports = checkIns.flatMap((c) => {
+  const n = plan.findIndex((_, k) => String(rows[k]._id) === String(c.assignmentId));
+  const i = plan[n][0];
+  const d = Math.round((c.day.getTime() - day0.getTime()) / 86_400_000);
+  if (d >= 0 || (i === 0 && d === -1)) return [];
+  const seed = Math.abs(i * 11 + d * 7);
+  const contacts = 25 + (seed % 30);
+  return [{
+    assignmentId: c.assignmentId,
+    projectManagerId: pm._id,
+    promoterId: c.promoterId,
+    day: c.day,
+    contacts,
+    samples: Math.round(contacts * 0.6),
+    sales: 6 + (seed % 15),
+    stock: i === 1 && d === -2 ? 'low' : 'ok',
+    ...(i === 1 && d === -2 && { note: 'Only 3 boxes left of the new range' }),
+  }];
+});
+await TeamDayReport.insertMany(reports);
+
+// Yasmine (index 8) told the PM in advance she cannot come in two days: the dashboard shows it, with time to find cover.
+const yasmine = rows[plan.findIndex(([i]) => i === 8)];
+await TeamAbsence.create({ assignmentId: yasmine._id, projectManagerId: pm._id, promoterId: yasmine.promoterId, day: addDays(day0, 2), reason: 'family', note: 'Family wedding, sorry' });
+console.log(`Demo team ready for ${pmEmail}: ${plan.length} assignments, ${checkIns.length} check-ins, ${reports.length} day reports, ${promoters.length} demo promoters`);
 await mongoose.disconnect();

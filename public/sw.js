@@ -5,7 +5,7 @@
 // - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
 //   "clear-user-data"), so private data never outlives the session on a shared phone.
 // Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
-const VERSION = "v19";
+const VERSION = "v20";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const PAGES_CACHE = `thirdeye-pages-${VERSION}`;
@@ -22,7 +22,7 @@ const OFFLINE_CAMPAIGNS = "/offline/campagnes";
 const LINK_PAGES = ["/livraison", "/reception"];
 
 /** Agent pages readable offline: the last version seen online is shown, read-only, when the network is gone. */
-const OFFLINE_PAGES = ["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil"];
+const OFFLINE_PAGES = ["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil", "/app/missions"];
 
 /** An offline page must work with no network at all: keep it, and the scripts and styles it names. */
 async function precachePage(shell, path) {

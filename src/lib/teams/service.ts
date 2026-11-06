@@ -5,15 +5,21 @@ import { Role } from '../auth/roles';
 import { HttpError } from '../http/errors';
 import { levelAfterEvaluation, statsFromEvaluations } from '@/lib/career/evaluations';
 import { createApplicationNotification } from '@/lib/notifications/service';
+import { Campaign } from '@/models/Campaign';
 import { Evaluation } from '@/models/Evaluation';
+import { JobOffer, OfferStatus } from '@/models/JobOffer';
 import { NotificationType } from '@/models/Notification';
 import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { Skill } from '@/models/Skill';
+import { TeamAbsence } from '@/models/TeamAbsence';
 import { TeamAssignment, type TeamAssignmentDoc } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
+import { DEFAULT_SHIFT, type Shift, shiftOf } from './attendance';
 import { addDays, dayString, statusOf, toDay, today } from './days';
 import type { EvaluationBody } from './evaluation-schemas';
-import type { FloorSpot, TeamMember } from './schemas';
+import { notifyMission } from './notices';
+import type { BusyPromoter, FloorSpot, Planning, TeamMember } from './schemas';
+import { weekDays, weekPlan as planWeek, weekStartOf } from './week';
 
 /** How long finished assignments stay in "My team". */
 const RECENT_DAYS = 14;
@@ -43,7 +49,7 @@ async function skillsOf(people: { _id: Types.ObjectId; skills?: string[] }[]) {
 }
 
 /** Rows + their promoters in a few queries (no N+1). The phone is only shared while the assignment is current. */
-async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
+export async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
   const ids = [...new Set(rows.map((r) => String(r.promoterId)))];
   const people = await User.find({ _id: { $in: ids } }, { name: 1, skills: 1, phone: 1, isActive: 1 }).lean();
   const byId = new Map(people.map((p) => [String(p._id), p]));
@@ -51,6 +57,8 @@ async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
   const evaluations = new Map(
     (await Evaluation.find({ assignmentId: { $in: rows.map((r) => r._id) } }, { assignmentId: 1, rating: 1, attended: 1 }).lean()).map((e) => [String(e.assignmentId), e]),
   );
+  // Days the promoter said they cannot come: nobody stands on the stand then, so the map and the planner see a gap.
+  const absences = await TeamAbsence.find({ assignmentId: { $in: rows.map((r) => r._id) } }, { assignmentId: 1, day: 1 }).lean();
   const now = today();
   return rows.flatMap((r) => {
     const p = byId.get(String(r.promoterId));
@@ -68,6 +76,8 @@ async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]> {
         footprint: r.footprint?.length ? r.footprint.map(([lng, lat]) => [lng, lat] as [number, number]) : null,
         place: r.place ?? null,
         floorSpot: r.floorSpot ? { x: r.floorSpot.x, y: r.floorSpot.y } : null,
+        shift: shiftOf(r),
+        absentDays: absences.filter((a) => String(a.assignmentId) === String(r._id)).map((a) => dayString(a.day)).sort(),
         promoter: { id: String(p._id), name: p.name, skills: skills.get(String(p._id)) ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
         evaluation: evaluations.has(String(r._id)) ? { rating: evaluations.get(String(r._id))!.rating, attended: evaluations.get(String(r._id))!.attended } : null,
       },
@@ -128,6 +138,7 @@ export async function assign(
     location?: { lat: number; lng: number };
     footprint?: [number, number][];
     place?: string;
+    shift?: Shift;
   },
 ) {
   const startsAt = toDay(b.startsAt);
@@ -136,9 +147,9 @@ export async function assign(
   if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
   await assertFree(b.promoterId, startsAt, endsAt);
 
-  const { storeName, location, footprint, place } = b;
+  const { storeName, location, footprint, place, shift } = b;
   const floorSpot = await spotOfStand(pm, { storeName, location, place });
-  const row = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt, endsAt, storeName, location, footprint, place, floorSpot, createdBy: pm.id });
+  const row = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt, endsAt, storeName, location, footprint, place, floorSpot, shift, createdBy: pm.id });
   // Two requests can pass assertFree at the same time: re-check after the insert and back out if another one landed.
   const raced = await TeamAssignment.exists({ $and: [{ _id: { $ne: row._id }, promoterId: b.promoterId }, busyDuring(startsAt, endsAt)] });
   if (raced) {
@@ -146,6 +157,7 @@ export async function assign(
     throw new HttpError(409, 'Promoter was just assigned for these days', 'ASSIGNMENT_CONFLICT');
   }
   audit('team.assigned', { actorId: pm.id, assignmentId: String(row._id), promoterId: b.promoterId });
+  await notifyMission('assigned', row.toObject()).catch(() => {}); // a notice never undoes the assignment
   return (await toMembers([row.toObject()]))[0];
 }
 
@@ -168,8 +180,8 @@ export async function replace(pm: Principal, id: string, b: { promoterId: string
   if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
   await assertFree(b.promoterId, from, row.endsAt);
 
-  const { storeName, location, footprint, place, floorSpot } = row;
-  const next = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt: from, endsAt: row.endsAt, storeName, location, footprint, place, floorSpot: floorSpot ?? undefined, createdBy: pm.id });
+  const { storeName, location, footprint, place, floorSpot, shift } = row;
+  const next = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt: from, endsAt: row.endsAt, storeName, location, footprint, place, floorSpot: floorSpot ?? undefined, shift: shift ?? undefined, createdBy: pm.id });
   try {
     const raced = await TeamAssignment.exists({ $and: [{ _id: { $ne: next._id }, promoterId: b.promoterId }, busyDuring(from, row.endsAt)] });
     if (raced) throw new HttpError(409, 'Promoter was just assigned for these days', 'ASSIGNMENT_CONFLICT');
@@ -183,7 +195,9 @@ export async function replace(pm: Principal, id: string, b: { promoterId: string
   }
   audit('team.assigned', { actorId: pm.id, assignmentId: String(next._id), promoterId: b.promoterId });
   audit('team.replaced', { actorId: pm.id, assignmentId: id, replacementId: String(next._id), from: dayString(from) });
-  const [replaced, replacement] = await toMembers([(await TeamAssignment.findById(id).lean())!, next.toObject()]);
+  const original = (await TeamAssignment.findById(id).lean())!;
+  await Promise.all([notifyMission('replaced', original, from), notifyMission('assigned', next.toObject())]).catch(() => {});
+  const [replaced, replacement] = await toMembers([original, next.toObject()]);
   return { replaced, replacement };
 }
 
@@ -202,7 +216,9 @@ export async function endAssignment(pm: Principal, id: string) {
   } else {
     throw new HttpError(409, 'Assignment is already over');
   }
-  return (await toMembers([(await TeamAssignment.findById(id).lean())!]))[0];
+  const after = (await TeamAssignment.findById(id).lean())!;
+  await notifyMission(status === 'planned' ? 'cancelled' : 'ended', after).catch(() => {});
+  return (await toMembers([after]))[0];
 }
 
 /**
@@ -210,7 +226,7 @@ export async function endAssignment(pm: Principal, id: string) {
  * promoter's other assignments) and its stand in the same store (it takes the new stand's spot on the plan). Planned
  * or active assignments only.
  */
-export async function updateAssignment(pm: Principal, id: string, b: { startsAt?: string; endsAt?: string; place?: string | null }) {
+export async function updateAssignment(pm: Principal, id: string, b: { startsAt?: string; endsAt?: string; place?: string | null; shift?: Shift }) {
   const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scopeFor(pm)] }).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   const now = today();
@@ -228,7 +244,7 @@ export async function updateAssignment(pm: Principal, id: string, b: { startsAt?
   const clash = await TeamAssignment.findOne(others(startsAt, endsAt), { startsAt: 1, endsAt: 1 }).lean();
   if (clash) throw new HttpError(409, `Promoter is already assigned from ${dayString(clash.startsAt)} to ${dayString(clash.endsAt)}`, 'ASSIGNMENT_CONFLICT');
 
-  const set: Record<string, unknown> = { startsAt, endsAt };
+  const set: Record<string, unknown> = { startsAt, endsAt, ...(b.shift && { shift: b.shift }) };
   const unset: Record<string, 1> = {};
   if (b.place !== undefined && (b.place ?? '') !== (row.place ?? '')) {
     if (b.place) set.place = b.place;
@@ -246,7 +262,65 @@ export async function updateAssignment(pm: Principal, id: string, b: { startsAt?
     throw new HttpError(409, 'Promoter was just assigned for these days', 'ASSIGNMENT_CONFLICT');
   }
   audit('team.assignment_changed', { actorId: pm.id, assignmentId: id, fields: Object.keys(b) });
-  return (await toMembers([(await TeamAssignment.findById(id).lean())!]))[0];
+  const after = (await TeamAssignment.findById(id).lean())!;
+  await notifyMission('changed', after).catch(() => {});
+  return (await toMembers([after]))[0];
+}
+
+/**
+ * The week planner: who works each day of the week of `start` (Monday to Sunday) and the stores needing cover. Reads a
+ * wider window than the week so a gap (someone before, someone after) is seen at its edges.
+ */
+export async function weekPlan(pm: Principal, start: string) {
+  const days = weekDays(weekStartOf(start));
+  const from = toDay(days[0]);
+  const to = toDay(days[6]);
+  const rows = await TeamAssignment.find({ $and: [scopeFor(pm), { cancelledAt: null, startsAt: { $lte: addDays(to, 60) }, endsAt: { $gte: addDays(from, -60) } }] })
+    .sort({ startsAt: 1 })
+    .limit(500)
+    .lean();
+  return { start: days[0], days: planWeek(await toMembers(rows), days[0], dayString(today())) };
+}
+
+/**
+ * Promoters who could join a team but are busy on some day of [from, to], with the periods that clash: the "Add
+ * promoter" sheet names the conflict before the PM submits. Only the dates: no store and no manager of another team.
+ */
+export async function listBusyPromoters(q: { from: string; to: string }): Promise<BusyPromoter[]> {
+  const clashes = await TeamAssignment.find(busyDuring(toDay(q.from), toDay(q.to)), { promoterId: 1, startsAt: 1, endsAt: 1 }).sort({ startsAt: 1 }).limit(500).lean();
+  const people = await User.find({ $and: [ASSIGNABLE, { _id: { $in: [...new Set(clashes.map((c) => String(c.promoterId)))] } }] }, { name: 1, skills: 1 }).sort({ name: 1 }).lean();
+  const skills = await skillsOf(people);
+  return people.map((p) => ({
+    id: String(p._id),
+    name: p.name,
+    skills: skills.get(String(p._id)) ?? [],
+    busy: clashes.filter((c) => String(c.promoterId) === String(p._id)).map((c) => ({ startsAt: dayString(c.startsAt), endsAt: dayString(c.endsAt) })),
+  }));
+}
+
+/**
+ * Plannings the PM can reuse when adding promoters: their own job offers for promoters that are not over or closed
+ * (dates and daily hours, set for a brand's campaign), with the campaign's name when the offer belongs to one.
+ */
+export async function listPlannings(pm: Principal): Promise<Planning[]> {
+  const offers = await JobOffer.find(
+    { ownerId: pm.id, targetRole: Role.SALES_PROMOTER, status: { $ne: OfferStatus.CLOSED }, endDate: { $gte: today() } },
+    { title: 1, startDate: 1, endDate: 1, schedule: 1, campaignId: 1 },
+  )
+    .sort({ startDate: 1 })
+    .limit(50)
+    .lean();
+  const campaigns = new Map(
+    (await Campaign.find({ _id: { $in: offers.flatMap((o) => (o.campaignId ? [o.campaignId] : [])) } }, { name: 1 }).lean()).map((c) => [String(c._id), c.name]),
+  );
+  return offers.map((o) => ({
+    id: String(o._id),
+    title: o.title,
+    campaign: o.campaignId ? (campaigns.get(String(o.campaignId)) ?? null) : null,
+    startsAt: dayString(new Date(o.startDate)),
+    endsAt: dayString(new Date(o.endDate)),
+    shift: o.schedule.to > o.schedule.from ? { from: o.schedule.from, to: o.schedule.to } : { ...DEFAULT_SHIFT },
+  }));
 }
 
 /**

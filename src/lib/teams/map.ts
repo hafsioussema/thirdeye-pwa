@@ -51,9 +51,12 @@ export type MapStore = {
   catalog?: { id: string; mine: boolean; stands: CatalogStore['stands']; scan: CatalogStore['scan'] } | null;
 };
 
-/** Works on that day: a current assignment (planned or active) whose period covers it. Days are "YYYY-MM-DD". */
+/**
+ * Works on that day: a current assignment (planned or active) whose period covers it, unless the promoter reported
+ * they cannot come that day (the stand then needs cover). Days are "YYYY-MM-DD".
+ */
 export const worksOn = (m: TeamMember, day: string) =>
-  (m.status === 'active' || m.status === 'planned') && m.startsAt <= day && m.endsAt >= day;
+  (m.status === 'active' || m.status === 'planned') && m.startsAt <= day && m.endsAt >= day && !m.absentDays?.includes(day);
 
 /** Same stand whatever the spelling ("Aisle 7", " aisle 7"); "" for promoters with no place given. */
 export const standKey = (place: string | null | undefined) => (place ?? '').trim().toLowerCase();
@@ -86,7 +89,11 @@ export function storesOnDay(members: TeamMember[], day: string, catalog: Catalog
     byKey.set(key, store);
     if (m.status === 'active' || m.status === 'planned') store.places.push({ id: m.id, place: m.place, spot: m.floorSpot });
     if (working) store.members.push(m);
-    else if (m.startsAt < day) before.add(key);
+    else if (m.absentDays?.includes(day) && m.startsAt <= day && m.endsAt >= day && m.status !== 'finished' && m.status !== 'ended') {
+      // Reported absent that day: the stand is staffed around it, so it is a gap to cover.
+      before.add(key);
+      after.add(key);
+    } else if (m.startsAt < day) before.add(key);
     else if (m.startsAt > day) after.add(key);
   }
   const stores = [...byKey.values()].filter((s) => s.members.length || (before.has(s.key) && after.has(s.key)));

@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, CircleCheck, IdCard, MapPinned, UserPlus, X } from "lucide-react";
+import { CalendarX, Circle, CircleCheck, IdCard, MapPinned, UserPlus, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -9,9 +9,10 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import type { KnownStore } from "@/lib/teams/map";
-import type { AvailablePromoter } from "@/lib/teams/schemas";
+import { DEFAULT_SHIFT } from "@/lib/teams/attendance";
+import type { AvailablePromoter, BusyPromoter, Planning } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
-import { initials } from "./format";
+import { formatDay, initials } from "./format";
 import { PromoterPreview } from "./promoter-preview";
 import type { Pin } from "./map/pin-map";
 
@@ -53,7 +54,12 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
   const [errors, setErrors] = React.useState<string[]>([]);
   const [pending, setPending] = React.useState(false);
   const [reload, setReload] = React.useState(0);
-  const [result, setResult] = React.useState<{ key: string; list: AvailablePromoter[] | null } | null>(null);
+  const [result, setResult] = React.useState<{ key: string; list: AvailablePromoter[] | null; busy: BusyPromoter[] } | null>(null);
+  const [shiftFrom, setShiftFrom] = React.useState<string>(DEFAULT_SHIFT.from);
+  const [shiftTo, setShiftTo] = React.useState<string>(DEFAULT_SHIFT.to);
+  const [skill, setSkill] = React.useState("");
+  const [plannings, setPlannings] = React.useState<Planning[]>([]);
+  const [planning, setPlanning] = React.useState("");
   const [, startTransition] = React.useTransition();
 
   const datesOk = Boolean(from && to && to >= from);
@@ -63,11 +69,20 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
   React.useEffect(() => {
     if (!query) return;
     let stale = false;
-    api<AvailablePromoter[]>(`/api/teams/available-promoters?${query}`).then((r) => {
-      if (!stale) setResult({ key: `${query}#${reload}`, list: r.ok ? r.data : null });
+    // Free promoters, and the busy ones with the dates that clash: the conflict is named before submitting.
+    Promise.all([api<AvailablePromoter[]>(`/api/teams/available-promoters?${query}`), api<BusyPromoter[]>(`/api/teams/busy-promoters?${query}`)]).then(([r, b]) => {
+      if (!stale) setResult({ key: `${query}#${reload}`, list: r.ok ? r.data : null, busy: b.ok ? b.data : [] });
     });
     return () => { stale = true; };
   }, [query, reload]);
+
+  // The PM's plannings (their job offers for a campaign): picking one fills in the days and hours.
+  React.useEffect(() => {
+    if (!open) return;
+    let stale = false;
+    api<Planning[]>("/api/teams/plannings").then((r) => { if (!stale && r.ok) setPlannings(r.data); });
+    return () => { stale = true; };
+  }, [open]);
 
   React.useEffect(() => { if (errors.length) summary.current?.focus(); }, [errors]);
 
@@ -75,7 +90,12 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
   const list = !loading && query ? (result?.list ?? null) : null;
   const failed = !loading && query !== null && result?.key === key && result.list === null;
   const needle = filter.trim().toLowerCase();
-  const shown = list?.filter((p) => `${p.name} ${p.skills.join(" ")}`.toLowerCase().includes(needle)) ?? [];
+  const matches = (p: { name: string; skills: string[] }) =>
+    `${p.name} ${p.skills.join(" ")}`.toLowerCase().includes(needle) && (!skill || p.skills.includes(skill));
+  const shown = list?.filter(matches) ?? [];
+  const busyShown = !loading && query ? (result?.busy ?? []).filter(matches) : [];
+  const skills = [...new Set([...(list ?? []), ...(result?.busy ?? [])].flatMap((p) => p.skills))].sort((a, b) => a.localeCompare(b));
+  const shiftOk = shiftTo > shiftFrom;
   const pickedOk = picked.filter((id) => list?.some((p) => p.id === id));
   const known = stores.find((x) => x.key === storeKey) ?? null;
   const typed = storeKey === OTHER;
@@ -102,12 +122,27 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
     setStandPick("");
     setErrors([]);
     setPending(false);
+    setShiftFrom(DEFAULT_SHIFT.from);
+    setShiftTo(DEFAULT_SHIFT.to);
+    setSkill("");
+    setPlanning("");
+  }
+
+  function applyPlanning(id: string) {
+    setPlanning(id);
+    const p = plannings.find((x) => x.id === id);
+    if (!p) return;
+    setFrom(p.startsAt < today ? today : p.startsAt);
+    setTo(p.endsAt);
+    setShiftFrom(p.shift.from);
+    setShiftTo(p.shift.to);
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const next: string[] = [];
     if (!datesOk) next.push(t("errors.dates"));
+    if (!shiftOk) next.push(t("errors.shift"));
     if (!pickedOk.length) next.push(t("errors.pickPromoter"));
     if (typed && pin && !storeName.trim()) next.push(t("errors.storeForPin"));
     setErrors(next);
@@ -124,7 +159,7 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
     let network = false;
     let refetch = false;
     for (const promoterId of pickedOk) {
-      const body = { promoterId, startsAt: from, endsAt: to, ...where, ...(placeValue.trim() && { place: placeValue.trim() }) };
+      const body = { promoterId, startsAt: from, endsAt: to, shift: { from: shiftFrom, to: shiftTo }, ...where, ...(placeValue.trim() && { place: placeValue.trim() }) };
       const r = await api("/api/teams/assignments", { method: "POST", body });
       if (r.ok) continue;
       failed.push(promoterId);
@@ -190,6 +225,28 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
                 error={from && to && to < from ? t("errors.dates") : undefined} />
             </div>
 
+            <div className="grid grid-cols-2 gap-3">
+              <Field id="team-shift-from" className="min-w-0 grid-cols-[minmax(0,1fr)]" type="time" required label={t("dialog.shiftFrom")} value={shiftFrom} onChange={(e) => setShiftFrom(e.target.value)} />
+              <Field id="team-shift-to" className="min-w-0 grid-cols-[minmax(0,1fr)]" type="time" required label={t("dialog.shiftTo")} value={shiftTo} onChange={(e) => setShiftTo(e.target.value)}
+                error={!shiftOk ? t("errors.shift") : undefined} />
+            </div>
+
+            {plannings.length > 0 && (
+              <div className="grid gap-1.5">
+                <label htmlFor="team-planning" className="text-sm font-medium">{t("dialog.planning")}</label>
+                <select id="team-planning" value={planning} onChange={(e) => applyPlanning(e.target.value)} aria-describedby="team-planning-hint"
+                  className="h-11 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  <option value="">{t("dialog.noPlanning")}</option>
+                  {plannings.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {t("dialog.planningOption", { title: p.campaign ? `${p.campaign}: ${p.title}` : p.title, from: formatDay(p.startsAt), to: formatDay(p.endsAt), hours: `${p.shift.from}-${p.shift.to}` })}
+                    </option>
+                  ))}
+                </select>
+                <p id="team-planning-hint" className="text-sm text-muted-foreground">{t("dialog.planningHint")}</p>
+              </div>
+            )}
+
             {viewing ? (
               <PromoterPreview
                 id={viewing}
@@ -202,6 +259,17 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
               <legend className="mb-1 text-sm font-medium">{t("dialog.promoters")}</legend>
               {list && list.length > 0 && (
                 <Field id="team-filter" type="search" label={t("dialog.filter")} value={filter} onChange={(e) => setFilter(e.target.value)} autoComplete="off" />
+              )}
+              {skills.length > 0 && (
+                <div role="group" aria-label={t("dialog.skillFilter")} className="flex flex-wrap gap-1.5">
+                  {["", ...skills].map((s) => (
+                    <button key={s || "all"} type="button" aria-pressed={skill === s} onClick={() => setSkill(s)}
+                      className={cn("min-h-11 rounded-pill border px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        skill === s ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted")}>
+                      {s || t("dialog.allSkills")}
+                    </button>
+                  ))}
+                </div>
               )}
               <p aria-live="polite" className={cn("text-sm text-muted-foreground", !status && "sr-only")}>{status}</p>
               <div className="grid gap-2">
@@ -231,6 +299,24 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
                   );
                 })}
               </div>
+              {busyShown.length > 0 && (
+                <div className="grid gap-2">
+                  <p className="text-sm font-medium">{t("dialog.busyTitle", { count: busyShown.length })}</p>
+                  <ul className="grid gap-2">
+                    {busyShown.map((p) => (
+                      <li key={p.id} className="flex min-h-14 items-center gap-3 rounded-md border border-dashed border-input px-3 py-2.5 text-muted-foreground">
+                        <CalendarX className="size-5 shrink-0 text-warning" aria-hidden="true" />
+                        <span className="grid min-w-0">
+                          <span className="truncate font-semibold text-foreground">{p.name}</span>
+                          <span className="text-sm">
+                            {t("dialog.busyWhen", { periods: p.busy.map((b) => (b.startsAt === b.endsAt ? formatDay(b.startsAt) : `${formatDay(b.startsAt)} to ${formatDay(b.endsAt)}`)).join(", ") })}
+                          </span>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </fieldset>
             )}
 

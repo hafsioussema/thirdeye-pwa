@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { AddPromoterDialog } from "@/components/teams/add-promoter-dialog";
 import { MemberCard } from "@/components/teams/member-card";
+import { TeamTabs } from "@/components/teams/team-tabs";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
@@ -37,7 +38,10 @@ export default async function Page() {
 
   return (
     <div className="grid max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<AddPromoterDialog today={dayString(today())} stores={knownStores(members, catalog)} />} />
+      <div className="grid gap-4">
+        <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<AddPromoterDialog today={dayString(today())} stores={knownStores(members, catalog)} />} />
+        <TeamTabs current="team" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week") }} />
+      </div>
 
       <section aria-label={t("summary.label")}>
         <dl className="grid grid-cols-3 gap-2 sm:gap-3">

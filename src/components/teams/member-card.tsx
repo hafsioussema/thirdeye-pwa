@@ -47,8 +47,11 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
           {initials(m.promoter.name)}
         </span>
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <h3 className="truncate text-lg font-semibold">{m.promoter.name}</h3>
+          <h3 className="truncate text-lg font-semibold">
+            <Link href={`/app/teams/${m.promoter.id}`} className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{m.promoter.name}</Link>
+          </h3>
           <p className="text-sm text-muted-foreground">{t("period", { from: formatDay(m.startsAt), to: formatDay(m.endsAt) })}</p>
+          {m.shift && <p className="tabular text-sm text-muted-foreground">{t("today.shift", { from: m.shift.from, to: m.shift.to })}</p>}
         </div>
       </div>
 

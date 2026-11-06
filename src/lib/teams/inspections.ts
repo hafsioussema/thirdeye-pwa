@@ -1,4 +1,5 @@
 // Store inspections: what a Project Manager checked at each stand during the round in the 3D store (README 6.4).
+import { notifyInspection } from './notices';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { HttpError } from '../http/errors';
@@ -46,6 +47,8 @@ export async function saveInspection(pm: Principal, b: Body) {
     { upsert: true, returnDocument: 'after', runValidators: true },
   ).lean();
   audit('team.inspection_saved', { actorId: pm.id, inspectionId: String(doc!._id), stands: stands.length });
+  // Promoters on a stand with issues get the result on their phone, with what to fix.
+  await notifyInspection(String(doc!._id), b.storeName, stands).catch(() => {});
   return (await toInspections([doc!]))[0];
 }
 

@@ -141,3 +141,12 @@ describe('samePlace', () => {
     expect(samePlace(at(36.9, 10.123), at(36.90036, 10.123))).toBe(false); // about 40 m
   });
 });
+
+describe('reported absences', () => {
+  it('make a gap on that day, wherever the period stands', () => {
+    const only = [member('1', { startsAt: '2026-10-15', endsAt: '2026-10-20', absentDays: ['2026-10-17'] })];
+    const day = storesOnDay(only, '2026-10-17').stores[0];
+    expect(day).toMatchObject({ name: 'Carrefour La Marsa', uncovered: true, members: [] });
+    expect(storesOnDay(only, '2026-10-18').stores[0]).toMatchObject({ uncovered: false });
+  });
+});

@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ComingSoon } from "@/components/app/coming-soon";
+import { MyDayReportsView } from "@/components/app/my-day-reports";
+import { FieldReportsView } from "@/components/teams/field-reports";
 import { PageHeader } from "@/components/app/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -11,7 +13,13 @@ import { Role } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
 import { navFor } from "@/lib/nav";
+import { AttendanceReportView } from "@/components/teams/attendance-report";
+import { storeToday } from "@/lib/teams/attendance";
+import { addDays, dayString, isRealDay, toDay } from "@/lib/teams/days";
 import { listInspections } from "@/lib/teams/inspections";
+import { myDayReports, teamDayReports } from "@/lib/teams/day-reports";
+import { attendanceReport } from "@/lib/teams/presence";
+import { cn } from "@/lib/utils";
 import { CHECK_ITEMS, type Inspection } from "@/lib/teams/schemas";
 
 export const instant = false; // per-user page, see layout.tsx
@@ -23,11 +31,22 @@ const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeri
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Africa/Tunis" });
 
 /**
- * Reports. For a Project Manager: their store visits (the inspection round in the 3D store), latest first, each stand
- * with who worked on it and what was checked. Other roles keep the "coming soon" screen until their reports exist.
+ * Reports. For a Project Manager: attendance and coverage, the promoters' end-of-day reports, and their store visits
+ * (the inspection round in the 3D store). For a Sales Promoter: their end-of-day reports, the days still to write
+ * first. Other roles keep the "coming soon" screen until their reports exist.
  */
-export default async function Page() {
+export default async function Page({ searchParams }: { searchParams: Promise<{ tab?: string; from?: string; to?: string }> }) {
   const user = await requireUser({ next: "/app/rapports" });
+  if (user.role === Role.SALES_PROMOTER) {
+    const t = await getTranslations({ locale: localeFor(user.role), namespace: "App.dayReport" });
+    await connectDb();
+    return (
+      <div className="grid w-full max-w-5xl grid-cols-[minmax(0,1fr)] gap-6">
+        <PageHeader className="mb-0" title={t("title")} lead={t("lead")} />
+        <MyDayReportsView data={await myDayReports(user)} />
+      </div>
+    );
+  }
   if (user.role !== Role.PROJECT_MANAGER) {
     // Only roles that have Reports in their navigation reach it (the others got the same 404 before this page existed).
     if (!navFor[user.role].some((i) => i.href === "/app/rapports")) notFound();
@@ -35,12 +54,58 @@ export default async function Page() {
   }
   const t = await getTranslations({ locale: localeFor(user.role), namespace: "App.teams" });
   await connectDb();
+  const q = await searchParams;
+  const tab = q.tab === "visits" ? "visits" : q.tab === "field" ? "field" : "attendance";
+  const tabs = (
+    <nav aria-label={t("reports.tabs.label")} className="flex gap-1 rounded-md border border-border bg-card p-1 sm:w-fit print:hidden">
+      {(["attendance", "field", "visits"] as const).map((k) => (
+        <Link
+          key={k}
+          href={k === "attendance" ? "/app/rapports" : `/app/rapports?tab=${k}`}
+          aria-current={tab === k ? "page" : undefined}
+          className={cn("inline-flex min-h-11 flex-1 items-center justify-center rounded-sm px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:flex-none", tab === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
+        >
+          {t(`reports.tabs.${k}`)}
+        </Link>
+      ))}
+    </nav>
+  );
+
+  if (tab === "field") {
+    const today = storeToday();
+    const valid = q.from && q.to && isRealDay(q.from) && isRealDay(q.to) && q.to >= q.from && Date.parse(q.to) - Date.parse(q.from) <= 91 * 86_400_000;
+    const to = valid ? q.to! : today;
+    const from = valid ? q.from! : dayString(addDays(toDay(today), -29));
+    return (
+      <div className="grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6">
+        <PageHeader className="mb-0" title={t("reports.title")} lead={t("reports.field.lead")} />
+        {tabs}
+        <FieldReportsView data={await teamDayReports(user, from, to)} today={today} />
+      </div>
+    );
+  }
+
+  if (tab === "attendance") {
+    const today = storeToday();
+    const valid = q.from && q.to && isRealDay(q.from) && isRealDay(q.to) && q.to >= q.from && Date.parse(q.to) - Date.parse(q.from) <= 91 * 86_400_000;
+    const to = valid ? q.to! : today;
+    const from = valid ? q.from! : dayString(addDays(toDay(today), -29));
+    return (
+      <div className="grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-6">
+        <PageHeader className="mb-0" title={t("reports.title")} lead={t("reports.attendance.lead")} />
+        {tabs}
+        <AttendanceReportView report={await attendanceReport(user, from, to)} today={today} />
+      </div>
+    );
+  }
+
   const visits = await listInspections(user); // straight from the service, no API round trip
 
   const days = [...new Set(visits.map((v) => v.day))];
   return (
     <div className="grid max-w-4xl gap-6">
       <PageHeader className="mb-0" title={t("reports.title")} lead={t("reports.lead")} />
+      {tabs}
       {visits.length === 0 ? (
         <div className="grid justify-items-start gap-3 rounded-lg border border-dashed border-input bg-card p-6 sm:p-8">
           <span className="grid size-12 place-items-center rounded-pill bg-muted"><ClipboardCheck className="size-6" aria-hidden="true" /></span>
