@@ -434,6 +434,7 @@
       "needInputs": "Choisissez un objectif et un type de mission, et indiquez un budget pour recevoir des idées.",
       "button": "Proposer des idées",
       "again": "Autres idées",
+      "following": "Les idées se mettent à jour quand vous modifiez l'objectif, le type, le budget ou les dates.",
       "loading": "Recherche d'idées…",
       "none": "Aucune idée ne tient dans ce budget. Augmentez le budget ou relancez.",
       "promoters": "{count, plural, =0 {Sans promoteur} one {# promoteur} other {# promoteurs}}",
@@ -449,7 +450,7 @@
       },
       "logistics": "Logistique",
       "costLabel": "Coût estimé",
-      "costNote": "Sur {days} jours, hors stands"
+      "costNote": "{days, plural, one {Sur # jour} other {Sur # jours}}, hors stands"
     },
     "contract": {
       "title": "Contrats",

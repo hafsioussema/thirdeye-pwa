@@ -68,6 +68,7 @@ When you change a schema, make it backward compatible (new optional fields with 
 | Command | What it does |
 |---|---|
 | `npm run seed` | Create the first ADMIN from `SEED_ADMIN_*` (safe to re-run; never modifies an existing user) |
+| `npm run seed:campaigns -- <brand email> <hypermarket email> [--promoters]` | DEV. Campaigns test data on your existing accounts: equipment for the brand, priced stands for the hypermarket; `--promoters` adds 10 demo promoters (safe to re-run) |
 | `docker compose exec app node seed.mjs` | Same, inside the running container |
 | `docker compose exec mongo mongosh -u thirdeye -p thirdeye --authenticationDatabase admin thirdeye` | Shell on the dev database (use `thirdeye_test` for test data) |
 

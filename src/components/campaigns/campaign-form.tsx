@@ -255,7 +255,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
           <Field id="c-budget" name="budget" required inputMode="decimal" autoComplete="off" label={t("form.budget")} hint={t("form.budgetHint")}
             value={budget} onChange={(e) => setBudget(e.target.value)} className="sm:max-w-xs" />
           {aiEnabled && !edit && (
-            <IdeasPanel key={`${objective}-${type}`} objective={objective || null} type={type} budget={budgetValue} startsAt={startsAt} endsAt={endsAt} onUse={applyIdea} />
+            <IdeasPanel objective={objective || null} type={type} budget={budgetValue} startsAt={startsAt} endsAt={endsAt} onUse={applyIdea} />
           )}
         </Section>
 

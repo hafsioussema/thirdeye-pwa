@@ -12,8 +12,9 @@ import { formatTnd } from "./format";
 
 /**
  * AI campaign ideas for the chosen objective, mission type and budget, with the brand's own equipment. Ideas are only
- * suggestions: "Utiliser" fills the form, the brand still reviews everything before creating. The form remounts this
- * panel (key) when the objective or the type changes, so ideas made for other choices never linger.
+ * suggestions: "Utiliser" fills the form, the brand still reviews everything before creating.
+ * Once asked for, the ideas follow the form: any change to the objective, type, budget or dates asks again after a
+ * short pause, and only the answer to the latest inputs is shown. Nothing is asked before the first click (AI quota).
  */
 export function IdeasPanel({ objective, type, budget, startsAt, endsAt, onUse }: {
   objective: CampaignObjective | null; type: CampaignType; budget: number | null; startsAt: string; endsAt: string; onUse: (idea: IdeaView) => void;
@@ -24,19 +25,49 @@ export function IdeasPanel({ objective, type, budget, startsAt, endsAt, onUse }:
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [used, setUsed] = React.useState<number | null>(null);
+  /** The brand asked once: from then on, ideas follow the form. */
+  const [following, setFollowing] = React.useState(false);
+  /** Each request's number: an answer to older inputs, arriving late, is ignored. */
+  const latest = React.useRef(0);
   const ready = objective !== null && budget !== null;
+  const dates = startsAt && endsAt && endsAt >= startsAt ? { startsAt, endsAt } : null;
+  /** What the ideas depend on, as one value; askedFor is the last one sent. */
+  const inputs = [objective, type, budget, dates?.startsAt, dates?.endsAt].join("|");
+  const askedFor = React.useRef<string | null>(null);
 
   async function ask() {
     if (!ready) return;
+    askedFor.current = inputs;
+    const id = ++latest.current;
+    setFollowing(true);
     setLoading(true);
     setError(null);
-    setUsed(null);
-    const dates = startsAt && endsAt && endsAt >= startsAt ? { startsAt, endsAt } : {};
     const r = await api<IdeasView>("/api/campaigns/ideas", { method: "POST", body: { objective, type, budget, ...dates } });
+    if (id !== latest.current) return; // the form changed meanwhile: a newer request answers
     setLoading(false);
+    setUsed(null);
     if (r.ok) return setResult(r.data);
     setError(r.network ? t("errors.network") : r.status === 429 ? t("errors.rate") : r.status === 503 ? t("errors.disabled") : t("errors.failed"));
   }
+
+  // Ideas made for other inputs never stay on screen: changed inputs ask again after a pause (typing a budget sends
+  // one request, not one per key); inputs no longer complete clear them.
+  const refresh = React.useEffectEvent(() => {
+    if (inputs === askedFor.current) return; // these ideas are already for these inputs
+    if (!ready) {
+      askedFor.current = inputs;
+      latest.current++;
+      setResult(null);
+      setLoading(false);
+      return;
+    }
+    void ask();
+  });
+  React.useEffect(() => {
+    if (!following) return;
+    const timer = setTimeout(refresh, 1000);
+    return () => clearTimeout(timer);
+  }, [following, inputs]);
 
   return (
     <div className="grid gap-3 rounded-md border border-dashed border-input bg-muted/40 p-4">
@@ -44,6 +75,7 @@ export function IdeasPanel({ objective, type, budget, startsAt, endsAt, onUse }:
         <div className="grid gap-0.5">
           <p className="flex items-center gap-1.5 font-semibold"><Sparkles className="size-4 shrink-0 text-pop-strong" aria-hidden="true" />{t("title")}</p>
           <p className="text-sm text-muted-foreground">{ready ? t("lead") : t("needInputs")}</p>
+          {following && <p className="text-sm text-muted-foreground">{t("following")}</p>}
         </div>
         <Button type="button" variant="outline" onClick={ask} disabled={!ready || loading} aria-busy={loading}>
           {result ? <RefreshCw /> : <Lightbulb />}
@@ -53,7 +85,7 @@ export function IdeasPanel({ objective, type, budget, startsAt, endsAt, onUse }:
 
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
 
-      <div aria-live="polite" className="grid gap-3">
+      <div aria-live="polite" aria-busy={loading} className={cn("grid gap-3 transition-opacity motion-reduce:transition-none", loading && result && "opacity-60")}>
         {result && result.ideas.length === 0 && <p className="text-sm text-muted-foreground">{t("none")}</p>}
         {result && result.ideas.length > 0 && (
           <>
