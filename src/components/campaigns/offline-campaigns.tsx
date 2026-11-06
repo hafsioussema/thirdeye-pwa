@@ -119,7 +119,7 @@ export function OfflineCampaigns() {
                     <span className="font-semibold [overflow-wrap:anywhere]">{c.name}</span>
                     <Badge tone="neutral" className="shrink-0">{t(`status.${c.status}`)}</Badge>
                   </span>
-                  <span className="text-sm text-muted-foreground">{c.client} · {t(`types.${c.type}`)} · {t("period", { from: formatDay(c.startsAt), to: formatDay(c.endsAt) })}</span>
+                  <span className="text-sm text-muted-foreground">{c.client} · {c.missionLabel ?? t(`types.${c.type}`)} · {t("period", { from: formatDay(c.startsAt), to: formatDay(c.endsAt) })}</span>
                   <Meter c={c} />
                 </button>
               </li>
@@ -131,7 +131,7 @@ export function OfflineCampaigns() {
           <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setOpenId(null)}><ArrowLeft className="rtl:rotate-180" />{t("offline.allCampaigns")}</Button>
           <div className="grid gap-1">
             <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{open.name}</h2>
-            <p className="text-sm text-muted-foreground">{open.client} · {t(`types.${open.type}`)} · {t("period", { from: formatDay(open.startsAt), to: formatDay(open.endsAt) })}</p>
+            <p className="text-sm text-muted-foreground">{open.client} · {open.missionLabel ?? t(`types.${open.type}`)} · {t("period", { from: formatDay(open.startsAt), to: formatDay(open.endsAt) })}</p>
           </div>
           <dl className="grid grid-cols-3 gap-3">
             {[

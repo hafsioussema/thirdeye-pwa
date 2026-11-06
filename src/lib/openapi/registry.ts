@@ -25,6 +25,8 @@ import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replac
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
 import * as campaigns from '@/app/api/campaigns/route';
 import * as campaignIdeas from '@/app/api/campaigns/ideas/route';
+import * as campaignPresets from '@/app/api/campaigns/presets/route';
+import * as campaignPreset from '@/app/api/campaigns/presets/[id]/route';
 import * as campaign from '@/app/api/campaigns/[id]/route';
 import * as campaignLaunch from '@/app/api/campaigns/[id]/launch/route';
 import * as campaignArchive from '@/app/api/campaigns/[id]/archive/route';
@@ -157,6 +159,8 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
   { path: '/api/campaigns', module: campaigns },
   { path: '/api/campaigns/ideas', module: campaignIdeas },
+  { path: '/api/campaigns/presets', module: campaignPresets },
+  { path: '/api/campaigns/presets/[id]', module: campaignPreset },
   { path: '/api/campaigns/[id]', module: campaign },
   { path: '/api/campaigns/[id]/launch', module: campaignLaunch },
   { path: '/api/campaigns/[id]/archive', module: campaignArchive },

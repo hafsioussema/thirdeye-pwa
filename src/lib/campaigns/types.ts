@@ -14,6 +14,14 @@ export const isEngaged = (c: { status: CampaignStatus }) => c.status === 'planne
 export const EXPENSE_CATEGORIES = ['espaces', 'promoteurs', 'materiel', 'logistique', 'autre'] as const;
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 
+/**
+ * Where an expense comes from: typed by the brand (`manual`), or reported by another module for this campaign (an
+ * accepted stand, promoters' work, logistics). Only manual expenses can be changed or removed by the brand; the others
+ * change in their module.
+ */
+export const EXPENSE_SOURCES = ['manual', 'stand', 'promoters', 'logistics'] as const;
+export type ExpenseSource = (typeof EXPENSE_SOURCES)[number];
+
 /** ok below 80 % of the budget, warning from 80 % up to the budget, over past it. */
 export const BUDGET_ALERTS = ['ok', 'warning', 'over'] as const;
 export type BudgetAlert = (typeof BUDGET_ALERTS)[number];

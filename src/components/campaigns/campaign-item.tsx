@@ -24,7 +24,7 @@ export function CampaignItem({ campaign: c }: { campaign: CampaignView }) {
       <div className="flex items-start justify-between gap-3">
         <div className="grid min-w-0 gap-0.5">
           <h3 className="text-lg font-semibold [overflow-wrap:anywhere] group-hover:underline group-hover:underline-offset-4">{c.name}</h3>
-          <p className="text-sm text-muted-foreground">{c.client} · {t(`types.${c.type}`)}</p>
+          <p className="text-sm text-muted-foreground">{c.client} · {c.missionLabel ?? t(`types.${c.type}`)}</p>
         </div>
         <CampaignStatusBadge status={c.status} className="shrink-0" />
       </div>

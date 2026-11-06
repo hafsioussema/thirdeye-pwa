@@ -14,6 +14,7 @@ import { bookingById, bookings, standDirectory } from './marketplace';
 import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, RequestSpaceBody, SpaceView, StandDetailView, StandQuery } from './schemas';
 import { createCampaign, findOwn, scopeFor } from './service';
 import { statusOf } from './status';
+import { listPresets } from './presets';
 import { LOGISTICS_IS_SAMPLE, logisticsCatalog, PROMOTER_RATES_IS_SAMPLE, promoterRates } from './providers';
 import { estimatePrice, normalizeTnd, OPEN_SPACE_STATUSES, PROMOTER_LEVELS, type PromoterLevel } from './types';
 
@@ -189,6 +190,7 @@ async function engageSpace(space: CampaignSpaceDoc): Promise<CampaignSpaceDoc> {
     return space;
   }
 
+  // The stand's cost comes from the marketplace (source "stand", once per booking): the brand can't edit it by hand.
   const expense = await CampaignExpense.create({
     campaignId: space.campaignId,
     companyId: space.companyId,
@@ -197,8 +199,14 @@ async function engageSpace(space: CampaignSpaceDoc): Promise<CampaignSpaceDoc> {
     amount: normalizeTnd(price),
     spentOn: today(),
     reference: `RES-${space.bookingId.slice(-8)}`,
+    source: 'stand',
+    sourceRef: space.bookingId,
     createdBy: space.companyId,
+  }).catch((e: unknown) => {
+    if ((e as { code?: number }).code === 11000) return null; // engaged at the same moment by a concurrent call
+    throw e;
   });
+  if (!expense) return (await CampaignSpace.findById(space._id).lean()) ?? space;
 
   const updatedSpace = await CampaignSpace.findOneAndUpdate(
     { _id: space._id, expenseId: null },
@@ -263,14 +271,15 @@ export async function createCampaignWithStands(company: Principal, b: CreateCamp
   return { campaign, spaces, failedStands };
 }
 
-/** What the campaign form offers: every published stand, the brand's own equipment and the promoter rates. */
+/** What the campaign form offers: every published stand, the brand's equipment, its own objectives and missions, and the promoter rates. */
 export async function campaignFormOptions(company: Principal) {
-  const [stands, items, any, ...byLevel] = await Promise.all([
+  const [presets, stands, items, any, ...byLevel] = await Promise.all([
+    listPresets(company),
     standDirectory.search({}),
     logisticsCatalog.items(company),
     promoterRates.dailyRate(null),
     ...PROMOTER_LEVELS.map((l) => promoterRates.dailyRate(l)),
   ]);
   const rates = { any, ...Object.fromEntries(PROMOTER_LEVELS.map((l, i) => [l, byLevel[i]])) } as Record<PromoterLevel | 'any', number>;
-  return { stands, items, rates, chains: configuredChains(), sample: { promoters: PROMOTER_RATES_IS_SAMPLE, logistics: LOGISTICS_IS_SAMPLE } };
+  return { stands, items, rates, presets, chains: configuredChains(), sample: { promoters: PROMOTER_RATES_IS_SAMPLE, logistics: LOGISTICS_IS_SAMPLE } };
 }

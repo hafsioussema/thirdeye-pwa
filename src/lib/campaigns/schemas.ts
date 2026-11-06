@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { isRealDay } from '../teams/days';
 import { CHAIN_KEYS } from './chains';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
+import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, EXPENSE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 
@@ -20,6 +20,12 @@ const name = z.string().trim().min(2).max(80);
 const client = z.string().trim().min(1).max(80);
 const objective = z.enum(CAMPAIGN_OBJECTIVES);
 const type = z.enum(CAMPAIGN_TYPES);
+/** A brand's own objective or mission name (from its list). */
+const ownLabel = z.string().trim().min(2).max(60);
+const objectiveLabel = ownLabel.describe("The brand's own objective, instead of a standard `objective`");
+const missionLabel = ownLabel.describe("The brand's own mission name; `type` is then the closest standard type (stands, bookings)");
+/** Exactly one of the standard objective and the brand's own. */
+const oneObjective = (b: { objective?: unknown; objectiveLabel?: unknown }) => (b.objective === undefined) !== (b.objectiveLabel === undefined);
 const chain = z.enum(CHAIN_KEYS).describe('Testnet the stand contracts are signed on');
 const category = z.enum(EXPENSE_CATEGORIES);
 
@@ -70,8 +76,10 @@ export const createCampaignBody = z
   .strictObject({
     name,
     client: client.describe('Who the campaign is run for'),
-    objective,
+    objective: objective.optional(),
+    objectiveLabel: objectiveLabel.optional(),
     type,
+    missionLabel: missionLabel.optional(),
     products: products.optional().describe('What the campaign promotes (the form always sends it)'),
     chain: chain.optional().describe('Testnet the stand contracts are signed on (default: the first configured one); fixed once created'),
     needs,
@@ -83,6 +91,7 @@ export const createCampaignBody = z
     endsAt: day.describe('Last day, inclusive'),
   })
   .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
+  .refine(oneObjective, { path: ['objective'], message: 'give either objective or objectiveLabel' })
   .refine(fitsBudget, { path: ['allocations'], message: 'total may not exceed the budget' });
 
 /**
@@ -93,23 +102,48 @@ export const updateCampaignBody = z
   .strictObject({
     name: name.optional(),
     client: client.optional(),
-    objective: objective.optional(),
+    objective: objective.optional().describe('Replaces the brand\'s own objective, if any'),
+    objectiveLabel: objectiveLabel.optional().describe('Replaces the standard objective'),
     products: products.optional(),
     needs: needs.optional(),
     type: type.optional(),
+    missionLabel: missionLabel.nullable().optional().describe('null: back to the standard name of `type`'),
     budget: dinars.optional(),
     allocations: allocations.nullable().optional(),
     startsAt: day.optional(),
     endsAt: day.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'nothing to update' })
+  .refine((b) => b.objective === undefined || b.objectiveLabel === undefined, { path: ['objective'], message: 'give objective or objectiveLabel, not both' })
   .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
   .refine(fitsBudget, { path: ['allocations'], message: 'total may not exceed the budget' });
 
 /** What the AI needs to suggest campaigns: no personal data (product names only). Dates are optional (a week is assumed). */
 export const ideasBody = z
-  .strictObject({ objective, type: type.describe('Mission type chosen in the form: every idea keeps it'), products: products.optional().describe('What is promoted: the ideas are made for these products'), budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
-  .refine((b) => !b.startsAt === !b.endsAt && (!b.startsAt || b.endsAt! >= b.startsAt), { path: ['endsAt'], message: 'give both days, the end on or after the start' });
+  .strictObject({
+    objective: objective.optional(),
+    objectiveLabel: objectiveLabel.optional(),
+    type: type.describe('Mission type chosen in the form: every idea keeps it'),
+    missionLabel: missionLabel.optional(),
+    products: products.optional().describe('What is promoted: the ideas are made for these products'), budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
+  .refine((b) => !b.startsAt === !b.endsAt && (!b.startsAt || b.endsAt! >= b.startsAt), { path: ['endsAt'], message: 'give both days, the end on or after the start' })
+  .refine(oneObjective, { path: ['objective'], message: 'give either objective or objectiveLabel' });
+
+/** A brand adds an objective or a mission to its own list. A mission names its closest standard type. */
+export const presetBody = z
+  .strictObject({
+    kind: z.enum(['objective', 'mission']),
+    label: ownLabel,
+    baseType: type.optional().describe('Missions only: the closest standard type, used for stands and bookings'),
+  })
+  .refine((b) => (b.kind === 'mission') === (b.baseType !== undefined), { path: ['baseType'], message: 'required for a mission, not allowed for an objective' });
+
+const preset = z.object({ id: z.string(), kind: z.enum(['objective', 'mission']), label: z.string(), baseType: type.nullable() });
+export const presetResponse = preset;
+export const presetListResponse = z.object({
+  objectives: z.array(preset).describe("The brand's own objectives, oldest first"),
+  missions: z.array(preset).describe("The brand's own missions, oldest first"),
+});
 
 export const listCampaignsQuery = z.strictObject({
   status: z.enum(CAMPAIGN_STATUSES).optional(),
@@ -158,7 +192,9 @@ export const campaignResponse = z.object({
   id: z.string(),
   name: z.string(),
   client: z.string(),
-  objective: objective.nullable().describe('null on older campaigns'),
+  objective: objective.nullable().describe('null on older campaigns, or when the brand gave its own (objectiveLabel)'),
+  objectiveLabel: z.string().nullable().describe("The brand's own objective"),
+  missionLabel: z.string().nullable().describe("The brand's own mission name; `type` is its closest standard type"),
   products: z
     .object({ categories: z.array(z.enum(PRODUCT_CATEGORIES)), names: z.array(z.string()) })
     .nullable()
@@ -197,6 +233,7 @@ export const expenseResponse = z.object({
     .object({ name: z.string(), type: z.enum(RECEIPT_TYPES), size: z.number().describe('Bytes') })
     .nullable()
     .describe('The attached receipt, downloadable at .../expenses/{expenseId}/receipt; null when none'),
+  source: z.enum(EXPENSE_SOURCES).describe('manual: typed by the brand (editable). Otherwise reported by that module: read-only here'),
   createdAt: z.string(),
 });
 
@@ -410,6 +447,9 @@ export type SpaceView = z.infer<typeof spaceResponse>;
 export type CreateCampaignView = z.infer<typeof createCampaignResponse>;
 export type NeedsInput = z.infer<typeof needs>;
 export type IdeasBody = z.infer<typeof ideasBody>;
+export type PresetBody = z.infer<typeof presetBody>;
+export type PresetView = z.infer<typeof presetResponse>;
+export type PresetListView = z.infer<typeof presetListResponse>;
 export type ContractView = z.infer<typeof contractResponse>;
 export type ContractVerification = z.infer<typeof contractVerificationResponse>;
 export type InvoiceView = z.infer<typeof invoiceResponse>;

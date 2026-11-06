@@ -16,8 +16,12 @@ import { formatTnd } from "./format";
  * Once asked for, the ideas follow the form: any change to the objective, type, products, budget or dates asks again
  * after a short pause, and only the answer to the latest inputs is shown. Nothing is asked before the first click.
  */
-export function IdeasPanel({ objective, type, products, budget, startsAt, endsAt, onUse }: {
-  objective: CampaignObjective | null; type: CampaignType; products: CampaignProducts | null; budget: number | null; startsAt: string; endsAt: string; onUse: (idea: IdeaView) => void;
+export function IdeasPanel({ objective, objectiveLabel, type, missionLabel, products, budget, startsAt, endsAt, onUse }: {
+  /** A standard objective, or the brand's own wording in objectiveLabel (one of the two). */
+  objective: CampaignObjective | null; objectiveLabel: string | null;
+  /** The mission: its standard type, and the brand's own name for it when it has one. */
+  type: CampaignType; missionLabel: string | null;
+  products: CampaignProducts | null; budget: number | null; startsAt: string; endsAt: string; onUse: (idea: IdeaView) => void;
 }) {
   const t = useTranslations("Campaigns.ideas");
   const tc = useTranslations("Campaigns");
@@ -29,10 +33,11 @@ export function IdeasPanel({ objective, type, products, budget, startsAt, endsAt
   const [following, setFollowing] = React.useState(false);
   /** Each request's number: an answer to older inputs, arriving late, is ignored. */
   const latest = React.useRef(0);
-  const ready = objective !== null && budget !== null && products !== null;
+  const ready = (objective !== null || objectiveLabel !== null) && budget !== null && products !== null;
   const dates = startsAt && endsAt && endsAt >= startsAt ? { startsAt, endsAt } : null;
   /** What the ideas depend on, as one value; askedFor is the last one sent. */
-  const inputs = [objective, type, budget, dates?.startsAt, dates?.endsAt, products?.categories.join(","), products?.names.join(",")].join("|");
+  const inputs = [objective, objectiveLabel, type, missionLabel, budget, dates?.startsAt, dates?.endsAt, products?.categories.join(","), products?.names.join(",")].join("|");
+  const goal = objectiveLabel !== null ? { objectiveLabel } : { objective };
   const askedFor = React.useRef<string | null>(null);
 
   async function ask() {
@@ -42,7 +47,7 @@ export function IdeasPanel({ objective, type, products, budget, startsAt, endsAt
     setFollowing(true);
     setLoading(true);
     setError(null);
-    const r = await api<IdeasView>("/api/campaigns/ideas", { method: "POST", body: { objective, type, products, budget, ...dates } });
+    const r = await api<IdeasView>("/api/campaigns/ideas", { method: "POST", body: { ...goal, type, ...(missionLabel && { missionLabel }), products, budget, ...dates } });
     if (id !== latest.current) return; // the form changed meanwhile: a newer request answers
     setLoading(false);
     setUsed(null);
@@ -93,7 +98,7 @@ export function IdeasPanel({ objective, type, products, budget, startsAt, endsAt
               {result.ideas.map((idea, i) => (
                 <li key={`${result.generatedAt}-${i}`} className={cn("grid content-between gap-4 rounded-md border bg-card p-4", used === i ? "border-primary" : "border-border")}>
                   <div className="grid gap-2">
-                    <span className="justify-self-start rounded-pill bg-muted px-2.5 py-0.5 text-xs font-medium">{tc(`types.${idea.type}`)}</span>
+                    <span className="justify-self-start rounded-pill bg-muted px-2.5 py-0.5 text-xs font-medium">{missionLabel ?? tc(`types.${idea.type}`)}</span>
                     <h3 className="text-lg font-semibold leading-snug [overflow-wrap:anywhere]">{idea.title}</h3>
                     <p className="text-sm text-muted-foreground">{idea.description}</p>
                   </div>

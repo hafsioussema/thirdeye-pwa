@@ -23,8 +23,19 @@ function toExpense(e: CampaignExpenseDoc): ExpenseView {
     spentOn: dayString(e.spentOn),
     reference: e.reference ?? null,
     receipt: e.receipt ? { name: e.receipt.name, type: e.receipt.type, size: e.receipt.size } : null,
+    source: e.source ?? 'manual',
     createdAt: e.createdAt.toISOString(),
   };
+}
+
+/**
+ * Only expenses the brand typed can be changed or removed by hand: a cost reported by another module changes there.
+ * 404 when it isn't the caller's, 409 `EXPENSE_REPORTED` for a reported cost.
+ */
+async function assertManual(company: Principal, campaignId: Types.ObjectId, expenseId: string) {
+  const row = await CampaignExpense.findOne({ $and: [{ _id: expenseId, campaignId }, scopeFor(company)] }, { source: 1 }).lean();
+  if (!row) throw new HttpError(404, 'Not Found');
+  if (row.source && row.source !== 'manual') throw new HttpError(409, `This cost comes from the ${row.source} module and changes there`, 'EXPENSE_REPORTED');
 }
 
 /** The budget picture of one campaign, from its expenses (passed newest first). */
@@ -103,6 +114,7 @@ export async function addExpense(company: Principal, id: string, b: CreateExpens
 
 export async function updateExpense(company: Principal, id: string, expenseId: string, b: UpdateExpenseBody): Promise<BudgetView> {
   const campaign = await findOpen(company, id);
+  await assertManual(company, campaign._id, expenseId);
   const { reference, spentOn: day, ...rest } = b;
   const spentOn = day ? toDay(day) : undefined;
   if (spentOn) notInFuture(spentOn);
@@ -118,6 +130,7 @@ export async function updateExpense(company: Principal, id: string, expenseId: s
 
 export async function deleteExpense(company: Principal, id: string, expenseId: string): Promise<BudgetView> {
   const campaign = await findOpen(company, id);
+  await assertManual(company, campaign._id, expenseId);
   const row = await CampaignExpense.findOneAndDelete({ $and: [{ _id: expenseId, campaignId: campaign._id }, scopeFor(company)] }).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   if (row.receipt) await removeReceipts([row.receipt.fileId]);

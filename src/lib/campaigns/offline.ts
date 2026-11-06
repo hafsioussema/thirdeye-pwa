@@ -27,6 +27,7 @@ export async function offlineSnapshot(company: Principal, userName: string): Pro
       name: c.name,
       client: c.client,
       type: c.type,
+      missionLabel: c.missionLabel,
       status: c.status,
       startsAt: c.startsAt,
       endsAt: c.endsAt,

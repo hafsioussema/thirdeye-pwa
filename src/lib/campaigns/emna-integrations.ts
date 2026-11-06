@@ -125,6 +125,11 @@ export interface PromoterRates {
   dailyRate(level: PromoterLevel | null): Promise<number>;
 }
 
+export interface PromoterPool {
+  /** How many promoters a campaign can count on at most (the AI never proposes more). */
+  size(): Promise<number>;
+}
+
 export type PromoterCost = { promoterId: string; days: number; amount: number };
 
 export interface PromoterCosts {

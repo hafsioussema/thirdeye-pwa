@@ -80,9 +80,9 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
               <CampaignStatusBadge status={c.status} />
             </div>
             <p className="text-muted-foreground">
-              {c.client} · {t(`types.${c.type}`)} · {t("period", { from: formatDay(c.startsAt), to: formatDay(c.endsAt) })}
+              {c.client} · {c.missionLabel ?? t(`types.${c.type}`)} · {t("period", { from: formatDay(c.startsAt), to: formatDay(c.endsAt) })}
             </p>
-            {c.objective && <p className="text-sm">{t("objectiveLabel", { objective: t(`objectives.${c.objective}`) })}</p>}
+            {(c.objectiveLabel || c.objective) && <p className="text-sm">{t("objectiveLabel", { objective: c.objectiveLabel ?? t(`objectives.${c.objective!}`) })}</p>}
           </div>
           <CampaignActions campaign={c} today={todayStr} />
         </div>

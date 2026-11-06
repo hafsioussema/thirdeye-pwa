@@ -12,6 +12,8 @@ export type OfflineCampaign = {
   name: string;
   client: string;
   type: CampaignType;
+  /** The brand's own mission name; absent in snapshots saved before it existed. */
+  missionLabel?: string | null;
   status: CampaignStatus;
   startsAt: string;
   endsAt: string;

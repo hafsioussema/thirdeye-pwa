@@ -1,16 +1,14 @@
 import { createGroq } from '@ai-sdk/groq';
 import { generateText, Output } from 'ai';
-import { User } from '@/models/User';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
-import { Role } from '../auth/roles';
 import { env } from '../env';
 import { HttpError } from '../http/errors';
 import type { z } from 'zod';
 import type { LogisticsItem } from './emna-integrations';
 import { type IdeaView, type IdeasView, ideasOutput } from './ideas-schema';
 import { clean } from './insight';
-import { logisticsCatalog, promoterRates } from './providers';
+import { logisticsCatalog, promoterPool, promoterRates } from './providers';
 import type { IdeasBody } from './schemas';
 import { type CampaignType, dayCount, needsCost, sumTnd } from './types';
 
@@ -82,13 +80,15 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
   const [catalogue, rate, maxPromoters, t] = await Promise.all([
     logisticsCatalog.items(company),
     promoterRates.dailyRate(null),
-    User.countDocuments({ role: Role.SALES_PROMOTER }),
+    promoterPool.size(),
     // The labels the brand saw in the form (loaded here so keepIdeas stays importable by unit tests).
     import('next-intl/server').then(({ getTranslations }) => getTranslations({ locale: 'fr', namespace: 'Campaigns' })),
   ]);
   const facts = {
-    objectifImpose: t(`objectives.${b.objective}`),
-    typeDeMissionImpose: { nom: t(`types.${b.type}`), consiste: MISSION[b.type] },
+    objectifImpose: b.objectiveLabel ? clean(b.objectiveLabel, 60) : t(`objectives.${b.objective!}`),
+    typeDeMissionImpose: b.missionLabel
+      ? { nom: clean(b.missionLabel, 60), consiste: `mission propre à la marque, proche de : ${MISSION[b.type]}` }
+      : { nom: t(`types.${b.type}`), consiste: MISSION[b.type] },
     produitsPromus: b.products
       ? { categories: b.products.categories.map((c) => t(`productCategories.${c}`)), noms: b.products.names.map((n) => clean(n, 80)) }
       : 'non précisés',
@@ -119,6 +119,6 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
 
   const ideas = keepIdeas(output, { catalogue, rate, days, budget: b.budget, type: b.type, maxPromoters });
 
-  audit('campaign.ideas', { actorId: company.id, model: groqModel, type: b.type, objective: b.objective, products: b.products?.categories ?? [], kept: ideas.length });
+  audit('campaign.ideas', { actorId: company.id, model: groqModel, type: b.type, objective: b.objective ?? 'own', ownMission: Boolean(b.missionLabel), products: b.products?.categories ?? [], kept: ideas.length });
   return { ideas: ideas.slice(0, 3), days, model: groqModel, generatedAt: new Date().toISOString() };
 }

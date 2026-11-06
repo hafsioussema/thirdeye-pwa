@@ -25,6 +25,10 @@ export interface CampaignDoc {
   /** One of CAMPAIGN_OBJECTIVES; older campaigns may hold free text, read back as null. */
   objective?: string;
   type: CampaignType;
+  /** The brand's own objective (copied from its list), when it didn't pick a standard one. */
+  objectiveLabel?: string | null;
+  /** The brand's own mission name (copied from its list); `type` is then the closest standard type. */
+  missionLabel?: string | null;
   /** What it promotes: product categories, and product names when given. Absent on older campaigns. */
   products?: CampaignProducts | null;
   /** The testnet its stand contracts are signed on, chosen at creation. Absent on older campaigns (Sepolia). */
@@ -52,6 +56,8 @@ const schema = new Schema<CampaignDoc>(
     name: { type: String, required: true, trim: true, maxlength: 80 },
     client: { type: String, required: true, trim: true, maxlength: 80 },
     objective: { type: String, enum: CAMPAIGN_OBJECTIVES },
+    objectiveLabel: { type: String, trim: true, maxlength: 60, default: null },
+    missionLabel: { type: String, trim: true, maxlength: 60, default: null },
     products: {
       type: new Schema(
         { categories: { type: [{ type: String, enum: PRODUCT_CATEGORIES }], default: [] }, names: { type: [{ type: String, trim: true, maxlength: 80 }], default: [] } },

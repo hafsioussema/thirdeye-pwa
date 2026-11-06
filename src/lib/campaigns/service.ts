@@ -30,7 +30,9 @@ export function toCampaign(c: CampaignDoc, spent = 0): CampaignView {
     id: String(c._id),
     name: c.name,
     client: c.client,
-    objective: isObjective(c.objective) ? c.objective : null,
+    objective: !c.objectiveLabel && isObjective(c.objective) ? c.objective : null,
+    objectiveLabel: c.objectiveLabel ?? null,
+    missionLabel: c.missionLabel ?? null,
     products: c.products?.categories?.length ? { categories: [...c.products.categories], names: [...(c.products.names ?? [])] } : null,
     type: c.type,
     chain: chainOf(c.chain).key,
@@ -117,7 +119,9 @@ export async function createCampaign(company: Principal, b: CreateCampaignBody):
     name: b.name,
     client: b.client,
     objective: b.objective,
+    objectiveLabel: b.objectiveLabel ?? null,
     type: b.type,
+    missionLabel: b.missionLabel ?? null,
     products: b.products ?? null,
     chain: b.chain ?? available[0] ?? DEFAULT_CHAIN,
     needs: await resolveNeeds(company, b.needs),
@@ -167,10 +171,17 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
     throw new HttpError(409, `Budget may not be below what is already spent (${spent} TND)`, 'BUDGET_BELOW_SPENT');
   }
 
-  const { name, client, type, objective, products, allocations } = b;
+  const { name, client, type, objective, objectiveLabel, products, allocations } = b;
   const needs = b.needs && (await resolveNeeds(company, b.needs));
-  const set = { name, client, type, objective, products, needs, budget: b.budget, startsAt, endsAt, ...(allocations && { allocations }) };
-  const unset = { ...(allocations === null && { allocations: 1 }) };
+  // A standard objective replaces the brand's own and the other way round. A new type without a mission name goes back
+  // to the type's standard name (the old name was for the old type).
+  const missionLabel = b.missionLabel !== undefined ? b.missionLabel : type !== undefined ? null : undefined;
+  const set = {
+    name, client, type, objective, products, needs, budget: b.budget, startsAt, endsAt, missionLabel,
+    objectiveLabel: objectiveLabel ?? (objective !== undefined ? null : undefined),
+    ...(allocations && { allocations }),
+  };
+  const unset = { ...(allocations === null && { allocations: 1 }), ...(objectiveLabel !== undefined && { objective: 1 }) };
   const update: Record<string, unknown> = { $set: Object.fromEntries(Object.entries(set).filter(([, v]) => v !== undefined)) };
   if (Object.keys(unset).length) update.$unset = unset;
 

@@ -52,7 +52,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
       <PageHeader
         className="mb-0"
         title={t("stands.titleFor", { name: campaign.name })}
-        lead={result.period ? t("stands.lead", { type: t(`types.${campaign.type}`), from: formatDay(result.period.from), to: formatDay(result.period.to) }) : t("stands.lockedNote")}
+        lead={result.period ? t("stands.lead", { type: campaign.missionLabel ?? t(`types.${campaign.type}`), from: formatDay(result.period.from), to: formatDay(result.period.to) }) : t("stands.lockedNote")}
       />
 
       {result.period && (
