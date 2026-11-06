@@ -10,7 +10,7 @@ import { ABSENCE_REASONS, type AbsenceReason } from "@/lib/teams/attendance";
 import { cn } from "@/lib/utils";
 import { useMissionQueue } from "./use-mission-queue";
 
-const frDay = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 
 /**
  * "Je ne peux pas venir": the promoter picks the day (when there is a choice), a reason and an optional word. Their
@@ -35,8 +35,9 @@ export function AbsenceForm({ assignmentId, days, onClose }: { assignmentId: str
     setError(null);
     // No network: kept on the phone and sent once the network is back (the project manager is told then).
     const keep = () => {
-      add({ kind: "absence", assignmentId, day, reason, ...(note.trim() && { note: note.trim() }) } as Parameters<typeof add>[0]);
+      const kept = add({ kind: "absence", assignmentId, day, reason, ...(note.trim() && { note: note.trim() }) });
       setPending(false);
+      if (!kept) return setError(t("storageFull"));
       onClose();
     };
     if (!navigator.onLine) return keep();
@@ -61,7 +62,7 @@ export function AbsenceForm({ assignmentId, days, onClose }: { assignmentId: str
         <div className="grid gap-1.5">
           <label htmlFor={`${id}-day`} className="text-sm font-medium">{t("day")}</label>
           <select id={`${id}-day`} value={day} onChange={(e) => setDay(e.target.value)} className="h-11 rounded-md border border-input bg-card px-3 text-base capitalize">
-            {days.map((d) => <option key={d} value={d}>{frDay.format(new Date(`${d}T00:00:00Z`))}</option>)}
+            {days.map((d) => <option key={d} value={d}>{longDay.format(new Date(`${d}T00:00:00Z`))}</option>)}
           </select>
         </div>
       )}

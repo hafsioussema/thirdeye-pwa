@@ -142,3 +142,12 @@ export const workedMin = (c: { at: Date | string; leftAt?: Date | string | null 
 
 /** 470 -> "7 h 50". */
 export const formatWorked = (min: number) => `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}`;
+
+export type Goals = { sales: number | null; contacts: number | null };
+
+/** A mission's daily goals, or null when the PM set none. */
+export const goalsOf = (r: { goals?: { sales?: number | null; contacts?: number | null } | null }): Goals | null =>
+  r.goals && (r.goals.sales != null || r.goals.contacts != null) ? { sales: r.goals.sales ?? null, contacts: r.goals.contacts ?? null } : null;
+
+/** Share of a goal reached, in % (can pass 100), or null without a goal. */
+export const goalPct = (done: number, goal: number | null | undefined) => (goal ? Math.round((done / goal) * 100) : null);

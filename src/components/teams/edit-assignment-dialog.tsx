@@ -24,6 +24,8 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
   const [shiftFrom, setShiftFrom] = React.useState(m.shift?.from ?? "09:00");
   const [shiftTo, setShiftTo] = React.useState(m.shift?.to ?? "17:00");
   const [place, setPlace] = React.useState(m.place ?? "");
+  const [goalSales, setGoalSales] = React.useState(m.goals?.sales != null ? String(m.goals.sales) : "");
+  const [goalContacts, setGoalContacts] = React.useState(m.goals?.contacts != null ? String(m.goals.contacts) : "");
   const [error, setError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
   const [, startTransition] = React.useTransition();
@@ -34,6 +36,8 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
     setShiftFrom(m.shift?.from ?? "09:00");
     setShiftTo(m.shift?.to ?? "17:00");
     setPlace(m.place ?? "");
+    setGoalSales(m.goals?.sales != null ? String(m.goals.sales) : "");
+    setGoalContacts(m.goals?.contacts != null ? String(m.goals.contacts) : "");
     setError(null);
     dialog.current?.showModal();
   }
@@ -47,6 +51,8 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
     if (to !== m.endsAt) body.endsAt = to;
     if (shiftFrom !== m.shift?.from || shiftTo !== m.shift?.to) body.shift = { from: shiftFrom, to: shiftTo };
     if (place.trim() !== (m.place ?? "")) body.place = place.trim() || null;
+    const g = { sales: goalSales === "" ? null : Number(goalSales), contacts: goalContacts === "" ? null : Number(goalContacts) };
+    if (g.sales !== (m.goals?.sales ?? null) || g.contacts !== (m.goals?.contacts ?? null)) body.goals = g;
     if (!Object.keys(body).length) return dialog.current?.close();
     setPending(true);
     setError(null);
@@ -87,6 +93,10 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
             <div className="grid grid-cols-2 gap-3">
               <Field id={`edit-sf-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="time" label={t("shiftFrom")} value={shiftFrom} onChange={(e) => setShiftFrom(e.target.value)} />
               <Field id={`edit-st-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="time" label={t("shiftTo")} value={shiftTo} onChange={(e) => setShiftTo(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Field id={`edit-gs-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="number" inputMode="numeric" min={0} max={10000} label={t("goalSales")} value={goalSales} onChange={(e) => setGoalSales(e.target.value)} />
+              <Field id={`edit-gc-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="number" inputMode="numeric" min={0} max={10000} label={t("goalContacts")} value={goalContacts} onChange={(e) => setGoalContacts(e.target.value)} />
             </div>
             <Field id={`edit-place-${m.id}`} label={t("place")} hint={t("placeHint")} value={place} maxLength={120} onChange={(e) => setPlace(e.target.value)} />
             {error && <p role="alert" className="rounded-sm border border-danger bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}

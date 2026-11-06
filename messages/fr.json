@@ -1047,7 +1047,8 @@
         "already": "Absence déjà signalée pour ce jour.",
         "checkedIn": "Vous avez déjà pointé ce jour-là.",
         "failed": "L'envoi n'a pas abouti. Réessayez.",
-        "network": "Pas de connexion. Réessayez une fois en ligne."
+        "network": "Pas de connexion. Réessayez une fois en ligne.",
+        "storageFull": "Le téléphone est plein : l'absence n'a pas pu être gardée. Réessayez avec du réseau."
       },
       "offline": {
         "title": "Hors ligne",
@@ -1057,7 +1058,8 @@
         "sendNow": "Envoyer maintenant",
         "sent": "{count, plural, one {# action envoyée à votre chef de projet.} other {# actions envoyées à votre chef de projet.}}",
         "refused": "{count, plural, one {# action n'a pas pu être enregistrée (trop ancienne ou mission changée).} other {# actions n'ont pas pu être enregistrées (trop anciennes ou mission changée).}}",
-        "pending": "Gardé sur le téléphone, envoi au retour du réseau"
+        "pending": "Gardé sur le téléphone, envoi au retour du réseau",
+        "storageFull": "Le téléphone est plein : le pointage n'a pas pu être gardé. Réessayez avec du réseau."
       },
       "plan": {
         "title": "Votre stand dans le magasin",
@@ -1085,6 +1087,20 @@
             "right": "au fond à droite"
           }
         }
+      },
+      "goal": "Objectif du jour : {sales} ventes, {contacts} personnes",
+      "photos": {
+        "title": "Photos de mon stand",
+        "add": "Prendre une photo",
+        "sending": "Envoi…",
+        "thumb": "Photo de votre stand",
+        "remove": "Retirer cette photo",
+        "hint": "Montrez à votre chef de projet que le stand est bien installé (3 photos par jour).",
+        "full": "3 photos envoyées aujourd'hui, c'est le maximum.",
+        "failed": "La photo n'a pas pu être envoyée. Réessayez.",
+        "waiting": "Photo gardée sur le téléphone, en attente d'envoi",
+        "waitingShort": "En attente",
+        "storageFull": "Le téléphone est plein : la photo n'a pas pu être gardée. Libérez de la place ou réessayez avec du réseau."
       }
     },
     "pendingRoute": "Accès bloqué : votre profil est en cours de validation.",
@@ -1921,7 +1937,28 @@
         "contacts": "Personnes abordées",
         "samples": "Échantillons",
         "sales": "Ventes"
-      }
+      },
+      "waiting": "En attente d'envoi",
+      "goal": {
+        "sales": "Objectif ventes : {goal}",
+        "contacts": "Objectif personnes abordées : {goal}",
+        "reached": "Atteint"
+      },
+      "storageFull": "Le téléphone est plein : le rapport n'a pas pu être gardé. Réessayez avec du réseau."
+    },
+    "briefs": {
+      "title": "Consignes",
+      "new": "Nouveau",
+      "unread": "{count, plural, one {# non lue} other {# non lues}}",
+      "readAt": "Lu à {time}",
+      "gotIt": "Bien reçu",
+      "yourAnswer": "Votre réponse",
+      "answer": "Répondre à votre chef de projet",
+      "answerAgain": "Modifier votre réponse",
+      "send": "Envoyer la réponse",
+      "failed": "L'envoi n'a pas abouti. Réessayez.",
+      "showAll": "Voir les {count} consignes",
+      "waiting": "en attente d'envoi"
     }
   },
   "recruitment": {

@@ -198,7 +198,8 @@
         "already": "Absence already reported for that day.",
         "checkedIn": "You already checked in that day.",
         "failed": "Sending failed. Try again.",
-        "network": "No connection. Try again once online."
+        "network": "No connection. Try again once online.",
+        "storageFull": "The phone is full: the absence could not be kept. Try again with a network."
       },
       "offline": {
         "title": "Offline",
@@ -208,7 +209,8 @@
         "sendNow": "Send now",
         "sent": "{count, plural, one {# action sent to your project manager.} other {# actions sent to your project manager.}}",
         "refused": "{count, plural, one {# action could not be saved (too old or mission changed).} other {# actions could not be saved (too old or mission changed).}}",
-        "pending": "Kept on the phone, sent when the network is back"
+        "pending": "Kept on the phone, sent when the network is back",
+        "storageFull": "The phone is full: the check-in could not be kept. Try again with a network."
       },
       "plan": {
         "title": "Your stand in the store",
@@ -236,6 +238,20 @@
             "right": "at the back on the right"
           }
         }
+      },
+      "goal": "Today's goal: {sales} sales, {contacts} shoppers",
+      "photos": {
+        "title": "Photos of my stand",
+        "add": "Take a photo",
+        "sending": "Sending…",
+        "thumb": "Photo of your stand",
+        "remove": "Remove this photo",
+        "hint": "Show your project manager the stand is set up (3 photos a day).",
+        "full": "3 photos sent today, that is the most.",
+        "failed": "The photo could not be sent. Try again.",
+        "waiting": "Photo kept on the phone, waiting to be sent",
+        "waitingShort": "Waiting",
+        "storageFull": "The phone is full: the photo could not be kept. Free some space or try again with a network."
       }
     },
     "pendingRoute": "Access blocked: your profile is being reviewed.",
@@ -394,7 +410,11 @@
         "skillFilter": "Filter by skill",
         "allSkills": "All skills",
         "busyTitle": "{count, plural, one {# promoter is busy on these days} other {# promoters are busy on these days}}",
-        "busyWhen": "Already assigned: {periods}. Change the days to add them."
+        "busyWhen": "Already assigned: {periods}. Change the days to add them.",
+        "goals": "Daily goals (optional)",
+        "goalSales": "Units sold",
+        "goalContacts": "Shoppers spoken to",
+        "goalsHint": "Shown to the promoter on their mission and in their end-of-day report."
       },
       "errors": {
         "summary": "Please check the form",
@@ -895,7 +915,8 @@
             "absent": "Absent",
             "missing": "Not checked in yet"
           },
-          "offSiteLine": "{count, plural, one {# check-in far from the stand} other {# check-ins far from the stand}}"
+          "offSiteLine": "{count, plural, one {# check-in far from the stand} other {# check-ins far from the stand}}",
+          "export": "Export the hours (CSV)"
         },
         "field": {
           "lead": "What your promoters report at the end of each day: shoppers, samples, sales and stock.",
@@ -911,7 +932,8 @@
             "samples": "Samples",
             "sales": "Units sold",
             "stockAlerts": "Stock alerts",
-            "missing": "Days without a report"
+            "missing": "Days without a report",
+            "goals": "Sales goals reached"
           },
           "salesPerDay": "Units sold per day",
           "empty": "No report in this period.",
@@ -920,7 +942,11 @@
             "ok": "Stock OK",
             "low": "Stock low",
             "out": "Out of stock"
-          }
+          },
+          "goalReached": "Goal reached",
+          "goalPct": "{pct}% of goal",
+          "photos": "{count, plural, one {# stand photo} other {# stand photos}}",
+          "photoOpen": "Open the stand photo of {name}, number"
         }
       },
       "evaluate": {
@@ -1004,12 +1030,15 @@
           "low": "stock low",
           "out": "out of stock"
         },
-        "check": "Check the stand"
+        "check": "Check the stand",
+        "photos": "{count, plural, one {# stand photo} other {# stand photos}}",
+        "photoOpen": "Open the stand photo of {name}, number"
       },
       "tabs": {
         "label": "Team views",
         "team": "My team",
-        "week": "Week planner"
+        "week": "Week planner",
+        "briefs": "Briefs"
       },
       "week": {
         "title": "Week planner",
@@ -1163,7 +1192,37 @@
           "conflict": "The promoter has another assignment on these days: {detail}",
           "network": "No connection. Try again once online.",
           "generic": "The change did not go through."
-        }
+        },
+        "goalSales": "Goal: units sold a day",
+        "goalContacts": "Goal: shoppers a day"
+      },
+      "briefs": {
+        "title": "Briefs",
+        "lead": "Tell your promoters what matters today. They read it on their phone, tap \"Got it\" and can answer.",
+        "new": "New brief",
+        "to": "To",
+        "toTeam": "{count, plural, one {Whole team (# promoter)} other {Whole team (# promoters)}}",
+        "toStore": "A store",
+        "toPromoter": "One promoter",
+        "store": "Store",
+        "storeOption": "{name} ({count, plural, one {# promoter} other {# promoters}})",
+        "promoter": "Promoter",
+        "text": "Message",
+        "placeholder": "Put the new range forward at the entrance today.",
+        "hint": "{count} characters left",
+        "send": "Send the brief",
+        "sending": "Sending…",
+        "sent": "Brief sent. Your promoters are notified.",
+        "failed": "The brief was not sent. Try again.",
+        "sentTitle": "Sent, last 30 days",
+        "none": "No brief sent yet.",
+        "toTeamShort": "Whole team",
+        "readBy": "Read by {read} of {count}",
+        "readAt": "read at {time}",
+        "notRead": "not read yet"
+      },
+      "goals": {
+        "line": "Goal: {sales} sold, {contacts} shoppers a day"
       }
     },
     "spaces": {
@@ -1942,7 +2001,28 @@
         "contacts": "Shoppers spoken to",
         "samples": "Samples",
         "sales": "Sales"
-      }
+      },
+      "waiting": "Waiting to be sent",
+      "goal": {
+        "sales": "Sales goal: {goal}",
+        "contacts": "Shoppers goal: {goal}",
+        "reached": "Reached"
+      },
+      "storageFull": "The phone is full: the report could not be kept. Try again with a network."
+    },
+    "briefs": {
+      "title": "Briefs",
+      "new": "New",
+      "unread": "{count, plural, one {# unread} other {# unread}}",
+      "readAt": "Read at {time}",
+      "gotIt": "Got it",
+      "yourAnswer": "Your answer",
+      "answer": "Answer your project manager",
+      "answerAgain": "Change your answer",
+      "send": "Send the answer",
+      "failed": "Sending failed. Try again.",
+      "showAll": "See all {count} briefs",
+      "waiting": "waiting to be sent"
     }
   },
   "recruitment": {

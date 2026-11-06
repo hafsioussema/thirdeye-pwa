@@ -8,6 +8,7 @@ import type { AttendanceRow, DayAttendance } from "@/lib/teams/schemas";
 import { standKey } from "@/lib/teams/map";
 import type { CheckableStore } from "@/lib/teams/inspections";
 import { AutoRefresh } from "./auto-refresh";
+import { PhotoStrip } from "./photo-strip";
 import { ReplaceDialog } from "./replace-dialog";
 import { StoreCheckDialog } from "./store-check-dialog";
 import { formatDay, formatKm, initials } from "./format";
@@ -148,10 +149,11 @@ function Row({ row: r, t, today, checkable }: { row: AttendanceRow; t: T; today:
       {r.report && (
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <ClipboardCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
-          <span className="font-medium">{t("today.report", { contacts: r.report.contacts, sales: r.report.sales })}</span>
+          <span className="font-medium">{t("today.report", { contacts: r.report.contacts, sales: m.goals?.sales ? `${r.report.sales}/${m.goals.sales}` : r.report.sales })}</span>
           <span className={r.report.stock === "ok" ? "text-muted-foreground" : r.report.stock === "low" ? "font-semibold text-warning" : "font-semibold text-danger"}>· {t(`today.stock.${r.report.stock}`)}</span>
         </p>
       )}
+      <PhotoStrip photos={r.photos ?? []} label={t("today.photos", { count: r.photos?.length ?? 0 })} open={t("today.photoOpen", { name: m.promoter.name })} />
       {r.absence?.note && (
         <p className="flex items-start gap-2 rounded-sm bg-warning-soft px-3 py-2 text-sm text-warning"><CalendarX className="mt-0.5 size-4 shrink-0" aria-hidden="true" />&ldquo;{r.absence.note}&rdquo;</p>
       )}

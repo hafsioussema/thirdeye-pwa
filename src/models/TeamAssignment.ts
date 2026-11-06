@@ -26,6 +26,8 @@ export interface TeamAssignmentDoc {
   floorSpot?: { x: number; y: number } | null;
   /** Working hours each day, store time ("09:00" to "17:00"). Without it, DEFAULT_SHIFT (src/lib/teams/attendance.ts). */
   shift?: { from: string; to: string } | null;
+  /** Daily goals set by the PM for this mission (units sold, shoppers spoken to); compared with the day reports. */
+  goals?: { sales?: number | null; contacts?: number | null } | null;
   /** Set when the PM ends an active assignment early (endsAt is moved to that day). */
   endedAt?: Date | null;
   /** Set when the PM cancels an assignment before it starts. Cancelled rows never block other assignments. */
@@ -47,6 +49,7 @@ const schema = new Schema<TeamAssignmentDoc>(
     place: { type: String, trim: true, maxlength: 120 },
     floorSpot: { type: { _id: false, x: { type: Number, min: 0, max: 1 }, y: { type: Number, min: 0, max: 1 } }, default: undefined },
     shift: { type: { _id: false, from: { type: String, match: /^\d{2}:\d{2}$/ }, to: { type: String, match: /^\d{2}:\d{2}$/ } }, default: undefined },
+    goals: { type: { _id: false, sales: { type: Number, min: 0, max: 10000 }, contacts: { type: Number, min: 0, max: 10000 } }, default: undefined },
     endedAt: { type: Date },
     cancelledAt: { type: Date },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },

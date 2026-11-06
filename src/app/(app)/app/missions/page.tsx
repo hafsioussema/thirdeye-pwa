@@ -1,6 +1,7 @@
 import { CalendarDays, Star, Timer } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { MissionCheckIn } from "@/components/app/mission-check-in";
+import { MyBriefs } from "@/components/app/my-briefs";
 import { OfflineSync } from "@/components/app/offline-sync";
 import { UpcomingMission } from "@/components/app/upcoming-mission";
 import { PresenceLegend, PresenceWeeks, Ring } from "@/components/teams/charts";
@@ -15,17 +16,19 @@ import { me } from "@/lib/users/service";
 import { isRealDay } from "@/lib/teams/days";
 import { formatWorked, storeTime, storeToday } from "@/lib/teams/attendance";
 import { nextDays } from "@/lib/teams/map";
+import { myBriefs } from "@/lib/teams/briefs";
 import { checkableStores } from "@/lib/teams/inspections";
-import { dayAttendance, myHistory, myMissions } from "@/lib/teams/presence";
+import { dayAttendance, myHistory, myMissions, teamOfflineCopy } from "@/lib/teams/presence";
+import { TeamOfflineCopy } from "@/components/teams/team-offline-copy";
 
 export const instant = false; // per-user page, see layout.tsx
 
 export const metadata = { title: "Missions" };
 
-const frLong = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
-const frShort = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const shortDay = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
 const d = (day: string) => new Date(`${day}T00:00:00Z`);
-const LEVELS: Record<string, string> = { BEGINNER: "Débutant", CONFIRMED: "Confirmé", SENIOR: "Senior", PROJECT_MANAGER: "Chef de projet" };
+const LEVELS: Record<string, string> = { BEGINNER: "Beginner", CONFIRMED: "Confirmed", SENIOR: "Senior", PROJECT_MANAGER: "Project manager" };
 
 /**
  * Missions. A Sales Promoter: today's mission (check in, check out, "I can't come", call their project manager), the
@@ -38,12 +41,17 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
   if (user.role === Role.PROJECT_MANAGER) {
     const { day } = await searchParams;
     const today = storeToday();
-    const [data, checkable] = await Promise.all([dayAttendance(user, day && isRealDay(day) ? day : today), checkableStores(user)]);
-    return <TodayView data={data} today={today} checkable={checkable} />;
+    const [data, checkable, copy] = await Promise.all([dayAttendance(user, day && isRealDay(day) ? day : today), checkableStores(user), teamOfflineCopy(user, "")]);
+    return (
+      <>
+        <TeamOfflineCopy copy={copy} />
+        <TodayView data={data} today={today} checkable={checkable} />
+      </>
+    );
   }
 
   const t = await getTranslations({ locale: localeFor(user.role), namespace: "App.missions" });
-  const [{ day, today, upcoming }, history, { name }] = await Promise.all([myMissions(user), myHistory(user), me(user)]); // straight from the services
+  const [{ day, today, upcoming }, history, { name }, briefs] = await Promise.all([myMissions(user), myHistory(user), me(user), myBriefs(user)]); // straight from the services
   const week = nextDays(day, 8).slice(1);
   const c = history.counts;
   const legend = { present: t("record.onTimeWord"), late: t("record.lateWord"), reported: t("presence.reported"), absent: t("presence.absent"), missing: t("presence.missing") };
@@ -57,12 +65,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
     // days and the record on the right, so the screen is used and nothing hangs on one side.
     <div className="grid w-full max-w-6xl grid-cols-[minmax(0,1fr)] gap-6 lg:gap-8">
       <header className="grid gap-1">
-        <p className="text-sm font-medium capitalize text-muted-foreground">{frLong.format(d(day))}</p>
+        <p className="text-sm font-medium capitalize text-muted-foreground">{longDay.format(d(day))}</p>
         <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight">{t("hello", { name: name.split(/\s+/)[0] })}</h1>
         <p className="text-muted-foreground">{today.length ? t("leadToday", { count: today.length }) : t("lead")}</p>
       </header>
 
       <OfflineSync />
+      <MyBriefs briefs={briefs} />
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:items-start">
         {/* Today's mission stays in view on large screens while the right column scrolls. */}
@@ -71,7 +80,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
             <div className="grid justify-items-start gap-2 rounded-xl border border-dashed border-input bg-card p-6">
               <CalendarDays className="size-8 text-primary" aria-hidden="true" />
               <p className="font-semibold">{t("noneToday")}</p>
-              <p className="text-sm text-muted-foreground">{upcoming.length ? t("nextOne", { day: frLong.format(d(upcoming[0].startsAt)) }) : t("empty")}</p>
+              <p className="text-sm text-muted-foreground">{upcoming.length ? t("nextOne", { day: longDay.format(d(upcoming[0].startsAt)) }) : t("empty")}</p>
             </div>
           ) : (
             today.map((m) => <MissionCheckIn key={m.id} mission={m} today={day} />)
@@ -100,7 +109,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
               <Ring value={c.punctuality} label={t("record.tiles.punctuality")} detail={t("record.ringDetail", { count: c.present, total: c.present + c.late })} tone="success" />
               <Ring value={c.rate} label={t("record.tiles.attendance")} detail={t("record.ringDetail", { count: c.present + c.late, total: c.present + c.late + c.absent + c.reported })} />
             </Card>
-            <PresenceWeeks caption={t("record.calendar")} locale="fr-FR" days={nextDays(history.from, 30).slice(-14)} labels={legend} values={Object.fromEntries(history.days.map((x) => [x.day, x.presence]))} />
+            <PresenceWeeks caption={t("record.calendar")} locale="en-GB" days={nextDays(history.from, 30).slice(-14)} labels={legend} values={Object.fromEntries(history.days.map((x) => [x.day, x.presence]))} />
             <PresenceLegend labels={legend} />
             <dl className="grid grid-cols-2 gap-2 sm:gap-3">
               {tiles.map(({ key, Icon, value }) => (
@@ -117,7 +126,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
                 {history.days.slice(0, 7).map((x) => (
                   <li key={`${x.day}-${x.storeName}`} className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2">
                     <span className="grid">
-                      <span className="font-medium capitalize">{frShort.format(d(x.day))}</span>
+                      <span className="font-medium capitalize">{shortDay.format(d(x.day))}</span>
                       <span className="text-sm text-muted-foreground">{x.storeName ?? t("noStore")}{x.checkIn?.workedMin != null && ` · ${formatWorked(x.checkIn.workedMin)}`}</span>
                     </span>
                     <PresenceBadge presence={x.presence} label={t(`presence.${x.presence}`, { time: x.checkIn ? storeTime(x.checkIn.at) : "", minutes: x.lateMin })} />
@@ -133,7 +142,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
                   {history.evaluations.map((e, i) => (
                     <li key={i} className="grid gap-1 rounded-md border border-border bg-card p-3">
                       <p className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-medium">{e.storeName ?? t("noStore")}{e.startsAt && <span className="text-sm font-normal text-muted-foreground"> · {frShort.format(d(e.startsAt))}</span>}</span>
+                        <span className="font-medium">{e.storeName ?? t("noStore")}{e.startsAt && <span className="text-sm font-normal text-muted-foreground"> · {shortDay.format(d(e.startsAt))}</span>}</span>
                         <span className="flex items-center gap-0.5" role="img" aria-label={t("record.stars", { rating: e.rating })}>
                           {[1, 2, 3, 4, 5].map((n) => <Star key={n} aria-hidden="true" className={n <= e.rating ? "size-4 fill-current text-warning" : "size-4 text-border"} />)}
                         </span>

@@ -1,4 +1,4 @@
-import { ClipboardX, MapPin, PackageCheck, PackageMinus, PackageX } from "lucide-react";
+import { ClipboardX, MapPin, Target, PackageCheck, PackageMinus, PackageX } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { addDays, dayString, toDay } from "@/lib/teams/days";
 import type { TeamDayReports } from "@/lib/teams/schemas";
 import { formatDay } from "./format";
+import { PhotoStrip } from "./photo-strip";
 import { SalesTrend } from "./sales-trend";
 
 const STOCK = { ok: { tone: "success", Icon: PackageCheck }, low: { tone: "warning", Icon: PackageMinus }, out: { tone: "danger", Icon: PackageX } } as const;
@@ -32,13 +33,17 @@ export async function FieldReportsView({ data: r, today }: { data: TeamDayReport
         </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3 sm:gap-3 lg:grid-cols-6">
+      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-7">
         {(["reports", "contacts", "samples", "sales", "stockAlerts"] as const).map((k) => (
           <Card key={k} className="grid content-between gap-1 p-3 sm:p-4">
             <dt className="text-sm leading-5 text-muted-foreground">{t(`totals.${k}`)}</dt>
             <dd className="tabular text-2xl font-bold">{r.totals[k]}</dd>
           </Card>
         ))}
+        <Card className="grid content-between gap-1 p-3 sm:p-4">
+          <dt className="text-sm leading-5 text-muted-foreground">{t("totals.goals")}</dt>
+          <dd className="tabular text-2xl font-bold">{r.goals.withGoal ? `${r.goals.reached} / ${r.goals.withGoal}` : "-"}</dd>
+        </Card>
         <Card className="grid content-between gap-1 p-3 sm:p-4">
           <dt className="text-sm leading-5 text-muted-foreground">{t("totals.missing")}</dt>
           <dd className={r.missing ? "tabular text-2xl font-bold text-warning" : "tabular text-2xl font-bold"}>{r.missing}</dd>
@@ -70,17 +75,23 @@ export async function FieldReportsView({ data: r, today }: { data: TeamDayReport
                           <Link href={`/app/teams/${x.promoter.id}`} className="font-semibold underline-offset-4 hover:underline">{x.promoter.name}</Link>
                           <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><MapPin className="size-4 shrink-0" aria-hidden="true" />{[x.storeName, x.place].filter(Boolean).join(", ") || t("noStore")}</p>
                         </div>
-                        <Badge tone={s.tone} icon={<s.Icon />}>{t(`stock.${x.stock}`)}</Badge>
+                        <div className="flex flex-wrap gap-1">
+                          {x.goals?.sales ? (
+                            <Badge tone={x.sales >= x.goals.sales ? "success" : "neutral"} icon={<Target />}>{x.sales >= x.goals.sales ? t("goalReached") : t("goalPct", { pct: Math.round((x.sales / x.goals.sales) * 100) })}</Badge>
+                          ) : null}
+                          <Badge tone={s.tone} icon={<s.Icon />}>{t(`stock.${x.stock}`)}</Badge>
+                        </div>
                       </div>
                       <dl className="grid grid-cols-3 gap-2 text-center">
                         {(["contacts", "samples", "sales"] as const).map((k) => (
                           <div key={k} className="grid gap-0.5 rounded-md bg-muted p-2">
                             <dt className="text-xs text-muted-foreground">{t(`totals.${k}`)}</dt>
-                            <dd className="tabular text-xl font-bold">{x[k]}</dd>
+                            <dd className="tabular text-xl font-bold">{x[k]}{k !== "samples" && x.goals?.[k] ? <span className="text-sm font-medium text-muted-foreground"> / {x.goals[k]}</span> : null}</dd>
                           </div>
                         ))}
                       </dl>
                       {x.note && <p className="rounded-md bg-muted px-3 py-2 text-sm">&ldquo;{x.note}&rdquo;</p>}
+                      <PhotoStrip photos={x.photos} label={t("photos", { count: x.photos.length })} open={t("photoOpen", { name: x.promoter.name })} />
                     </Card>
                   </li>
                 );

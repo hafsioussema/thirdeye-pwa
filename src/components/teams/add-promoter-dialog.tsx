@@ -60,6 +60,9 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
   const [skill, setSkill] = React.useState("");
   const [plannings, setPlannings] = React.useState<Planning[]>([]);
   const [planning, setPlanning] = React.useState("");
+  // Daily goals of the mission (optional): units sold, shoppers spoken to.
+  const [goalSales, setGoalSales] = React.useState("");
+  const [goalContacts, setGoalContacts] = React.useState("");
   const [, startTransition] = React.useTransition();
 
   const datesOk = Boolean(from && to && to >= from);
@@ -126,6 +129,8 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
     setShiftTo(DEFAULT_SHIFT.to);
     setSkill("");
     setPlanning("");
+    setGoalSales("");
+    setGoalContacts("");
   }
 
   function applyPlanning(id: string) {
@@ -159,7 +164,8 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
     let network = false;
     let refetch = false;
     for (const promoterId of pickedOk) {
-      const body = { promoterId, startsAt: from, endsAt: to, shift: { from: shiftFrom, to: shiftTo }, ...where, ...(placeValue.trim() && { place: placeValue.trim() }) };
+      const goals = { ...(goalSales && { sales: Number(goalSales) }), ...(goalContacts && { contacts: Number(goalContacts) }) };
+      const body = { promoterId, startsAt: from, endsAt: to, shift: { from: shiftFrom, to: shiftTo }, ...where, ...(placeValue.trim() && { place: placeValue.trim() }), ...(Object.keys(goals).length && { goals }) };
       const r = await api("/api/teams/assignments", { method: "POST", body });
       if (r.ok) continue;
       failed.push(promoterId);
@@ -230,6 +236,15 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
               <Field id="team-shift-to" className="min-w-0 grid-cols-[minmax(0,1fr)]" type="time" required label={t("dialog.shiftTo")} value={shiftTo} onChange={(e) => setShiftTo(e.target.value)}
                 error={!shiftOk ? t("errors.shift") : undefined} />
             </div>
+
+            <fieldset className="grid gap-2">
+              <legend className="mb-1 text-sm font-medium">{t("dialog.goals")}</legend>
+              <div className="grid grid-cols-2 gap-3">
+                <Field id="team-goal-sales" className="min-w-0 grid-cols-[minmax(0,1fr)]" type="number" inputMode="numeric" min={0} max={10000} label={t("dialog.goalSales")} value={goalSales} onChange={(e) => setGoalSales(e.target.value)} />
+                <Field id="team-goal-contacts" className="min-w-0 grid-cols-[minmax(0,1fr)]" type="number" inputMode="numeric" min={0} max={10000} label={t("dialog.goalContacts")} value={goalContacts} onChange={(e) => setGoalContacts(e.target.value)} />
+              </div>
+              <p className="text-xs text-muted-foreground">{t("dialog.goalsHint")}</p>
+            </fieldset>
 
             {plannings.length > 0 && (
               <div className="grid gap-1.5">

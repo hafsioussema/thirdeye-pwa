@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarX, ClipboardPen, Clock, CloudOff, LogIn, LogOut, MapPin, MapPinOff, Navigation, Phone, Store, TriangleAlert, UserRound } from "lucide-react";
+import { CalendarX, ClipboardPen, Clock, CloudOff, LogIn, Target, LogOut, MapPin, MapPinOff, Navigation, Phone, Store, TriangleAlert, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -11,6 +11,7 @@ import { checkInWindow, formatWorked, presenceOf, storeTime, workedMin } from "@
 import type { Mission } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { AbsenceForm } from "./absence-form";
+import { StandPhotos } from "./stand-photos";
 import { StandPlan } from "./stand-plan";
 import { useMissionQueue, useOnline } from "./use-mission-queue";
 
@@ -53,8 +54,8 @@ export function MissionCheckIn({ mission: m, today }: { mission: Mission; today:
   /** Sends now, or keeps it on the phone when there is no network (it goes by itself once the network is back). */
   async function post(kind: "check-in" | "check-out", body: Record<string, unknown>) {
     const keep = () => {
-      add({ kind, assignmentId: m.id, ...(body.position ? { position: body.position } : {}) } as Parameters<typeof add>[0]);
-      setState({ kind: "idle" });
+      const kept = add(kind === "check-in" ? { kind, assignmentId: m.id, ...(body.position ? { position: body.position as { lat: number; lng: number; accuracy: number } } : {}) } : { kind, assignmentId: m.id });
+      setState(kept ? { kind: "idle" } : { kind: "error", message: t("offline.storageFull") });
     };
     if (!navigator.onLine) return keep();
     setState({ kind: "sending" });
@@ -106,6 +107,9 @@ export function MissionCheckIn({ mission: m, today }: { mission: Mission; today:
             <p className="text-sm font-medium opacity-80">{t("today")}</p>
             <h2 id={`mission-${m.id}`} className="text-2xl font-bold leading-tight">{m.storeName ?? t("noStore")}</h2>
             {m.place && <p className="flex items-center gap-1.5 text-sm opacity-90"><MapPin className="size-4" aria-hidden="true" />{m.place}</p>}
+            {m.goals && (
+              <p className="flex items-center gap-1.5 text-sm font-semibold"><Target className="size-4" aria-hidden="true" />{t("goal", { sales: m.goals.sales ?? "-", contacts: m.goals.contacts ?? "-" })}</p>
+            )}
           </div>
           <p className="tabular shrink-0 rounded-pill bg-primary-foreground/15 px-3 py-1 text-sm font-semibold"><Clock className="me-1 inline size-4 align-[-3px]" aria-hidden="true" />{m.shift.from} - {m.shift.to}</p>
         </div>
@@ -137,6 +141,14 @@ export function MissionCheckIn({ mission: m, today }: { mission: Mission; today:
               </li>
             ))}
           </ol>
+        )}
+
+        {/* Proof the stand is set up, once on site. */}
+        {m.checkIn && (
+          <div className="grid gap-2">
+            <p className="text-sm font-semibold">{t("photos.title")}</p>
+            <StandPhotos assignmentId={m.id} photos={m.photos} />
+          </div>
         )}
 
         {m.plan && <StandPlan plan={m.plan} t={t} />}

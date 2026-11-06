@@ -6,8 +6,7 @@ import { User } from '@/models/User';
 import { type AbsenceReason, shiftOf } from './attendance';
 import { dayString } from './days';
 
-// What one side of a mission tells the other, as notifications in the bell. The promoter's area is French, the
-// Project Manager's English. Each notice has a stable id made from what it is about, so the unique (user, record, type)
+// What one side of a mission tells the other, as notifications in the bell, in English like both areas. Each notice has a stable id made from what it is about, so the unique (user, record, type)
 // index never sends the same one twice.
 
 /** A stable ObjectId for "this event": the notification's record. */
@@ -17,23 +16,23 @@ async function send(userId: Types.ObjectId | string, id: Types.ObjectId, type: N
   await Notification.updateOne({ userId, applicationId: id, type }, { $setOnInsert: { ...n, read: false } }, { upsert: true });
 }
 
-const frDay = (d: Date) => d.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-const frDays = (a: Date, b: Date) => (dayString(a) === dayString(b) ? `le ${frDay(a)}` : `du ${frDay(a)} au ${frDay(b)}`);
+const longDay = (d: Date) => d.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+const onDays = (a: Date, b: Date) => (dayString(a) === dayString(b) ? `on ${longDay(a)}` : `from ${longDay(a)} to ${longDay(b)}`);
 const where = (r: Pick<TeamAssignmentDoc, 'storeName' | 'place'>) => [r.storeName, r.place].filter(Boolean).join(', ');
 
 export type MissionEvent = 'assigned' | 'changed' | 'cancelled' | 'ended' | 'replaced';
 
 /** Tells the promoter what their project manager just did to one of their missions. */
 export async function notifyMission(event: MissionEvent, row: TeamAssignmentDoc, from?: Date) {
-  const pm = (await User.findById(row.projectManagerId, { name: 1 }).lean())?.name ?? 'Votre chef de projet';
-  const place = where(row) ? ` chez ${where(row)}` : '';
+  const pm = (await User.findById(row.projectManagerId, { name: 1 }).lean())?.name ?? 'Your project manager';
+  const place = where(row) ? ` at ${where(row)}` : '';
   const shift = shiftOf(row);
   const text: Record<MissionEvent, { title: string; message: string }> = {
-    assigned: { title: 'Nouvelle mission', message: `${pm} vous a ajouté à son équipe${place}, ${frDays(row.startsAt, row.endsAt)}, de ${shift.from} à ${shift.to}.` },
-    changed: { title: 'Mission modifiée', message: `${pm} a modifié votre mission${place} : ${frDays(row.startsAt, row.endsAt)}, de ${shift.from} à ${shift.to}.` },
-    cancelled: { title: 'Mission annulée', message: `${pm} a annulé votre mission${place} ${frDays(row.startsAt, row.endsAt)}.` },
-    ended: { title: 'Mission terminée', message: `${pm} a terminé votre mission${place} aujourd'hui. Merci pour votre travail.` },
-    replaced: { title: 'Mission confiée à un autre promoteur', message: `${pm} a confié la suite de votre mission${place} à un autre promoteur à partir du ${from ? frDay(from) : ''}.` },
+    assigned: { title: 'New mission', message: `${pm} added you to their team${place}, ${onDays(row.startsAt, row.endsAt)}, from ${shift.from} to ${shift.to}.` },
+    changed: { title: 'Mission changed', message: `${pm} changed your mission${place}: ${onDays(row.startsAt, row.endsAt)}, from ${shift.from} to ${shift.to}.` },
+    cancelled: { title: 'Mission cancelled', message: `${pm} cancelled your mission${place} ${onDays(row.startsAt, row.endsAt)}.` },
+    ended: { title: 'Mission ended', message: `${pm} ended your mission${place} today. Thank you for your work.` },
+    replaced: { title: 'Mission given to another promoter', message: `${pm} gave the rest of your mission${place} to another promoter from ${from ? longDay(from) : ''}.` },
   };
   // Changes can happen several times: the dates and hours are part of what makes the event unique.
   const id = noticeId(event, String(row._id), dayString(row.startsAt), dayString(row.endsAt), shift.from, shift.to, row.place ?? '');
@@ -75,7 +74,7 @@ export async function notifyStock(row: TeamAssignmentDoc, day: string, stock: 'l
   });
 }
 
-const ITEMS: Record<string, string> = { stand: 'installation du stand', stock: 'produits en stock', signage: 'signalétique', promoter: 'tenue et présence' };
+const ITEMS: Record<string, string> = { stand: 'stand set-up', stock: 'products in stock', signage: 'signage', promoter: 'there and in uniform' };
 
 /**
  * After a store check, tells each promoter of a stand what to fix (once per check result): the stand's issues (set up,
@@ -98,8 +97,8 @@ export async function notifyInspection(
         if (!issues.length) return [];
         return [
           send(p, noticeId('inspection', inspectionId, String(p), issues.join(','), s.note ?? ''), NotificationType.INSPECTION_FEEDBACK, {
-            title: `Contrôle de votre stand : ${issues.length} point${issues.length > 1 ? 's' : ''} à corriger`,
-            message: `${storeName}${s.place ? `, ${s.place}` : ''} : ${issues.join(', ')}.${s.note ? ` Note de votre chef de projet : « ${s.note} »` : ''}`,
+            title: `Your stand was checked: ${issues.length} thing${issues.length > 1 ? 's' : ''} to fix`,
+            message: `${storeName}${s.place ? `, ${s.place}` : ''}: ${issues.join(', ')}.${s.note ? ` Your project manager's note: "${s.note}"` : ''}`,
             link: '/app/missions',
           }),
         ];

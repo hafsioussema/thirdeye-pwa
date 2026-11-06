@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { localeFor } from "@/i18n/locale";
 import { Role } from "@/lib/auth/roles";
-import { requireUser } from "@/lib/auth/server";
+import { getCurrentUser, requireUser } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
 import { navFor } from "@/lib/nav";
 import { AttendanceReportView } from "@/components/teams/attendance-report";
@@ -25,7 +25,11 @@ import { CHECK_ITEMS, type Inspection } from "@/lib/teams/schemas";
 
 export const instant = false; // per-user page, see layout.tsx
 
-export const metadata = { title: "Reports" };
+/** The tab in the reader's language: "Reports" in the English area of the Project Manager and their promoters. */
+export async function generateMetadata() {
+  const user = await getCurrentUser();
+  return { title: user && localeFor(user.role) === "en" ? (user.role === Role.SALES_PROMOTER ? "My reports" : "Reports") : "Rapports" };
+}
 
 const longDay = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
 // Store visits happen in Tunisia: the time of day is shown there.

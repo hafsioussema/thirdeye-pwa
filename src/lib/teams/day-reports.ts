@@ -6,9 +6,10 @@ import { TeamAssignment } from '@/models/TeamAssignment';
 import { TeamCheckIn } from '@/models/TeamCheckIn';
 import { TeamDayReport, type TeamDayReportDoc } from '@/models/TeamDayReport';
 import { User } from '@/models/User';
-import { storeToday } from './attendance';
+import { goalsOf, storeToday } from './attendance';
 import { addDays, dayString, toDay } from './days';
 import { notifyStock } from './notices';
+import { photosOf } from './photos';
 import type { DayReportBody, MyDayReports, TeamDayReports } from './schemas';
 import { scopeFor } from './service';
 
@@ -43,7 +44,8 @@ export async function saveDayReport(sp: Principal, b: DayReportBody) {
   const saved = await TeamDayReport.findOneAndUpdate(
     { assignmentId: row._id, day },
     {
-      $set: { contacts, samples, sales, stock, ...(note && { note }) },
+      // The day's goal as it stands when the report is written (corrected later the same day: the goal then).
+      $set: { contacts, samples, sales, stock, ...(note && { note }), goals: goalsOf(row) },
       ...(!note && { $unset: { note: 1 } }),
       $setOnInsert: { projectManagerId: row.projectManagerId, promoterId: row.promoterId },
     },
@@ -61,7 +63,7 @@ export async function myDayReports(sp: Principal): Promise<MyDayReports> {
   const checks = await TeamCheckIn.find({ promoterId: sp.id, day: { $gte: from, $lte: toDay(today) } }, { assignmentId: 1, day: 1 }).sort({ day: -1 }).limit(200).lean();
   const ids = checks.map((c) => c.assignmentId);
   const [rows, reports] = await Promise.all([
-    TeamAssignment.find({ _id: { $in: ids }, promoterId: sp.id }, { storeName: 1, place: 1 }).lean(),
+    TeamAssignment.find({ _id: { $in: ids }, promoterId: sp.id }, { storeName: 1, place: 1, goals: 1 }).lean(),
     TeamDayReport.find({ promoterId: sp.id, assignmentId: { $in: ids }, day: { $gte: from } }).lean(),
   ]);
   const byId = new Map(rows.map((r) => [String(r._id), r]));
@@ -74,7 +76,7 @@ export async function myDayReports(sp: Principal): Promise<MyDayReports> {
       if (!r) return [];
       const d = dayString(c.day);
       const rep = byDay.get(`${c.assignmentId}|${d}`);
-      return [{ day: d, assignmentId: String(c.assignmentId), storeName: r.storeName ?? null, place: r.place ?? null, editable: d >= oldest, report: rep ? shape(rep) : null }];
+      return [{ day: d, assignmentId: String(c.assignmentId), storeName: r.storeName ?? null, place: r.place ?? null, editable: d >= oldest, goals: rep ? goalOfReport(rep, r) : goalsOf(r), report: rep ? shape(rep) : null }];
     }),
   };
 }
@@ -87,11 +89,12 @@ export async function teamDayReports(pm: Principal, from: string, to: string): P
     TeamCheckIn.countDocuments({ $and: [scopeFor(pm), range] }),
   ]);
   const [rows, people] = await Promise.all([
-    TeamAssignment.find({ $and: [scopeFor(pm), { _id: { $in: reports.map((r) => r.assignmentId) } }] }, { storeName: 1, place: 1 }).lean(),
+    TeamAssignment.find({ $and: [scopeFor(pm), { _id: { $in: reports.map((r) => r.assignmentId) } }] }, { storeName: 1, place: 1, goals: 1 }).lean(),
     User.find({ _id: { $in: reports.map((r) => r.promoterId) } }, { name: 1 }).lean(),
   ]);
   const byId = new Map(rows.map((r) => [String(r._id), r]));
   const names = new Map(people.map((u) => [String(u._id), u.name]));
+  const photos = await photosOf(reports.map((r) => r.assignmentId), { from: toDay(from), to: toDay(to) });
   const days = new Map<string, { day: string; contacts: number; samples: number; sales: number }>();
   for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) {
     const d = new Date(t).toISOString().slice(0, 10);
@@ -116,9 +119,24 @@ export async function teamDayReports(pm: Principal, from: string, to: string): P
       storeName: byId.get(String(r.assignmentId))?.storeName ?? null,
       place: byId.get(String(r.assignmentId))?.place ?? null,
       promoter: { id: String(r.promoterId), name: names.get(String(r.promoterId)) ?? '' },
+      goals: goalOfReport(r, byId.get(String(r.assignmentId))),
+      photos: photos.get(`${r.assignmentId}|${dayString(r.day)}`) ?? [],
     })),
+    // Days with a sales goal, and those where it was reached.
+    goals: reports.reduce(
+      (n, r) => {
+        const g = goalOfReport(r, byId.get(String(r.assignmentId)))?.sales;
+        return g ? { withGoal: n.withGoal + 1, reached: n.reached + (r.sales >= g ? 1 : 0) } : n;
+      },
+      { withGoal: 0, reached: 0 },
+    ),
     missing: Math.max(0, worked - reports.length),
   };
+}
+
+/** The goal a report is judged on: the one kept with it, or (reports written before goals were kept) the mission's. */
+function goalOfReport(r: TeamDayReportDoc, row?: { goals?: { sales?: number | null; contacts?: number | null } | null }) {
+  return r.goals !== undefined ? goalsOf(r) : row ? goalsOf(row) : null;
 }
 
 /** That day's reports of these assignments, for the PM's Today's missions. */

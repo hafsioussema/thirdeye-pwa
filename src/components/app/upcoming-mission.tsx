@@ -8,7 +8,7 @@ import type { Mission } from "@/lib/teams/schemas";
 import { AbsenceForm } from "./absence-form";
 import { useMissionQueue } from "./use-mission-queue";
 
-const short = new Intl.DateTimeFormat("fr-FR", { weekday: "short", day: "numeric", timeZone: "UTC" });
+const short = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", timeZone: "UTC" });
 const fmt = (d: string) => short.format(new Date(`${d}T00:00:00Z`));
 
 /** A mission of the coming days: its days as chips (reported ones marked), where, hours, and "I can't come" for one day. */

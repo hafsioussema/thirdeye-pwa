@@ -5,7 +5,7 @@
 // - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
 //   "clear-user-data"), so private data never outlives the session on a shared phone.
 // Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
-const VERSION = "v20";
+const VERSION = "v23";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const PAGES_CACHE = `thirdeye-pages-${VERSION}`;
@@ -18,11 +18,15 @@ const OFFLINE_URL = "/offline";
 const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
 const OFFLINE_CAMPAIGNS = "/offline/campagnes";
+const OFFLINE_TEAM = "/offline/equipe";
+// Set when a Project Manager's app keeps their team copy (message "team-copy"), gone at logout with the pages cache:
+// only then do their pages go to the team copy offline, never another role's.
+const TEAM_COPY_MARK = "/__team-copy";
 // Pages opened from a link without an account (lot 2/4): one copy each, told the link's token with ?t=.
 const LINK_PAGES = ["/livraison", "/reception"];
 
 /** Agent pages readable offline: the last version seen online is shown, read-only, when the network is gone. */
-const OFFLINE_PAGES = ["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil", "/app/missions"];
+const OFFLINE_PAGES = ["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil", "/app/missions", "/app/rapports"];
 
 /** An offline page must work with no network at all: keep it, and the scripts and styles it names. */
 async function precachePage(shell, path) {
@@ -42,6 +46,7 @@ self.addEventListener("install", (event) => {
         await cache.add(OFFLINE_PLANS).then(() => precacheLogistics(cache, OFFLINE_PLANS));
         await cache.add(OFFLINE_LOGISTICS).then(() => precacheLogistics(cache)).catch(() => {});
         await cache.add(OFFLINE_CAMPAIGNS).then(() => precacheLogistics(cache, OFFLINE_CAMPAIGNS)).catch(() => {});
+        await cache.add(OFFLINE_TEAM).then(() => precacheLogistics(cache, OFFLINE_TEAM)).catch(() => {});
         await precachePage(cache, OFFLINE_PLANS);
         // Never blocks the install: without them, these pages fall back to the plain offline page.
         await Promise.all([OFFLINE_LOGISTICS, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
@@ -73,6 +78,9 @@ self.addEventListener("message", (event) => {
   }
   // An agent's page is open: download the agent pages. In-app links fetch data only (no page navigation goes through
   // the fetch handler below), so without this a page the agent only reached through the menu would not be saved.
+  if (type === "team-copy") {
+    event.waitUntil(caches.open(PAGES_CACHE).then((c) => c.put(TEAM_COPY_MARK, new Response("1"))));
+  }
   if (type === "save-offline-pages" && Date.now() - lastRefresh > 30_000) {
     lastRefresh = Date.now();
     event.waitUntil(refreshOfflinePages());
@@ -124,6 +132,10 @@ self.addEventListener("fetch", (event) => {
     const savable = OFFLINE_PAGES.includes(url.pathname);
     event.respondWith(
       fetch(request).catch(async () => {
+        // An agent page kept for offline use (saved only when the promoter's app asks, "save-offline-pages", never on a
+        // visit: a Project Manager opening the same address never leaves their team's data on the device).
+        const kept = savable && (await caches.match(url.pathname, { cacheName: PAGES_CACHE }));
+        if (kept) return kept;
         const plans = await caches.match(OFFLINE_PLANS);
         if (plans && url.pathname === OFFLINE_PLANS) return plans;
         if (plans && (url.pathname.startsWith("/app/espaces") || url.pathname.startsWith("/app/explorer"))) return Response.redirect(`${self.location.origin}${OFFLINE_PLANS}`, 302);
@@ -136,6 +148,11 @@ self.addEventListener("fetch", (event) => {
         const campaigns = await caches.match(OFFLINE_CAMPAIGNS);
         if (campaigns && url.pathname === OFFLINE_CAMPAIGNS) return campaigns;
         if (campaigns && /^\/app\/(campagnes|contrats|paiements)(\/|$)/.test(url.pathname)) return Response.redirect(`${self.location.origin}${OFFLINE_CAMPAIGNS}`, 302);
+        // A Project Manager page (dashboard, team, missions, map, reports) goes to their team's offline copy.
+        const team = await caches.match(OFFLINE_TEAM);
+        if (team && url.pathname === OFFLINE_TEAM) return team;
+        const pm = await caches.match(TEAM_COPY_MARK, { cacheName: PAGES_CACHE });
+        if (team && pm && /^\/app(\/(teams|missions|map|rapports)(\/.*)?)?\/?$/.test(url.pathname)) return Response.redirect(`${self.location.origin}${OFFLINE_TEAM}`, 302);
         return caches.match(OFFLINE_URL);
       }),
     );

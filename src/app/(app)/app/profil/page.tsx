@@ -1,3 +1,4 @@
+import { titleIn } from "@/i18n/title";
 import { AgentProfile } from "@/components/profile/agent-profile";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
@@ -7,7 +8,7 @@ import { listActiveSkills } from "@/lib/skills/service";
 
 export const instant = false; // per-user page, see layout.tsx
 
-export const metadata = { title: "Mon profil" };
+export const generateMetadata = titleIn("Mon profil", "My profile");
 
 /** The agent's profile, once onboarding is done (the layout sends an incomplete profile to /profil first). */
 export default async function Page() {

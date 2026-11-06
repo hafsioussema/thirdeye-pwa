@@ -10,6 +10,7 @@ import { Logo } from "@/components/brand/logo";
 import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
 import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { clearMissionsQueue } from "@/components/app/use-mission-queue";
+import { clearTeamOfflineCopy } from "@/components/teams/team-offline-copy";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
@@ -81,6 +82,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
     clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
     clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
     clearMissionsQueue(); // nor the check-ins taken offline
+    clearTeamOfflineCopy(); // nor the Project Manager's copy of their team
     router.replace("/connexion");
   }
 

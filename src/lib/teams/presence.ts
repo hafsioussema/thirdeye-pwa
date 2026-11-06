@@ -12,6 +12,7 @@ import { User } from '@/models/User';
 import {
   checkInWindow,
   countPresence,
+  goalsOf,
   daysWithin,
   onSiteOf,
   type Presence,
@@ -30,6 +31,8 @@ import { flatPlan } from '@/components/teams/map/store-floor';
 import { listStores } from '../stores/service';
 import { distanceKm, type MapStore, nextDays, standKey, storeKeyOf, storesOnDay } from './map';
 import { reportsOfDay } from './day-reports';
+import type { TeamCopy } from './offline-copy';
+import { photosOf } from './photos';
 import { notifyAbsence, notifyOffSite } from './notices';
 import type { AbsenceBody, AttendanceReport, AttendanceRow, CheckInBody, DayAttendance, Indicators, MemberDetail, Mission, MyHistory } from './schemas';
 import { listMyTeam, scopeFor, toMembers } from './service';
@@ -68,7 +71,10 @@ export async function myMissions(sp: Principal): Promise<{ day: string; today: M
   const managers = new Map((await User.find({ _id: { $in: rows.map((r) => r.projectManagerId) } }, { name: 1, phone: 1 }).lean()).map((u) => [String(u._id), u]));
   const { checks, absences } = await recordsOf(rows.map((r) => r._id), { from: d, to: addDays(d, 7) });
   const todays = rows.filter((r) => r.startsAt <= d);
-  const plans = new Map(await Promise.all(todays.map(async (r) => [String(r._id), await standPlan(sp, r, day)] as const)));
+  const [plans, photos] = await Promise.all([
+    Promise.all(todays.map(async (r) => [String(r._id), await standPlan(sp, r, day)] as const)).then((x) => new Map(x)),
+    photosOf(todays.map((r) => r._id), { from: d, to: d }),
+  ]);
   const mission = (r: TeamAssignmentDoc, isToday: boolean): Mission => {
     const shift = shiftOf(r);
     const c = isToday ? checks.get(`${r._id}|${day}`) : undefined;
@@ -84,6 +90,8 @@ export async function myMissions(sp: Principal): Promise<{ day: string; today: M
       location: r.location ? { lat: r.location.lat, lng: r.location.lng } : null,
       shift,
       projectManager: { name: pm?.name ?? '', phone: pm?.phone ?? null },
+      goals: goalsOf(r),
+      photos: isToday ? (photos.get(`${r._id}|${day}`) ?? []) : [],
       presence: p?.presence ?? null,
       lateMin: p?.lateMin ?? 0,
       window: isToday && !c ? checkInWindow(shift, now) : null,
@@ -273,7 +281,12 @@ export async function myHistory(sp: Principal): Promise<MyHistory> {
 export async function dayAttendance(pm: Principal, day = storeToday()): Promise<DayAttendance> {
   const d = toDay(day);
   const rows = await TeamAssignment.find({ $and: [scopeFor(pm), { cancelledAt: null, startsAt: { $lte: d }, endsAt: { $gte: d } }] }).limit(300).lean();
-  const [members, { checks, absences }, reports] = await Promise.all([toMembers(rows), recordsOf(rows.map((r) => r._id), { from: d, to: d }), reportsOfDay(rows.map((r) => r._id), day)]);
+  const [members, { checks, absences }, reports, photos] = await Promise.all([
+    toMembers(rows),
+    recordsOf(rows.map((r) => r._id), { from: d, to: d }),
+    reportsOfDay(rows.map((r) => r._id), day),
+    photosOf(rows.map((r) => r._id), { from: d, to: d }),
+  ]);
   const now = new Date();
   const counts = emptyCounts();
   const list: AttendanceRow[] = members.map((m) => {
@@ -281,7 +294,7 @@ export async function dayAttendance(pm: Principal, day = storeToday()): Promise<
     const a = absences.get(`${m.id}|${day}`);
     const { presence, lateMin } = presenceOf({ day, shift: m.shift!, checkedInAt: c?.at ?? null, now, reported: Boolean(a) });
     counts[presence] += 1;
-    return { member: m, presence, lateMin, checkIn: checkInOf(c), absence: absenceOf(a), report: reports.get(m.id) ?? null };
+    return { member: m, presence, lateMin, checkIn: checkInOf(c), absence: absenceOf(a), report: reports.get(m.id) ?? null, photos: photos.get(`${m.id}|${day}`) ?? [] };
   });
   list.sort((a, b) => PRESENCE_ORDER[a.presence] - PRESENCE_ORDER[b.presence] || a.member.promoter.name.localeCompare(b.member.promoter.name));
   return { day, counts, rows: list };
@@ -424,5 +437,79 @@ export async function indicators(pm: Principal): Promise<Indicators> {
       count: visits.length,
       issues: visits.reduce((n, v) => n + v.stands.reduce((k, s) => k + Object.values(s.checks ?? {}).filter((x) => x === 'issue').length, 0), 0),
     },
+  };
+}
+
+/** One CSV field: quoted when it holds the separator, a quote or a line break. */
+const csv = (v: string | number | null | undefined) => {
+  const s = v === null || v === undefined ? '' : String(v);
+  return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+/** Words in the export, not codes (it is read by payroll or HR in a spreadsheet). */
+const PRESENCE_WORDS: Record<Presence, string> = { present: 'On time', late: 'Late', missing: 'Not checked in', reported: 'Absence reported', absent: 'Absent', due: 'Not started', upcoming: 'Upcoming' };
+const REASON_WORDS: Record<string, string> = { sick: 'Sick', transport: 'Transport', family: 'Family', other: 'Other' };
+const hm = (min: number | null) => (min === null ? '' : `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}`);
+
+/**
+ * The hours of the caller's team over a period, one line per promoter and working day, for payroll or HR: store,
+ * stand, planned hours, arrival, departure, time worked (h:mm and decimal hours), attendance, minutes late, off site,
+ * absence reported. Semicolon-separated with a byte order mark, so a French Excel opens it as is.
+ */
+export async function attendanceCsv(pm: Principal, from: string, to: string) {
+  const rows = await TeamAssignment.find({ $and: [scopeFor(pm), { cancelledAt: null, startsAt: { $lte: toDay(to) }, endsAt: { $gte: toDay(from) } }] }).limit(1000).lean();
+  const [days, people] = await Promise.all([
+    presenceDays(rows, from, to),
+    User.find({ _id: { $in: rows.map((r) => r.promoterId) } }, { name: 1 }).lean(),
+  ]);
+  const names = new Map(people.map((u) => [String(u._id), u.name]));
+  const header = ['Date', 'Promoter', 'Store', 'Stand', 'Shift start', 'Shift end', 'Arrival', 'Departure', 'Worked (h:mm)', 'Worked (hours)', 'Attendance', 'Minutes late', 'Off site', 'Absence reported', 'Taken offline'];
+  const lines = days
+    .filter((x) => x.presence !== 'upcoming')
+    .sort((a, b) => a.day.localeCompare(b.day) || (names.get(String(a.row.promoterId)) ?? '').localeCompare(names.get(String(b.row.promoterId)) ?? ''))
+    .map((x) => {
+      const shift = shiftOf(x.row);
+      const c = x.checkIn;
+      return [
+        x.day,
+        names.get(String(x.row.promoterId)) ?? '',
+        x.row.storeName ?? '',
+        x.row.place ?? '',
+        shift.from,
+        shift.to,
+        c ? storeTime(c.at) : '',
+        c?.leftAt ? storeTime(c.leftAt) : '',
+        hm(c?.workedMin ?? null),
+        c?.workedMin != null ? (c.workedMin / 60).toFixed(2).replace('.', ',') : '',
+        PRESENCE_WORDS[x.presence],
+        x.presence === 'late' ? x.lateMin : '',
+        c?.onSite === false ? `yes (${c.distanceM} m)` : '',
+        x.absence ? (REASON_WORDS[x.absence.reason] ?? x.absence.reason) : '',
+        c?.offline ? 'yes' : '',
+      ].map(csv).join(';');
+    });
+  return `﻿${[header.join(';'), ...lines].join('\r\n')}\r\n`;
+}
+
+/** What the PM's phone keeps for offline use (src/lib/teams/offline-copy.ts): today's missions and the current team. */
+export async function teamOfflineCopy(pm: Principal, name: string): Promise<TeamCopy> {
+  const day = storeToday();
+  const [att, team] = await Promise.all([dayAttendance(pm, day), listMyTeam(pm)]);
+  return {
+    at: new Date().toISOString(),
+    name,
+    day,
+    today: att.rows.map((r) => ({
+      name: r.member.promoter.name,
+      phone: r.member.promoter.phone,
+      store: r.member.storeName,
+      place: r.member.place,
+      shift: `${r.member.shift?.from ?? ''}-${r.member.shift?.to ?? ''}`,
+      presence: r.presence,
+      time: r.checkIn ? storeTime(r.checkIn.at) : null,
+      lateMin: r.lateMin,
+    })),
+    team: team
+      .filter((m) => m.status === 'active' || m.status === 'planned')
+      .map((m) => ({ name: m.promoter.name, phone: m.promoter.phone, store: m.storeName, place: m.place, from: m.startsAt, to: m.endsAt, status: m.status })),
   };
 }

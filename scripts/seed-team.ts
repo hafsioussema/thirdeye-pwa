@@ -13,6 +13,7 @@ import { ProfessionalProfile } from '../src/models/ProfessionalProfile';
 import { Skill, SkillCategory, normalizeSkillName } from '../src/models/Skill';
 import { TeamAbsence } from '../src/models/TeamAbsence';
 import { TeamAssignment } from '../src/models/TeamAssignment';
+import { TeamBrief } from '../src/models/TeamBrief';
 import { TeamCheckIn } from '../src/models/TeamCheckIn';
 import { TeamDayReport } from '../src/models/TeamDayReport';
 import { User } from '../src/models/User';
@@ -80,6 +81,7 @@ await TeamAssignment.init();
 await TeamCheckIn.init();
 await TeamAbsence.init();
 await TeamDayReport.init();
+await TeamBrief.init();
 
 let pm = await User.findOne({ email: pmEmail });
 if (pm && pm.role !== Role.PROJECT_MANAGER) throw new Error(`${pmEmail} exists but is not a PROJECT_MANAGER`);
@@ -137,6 +139,7 @@ await TeamAssignment.deleteMany({ promoterId: { $in: ids } });
 await TeamCheckIn.deleteMany({ promoterId: { $in: ids } });
 await TeamAbsence.deleteMany({ promoterId: { $in: ids } });
 await TeamDayReport.deleteMany({ promoterId: { $in: ids } });
+await TeamBrief.deleteMany({ projectManagerId: pm._id });
 const day0 = today();
 const rows = await TeamAssignment.insertMany(
   plan.map(([i, from, to, store, place, shift]) => ({
@@ -147,6 +150,8 @@ const rows = await TeamAssignment.insertMany(
     ...stores[store],
     place,
     shift,
+    // Daily goals on the stands that sell (telecom and tastings): shown to the promoter, compared with their reports.
+    ...(store === 'tunisCity' || place === 'Aisle 7' ? { goals: { sales: 15, contacts: 40 } } : {}),
     createdBy: pm._id,
   })),
 );
@@ -194,6 +199,20 @@ const reports = checkIns.flatMap((c) => {
   }];
 });
 await TeamDayReport.insertMany(reports);
+
+// A brief to the whole team this morning: Youssef read it and answered, the others have not read it yet.
+const workingNow = [...new Set(rows.filter((r) => r.endsAt >= day0).map((r) => String(r.promoterId)))];
+const youssef = String(ids[1]);
+await TeamBrief.create({
+  projectManagerId: pm._id,
+  target: 'team',
+  text: 'New range on tasting this week: put it at the front of the stand and offer it to every shopper.',
+  recipients: workingNow.map((id) => ({
+    promoterId: id,
+    ...(id === youssef && { readAt: new Date(day0.getTime() + 8.5 * 3_600_000), reply: 'Got it, the range is at the front of the stand.', repliedAt: new Date(day0.getTime() + 8.6 * 3_600_000) }),
+  })),
+  createdAt: new Date(day0.getTime() + 7 * 3_600_000),
+});
 
 // Yasmine (index 8) told the PM in advance she cannot come in two days: the dashboard shows it, with time to find cover.
 const yasmine = rows[plan.findIndex(([i]) => i === 8)];

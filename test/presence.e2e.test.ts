@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
 import { GET as notificationsRoute } from '@/app/api/notifications/route';
 import { POST as assignRoute } from '@/app/api/teams/assignments/route';
+import { PATCH as updateRoute } from '@/app/api/teams/assignments/[id]/route';
 import { GET as busyRoute } from '@/app/api/teams/busy-promoters/route';
 import { POST as checkInRoute } from '@/app/api/teams/check-ins/route';
 import { POST as checkOutRoute } from '@/app/api/teams/check-outs/route';
@@ -12,6 +13,13 @@ import { POST as inspectRoute } from '@/app/api/teams/inspections/route';
 import { GET as historyRoute } from '@/app/api/teams/missions/history/route';
 import { GET as teamReportsRoute, PUT as saveReportRoute } from '@/app/api/teams/day-reports/route';
 import { GET as myReportsRoute } from '@/app/api/teams/day-reports/mine/route';
+import { GET as briefsRoute, POST as sendBriefRoute } from '@/app/api/teams/briefs/route';
+import { GET as myBriefsRoute } from '@/app/api/teams/briefs/mine/route';
+import { PATCH as readBriefRoute } from '@/app/api/teams/briefs/[id]/read/route';
+import { POST as replyBriefRoute } from '@/app/api/teams/briefs/[id]/reply/route';
+import { POST as addPhotoRoute } from '@/app/api/teams/photos/route';
+import { GET as exportRoute } from '@/app/api/teams/reports/attendance/export/route';
+import { DELETE as removePhotoRoute, GET as photoRoute } from '@/app/api/teams/photos/[id]/route';
 import { GET as attendanceRoute } from '@/app/api/teams/me/attendance/route';
 import { GET as indicatorsRoute } from '@/app/api/teams/me/indicators/route';
 import { GET as weekRoute } from '@/app/api/teams/me/week/route';
@@ -32,6 +40,8 @@ import { StoreInspection } from '@/models/StoreInspection';
 import { TeamAbsence } from '@/models/TeamAbsence';
 import { TeamAssignment } from '@/models/TeamAssignment';
 import { TeamCheckIn } from '@/models/TeamCheckIn';
+import { TeamBrief } from '@/models/TeamBrief';
+import { TeamPhoto } from '@/models/TeamPhoto';
 import { TeamDayReport } from '@/models/TeamDayReport';
 import { User } from '@/models/User';
 import { Client, makeUser, PASSWORD } from './helpers';
@@ -54,6 +64,7 @@ async function loginAs(email: string) {
   return c;
 }
 
+const update = (c: Client, id: string, body: Record<string, unknown>) => c.call(updateRoute, 'PATCH', `/api/teams/assignments/${id}`, { params: { id }, body });
 const assign = (c: Client, body: Record<string, unknown>) => c.call(assignRoute, 'POST', '/api/teams/assignments', { body });
 const missions = (c: Client) => c.call(missionsRoute, 'GET', '/api/teams/missions');
 const checkIn = (c: Client, body: Record<string, unknown>) => c.call(checkInRoute, 'POST', '/api/teams/check-ins', { body });
@@ -73,6 +84,16 @@ const inspect = (c: Client, body: Record<string, unknown>) => c.call(inspectRout
 const saveReport = (c: Client, body: Record<string, unknown>) => c.call(saveReportRoute, 'PUT', '/api/teams/day-reports', { body });
 const myReports = (c: Client) => c.call(myReportsRoute, 'GET', '/api/teams/day-reports/mine');
 const teamReports = (c: Client, qs = '') => c.call(teamReportsRoute, 'GET', `/api/teams/day-reports${qs}`);
+const sendBrief = (c: Client, body: Record<string, unknown>) => c.call(sendBriefRoute, 'POST', '/api/teams/briefs', { body });
+const briefs = (c: Client) => c.call(briefsRoute, 'GET', '/api/teams/briefs');
+const myBriefs = (c: Client) => c.call(myBriefsRoute, 'GET', '/api/teams/briefs/mine');
+const readBrief = (c: Client, id: string) => c.call(readBriefRoute, 'PATCH', `/api/teams/briefs/${id}/read`, { params: { id } });
+const replyBrief = (c: Client, id: string, body: Record<string, unknown>) => c.call(replyBriefRoute, 'POST', `/api/teams/briefs/${id}/reply`, { params: { id }, body });
+const addPhoto = (c: Client, body: Record<string, unknown>) => c.call(addPhotoRoute, 'POST', '/api/teams/photos', { body });
+const photo = (c: Client, id: string) => c.call(photoRoute, 'GET', `/api/teams/photos/${id}`, { params: { id } });
+const removePhoto = (c: Client, id: string) => c.call(removePhotoRoute, 'DELETE', `/api/teams/photos/${id}`, { params: { id } });
+/** A tiny "JPEG": the server checks the magic bytes, not the whole image. */
+const jpeg = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]).toString('base64')}`;
 const ofType = async (c: Client, type: string) => (await notifications(c)).body.items.filter((n: { type: string }) => n.type === type);
 
 /** A hired PM and two hired promoters, all logged in. */
@@ -105,6 +126,8 @@ beforeEach(async () => {
     TeamCheckIn.deleteMany({}),
     TeamAbsence.deleteMany({}),
     TeamDayReport.deleteMany({}),
+    TeamBrief.deleteMany({}),
+    TeamPhoto.deleteMany({}),
     StoreInspection.deleteMany({}),
     Store.deleteMany({}),
     Notification.deleteMany({}),
@@ -331,11 +354,11 @@ describe('the mission between the project manager and the promoter', () => {
     const a = await assign(pm, { promoterId: sp1Id, startsAt: day(2), endsAt: day(4), ...marsa, shift: { from: '10:00', to: '18:00' } });
     const added = await ofType(sp1, 'MISSION_UPDATE');
     expect(added).toHaveLength(1);
-    expect(added[0]).toMatchObject({ title: 'Nouvelle mission', link: '/app/missions' });
+    expect(added[0]).toMatchObject({ title: 'New mission', link: '/app/missions' });
     expect(added[0].message).toContain('Monoprix Express La Marsa');
     expect(added[0].message).toContain('10:00');
     expect((await end(pm, a.body.id)).status).toBe(200);
-    expect((await ofType(sp1, 'MISSION_UPDATE')).map((n: { title: string }) => n.title)).toEqual(['Mission annulée', 'Nouvelle mission']);
+    expect((await ofType(sp1, 'MISSION_UPDATE')).map((n: { title: string }) => n.title)).toEqual(['Mission cancelled', 'New mission']);
   });
 
   it('checks out after checking in, once, and both sides see the time worked', async () => {
@@ -403,7 +426,7 @@ describe('the mission between the project manager and the promoter', () => {
     expect(saved.status).toBe(200);
     const feedback = await ofType(sp1, 'INSPECTION_FEEDBACK');
     expect(feedback).toHaveLength(1);
-    expect(feedback[0].title).toBe('Contrôle de votre stand : 2 points à corriger');
+    expect(feedback[0].title).toBe('Your stand was checked: 2 things to fix');
     expect(feedback[0].message).toContain('Refill the shelf');
     expect(await ofType(sp2, 'INSPECTION_FEEDBACK')).toEqual([]);
   });
@@ -525,9 +548,127 @@ describe('store check, person by person', () => {
     expect(await ofType(sp1, 'INSPECTION_FEEDBACK')).toEqual([]);
     const told = await ofType(sp2, 'INSPECTION_FEEDBACK');
     expect(told).toHaveLength(1);
-    expect(told[0].title).toBe('Contrôle de votre stand : 1 point à corriger');
-    expect(told[0].message).toContain('tenue et présence');
+    expect(told[0].title).toBe('Your stand was checked: 1 thing to fix');
+    expect(told[0].message).toContain('there and in uniform');
 
     expect((await inspect(pm, { storeName: marsa.storeName, location: marsa.location, stands: [{ place: 'Aisle 7', checks: { stand: 'ok', stock: 'ok', signage: 'ok', promoter: null }, promoters: [{ id: 'bad', value: 'ok' }] }] })).status).toBe(400);
+  });
+});
+
+describe('briefs from the manager to the promoters', () => {
+  it('goes to whom the server finds, is read and answered, and the manager sees it all', async () => {
+    const { pm, sp1, sp2, sp1Id, sp2Id } = await team();
+    await assign(pm, { promoterId: sp1Id, startsAt: day(0), endsAt: day(2), ...marsa });
+    await assign(pm, { promoterId: sp2Id, startsAt: day(1), endsAt: day(2), storeName: 'MG Maxi', location: { lat: 36.870763, lng: 10.308488 } });
+
+    expect((await sendBrief(pm, { target: 'team', text: 'Nouvelle gamme en avant', recipients: [sp1Id] })).status).toBe(400); // recipients never from the request
+    expect((await sendBrief(pm, { target: 'store', text: 'x' })).status).toBe(400);
+
+    const store = await sendBrief(pm, { target: 'store', store: `${marsa.storeName}|${marsa.location.lat}|${marsa.location.lng}`, text: 'Rayon 7 : mettre les présentoirs' });
+    expect(store.status).toBe(201);
+    expect(store.body.recipients.map((r: { id: string }) => r.id)).toEqual([sp1Id]);
+    const all = await sendBrief(pm, { target: 'team', text: 'Nouvelle gamme en avant aujourd\'hui' });
+    expect(all.body.recipients.map((r: { id: string }) => r.id).sort()).toEqual([sp1Id, sp2Id].sort());
+
+    expect((await ofType(sp1, 'TEAM_BRIEF'))).toHaveLength(2);
+    expect((await ofType(sp2, 'TEAM_BRIEF'))).toHaveLength(1);
+    const mine = await myBriefs(sp2);
+    expect(mine.body).toMatchObject([{ id: all.body.id, from: 'PROJECT_MANAGER', readAt: null, reply: null }]);
+
+    expect((await readBrief(sp2, store.body.id)).status).toBe(404); // not sent to them
+    const read = await readBrief(sp2, all.body.id);
+    expect(read.body.readAt).toEqual(expect.any(String));
+    expect((await readBrief(sp2, all.body.id)).body.readAt).toBe(read.body.readAt); // the first time is kept
+    expect((await replyBrief(sp1, all.body.id, { text: 'Bien noté, c\'est fait' })).body).toMatchObject({ reply: "Bien noté, c'est fait", readAt: expect.any(String) });
+    expect((await ofType(pm, 'TEAM_BRIEF'))[0].title).toBe('Sarah Ben Ali answered your brief');
+
+    const sent = (await briefs(pm)).body.find((b: { id: string }) => b.id === all.body.id);
+    expect(sent.recipients.every((r: { readAt: string | null }) => r.readAt)).toBe(true);
+    expect(sent.recipients.find((r: { id: string }) => r.id === sp1Id).reply).toBe("Bien noté, c'est fait");
+
+    // Another manager: none of it, and cannot write to this team. Roles are checked.
+    const other = await loginAs((await makeUser(Role.PROJECT_MANAGER, { hired: true, email: 'other-pm@test.dev' })).email);
+    expect((await briefs(other)).body).toEqual([]);
+    expect((await sendBrief(other, { target: 'promoter', promoterId: sp1Id, text: 'Salut' })).status).toBe(404);
+    expect((await sendBrief(sp1, { target: 'team', text: 'x' })).status).toBe(403);
+    expect((await myBriefs(pm)).status).toBe(403);
+  });
+});
+
+describe('daily sales goals', () => {
+  it('set by the manager, seen by the promoter, and counted as reached or not', async () => {
+    const { pm, sp1, sp1Id } = await team();
+    expect((await assign(pm, { promoterId: sp1Id, startsAt: day(0), endsAt: day(1), ...marsa, goals: { sales: -2 } })).status).toBe(400);
+    const a = await assign(pm, { promoterId: sp1Id, startsAt: day(0), endsAt: day(1), ...marsa, shift: shiftStarted(5), goals: { sales: 15, contacts: 40 } });
+    expect(a.body.goals).toEqual({ sales: 15, contacts: 40 });
+    expect((await missions(sp1)).body.today[0].goals).toEqual({ sales: 15, contacts: 40 });
+
+    await checkIn(sp1, { assignmentId: a.body.id, position: near });
+    await saveReport(sp1, { assignmentId: a.body.id, day: day(0), contacts: 42, samples: 10, sales: 16, stock: 'ok' });
+    expect((await myReports(sp1)).body.days[0].goals).toEqual({ sales: 15, contacts: 40 });
+    const r = await teamReports(pm);
+    expect(r.body.goals).toEqual({ withGoal: 1, reached: 1 });
+    expect(r.body.reports[0].goals).toEqual({ sales: 15, contacts: 40 });
+
+    // The manager raises the goal later: the day already reported is still judged on its own goal (15).
+    expect((await update(pm, a.body.id, { goals: { sales: 20, contacts: null } })).body.goals).toEqual({ sales: 20, contacts: null });
+    expect((await teamReports(pm)).body.goals).toEqual({ withGoal: 1, reached: 1 });
+    expect((await teamReports(pm)).body.reports[0].goals).toEqual({ sales: 15, contacts: 40 });
+    expect((await missions(sp1)).body.today[0].goals).toEqual({ sales: 20, contacts: null }); // the new goal from now on
+  });
+});
+
+describe('stand photos', () => {
+  it('a promoter adds photos of their stand once checked in, their manager sees them, nobody else', async () => {
+    const { pm, sp1, sp2, sp1Id } = await team();
+    const a = await assign(pm, { promoterId: sp1Id, startsAt: day(0), endsAt: day(1), ...marsa, shift: shiftStarted(5) });
+    expect((await addPhoto(sp1, { assignmentId: a.body.id, image: jpeg })).body.code).toBe('NOT_CHECKED_IN');
+    await checkIn(sp1, { assignmentId: a.body.id, position: near });
+    const png = `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2]).toString('base64')}`;
+    expect((await addPhoto(sp1, { assignmentId: a.body.id, image: png })).status).toBe(400);
+    expect((await addPhoto(sp2, { assignmentId: a.body.id, image: jpeg })).status).toBe(404);
+
+    const p = await addPhoto(sp1, { assignmentId: a.body.id, image: jpeg });
+    expect(p.status).toBe(201);
+    const seen = await photo(pm, p.body.id);
+    expect(seen.status).toBe(200);
+    expect(seen.headers.get('content-type')).toBe('image/jpeg');
+    expect(seen.headers.get('content-length')).toBe('10'); // exactly the bytes sent, nothing more
+    expect((await photo(sp2, p.body.id)).status).toBe(404);
+    const other = await loginAs((await makeUser(Role.PROJECT_MANAGER, { hired: true, email: 'other-pm@test.dev' })).email);
+    expect((await photo(other, p.body.id)).status).toBe(404);
+
+    expect((await attendance(pm)).body.rows[0].photos).toEqual([{ id: p.body.id, at: expect.any(String) }]);
+    expect((await missions(sp1)).body.today[0].photos).toHaveLength(1);
+
+    await addPhoto(sp1, { assignmentId: a.body.id, image: jpeg });
+    await addPhoto(sp1, { assignmentId: a.body.id, image: jpeg });
+    expect((await addPhoto(sp1, { assignmentId: a.body.id, image: jpeg })).body.code).toBe('TOO_MANY_PHOTOS');
+    expect((await removePhoto(sp2, p.body.id)).status).toBe(404);
+    expect((await removePhoto(sp1, p.body.id)).status).toBe(200);
+    expect((await missions(sp1)).body.today[0].photos).toHaveLength(2);
+  });
+});
+
+describe('hours export', () => {
+  it('gives the team hours as a CSV for Excel, only the caller team', async () => {
+    const { pm, sp1, sp1Id } = await team();
+    const a = await assign(pm, { promoterId: sp1Id, startsAt: day(0), endsAt: day(1), ...marsa, shift: shiftStarted(5) });
+    await checkIn(sp1, { assignmentId: a.body.id, position: near });
+    await checkOut(sp1, { assignmentId: a.body.id });
+    const r = await pm.call(exportRoute, 'GET', `/api/teams/reports/attendance/export?from=${day(0)}&to=${day(0)}`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('text/csv; charset=utf-8');
+    expect(r.headers.get('content-disposition')).toContain(`team-hours-${day(0)}-to-${day(0)}.csv`);
+    const lines = String(r.body).replace(/^\uFEFF/, '').trim().split('\r\n');
+    expect(lines[0].split(';')).toEqual(expect.arrayContaining(['Date', 'Promoter', 'Arrival', 'Departure', 'Worked (h:mm)']));
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(`${day(0)};Sarah Ben Ali;Monoprix Express La Marsa;Aisle 7;`);
+    expect(lines[1]).toContain(';On time;');
+
+    const other = await loginAs((await makeUser(Role.PROJECT_MANAGER, { hired: true, email: 'other-pm@test.dev' })).email);
+    expect(String((await other.call(exportRoute, 'GET', '/api/teams/reports/attendance/export')).body).trim().split('\r\n')).toHaveLength(1);
+    expect((await sp1.call(exportRoute, 'GET', '/api/teams/reports/attendance/export')).status).toBe(403);
+    expect((await pm.call(exportRoute, 'GET', `/api/teams/reports/attendance/export?from=${day(-100)}&to=${day(0)}`)).status).toBe(400);
   });
 });

@@ -14,7 +14,7 @@ import { Skill } from '@/models/Skill';
 import { TeamAbsence } from '@/models/TeamAbsence';
 import { TeamAssignment, type TeamAssignmentDoc } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
-import { DEFAULT_SHIFT, type Shift, shiftOf } from './attendance';
+import { DEFAULT_SHIFT, goalsOf, type Shift, shiftOf } from './attendance';
 import { addDays, dayString, statusOf, toDay, today } from './days';
 import type { EvaluationBody } from './evaluation-schemas';
 import { notifyMission } from './notices';
@@ -77,6 +77,7 @@ export async function toMembers(rows: TeamAssignmentDoc[]): Promise<TeamMember[]
         place: r.place ?? null,
         floorSpot: r.floorSpot ? { x: r.floorSpot.x, y: r.floorSpot.y } : null,
         shift: shiftOf(r),
+        goals: goalsOf(r),
         absentDays: absences.filter((a) => String(a.assignmentId) === String(r._id)).map((a) => dayString(a.day)).sort(),
         promoter: { id: String(p._id), name: p.name, skills: skills.get(String(p._id)) ?? [], isActive: p.isActive, phone: current ? (p.phone ?? null) : null },
         evaluation: evaluations.has(String(r._id)) ? { rating: evaluations.get(String(r._id))!.rating, attended: evaluations.get(String(r._id))!.attended } : null,
@@ -139,6 +140,7 @@ export async function assign(
     footprint?: [number, number][];
     place?: string;
     shift?: Shift;
+    goals?: { sales?: number | null; contacts?: number | null };
   },
 ) {
   const startsAt = toDay(b.startsAt);
@@ -147,9 +149,9 @@ export async function assign(
   if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
   await assertFree(b.promoterId, startsAt, endsAt);
 
-  const { storeName, location, footprint, place, shift } = b;
+  const { storeName, location, footprint, place, shift, goals } = b;
   const floorSpot = await spotOfStand(pm, { storeName, location, place });
-  const row = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt, endsAt, storeName, location, footprint, place, floorSpot, shift, createdBy: pm.id });
+  const row = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt, endsAt, storeName, location, footprint, place, floorSpot, shift, goals, createdBy: pm.id });
   // Two requests can pass assertFree at the same time: re-check after the insert and back out if another one landed.
   const raced = await TeamAssignment.exists({ $and: [{ _id: { $ne: row._id }, promoterId: b.promoterId }, busyDuring(startsAt, endsAt)] });
   if (raced) {
@@ -180,8 +182,8 @@ export async function replace(pm: Principal, id: string, b: { promoterId: string
   if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
   await assertFree(b.promoterId, from, row.endsAt);
 
-  const { storeName, location, footprint, place, floorSpot, shift } = row;
-  const next = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt: from, endsAt: row.endsAt, storeName, location, footprint, place, floorSpot: floorSpot ?? undefined, shift: shift ?? undefined, createdBy: pm.id });
+  const { storeName, location, footprint, place, floorSpot, shift, goals } = row;
+  const next = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt: from, endsAt: row.endsAt, storeName, location, footprint, place, floorSpot: floorSpot ?? undefined, shift: shift ?? undefined, goals: goals ?? undefined, createdBy: pm.id });
   try {
     const raced = await TeamAssignment.exists({ $and: [{ _id: { $ne: next._id }, promoterId: b.promoterId }, busyDuring(from, row.endsAt)] });
     if (raced) throw new HttpError(409, 'Promoter was just assigned for these days', 'ASSIGNMENT_CONFLICT');
@@ -226,7 +228,7 @@ export async function endAssignment(pm: Principal, id: string) {
  * promoter's other assignments) and its stand in the same store (it takes the new stand's spot on the plan). Planned
  * or active assignments only.
  */
-export async function updateAssignment(pm: Principal, id: string, b: { startsAt?: string; endsAt?: string; place?: string | null; shift?: Shift }) {
+export async function updateAssignment(pm: Principal, id: string, b: { startsAt?: string; endsAt?: string; place?: string | null; shift?: Shift; goals?: { sales?: number | null; contacts?: number | null } }) {
   const row = await TeamAssignment.findOne({ $and: [{ _id: id }, scopeFor(pm)] }).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   const now = today();
@@ -244,7 +246,7 @@ export async function updateAssignment(pm: Principal, id: string, b: { startsAt?
   const clash = await TeamAssignment.findOne(others(startsAt, endsAt), { startsAt: 1, endsAt: 1 }).lean();
   if (clash) throw new HttpError(409, `Promoter is already assigned from ${dayString(clash.startsAt)} to ${dayString(clash.endsAt)}`, 'ASSIGNMENT_CONFLICT');
 
-  const set: Record<string, unknown> = { startsAt, endsAt, ...(b.shift && { shift: b.shift }) };
+  const set: Record<string, unknown> = { startsAt, endsAt, ...(b.shift && { shift: b.shift }), ...(b.goals && { goals: { sales: b.goals.sales ?? null, contacts: b.goals.contacts ?? null } }) };
   const unset: Record<string, 1> = {};
   if (b.place !== undefined && (b.place ?? '') !== (row.place ?? '')) {
     if (b.place) set.place = b.place;
@@ -396,9 +398,9 @@ export async function evaluateAssignment(pm: Principal, id: string, body: Evalua
   };
 }
 
-const LEVEL_NAMES: Record<string, string> = { BEGINNER: 'Débutant', CONFIRMED: 'Confirmé', SENIOR: 'Senior', PROJECT_MANAGER: 'Chef de projet' };
+const LEVEL_NAMES: Record<string, string> = { BEGINNER: 'Beginner', CONFIRMED: 'Confirmed', SENIOR: 'Senior', PROJECT_MANAGER: 'Project manager' };
 
-/** Tells the promoter (in French, their area) that they were evaluated, and when their level changed. */
+/** Tells the promoter (in English, like their area) that they were evaluated, and when their level changed. */
 async function notifyEvaluation(
   pm: Principal,
   row: TeamAssignmentDoc,
@@ -406,19 +408,19 @@ async function notifyEvaluation(
   before: string,
   after: string,
 ) {
-  const author = (await User.findById(pm.id, { name: 1 }).lean())?.name ?? 'Votre chef de projet';
-  const day = (d: Date) => d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
-  const days = dayString(row.startsAt) === dayString(row.endsAt) ? `du ${day(row.startsAt)}` : `du ${day(row.startsAt)} au ${day(row.endsAt)}`;
-  const mission = `${row.storeName ? `chez ${row.storeName} ` : ''}${days}`;
-  const level = after !== before ? ` Votre niveau passe de ${LEVEL_NAMES[before] ?? before} à ${LEVEL_NAMES[after] ?? after}.` : '';
+  const author = (await User.findById(pm.id, { name: 1 }).lean())?.name ?? 'Your project manager';
+  const day = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const days = dayString(row.startsAt) === dayString(row.endsAt) ? `of ${day(row.startsAt)}` : `from ${day(row.startsAt)} to ${day(row.endsAt)}`;
+  const mission = `${row.storeName ? `at ${row.storeName} ` : ''}${days}`;
+  const level = after !== before ? ` Your level goes from ${LEVEL_NAMES[before] ?? before} to ${LEVEL_NAMES[after] ?? after}.` : '';
   await createApplicationNotification({
     userId: String(row.promoterId),
     applicationId: String(evaluation._id),
     type: NotificationType.EVALUATION_RECEIVED,
-    title: evaluation.attended ? `Nouvelle évaluation : ${evaluation.rating}/5` : 'Absence notée sur une mission',
+    title: evaluation.attended ? `New rating: ${evaluation.rating}/5` : 'Absence noted on a mission',
     message: (evaluation.attended
-      ? `${author} a donné la note de ${evaluation.rating}/5 à votre mission ${mission}.`
-      : `${author} a noté votre absence à la mission ${mission}.`) + level,
+      ? `${author} rated your mission ${mission} ${evaluation.rating}/5.`
+      : `${author} noted you were absent from your mission ${mission}.`) + level,
     link: '/app/profil',
   });
 }

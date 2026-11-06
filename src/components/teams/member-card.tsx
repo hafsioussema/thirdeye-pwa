@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CalendarClock, CircleCheck, History, MapIcon, MapPin, Phone, Star, UserX } from "lucide-react";
+import { Ban, CalendarClock, Target, CircleCheck, History, MapIcon, MapPin, Phone, Star, UserX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -54,6 +54,7 @@ export function MemberCard({ member: m, today }: { member: TeamMember; today?: s
           </h3>
           <p className="text-sm text-muted-foreground">{t("period", { from: formatDay(m.startsAt), to: formatDay(m.endsAt) })}</p>
           {m.shift && <p className="tabular text-sm text-muted-foreground">{t("today.shift", { from: m.shift.from, to: m.shift.to })}</p>}
+          {m.goals && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Target className="size-4 shrink-0 text-primary" aria-hidden="true" />{t("goals.line", { sales: m.goals.sales ?? "-", contacts: m.goals.contacts ?? "-" })}</p>}
         </div>
       </div>
 

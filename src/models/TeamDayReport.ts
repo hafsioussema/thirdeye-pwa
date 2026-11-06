@@ -21,6 +21,8 @@ export interface TeamDayReportDoc {
   sales: number;
   stock: StockLevel;
   note?: string;
+  /** The mission's daily goals when the report was written: a later change of goal never rewrites past days. */
+  goals?: { sales?: number | null; contacts?: number | null } | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -37,6 +39,7 @@ const schema = new Schema<TeamDayReportDoc>(
     sales: count,
     stock: { type: String, enum: STOCK_LEVELS, required: true },
     note: { type: String, trim: true, maxlength: 500 },
+    goals: { type: { _id: false, sales: { type: Number, min: 0 }, contacts: { type: Number, min: 0 } }, default: undefined },
   },
   { timestamps: true },
 );

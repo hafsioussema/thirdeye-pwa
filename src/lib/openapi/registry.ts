@@ -25,6 +25,13 @@ import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/rout
 import * as teamsCheckIns from '@/app/api/teams/check-ins/route';
 import * as teamsCheckOuts from '@/app/api/teams/check-outs/route';
 import * as teamsDayReports from '@/app/api/teams/day-reports/route';
+import * as teamsBriefs from '@/app/api/teams/briefs/route';
+import * as teamsPhotos from '@/app/api/teams/photos/route';
+import * as teamsHoursExport from '@/app/api/teams/reports/attendance/export/route';
+import * as teamsPhoto from '@/app/api/teams/photos/[id]/route';
+import * as teamsBriefsMine from '@/app/api/teams/briefs/mine/route';
+import * as teamsBriefRead from '@/app/api/teams/briefs/[id]/read/route';
+import * as teamsBriefReply from '@/app/api/teams/briefs/[id]/reply/route';
 import * as teamsDayReportsMine from '@/app/api/teams/day-reports/mine/route';
 import * as teamsAbsences from '@/app/api/teams/absences/route';
 import * as teamsMissionsHistory from '@/app/api/teams/missions/history/route';
@@ -165,6 +172,13 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/check-ins', module: teamsCheckIns },
   { path: '/api/teams/check-outs', module: teamsCheckOuts },
   { path: '/api/teams/day-reports', module: teamsDayReports },
+  { path: '/api/teams/briefs', module: teamsBriefs },
+  { path: '/api/teams/photos', module: teamsPhotos },
+  { path: '/api/teams/reports/attendance/export', module: teamsHoursExport },
+  { path: '/api/teams/photos/[id]', module: teamsPhoto },
+  { path: '/api/teams/briefs/mine', module: teamsBriefsMine },
+  { path: '/api/teams/briefs/[id]/read', module: teamsBriefRead },
+  { path: '/api/teams/briefs/[id]/reply', module: teamsBriefReply },
   { path: '/api/teams/day-reports/mine', module: teamsDayReportsMine },
   { path: '/api/teams/absences', module: teamsAbsences },
   { path: '/api/teams/missions/history', module: teamsMissionsHistory },

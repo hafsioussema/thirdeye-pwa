@@ -22,6 +22,12 @@ export const shift = z
   .refine((s) => s.to > s.from, { path: ['to'], message: 'must be after from' })
   .describe('Working hours each day, store time; 09:00 to 17:00 when left out');
 
+/** Daily goals of a mission: units sold and shoppers spoken to, each optional. */
+export const goals = z
+  .strictObject({ sales: z.number().int().min(0).max(10000).nullable().optional(), contacts: z.number().int().min(0).max(10000).nullable().optional() })
+  .describe('Daily goals: units sold, shoppers spoken to');
+const goalsShape = z.object({ sales: z.number().nullable(), contacts: z.number().nullable() });
+
 /** About 1 km: an outline belongs to the pinned store, not to a building across town. */
 const NEAR = 0.01;
 
@@ -36,6 +42,7 @@ export const createAssignmentBody = z
     footprint: footprint.optional().describe("The store building's outline, drawn in 3D on the Team map; needs location"),
     place: z.string().trim().min(1).max(120).optional().describe('Where in the store, e.g. aisle 7'),
     shift: shift.optional(),
+    goals: goals.optional(),
   })
   .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
   .refine((b) => !b.location || b.storeName, { path: ['storeName'], message: 'is required with a location' })
@@ -55,6 +62,7 @@ export const updateAssignmentBody = z
     endsAt: day.optional().describe('Last working day, inclusive; today or later'),
     place: z.string().trim().min(1).max(120).nullable().optional().describe('The stand in the store (null: no place given)'),
     shift: shift.optional(),
+    goals: goals.optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' })
   .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' });
@@ -123,6 +131,7 @@ export const teamMemberResponse = z.object({
   floorSpot: z.object({ x: z.number(), y: z.number() }).nullable().describe('Where the stand is on the 3D store plan, 0 to 1'),
   shift: z.object({ from: z.string(), to: z.string() }).optional().describe('Working hours each day, store time (always set in responses)'),
   absentDays: z.array(z.string()).optional().describe('Days the promoter reported they cannot come (always set in responses)'),
+  goals: goalsShape.nullable().optional().describe('Daily goals set by the PM'),
   today: z
     .object({ presence, time: z.string().nullable().describe('Check-in time, store time'), lateMin: z.number() })
     .optional()
@@ -200,6 +209,19 @@ export const dayReportBody = z.strictObject({
   note: z.string().trim().min(1).max(500).optional(),
 });
 
+/** A brief to the whole team, the promoters of one store (as `name|lat|lng`, the Team map's key), or one promoter. */
+export const briefBody = z
+  .strictObject({
+    target: z.enum(['team', 'store', 'promoter']),
+    store: z.string().min(3).max(120).optional().describe('For a store brief: "name|lat|lng"'),
+    promoterId: objectId.optional().describe('For a brief to one promoter'),
+    text: z.string().trim().min(1).max(500),
+  })
+  .refine((b) => b.target !== 'store' || b.store, { path: ['store'], message: 'is required for a store brief' })
+  .refine((b) => b.target !== 'promoter' || b.promoterId, { path: ['promoterId'], message: 'is required for a brief to one promoter' });
+
+export const briefReplyBody = z.strictObject({ text: z.string().trim().min(1).max(300) });
+
 export const dayQuery = z.strictObject({ day: day.optional().describe('Today (store time) if left out') });
 export const weekQuery = z.strictObject({ start: day.optional().describe('Any day of the week; this week if left out') });
 
@@ -240,6 +262,8 @@ export const missionResponse = z.object({
   location: z.object({ lat: z.number(), lng: z.number() }).nullable(),
   shift: z.object({ from: z.string(), to: z.string() }),
   projectManager: z.object({ name: z.string(), phone: z.string().nullable() }),
+  goals: goalsShape.nullable().describe('Daily goals set by the project manager'),
+  photos: z.array(z.object({ id: z.string(), at: z.string() })).describe("Today's stand photos"),
   presence: presence.nullable().describe("Today's missions only"),
   lateMin: z.number(),
   window: z.enum(['open', 'early', 'closed']).nullable().describe("Whether a check-in is taken now (today's missions only)"),
@@ -268,6 +292,7 @@ export const attendanceRowResponse = z.object({
   checkIn: checkInShape.nullable(),
   absence: absenceShape.nullable(),
   report: z.object({ contacts: z.number(), samples: z.number(), sales: z.number(), stock: z.enum(['ok', 'low', 'out']) }).nullable().optional().describe("That day's end-of-day report"),
+  photos: z.array(z.object({ id: z.string(), at: z.string() })).optional().describe("That day's stand photos"),
 });
 export const dayAttendanceResponse = z.object({
   day: z.string(),
@@ -354,6 +379,7 @@ export const myDayReportsResponse = z.object({
       storeName: z.string().nullable(),
       place: z.string().nullable(),
       editable: z.boolean().describe('Today or the 3 days before'),
+      goals: goalsShape.nullable(),
       report: dayReportShape.nullable(),
     }),
   ).describe('Days they checked in during the last 30 days, latest first'),
@@ -364,8 +390,27 @@ export const teamDayReportsResponse = z.object({
   to: z.string(),
   totals: reportTotals,
   byDay: z.array(z.object({ day: z.string(), contacts: z.number(), samples: z.number(), sales: z.number() })),
-  reports: z.array(dayReportShape.extend({ day: z.string(), assignmentId: z.string(), storeName: z.string().nullable(), place: z.string().nullable(), promoter: z.object({ id: z.string(), name: z.string() }) })),
+  reports: z.array(dayReportShape.extend({ day: z.string(), assignmentId: z.string(), storeName: z.string().nullable(), place: z.string().nullable(), promoter: z.object({ id: z.string(), name: z.string() }), goals: goalsShape.nullable(), photos: z.array(z.object({ id: z.string(), at: z.string() })) })),
+  goals: z.object({ withGoal: z.number(), reached: z.number() }).describe('Reports whose day had a sales goal, and how many reached it'),
   missing: z.number().describe('Days someone checked in and wrote no report'),
+});
+
+export const briefResponse = z.object({
+  id: z.string(),
+  target: z.enum(['team', 'store', 'promoter']),
+  storeName: z.string().nullable(),
+  text: z.string(),
+  sentAt: z.string(),
+  recipients: z.array(z.object({ id: z.string(), name: z.string(), readAt: z.string().nullable(), reply: z.string().nullable(), repliedAt: z.string().nullable() })),
+});
+
+export const myBriefResponse = z.object({
+  id: z.string(),
+  from: z.string().describe("The project manager's name"),
+  text: z.string(),
+  sentAt: z.string(),
+  readAt: z.string().nullable(),
+  reply: z.string().nullable(),
 });
 
 export const busyPromoterResponse = z.object({
@@ -394,6 +439,9 @@ export type CheckInBody = z.infer<typeof checkInBody>;
 export type AbsenceBody = z.infer<typeof absenceBody>;
 export type MyHistory = z.infer<typeof myHistoryResponse>;
 export type DayReportBody = z.infer<typeof dayReportBody>;
+export type BriefBody = z.infer<typeof briefBody>;
+export type Brief = z.infer<typeof briefResponse>;
+export type MyBrief = z.infer<typeof myBriefResponse>;
 export type MyDayReports = z.infer<typeof myDayReportsResponse>;
 export type TeamDayReports = z.infer<typeof teamDayReportsResponse>;
 export type Mission = z.infer<typeof missionResponse>;

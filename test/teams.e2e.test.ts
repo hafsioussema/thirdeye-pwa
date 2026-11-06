@@ -559,8 +559,8 @@ describe('teams: notifications to the promoter', () => {
     const sp = await loginAs(email(Role.SALES_PROMOTER));
     const items = (await notifications(sp)).body.items.filter((n: { type: string }) => n.type === 'EVALUATION_RECEIVED');
     expect(items).toHaveLength(5);
-    expect(items[0]).toMatchObject({ title: 'Nouvelle évaluation : 5/5', link: '/app/profil' });
-    expect(items.some((n: { message: string }) => n.message.includes('Votre niveau passe de Débutant à Confirmé'))).toBe(true);
+    expect(items[0]).toMatchObject({ title: 'New rating: 5/5', link: '/app/profil' });
+    expect(items.some((n: { message: string }) => n.message.includes('Your level goes from Beginner to Confirmed'))).toBe(true);
   });
 });
 

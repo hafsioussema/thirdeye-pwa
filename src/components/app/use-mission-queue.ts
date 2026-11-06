@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { api } from "@/lib/client/api";
-import { enqueue, flushQueue, MISSIONS_QUEUE_KEY, type QueuedAction, readQueue } from "@/lib/teams/offline-queue";
+import { enqueue, flushQueue, MISSIONS_QUEUE_KEY, type QueuedAction, readQueue, sameAction } from "@/lib/teams/offline-queue";
 
 // One queue for the whole page: the mission cards, the absence form and the sync banner read and change the same one.
 const listeners = new Set<() => void>();
@@ -28,6 +28,9 @@ const subscribe = (l: () => void) => {
 };
 const EMPTY: QueuedAction[] = [];
 
+/** An action before it is kept: any kind, without its id, its time given or now. */
+type NewAction = QueuedAction extends infer A ? (A extends QueuedAction ? Omit<A, "id" | "at"> & { at?: string } : never) : never;
+
 function subscribeOnline(l: () => void) {
   window.addEventListener("online", l);
   window.addEventListener("offline", l);
@@ -45,12 +48,16 @@ export function useOnline() {
 /** The waiting actions, a way to add one, and to send them now. */
 export function useMissionQueue() {
   const queue = React.useSyncExternalStore(subscribe, current, () => EMPTY);
-  const add = React.useCallback((action: Omit<QueuedAction, "id" | "at"> & { at?: string }) => {
-    enqueue(storage(), { ...action, id: crypto.randomUUID(), at: action.at ?? new Date().toISOString() } as QueuedAction);
+  /** Keeps an action on the phone; false when the phone could not keep it (storage full or blocked). */
+  const add = React.useCallback((action: NewAction): boolean => {
+    const full = { ...action, id: crypto.randomUUID(), at: action.at ?? new Date().toISOString() } as QueuedAction;
+    enqueue(storage(), full);
     notify();
+    // Kept, or the same action was already waiting (a second check-in of the same mission is not added again).
+    return readQueue(storage()).some((a) => a.id === full.id || sameAction(a, full));
   }, []);
   const flush = React.useCallback(async () => {
-    const r = await flushQueue(storage(), (path, body) => api(path, { method: "POST", body }));
+    const r = await flushQueue(storage(), (path, body, method) => api(path, { method, ...(body && { body }) }));
     notify();
     return r;
   }, []);

@@ -45,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
           <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight">{t("week.title")}</h1>
           <p className="max-w-[56ch] text-muted-foreground">{t("week.lead")}</p>
         </div>
-        <TeamTabs current="week" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week") }} />
+        <TeamTabs current="week" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week"), briefs: t("tabs.briefs") }} />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

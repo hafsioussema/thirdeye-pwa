@@ -7,6 +7,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
+import { useMissionQueue } from "./use-mission-queue";
 
 type Stock = "ok" | "low" | "out";
 type Values = { contacts: number; samples: number; sales: number; stock: Stock | ""; note: string };
@@ -35,9 +36,10 @@ const STOCK_TONE = { ok: "border-success bg-success-soft text-success", low: "bo
  * The end-of-day report of one day worked: shoppers spoken to, samples, units sold, stock left and a note for the
  * project manager. Sent with PUT, so correcting it later (within 3 days) replaces it.
  */
-export function DayReportForm({ assignmentId, day, initial, onDone }: {
+export function DayReportForm({ assignmentId, day, initial, onDone, goals }: {
   assignmentId: string;
   day: string;
+  goals?: { sales: number | null; contacts: number | null } | null;
   initial?: { contacts: number; samples: number; sales: number; stock: Stock; note: string | null } | null;
   onDone?: () => void;
 }) {
@@ -54,20 +56,28 @@ export function DayReportForm({ assignmentId, day, initial, onDone }: {
   const [pending, setPending] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [, startTransition] = React.useTransition();
+  const { add } = useMissionQueue();
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!v.stock) return setError(t("pickStock"));
+    const report = { assignmentId, day, contacts: v.contacts, samples: v.samples, sales: v.sales, stock: v.stock, ...(v.note.trim() && { note: v.note.trim() }) };
+    // No network on the stand: kept on the phone, sent by itself once the network is back.
+    const keep = () => {
+      const kept = add({ kind: "day-report", ...report, stock: report.stock as "ok" | "low" | "out" });
+      setPending(false);
+      if (!kept) return setError(t("storageFull"));
+      onDone?.();
+    };
+    if (!navigator.onLine) return keep();
     setPending(true);
     setError(null);
-    const r = await api("/api/teams/day-reports", {
-      method: "PUT",
-      body: { assignmentId, day, contacts: v.contacts, samples: v.samples, sales: v.sales, stock: v.stock, ...(v.note.trim() && { note: v.note.trim() }) },
-    });
+    const r = await api("/api/teams/day-reports", { method: "PUT", body: report });
     setPending(false);
+    if (r.network) return keep();
     if (!r.ok) {
       const code = (r.data as { code?: string } | null)?.code;
-      return setError(r.network ? t("network") : code === "NOT_CHECKED_IN" ? t("notCheckedIn") : t("failed"));
+      return setError(code === "NOT_CHECKED_IN" ? t("notCheckedIn") : t("failed"));
     }
     onDone?.();
     startTransition(() => router.refresh());
@@ -80,6 +90,19 @@ export function DayReportForm({ assignmentId, day, initial, onDone }: {
         <Counter id={`${id}-samples`} label={t("samples")} hint={t("samplesHint")} value={v.samples} onChange={(n) => setV({ ...v, samples: n })} />
         <Counter id={`${id}-sales`} label={t("sales")} hint={t("salesHint")} value={v.sales} onChange={(n) => setV({ ...v, sales: n })} />
       </div>
+      {goals && (
+        <div className="grid gap-2 rounded-md bg-muted p-3" aria-live="polite">
+          {(["sales", "contacts"] as const).filter((k) => goals[k]).map((k) => {
+            const pct = Math.round((v[k] / goals[k]!) * 100);
+            return (
+              <div key={k} className="grid gap-1">
+                <p className="flex justify-between gap-2 text-sm"><span>{t(`goal.${k}`, { goal: goals[k]! })}</span><span className={cn("tabular font-semibold", pct >= 100 ? "text-success" : "text-foreground")}>{pct >= 100 ? t("goal.reached") : `${pct} %`}</span></p>
+                <div className="h-2 overflow-hidden rounded-pill bg-card" aria-hidden="true"><div className={cn("h-full rounded-pill", pct >= 100 ? "bg-success" : "bg-primary")} style={{ width: `${Math.min(100, pct)}%` }} /></div>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">{t("stock")}</legend>
         <div className="grid grid-cols-3 gap-2">

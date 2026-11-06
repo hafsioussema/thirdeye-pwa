@@ -40,7 +40,7 @@ export default async function Page() {
     <div className="grid max-w-6xl gap-6">
       <div className="grid gap-4">
         <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<AddPromoterDialog today={dayString(today())} stores={knownStores(members, catalog)} />} />
-        <TeamTabs current="team" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week") }} />
+        <TeamTabs current="team" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week"), briefs: t("tabs.briefs") }} />
       </div>
 
       <section aria-label={t("summary.label")}>

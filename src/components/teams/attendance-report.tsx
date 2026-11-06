@@ -1,4 +1,4 @@
-import { Ban } from "lucide-react";
+import { Ban, Download } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -46,6 +46,9 @@ export async function AttendanceReportView({ report: r, today }: { report: Atten
           </label>
         </div>
         <Button type="submit">{t("show")}</Button>
+        <Button asChild variant="outline">
+          <a href={`/api/teams/reports/attendance/export?from=${r.from}&to=${r.to}`} download><Download />{t("export")}</a>
+        </Button>
         <div className="flex flex-wrap gap-2 sm:ms-auto">
           {presets.map((p) => (
             <Button key={p.key} asChild variant={r.from === p.from && r.to === today ? "outline" : "ghost"} size="sm">
