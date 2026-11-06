@@ -14,6 +14,7 @@ import { PlanAnalysisPanel } from './plan-analysis-panel';
 import { analysePlan, type Namer } from '@/lib/layouts/plan-analysis';
 import { analyseBlueprint } from '@/lib/layouts/analyse-blueprint';
 import { detectWithModel } from '@/lib/layouts/plan-model';
+import { trainingExport, viewRegion } from '@/lib/layouts/training-export';
 import { blueprintPixels } from '@/lib/layouts/plan-pixels';
 import { recommendStands, type StandSuggestion } from '@/lib/layouts/stand-recommendations';
 import { publishIssues, removeImport, renameImport, standStatus, type CommercialOffer, type PublishIssue } from '@/lib/layouts/checklist';
@@ -218,6 +219,12 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     const url = URL.createObjectURL(new Blob([JSON.stringify({ revision, layout }, null, 2)], { type: 'application/json' }));
     const a = document.createElement('a'); a.href = url; a.download = `plan-${storeId}.json`; a.click(); URL.revokeObjectURL(url);
   }
+  function exportTraining() {
+    if (!layout.blueprint) return;
+    const data = trainingExport(layout, viewRegion(layout, pan, zoom));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
+    const a = document.createElement('a'); a.href = url; a.download = `entrainement-${storeId}.json`; a.click(); URL.revokeObjectURL(url);
+  }
 
   const saving = useRef(false);
   async function save(publish = false) {
@@ -410,6 +417,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
           <Button variant="ghost" onClick={() => void save()} disabled={!online || busy || !dirty || !!recovery || conflict}><CloudCheck />{t(initialOffline ? 'offline.sync' : 'save')}</Button>
           <Button asChild variant="ghost"><Link href="/offline/plans"><FolderOpen />{t('offline.title')}</Link></Button>
           <Button variant="ghost" onClick={exportDraft}><Upload />{t('offline.export')}</Button>
+          <Button variant="ghost" disabled={!layout.blueprint} onClick={exportTraining}><Upload />{t('analysis.exportTraining')}</Button>
           <Button variant="ghost" onClick={async () => { if (await confirm({ title: t('confirm.resetTitle'), body: t('confirm.resetBody'), confirmLabel: t('confirm.resetAction'), destructive: true })) { edit(emptyLayout()); setSelection([]); } }}>{t('empty')}</Button>
         </div></details>
       </div>
