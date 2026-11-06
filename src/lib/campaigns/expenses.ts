@@ -5,6 +5,7 @@ import { HttpError } from '../http/errors';
 import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpense';
+import { CampaignSpace } from '@/models/CampaignSpace';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { expireStaleContracts } from './contracts';
 import { type SpendingView, spendByCategory, weeklyCumulative } from './charts';
@@ -12,7 +13,8 @@ import { forecastBudget } from './forecast';
 import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from './receipt-store';
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign } from './service';
-import { alertFor, EXPENSE_CATEGORIES, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd } from './types';
+import { alertFor, dayCount, estimateByCategory, EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd } from './types';
+import { promoterRates } from './providers';
 
 function toExpense(e: CampaignExpenseDoc): ExpenseView {
   return {
@@ -38,8 +40,11 @@ async function assertManual(company: Principal, campaignId: Types.ObjectId, expe
   if (row.source && row.source !== 'manual') throw new HttpError(409, `This cost comes from the ${row.source} module and changes there`, 'EXPENSE_REPORTED');
 }
 
-/** The budget picture of one campaign, from its expenses (passed newest first). */
-export function summarize(campaign: CampaignDoc, rows: CampaignExpenseDoc[]): BudgetView {
+/**
+ * The budget picture of one campaign, from its expenses (passed newest first) and, when given, what it planned per
+ * category (estimateByCategory).
+ */
+export function summarize(campaign: CampaignDoc, rows: CampaignExpenseDoc[], estimates?: Record<ExpenseCategory, number | null>): BudgetView {
   const spent = sumTnd(rows.map((r) => r.amount));
   const split = new Map((campaign.allocations ?? []).map((a) => [a.category, a.amount]));
   return {
@@ -50,13 +55,32 @@ export function summarize(campaign: CampaignDoc, rows: CampaignExpenseDoc[]): Bu
     percent: percentOf(spent, campaign.budget),
     alert: alertFor(spent, campaign.budget),
     categories: EXPENSE_CATEGORIES.map((category) => {
-      const catSpent = sumTnd(rows.filter((r) => r.category === category).map((r) => r.amount));
+      const inCategory = rows.filter((r) => r.category === category);
+      const catSpent = sumTnd(inCategory.map((r) => r.amount));
+      const reported = sumTnd(inCategory.filter((r) => r.source && r.source !== 'manual').map((r) => r.amount));
       const allocated = split.get(category) ?? null;
-      return { category, allocated, spent: catSpent, remaining: allocated === null ? null : sumTnd([allocated, -catSpent]) };
+      return { category, allocated, estimated: estimates?.[category] ?? null, spent: catSpent, reported, remaining: allocated === null ? null : sumTnd([allocated, -catSpent]) };
     }),
     expenses: rows.map(toExpense),
     forecast: forecastBudget(campaign, rows, today()),
   };
+}
+
+/**
+ * What the campaign planned per category: its stands still on (pending, negotiating, accepted: agreed price, else our
+ * estimate), and its needs (promoters at the rate of the level asked, equipment) over its days.
+ */
+async function plannedOf(company: Principal, campaign: CampaignDoc) {
+  const [spaces, dailyRate] = await Promise.all([
+    CampaignSpace.find({ $and: [scopeFor(company), { campaignId: campaign._id, status: { $in: ['pending', 'negotiating', 'accepted'] } }] }, { agreedPrice: 1, estimatedPrice: 1 }).lean(),
+    promoterRates.dailyRate(campaign.needs?.promoters.level ?? null),
+  ]);
+  return estimateByCategory({
+    standPrices: spaces.flatMap((s) => { const p = s.agreedPrice ?? s.estimatedPrice; return p === null || p === undefined ? [] : [p]; }),
+    needs: campaign.needs ?? null,
+    days: dayCount(dayString(campaign.startsAt), dayString(campaign.endsAt)),
+    dailyRate,
+  });
 }
 
 /** A campaign's expenses, always ANDed with the caller's scope. */
@@ -66,7 +90,8 @@ const expensesOf = (company: Principal, campaignId: Types.ObjectId) =>
 export async function getBudget(company: Principal, id: string): Promise<BudgetView> {
   const campaign = await findOwn(company, id);
   await expireStaleContracts(company, id);
-  return summarize(campaign, await expensesOf(company, campaign._id));
+  const [rows, estimates] = await Promise.all([expensesOf(company, campaign._id), plannedOf(company, campaign)]);
+  return summarize(campaign, rows, estimates);
 }
 
 /** Expenses can't be added to, changed on or removed from an archived campaign. */

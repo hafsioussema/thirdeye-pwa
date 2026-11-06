@@ -248,7 +248,9 @@ export const budgetResponse = z.object({
     z.object({
       category,
       allocated: z.number().nullable().describe('null when the budget is not split for this category'),
+      estimated: z.number().nullable().describe('What the campaign plans for it: stands booked, promoters x days x rate, equipment; null when nothing is planned'),
       spent: z.number(),
+      reported: z.number().describe('Part of `spent` added by other modules (stands, promoters, logistics)'),
       remaining: z.number().nullable(),
     }),
   ),

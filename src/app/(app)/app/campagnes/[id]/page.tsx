@@ -181,11 +181,13 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
               <h2 className="text-xl font-semibold">{t("split.title")}</h2>
               {open && <SplitDialog campaign={c} />}
             </div>
+            <p className="text-sm text-muted-foreground">{t("split.lead")}</p>
             <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-              <table className="w-full min-w-[28rem] text-sm">
+              <table className="w-full min-w-[36rem] text-sm">
                 <thead>
                   <tr className="border-b border-border text-start text-muted-foreground">
                     <th scope="col" className="py-2 pe-3 text-start font-medium">{t("split.category")}</th>
+                    <th scope="col" className="py-2 pe-3 text-end font-medium">{t("split.estimated")}</th>
                     <th scope="col" className="py-2 pe-3 text-end font-medium">{t("split.allocated")}</th>
                     <th scope="col" className="py-2 pe-3 text-end font-medium">{t("split.spent")}</th>
                     <th scope="col" className="py-2 text-end font-medium">{t("split.remaining")}</th>
@@ -194,11 +196,18 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
                 <tbody>
                   {budget.categories.map((row) => {
                     const over = row.remaining !== null && row.remaining < 0;
+                    // Spent more than planned: flagged with words, not only colour.
+                    const aboveEstimate = row.estimated !== null && row.spent > row.estimated;
                     return (
                       <tr key={row.category} className="border-b border-border last:border-0">
                         <th scope="row" className="py-2.5 pe-3 text-start font-medium">{t(`categories.${row.category}`)}</th>
+                        <td className="tabular-nums py-2.5 pe-3 text-end">{row.estimated === null ? <span className="text-muted-foreground">{t("split.notEstimated")}</span> : formatTnd(row.estimated)}</td>
                         <td className="tabular-nums py-2.5 pe-3 text-end">{row.allocated === null ? <span className="text-muted-foreground">{t("split.notSplit")}</span> : formatTnd(row.allocated)}</td>
-                        <td className="tabular-nums py-2.5 pe-3 text-end">{formatTnd(row.spent)}</td>
+                        <td className="py-2.5 pe-3 text-end">
+                          <span className={cn("tabular-nums", aboveEstimate && "font-semibold text-warning")}>{formatTnd(row.spent)}</span>
+                          {aboveEstimate && <span className="block text-xs font-medium text-warning">{t("split.aboveEstimate", { over: formatTnd(row.spent - row.estimated!) })}</span>}
+                          {row.reported > 0 && <span className="block text-xs text-muted-foreground">{t("split.reported", { amount: formatTnd(row.reported) })}</span>}
+                        </td>
                         <td className={cn("tabular-nums py-2.5 text-end", over && "font-semibold text-danger")}>
                           {row.remaining === null ? "" : formatTnd(row.remaining)}
                           {over && <span className="sr-only"> ({t("meter.over")})</span>}

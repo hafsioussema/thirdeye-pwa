@@ -366,10 +366,15 @@
       }
     },
     "split": {
-      "title": "Par catégorie",
+      "title": "Prévu et réel par catégorie",
+      "lead": "Estimé : ce que vous avez prévu (stands réservés, promoteurs, matériel). Réparti : votre répartition du budget. Dépensé : les dépenses réelles, dont celles ajoutées par les autres modules.",
       "category": "Catégorie",
-      "allocated": "Prévu",
+      "estimated": "Estimé",
+      "notEstimated": "Non estimé",
+      "allocated": "Réparti",
       "spent": "Dépensé",
+      "aboveEstimate": "{over} au-dessus de l'estimé",
+      "reported": "dont {amount} ajoutés par les modules",
       "remaining": "Restant",
       "notSplit": "Non réparti",
       "edit": "Répartir le budget",

@@ -149,6 +149,22 @@ export function needsCost(needs: CampaignNeeds, days: number, dailyRate: number)
 }
 
 /**
+ * What the campaign planned to spend per category, from what the brand asked for: the stands it booked (agreed price,
+ * else our estimate), promoters x days x daily rate, and the equipment. null when nothing is planned for a category
+ * (logistics tours and "autre" are only known once spent).
+ */
+export function estimateByCategory(p: { standPrices: number[]; needs: CampaignNeeds | null; days: number; dailyRate: number }): Record<ExpenseCategory, number | null> {
+  const needs = p.needs ? needsCost(p.needs, p.days, p.dailyRate) : null;
+  return {
+    espaces: p.standPrices.length ? sumTnd(p.standPrices) : null,
+    promoteurs: p.needs && p.needs.promoters.count > 0 ? needs!.promoters : null,
+    materiel: p.needs && p.needs.logistics.length > 0 ? needs!.logistics : null,
+    logistique: null,
+    autre: null,
+  };
+}
+
+/**
  * A booking contract's state, derived (never stored, so it can't go stale): it exists from the stand request, gets its
  * PDF when the hypermarket accepts, then each party signs. A refused or cancelled booking cancels an unsigned contract.
  */
