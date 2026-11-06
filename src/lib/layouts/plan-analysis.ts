@@ -4,7 +4,7 @@ import { makeObject, type LayoutObject } from './schema';
 export interface PlanPixels { width: number; height: number; data: Uint8ClampedArray }
 /** Floor size in metres; the blueprint is drawn stretched over the whole floor. */
 export interface Floor { width: number; depth: number }
-export type DetectedType = 'wall' | 'entrance' | 'column' | 'shelf' | 'checkout' | 'display';
+export type DetectedType = 'wall' | 'entrance' | 'column' | 'shelf' | 'checkout' | 'fridge' | 'display';
 export type Namer = (type: DetectedType, index: number, unknown: boolean) => string;
 export interface DetectedObject { object: LayoutObject; confidence: number }
 export interface PlanAnalysis { objects: DetectedObject[]; summary: Partial<Record<DetectedType, number>> }
@@ -13,7 +13,7 @@ export const MAX_ANALYSIS_SIDE = 1024;
 export const MIN_CONFIDENCE = 0.35;
 export const MAX_DETECTED = 300;
 
-interface Candidate { type: DetectedType; x: number; z: number; width: number; depth: number; rotation: number; confidence: number; unknown: boolean }
+export interface Candidate { type: DetectedType; x: number; z: number; width: number; depth: number; rotation: number; confidence: number; unknown: boolean }
 interface Band { horizontal: boolean; start: number; end: number; from: number; to: number }
 
 /** Otsu's threshold: the grey level that best separates dark ink from the background. */
@@ -212,7 +212,7 @@ function mergeCells(boxes: PxBox[], tol = 3): PxBox[] {
   return [...solid, ...cells];
 }
 
-const ORDER: DetectedType[] = ['wall', 'entrance', 'column', 'shelf', 'checkout', 'display'];
+const ORDER: DetectedType[] = ['wall', 'entrance', 'column', 'shelf', 'checkout', 'fridge', 'display'];
 
 /** Reads a plan image and returns layout objects to review. Pure: no DOM, same input gives the same output. */
 export function analysePlan(pixels: PlanPixels, floor: Floor, name: Namer): PlanAnalysis {
@@ -254,7 +254,7 @@ export function analysePlan(pixels: PlanPixels, floor: Floor, name: Namer): Plan
   return finish(candidates, floor, name);
 }
 
-function finish(candidates: Candidate[], floor: Floor, name: Namer): PlanAnalysis {
+export function finish(candidates: Candidate[], floor: Floor, name: Namer): PlanAnalysis {
   const kept = candidates.filter(c => c.confidence >= MIN_CONFIDENCE).map(c => clampToFloor(c, floor))
     .sort((a, b) => b.confidence - a.confidence || a.z - b.z || a.x - b.x).slice(0, MAX_DETECTED)
     .sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || a.z - b.z || a.x - b.x);
