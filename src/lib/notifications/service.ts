@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import type { Principal } from '@/lib/auth/principal';
 import { HttpError } from '@/lib/http/errors';
 import { Role } from '@/lib/auth/roles';
+import { alertMissingCheckIns } from '@/lib/teams/alerts';
 import { addDays, dayString, today } from '@/lib/teams/days';
 import { Notification, NotificationType, type NotificationDoc } from '@/models/Notification';
 import { TeamAssignment } from '@/models/TeamAssignment';
@@ -71,6 +72,7 @@ async function remindUpcomingMissions(userId: string) {
 
 export async function listNotifications(actor: Principal) {
   if (actor.role === Role.SALES_PROMOTER) await remindUpcomingMissions(actor.id);
+  if (actor.role === Role.PROJECT_MANAGER) await alertMissingCheckIns(actor.id);
   const [items, unreadCount] = await Promise.all([
     Notification.find({ userId: actor.id }).sort({ createdAt: -1 }).limit(30).lean(),
     Notification.countDocuments({ userId: actor.id, read: false }),

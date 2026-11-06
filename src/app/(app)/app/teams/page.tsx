@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { AddPromoterDialog } from "@/components/teams/add-promoter-dialog";
 import { MemberCard } from "@/components/teams/member-card";
+import { TeamTabs } from "@/components/teams/team-tabs";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
@@ -37,7 +38,10 @@ export default async function Page() {
 
   return (
     <div className="grid max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<AddPromoterDialog today={dayString(today())} stores={knownStores(members, catalog)} />} />
+      <div className="grid gap-4">
+        <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<AddPromoterDialog today={dayString(today())} stores={knownStores(members, catalog)} />} />
+        <TeamTabs current="team" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week"), briefs: t("tabs.briefs") }} />
+      </div>
 
       <section aria-label={t("summary.label")}>
         <dl className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -61,13 +65,13 @@ export default async function Page() {
           <p className="max-w-[48ch] text-muted-foreground">{t("empty.text")}</p>
         </div>
       ) : (
-        sections.map(({ key, list }) => list.length > 0 && <Section key={key} title={t(`sections.${key}`)} members={list} />)
+        sections.map(({ key, list }) => list.length > 0 && <Section key={key} title={t(`sections.${key}`)} members={list} day={dayString(today())} />)
       )}
     </div>
   );
 }
 
-function Section({ title, members }: { title: string; members: TeamMember[] }) {
+function Section({ title, members, day }: { title: string; members: TeamMember[]; day: string }) {
   const id = `team-${title.toLowerCase().replace(/\W+/g, "-")}`;
   return (
     <section aria-labelledby={id} className="grid gap-3">
@@ -75,7 +79,7 @@ function Section({ title, members }: { title: string; members: TeamMember[] }) {
         {title}<span className="tabular text-sm font-medium text-muted-foreground">{members.length}</span>
       </h2>
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {members.map((m) => <li key={m.id}><MemberCard member={m} /></li>)}
+        {members.map((m) => <li key={m.id}><MemberCard member={m} today={day} /></li>)}
       </ul>
     </section>
   );

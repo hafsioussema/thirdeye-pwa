@@ -100,7 +100,159 @@
       "report": "Write the report",
       "empty": "No mission today. A good moment to complete your profile.",
       "slot": "09:00-13:00",
-      "idle": "Tap the button once you reach the aisle."
+      "idle": "Tap the button once you reach the aisle.",
+      "checkedInLate": "Checked in at {time}, {minutes} min late",
+      "sending": "Sending…",
+      "noLocation": "Location not shared",
+      "withoutLocation": "Check in without my location",
+      "offSite": "You seem far from the stand. Your project manager will see it.",
+      "already": "Already checked in today.",
+      "tooEarly": "Check-in opens 2 hours before {from}.",
+      "shiftOver": "The shift ended at {to}.",
+      "notToday": "This mission is not today.",
+      "failed": "Check-in failed. Try again.",
+      "network": "No connection. Try again once online.",
+      "noStore": "Place to be confirmed",
+      "shift": "{from} to {to}",
+      "manager": "Project manager: {name}",
+      "lead": "Your team missions and your record.",
+      "upcomingEmpty": "No mission in the next 7 days.",
+      "period": "From {from} to {to}",
+      "hello": "Hello {name}",
+      "leadToday": "{count, plural, one {# mission planned today.} other {# missions planned today.}}",
+      "noneToday": "No mission today",
+      "nextOne": "Next mission: {day}.",
+      "status": {
+        "ready": "Check in once you are at the stand",
+        "missing": "Your shift started at {from}: check in",
+        "early": "Check-in opens 2 hours before {from}",
+        "closed": "The shift is over",
+        "late": "On duty, arrived {minutes} min late",
+        "onDuty": "On duty",
+        "done": "Day done: {worked} worked",
+        "absent": "Absence reported"
+      },
+      "steps": {
+        "label": "Your day",
+        "in": "Arrival",
+        "duty": "On duty",
+        "out": "Departure",
+        "now": "Now",
+        "done": "done",
+        "late": "+{minutes} min"
+      },
+      "absentNote": "Absence reported ({reason}). {name} knows and is arranging cover.",
+      "yourPm": "Your project manager",
+      "callPm": "Call",
+      "directions": "Directions",
+      "cantCome": "I can't come",
+      "checkout": "Check out",
+      "alreadyOut": "Already checked out today.",
+      "days": "Days of the mission",
+      "reported": "absence reported",
+      "until": "until {day}",
+      "presence": {
+        "present": "On time, {time}",
+        "late": "{minutes} min late",
+        "missing": "Not checked in yet",
+        "reported": "Absence reported",
+        "absent": "Absent",
+        "due": "Coming",
+        "upcoming": "Coming"
+      },
+      "record": {
+        "title": "My record",
+        "lead": "Your last 30 days, as your project manager sees them. The last 7 days below.",
+        "level": "Level {level}",
+        "tiles": {
+          "punctuality": "On time",
+          "attendance": "Attendance",
+          "hours": "Hours worked",
+          "rating": "Average rating"
+        },
+        "counts": "{present} days on time, {late} late, {absent} absences.",
+        "evaluations": "Latest evaluations",
+        "stars": "{rating} out of 5",
+        "lateWord": "Late",
+        "ringDetail": "{count} days of {total}",
+        "calendar": "My last 14 days",
+        "last14": "Last 14 days",
+        "onTimeWord": "On time"
+      },
+      "absence": {
+        "title": "I can't come",
+        "lead": "Your project manager is told at once and arranges cover.",
+        "day": "Day",
+        "reason": "Reason",
+        "reasons": {
+          "sick": "Sick",
+          "transport": "Transport",
+          "family": "Family",
+          "other": "Other"
+        },
+        "note": "A word for your project manager (optional)",
+        "send": "Tell my project manager",
+        "sending": "Sending…",
+        "cancel": "Cancel",
+        "pickReason": "Pick a reason.",
+        "already": "Absence already reported for that day.",
+        "checkedIn": "You already checked in that day.",
+        "failed": "Sending failed. Try again.",
+        "network": "No connection. Try again once online.",
+        "storageFull": "The phone is full: the absence could not be kept. Try again with a network."
+      },
+      "offline": {
+        "title": "Offline",
+        "lead": "No network: you can still check in or report an absence. It is kept on the phone and sent once the network is back.",
+        "waiting": "{count, plural, one {# action waiting to be sent, kept on the phone.} other {# actions waiting to be sent, kept on the phone.}}",
+        "sending": "Sending…",
+        "sendNow": "Send now",
+        "sent": "{count, plural, one {# action sent to your project manager.} other {# actions sent to your project manager.}}",
+        "refused": "{count, plural, one {# action could not be saved (too old or mission changed).} other {# actions could not be saved (too old or mission changed).}}",
+        "pending": "Kept on the phone, sent when the network is back",
+        "storageFull": "The phone is full: the check-in could not be kept. Try again with a network."
+      },
+      "plan": {
+        "title": "Your stand in the store",
+        "stands": "{count, plural, one {# stand} other {# stands}}",
+        "yourStand": "Your stand",
+        "label": "{stand}: {where}, coming in through the main entrance.",
+        "noStand": "Your project manager has not placed a stand yet.",
+        "legendMine": "Your stand",
+        "legendOther": "Other stands",
+        "legendDoor": "Entrance",
+        "where": {
+          "front": {
+            "left": "near the entrance, on the left",
+            "centre": "just past the entrance",
+            "right": "near the entrance, on the right"
+          },
+          "middle": {
+            "left": "in the middle, on the left",
+            "centre": "in the middle of the store",
+            "right": "in the middle, on the right"
+          },
+          "back": {
+            "left": "at the back on the left",
+            "centre": "at the back of the store",
+            "right": "at the back on the right"
+          }
+        }
+      },
+      "goal": "Today's goal: {sales} sales, {contacts} shoppers",
+      "photos": {
+        "title": "Photos of my stand",
+        "add": "Take a photo",
+        "sending": "Sending…",
+        "thumb": "Photo of your stand",
+        "remove": "Remove this photo",
+        "hint": "Show your project manager the stand is set up (3 photos a day).",
+        "full": "3 photos sent today, that is the most.",
+        "failed": "The photo could not be sent. Try again.",
+        "waiting": "Photo kept on the phone, waiting to be sent",
+        "waitingShort": "Waiting",
+        "storageFull": "The phone is full: the photo could not be kept. Free some space or try again with a network."
+      }
     },
     "pendingRoute": "Access blocked: your profile is being reviewed.",
     "comingSoon": {
@@ -158,7 +310,8 @@
       "applicants": "Applicants",
       "map": "Map",
       "myApplications": "Applications",
-      "profile": "Profile"
+      "profile": "Profile",
+      "available": "Offers"
     },
     "teams": {
       "title": "My team",
@@ -247,7 +400,21 @@
         "noRating": "Not rated yet",
         "contactHidden": "Phone and email show once the promoter is on your team.",
         "phone": "Phone",
-        "email": "Email"
+        "email": "Email",
+        "shiftFrom": "Starts at",
+        "shiftTo": "Ends at",
+        "planning": "Use a planning",
+        "noPlanning": "No, I set the days",
+        "planningOption": "{title}, {from} to {to}, {hours}",
+        "planningHint": "Your job offers for a campaign: their days and hours fill in the form.",
+        "skillFilter": "Filter by skill",
+        "allSkills": "All skills",
+        "busyTitle": "{count, plural, one {# promoter is busy on these days} other {# promoters are busy on these days}}",
+        "busyWhen": "Already assigned: {periods}. Change the days to add them.",
+        "goals": "Daily goals (optional)",
+        "goalSales": "Units sold",
+        "goalContacts": "Shoppers spoken to",
+        "goalsHint": "Shown to the promoter on their mission and in their end-of-day report."
       },
       "errors": {
         "summary": "Please check the form",
@@ -259,7 +426,8 @@
         "generic": "Something went wrong. Try again.",
         "end": "The assignment could not be changed. Refresh the page and try again.",
         "storeForPin": "Add the store name for this pin.",
-        "someFailed": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}: busy on some of these days, or no longer available. The others were added."
+        "someFailed": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}: busy on some of these days, or no longer available. The others were added.",
+        "shift": "The shift must end after it starts."
       },
       "map": {
         "title": "Team map",
@@ -425,7 +593,8 @@
             "saveFailed": "The visit could not be saved. Check your connection and try again.",
             "openReports": "Open Reports",
             "checkedTag": "Checked",
-            "issuesTag": "{count, plural, one {# issue} other {# issues}}"
+            "issuesTag": "{count, plural, one {# issue} other {# issues}}",
+            "perPerson": "There and in uniform, person by person"
           },
           "tilt": "Phone look",
           "sound": "Store sound",
@@ -463,7 +632,8 @@
             "loadingPct": "Downloading the 3D scan of the store… {pct}%"
           },
           "addStand": "Add a stand and promoters here",
-          "noRoom": "No free spot for a stand near you: walk to a clearer place and try again."
+          "noRoom": "No free spot for a stand near you: walk to a clearer place and try again.",
+          "goStraight": "Go straight to a stand (check it now)"
         },
         "noPromoter": "No promoter yet",
         "markerEmpty": "{store}: no promoter yet",
@@ -489,11 +659,25 @@
           "map": "Map to check the store's building",
           "add": "Add to the map",
           "adding": "Adding…",
+          "alreadyAs": "Already on the map as {name}.",
+          "alreadyHint": "A store can have several names on the map: it is added only once.",
+          "showExisting": "Show {name} on the map",
           "errors": {
             "network": "No connection. Check your network and try again.",
             "tooMany": "Too many searches in a short time. Wait a minute and try again.",
             "search": "The store search is not answering right now. Try again in a moment.",
             "invalid": "This store can't be added: check its name and building.",
+            "generic": "Something went wrong. Try again."
+          }
+        },
+        "remove": {
+          "button": "Remove this store",
+          "blocked": "{count, plural, one {# promoter works} other {# promoters work}} here on this day. Move or remove them first, then you can remove the store.",
+          "confirm": "Remove {store} for every project manager?",
+          "yes": "Yes, remove it",
+          "cancel": "Cancel",
+          "errors": {
+            "network": "No connection. Check your network and try again.",
             "generic": "Something went wrong. Try again."
           }
         },
@@ -508,10 +692,6 @@
           "remove": "Remove the scan",
           "uploading": "Uploading the scan",
           "progress": "Uploading… {pct}%",
-          "removeStore": "Remove this store from the map",
-          "confirmRemoveStore": "Remove it for every project manager?",
-          "removeStoreYes": "Yes, remove it",
-          "cancel": "Cancel",
           "guide": {
             "title": "How to scan a store",
             "permission": "Ask the store manager first, and scan when it is quiet: avoid filming people's faces and screens.",
@@ -526,6 +706,7 @@
             "storage": "Scan uploads are not set up on this server yet (Vercel Blob).",
             "upload": "The scan could not be uploaded. Check your connection and try again.",
             "notYours": "Only who uploaded the scan or added the store can remove it.",
+            "sameAs": "This store is already in the shared stores as {name}.",
             "network": "No connection. Check your network and try again.",
             "generic": "Something went wrong. Try again."
           }
@@ -648,6 +829,16 @@
           "sectionAdd": "Add promoters",
           "notAdded": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}. Refresh the page and try again.",
           "addAndClose": "Add and close"
+        },
+        "notCheckedIn": "{count, plural, one {# not checked in} other {# not checked in}}",
+        "presence": {
+          "present": "Checked in {time}",
+          "late": "Late, {minutes} min",
+          "missing": "Not checked in",
+          "reported": "Absence reported",
+          "absent": "Absent",
+          "due": "Starts {time}",
+          "upcoming": "Upcoming"
         }
       },
       "showOnMap": "Map",
@@ -665,7 +856,98 @@
         "nobody": "Nobody on this stand",
         "noPlace": "Stand not given",
         "notChecked": "Not checked",
-        "note": "Note"
+        "note": "Note",
+        "tabs": {
+          "label": "Report type",
+          "attendance": "Attendance and coverage",
+          "visits": "Store visits",
+          "field": "Field reports"
+        },
+        "attendance": {
+          "lead": "Who came, who was late and how well each store was covered, for the period you choose.",
+          "from": "From",
+          "to": "To",
+          "show": "Show",
+          "presets": {
+            "last7": "Last 7 days",
+            "last30": "Last 30 days",
+            "last90": "Last 90 days"
+          },
+          "period": "From {from} to {to}. Only days already decided are counted.",
+          "tiles": {
+            "planned": "Working days",
+            "rate": "Attendance",
+            "punctuality": "On time",
+            "absent": "Absent days",
+            "hours": "Hours worked"
+          },
+          "empty": "Nobody of your team worked in this period.",
+          "promoters": "By promoter",
+          "low": "low",
+          "inactive": "Account inactive",
+          "line": "{planned} days: {present} on time, {late} late, {reported} reported, {absent} absent, {hours} worked",
+          "avgLate": "Late by {minutes} min on average",
+          "minutes": "{minutes} min",
+          "cols": {
+            "name": "Promoter",
+            "planned": "Days",
+            "present": "On time",
+            "late": "Late",
+            "absent": "Absent",
+            "rate": "Attendance",
+            "punctuality": "On time %",
+            "avgLateCol": "Avg. late",
+            "reported": "Reported",
+            "hours": "Hours",
+            "offSite": "Off site"
+          },
+          "stores": "By store",
+          "storesLead": "Coverage: days someone checked in, out of the days someone was planned.",
+          "storeLine": "Covered {covered} of {days} days, {absent} absences, {late} late arrivals",
+          "noStore": "No store given",
+          "trend": "Attendance per day",
+          "calendar": "Presence calendar",
+          "calendarLead": "One line per promoter, one square per working day. Hover or tap a square for the day.",
+          "status": {
+            "present": "On time",
+            "late": "Late",
+            "reported": "Absence reported",
+            "absent": "Absent",
+            "missing": "Not checked in yet"
+          },
+          "offSiteLine": "{count, plural, one {# check-in far from the stand} other {# check-ins far from the stand}}",
+          "export": "Export the hours (CSV)"
+        },
+        "field": {
+          "lead": "What your promoters report at the end of each day: shoppers, samples, sales and stock.",
+          "period": "From {from} to {to}.",
+          "presets": {
+            "last7": "Last 7 days",
+            "last30": "Last 30 days",
+            "last90": "Last 90 days"
+          },
+          "totals": {
+            "reports": "Reports",
+            "contacts": "Shoppers",
+            "samples": "Samples",
+            "sales": "Units sold",
+            "stockAlerts": "Stock alerts",
+            "missing": "Days without a report",
+            "goals": "Sales goals reached"
+          },
+          "salesPerDay": "Units sold per day",
+          "empty": "No report in this period.",
+          "noStore": "No store given",
+          "stock": {
+            "ok": "Stock OK",
+            "low": "Stock low",
+            "out": "Out of stock"
+          },
+          "goalReached": "Goal reached",
+          "goalPct": "{pct}% of goal",
+          "photos": "{count, plural, one {# stand photo} other {# stand photos}}",
+          "photoOpen": "Open the stand photo of {name}, number"
+        }
       },
       "evaluate": {
         "open": "Evaluate",
@@ -691,6 +973,256 @@
         "pickRating": "Choose a rating from 1 to 5.",
         "error": "The evaluation could not be saved. Try again.",
         "already": "This assignment is already evaluated."
+      },
+      "today": {
+        "title": "Today's missions",
+        "lead": "Your team's missions of the day: who checked in, who is late and who has not come. Updates every minute.",
+        "dayNav": "Day",
+        "previous": "Previous day",
+        "next": "Next day",
+        "todayLabel": "Today, {day}",
+        "backToday": "Back to today",
+        "alert": "{count, plural, one {# promoter has not checked in} other {# promoters have not checked in}}",
+        "alertLine": "{name} at {store}, due at {time}",
+        "summary": "Attendance of the day",
+        "tiles": {
+          "planned": "On the team",
+          "checkedIn": "Checked in",
+          "late": "Late",
+          "missing": "Not checked in",
+          "absent": "Absent"
+        },
+        "presence": {
+          "present": "Checked in at {time}",
+          "late": "Late: {time}, {minutes} min",
+          "missing": "Not checked in, due {time}",
+          "absent": "Absent",
+          "due": "Starts at {time}",
+          "upcoming": "Upcoming",
+          "reported": "Absence reported: {reason}"
+        },
+        "empty": {
+          "title": "Nobody works that day",
+          "text": "No promoter of your team is planned on this day.",
+          "action": "Open the week planner"
+        },
+        "noStore": "no store given",
+        "shift": "{from} to {to}",
+        "noLocation": "Location not shared",
+        "onSite": "On site",
+        "away": "{distance} from the stand",
+        "call": "Call",
+        "profile": "Profile",
+        "findCover": "Find cover",
+        "reasons": {
+          "sick": "sick",
+          "transport": "transport problem",
+          "family": "family matter",
+          "other": "other reason"
+        },
+        "reportedAlert": "{count, plural, one {# promoter told you they cannot come} other {# promoters told you they cannot come}}",
+        "reportedLine": "{name} at {store}: {reason}",
+        "left": "Left at {time}, {worked} worked",
+        "offline": "taken offline",
+        "report": "Report: {contacts} shoppers, {sales} sold",
+        "stock": {
+          "ok": "stock OK",
+          "low": "stock low",
+          "out": "out of stock"
+        },
+        "check": "Check the stand",
+        "photos": "{count, plural, one {# stand photo} other {# stand photos}}",
+        "photoOpen": "Open the stand photo of {name}, number"
+      },
+      "tabs": {
+        "label": "Team views",
+        "team": "My team",
+        "week": "Week planner",
+        "briefs": "Briefs"
+      },
+      "week": {
+        "title": "Week planner",
+        "lead": "Who works each day and where. Days with a store that needs cover are flagged.",
+        "nav": "Week",
+        "previous": "Previous week",
+        "next": "Next week",
+        "thisWeek": "This week",
+        "range": "{from} to {to}",
+        "gaps": "{count, plural, =0 {No store needs cover} one {# store day needs cover} other {# store days need cover}}",
+        "today": "Today",
+        "people": "{count, plural, =0 {Nobody} one {# promoter} other {# promoters}}",
+        "needsCover": "{store} needs cover",
+        "coverShort": "{count, plural, one {# needs cover} other {# need cover}}",
+        "nobody": "Nobody planned.",
+        "caption": "Promoters by day of the week",
+        "promoter": "Promoter",
+        "empty": "Nobody of your team works this week.",
+        "off": "Not working",
+        "reported": "Absence reported"
+      },
+      "member": {
+        "back": "My team",
+        "level": "Level: {level}",
+        "rating": "Rated {rating} / 5",
+        "skills": "Skills",
+        "map": "Show on the map",
+        "attendance": "Attendance with your team",
+        "tiles": {
+          "rate": "Attendance",
+          "punctuality": "On time",
+          "late": "Late days",
+          "absent": "Absent days",
+          "hours": "Hours worked"
+        },
+        "counted": "{present} on time, {late} late, {absent} absent without notice, {reported} absences reported, over every assignment with you.",
+        "current": "Current assignments",
+        "recent": "Last working days",
+        "noRecent": "No working day yet.",
+        "history": "Assignment history",
+        "days": "Came {present} of {total} days",
+        "calendar": "Last 14 days",
+        "last14": "Last 14 days"
+      },
+      "dashboard": {
+        "title": "Hello {name}",
+        "lead": "Your team today, {day}. Updates every minute.",
+        "alert": "{count, plural, one {# promoter has not checked in after the start of the shift} other {# promoters have not checked in after the start of their shift}}",
+        "alertAction": "See today's missions",
+        "today": "Today",
+        "tiles": {
+          "checkedIn": "Checked in",
+          "late": "Late",
+          "missing": "Not checked in",
+          "rate": "Attendance, 30 days"
+        },
+        "team": {
+          "title": "Team",
+          "people": "Promoters on the team",
+          "onDuty": "Working today",
+          "startingSoon": "Starting within 7 days",
+          "inactive": "Accounts inactive",
+          "open": "My team",
+          "week": "Week planner"
+        },
+        "gaps": {
+          "title": "Needs cover, next 7 days",
+          "none": "Every store is covered.",
+          "action": "Find cover on the map"
+        },
+        "last30": {
+          "title": "Last 30 days",
+          "rate": "Attendance",
+          "punctuality": "On time",
+          "absent": "Absent days",
+          "visits": "Store visits",
+          "visitsValue": "{count} ({issues} issues)",
+          "action": "Open reports",
+          "hours": "Hours worked"
+        },
+        "absences": "{count, plural, one {# absence reported} other {# absences reported}}",
+        "absenceLine": "{day}: {name} at {store}, {reason}",
+        "todayWord": "Today",
+        "rings": {
+          "title": "At a glance",
+          "today": "Checked in today",
+          "todayDetail": "{count} of {total}",
+          "attendance": "Attendance",
+          "onTime": "On time",
+          "days30": "last 30 days"
+        },
+        "trend": {
+          "title": "Attendance, last 14 days",
+          "more": "Full report",
+          "present": "On time",
+          "late": "Late",
+          "reported": "Absence reported",
+          "absent": "Absent",
+          "summary": "Last 30 days: {present} days on time, {late} late, {reported} absences reported, {absent} absent."
+        }
+      },
+      "storeCheck": {
+        "title": "Check the stands",
+        "lead": "The same check as in the 3D walk: four items per stand and a note. Saved in Reports, and the promoters of a stand with issues are told.",
+        "close": "Close",
+        "store": "Store",
+        "resume": "Already checked today: you are updating that visit.",
+        "noPlace": "Stand without a name",
+        "nobody": "Nobody on this stand today",
+        "summary": "{checked} of {count} stands checked, {issues} issues",
+        "save": "Save the visit",
+        "update": "Update today's visit",
+        "saving": "Saving…",
+        "saved": "Visit saved. It is in Reports, Store visits.",
+        "failed": "Could not save the visit. Try again.",
+        "newVisit": "New store visit"
+      },
+      "replace": {
+        "open": "Replace",
+        "title": "Replace {name}",
+        "lead": "{store}, from {from} to {to}. The new promoter takes the same stand and hours; both are notified.",
+        "close": "Close",
+        "loading": "Looking for free promoters…",
+        "none": "Nobody is free for the whole period. Shorten it from the promoter's stand, or look on the Team map.",
+        "pick": "Free for the whole period, same skills first:",
+        "noStore": "no store given",
+        "noSkills": "No skills given",
+        "fit": "Same skills: {skills}",
+        "confirm": "Replace",
+        "saving": "Replacing…",
+        "failed": "The replacement did not go through. Try again.",
+        "busy": "That promoter was just booked by someone else. Pick another one."
+      },
+      "edit": {
+        "open": "Edit",
+        "title": "Edit {name}'s assignment",
+        "close": "Close",
+        "noStore": "No store given",
+        "from": "First day",
+        "to": "Last day",
+        "started": "Already started",
+        "shiftFrom": "Starts at",
+        "shiftTo": "Ends at",
+        "place": "Stand",
+        "placeHint": "In the same store, e.g. Aisle 7. To change the store, replace or add the promoter again.",
+        "save": "Save changes",
+        "saving": "Saving…",
+        "errors": {
+          "dates": "The last day must be on or after the first day.",
+          "shift": "The shift must end after it starts.",
+          "conflict": "The promoter has another assignment on these days: {detail}",
+          "network": "No connection. Try again once online.",
+          "generic": "The change did not go through."
+        },
+        "goalSales": "Goal: units sold a day",
+        "goalContacts": "Goal: shoppers a day"
+      },
+      "briefs": {
+        "title": "Briefs",
+        "lead": "Tell your promoters what matters today. They read it on their phone, tap \"Got it\" and can answer.",
+        "new": "New brief",
+        "to": "To",
+        "toTeam": "{count, plural, one {Whole team (# promoter)} other {Whole team (# promoters)}}",
+        "toStore": "A store",
+        "toPromoter": "One promoter",
+        "store": "Store",
+        "storeOption": "{name} ({count, plural, one {# promoter} other {# promoters}})",
+        "promoter": "Promoter",
+        "text": "Message",
+        "placeholder": "Put the new range forward at the entrance today.",
+        "hint": "{count} characters left",
+        "send": "Send the brief",
+        "sending": "Sending…",
+        "sent": "Brief sent. Your promoters are notified.",
+        "failed": "The brief was not sent. Try again.",
+        "sentTitle": "Sent, last 30 days",
+        "none": "No brief sent yet.",
+        "toTeamShort": "Whole team",
+        "readBy": "Read by {read} of {count}",
+        "readAt": "read at {time}",
+        "notRead": "not read yet"
+      },
+      "goals": {
+        "line": "Goal: {sales} sold, {contacts} shoppers a day"
       }
     },
     "spaces": {
@@ -1864,6 +2396,67 @@
         "reliability": "Reliability",
         "ratingCount": "Evaluations received"
       }
+    },
+    "dayReport": {
+      "title": "My reports",
+      "lead": "The summary of each day on your stand, read by your project manager.",
+      "contacts": "Shoppers spoken to",
+      "contactsHint": "Customers you talked to",
+      "samples": "Samples",
+      "samplesHint": "Tastings or samples given",
+      "sales": "Sales",
+      "salesHint": "Units sold",
+      "stock": "Stock at the end of the day",
+      "stockLevels": {
+        "ok": "Enough",
+        "low": "Low",
+        "out": "Out"
+      },
+      "note": "A word for your project manager (optional)",
+      "notePlaceholder": "What worked, what is missing…",
+      "send": "Send the report",
+      "update": "Update the report",
+      "sending": "Sending…",
+      "edit": "Edit",
+      "pickStock": "Say how much stock is left.",
+      "notCheckedIn": "Check in first that day.",
+      "failed": "Sending failed. Try again.",
+      "network": "No connection. Try again once online.",
+      "noStore": "Place to be confirmed",
+      "toWrite": "To write",
+      "toWriteTitle": "{count, plural, one {# day to write} other {# days to write}}",
+      "allWritten": "All your reports are sent.",
+      "sentTitle": "Reports sent",
+      "noneSent": "No report in the last 30 days.",
+      "tooLate": "This day can no longer be written (more than 3 days).",
+      "write": "Write my report of the day",
+      "totals": {
+        "reports": "Reports, 30 d",
+        "contacts": "Shoppers spoken to",
+        "samples": "Samples",
+        "sales": "Sales"
+      },
+      "waiting": "Waiting to be sent",
+      "goal": {
+        "sales": "Sales goal: {goal}",
+        "contacts": "Shoppers goal: {goal}",
+        "reached": "Reached"
+      },
+      "storageFull": "The phone is full: the report could not be kept. Try again with a network."
+    },
+    "briefs": {
+      "title": "Briefs",
+      "new": "New",
+      "unread": "{count, plural, one {# unread} other {# unread}}",
+      "readAt": "Read at {time}",
+      "gotIt": "Got it",
+      "yourAnswer": "Your answer",
+      "answer": "Answer your project manager",
+      "answerAgain": "Change your answer",
+      "send": "Send the answer",
+      "failed": "Sending failed. Try again.",
+      "showAll": "See all {count} briefs",
+      "waiting": "waiting to be sent"
     }
   },
   "recruitment": {

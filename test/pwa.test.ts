@@ -33,7 +33,7 @@ describe("PWA", () => {
     expect(sw).not.toMatch(/cache\.put\([^)]*navigate/);
     // Page HTML only for the read-only agent pages, and deleted at logout.
     const pages = sw.match(/OFFLINE_PAGES = \[([^\]]*)\]/)?.[1] ?? "";
-    expect(pages.split(",").map((p) => p.trim().replace(/"/g, ""))).toEqual(["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil"]);
+    expect(pages.split(",").map((p) => p.trim().replace(/"/g, ""))).toEqual(["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil", "/app/missions", "/app/rapports"]);
     expect(sw).toContain('"clear-user-data"');
     expect(readFileSync(join(process.cwd(), "src/components/app/app-shell.tsx"), "utf8")).toContain("clearOfflineData()");
     expect(existsSync(join(process.cwd(), "src/app/offline/page.tsx"))).toBe(true);
