@@ -44,6 +44,7 @@ export const createOrderBody = z
     to: day.describe('Last day on site'),
     lines: lines.describe('What is needed: a quantity per category, the pieces are chosen by scanning them'),
     supplies: supplyLines.optional().describe('Consumables (lot 5): a quantity per product'),
+    campaignId: objectId.optional().describe("One of the brand's campaigns: the order's costs go to its budget"),
     note: text(280).optional(),
   })
   .refine((b) => b.from <= b.to, { message: 'to: must not be before from', path: ['to'] })
@@ -57,6 +58,7 @@ export const updateOrderBody = z
     to: day.optional(),
     lines: lines.optional(),
     supplies: supplyLines.optional(),
+    campaignId: objectId.nullable().optional().describe('null: not tied to a campaign any more'),
     note: text(280).optional(),
     status: z.enum(['confirmed', 'cancelled']).optional().describe('confirmed: a draft goes to preparation; cancelled: releases the picked pieces'),
   })
@@ -177,6 +179,7 @@ export const orderResponse = z.object({
   id: z.string(),
   kind: z.enum(ORDER_KINDS),
   returnOf: z.string().nullable().describe('A return: the delivery it brings back'),
+  campaignId: z.string().nullable().describe("The brand's campaign it serves, if any"),
   number: z.string().describe('Printed on the delivery note'),
   status: z.enum(ORDER_STATUSES),
   site: placeBrief,

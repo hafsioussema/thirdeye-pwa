@@ -1603,7 +1603,11 @@
           "supplies": "Consommables",
           "supply": "Produit",
           "addSupply": "Ajouter un consommable",
-          "nothing": "Demandez au moins une pièce ou un consommable."
+          "nothing": "Demandez au moins une pièce ou un consommable.",
+          "campaign": "Campagne",
+          "noCampaign": "Aucune campagne",
+          "campaignOption": "{name} ({from} au {to})",
+          "campaignHint": "Facultatif. Son transport, ses réparations et ses pertes iront au budget de cette campagne."
         },
         "detail": {
           "back": "Commandes",
@@ -1636,7 +1640,8 @@
           "depot": "Départ",
           "incidentPhoto": "Voir la photo",
           "suppliesReceived": "{n} reçus à l'arrivée",
-          "howMany": "Quantité : {n}"
+          "howMany": "Quantité : {n}",
+          "campaignSaved": "Campagne enregistrée"
         },
         "incident": {
           "missing": "Manquante",

@@ -16,6 +16,8 @@ export interface LogisticsOrderDoc {
   /** Empty on orders made before lot 6: a delivery. */
   kind?: OrderKind;
   returnOf?: Types.ObjectId | null;
+  /** The brand's campaign it serves (module 2), if chosen: its transport, repairs and losses go to that campaign's budget. */
+  campaignId?: Types.ObjectId | null;
   number: string;
   siteId: Types.ObjectId;
   depotId: Types.ObjectId;
@@ -57,6 +59,7 @@ const schema = new Schema<LogisticsOrderDoc>(
     companyId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     kind: { type: String, enum: ORDER_KINDS, default: 'delivery' },
     returnOf: { type: Schema.Types.ObjectId, ref: 'LogisticsOrder', default: null },
+    campaignId: { type: Schema.Types.ObjectId, ref: 'Campaign', default: null },
     number: { type: String, required: true, uppercase: true, minlength: 6, maxlength: 6 },
     siteId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', required: true },
     depotId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', required: true },
@@ -110,6 +113,7 @@ const schema = new Schema<LogisticsOrderDoc>(
 schema.index({ number: 1 }, { unique: true }); // printed on the delivery note
 schema.index({ companyId: 1, status: 1, from: 1 }); // a brand's orders by status
 schema.index({ companyId: 1, picked: 1 }); // which order holds a piece
+schema.index({ companyId: 1, campaignId: 1 }, { partialFilterExpression: { campaignId: { $type: 'objectId' } } }); // a campaign's costs
 
 if (mongoose.models.LogisticsOrder) mongoose.deleteModel('LogisticsOrder');
 export const LogisticsOrder: Model<LogisticsOrderDoc> = mongoose.model<LogisticsOrderDoc>('LogisticsOrder', schema);

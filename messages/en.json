@@ -1667,7 +1667,11 @@
           "supplies": "Consumables",
           "supply": "Product",
           "addSupply": "Add a consumable",
-          "nothing": "Ask for at least one piece or one consumable."
+          "nothing": "Ask for at least one piece or one consumable.",
+          "campaign": "Campaign",
+          "noCampaign": "No campaign",
+          "campaignOption": "{name} ({from} to {to})",
+          "campaignHint": "Optional. Its transport, repairs and losses go to this campaign's budget."
         },
         "detail": {
           "back": "Orders",
@@ -1700,7 +1704,8 @@
           "depot": "From",
           "incidentPhoto": "See the photo",
           "suppliesReceived": "{n} received on arrival",
-          "howMany": "Quantity: {n}"
+          "howMany": "Quantity: {n}",
+          "campaignSaved": "Campaign saved"
         },
         "incident": {
           "missing": "Missing",

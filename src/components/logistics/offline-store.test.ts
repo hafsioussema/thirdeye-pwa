@@ -124,7 +124,7 @@ describe('picking offline', () => {
     id: code, code, name: code, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'd1', kind: 'depot' }, valueCents: null, note: '', load: null, inRepair: false, retiredAt: null, updatedAt: '', ...over,
   });
   const order = (id: string, over: Partial<Order> = {}): Order => ({
-    id, kind: 'delivery', returnOf: null, number: id, status: 'confirmed', site: place('s1', 'site'), depot: place('d1', 'depot'), from: '', to: '', note: '', lines: [{ category: 'rollup', quantity: 2, picked: 0 }], supplies: [],
+    id, kind: 'delivery', returnOf: null, campaignId: null, number: id, status: 'confirmed', site: place('s1', 'site'), depot: place('d1', 'depot'), from: '', to: '', note: '', lines: [{ category: 'rollup', quantity: 2, picked: 0 }], supplies: [],
     picked: [], tour: null, receptionPath: null, reception: null, incidents: [], costCents: null, createdAt: '', ...over,
   });
   const assets = new Map([['A1', asset('A1')], ['A2', asset('A2')], ['A3', asset('A3')], ['SITE', asset('SITE', { status: 'site', place: { id: 's1', name: 's1', kind: 'site' } })], ['CPT', asset('CPT', { category: 'counter' })]]);

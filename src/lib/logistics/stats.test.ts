@@ -9,7 +9,7 @@ const piece = (code: string, over: Partial<Asset> = {}): Asset => ({
   id: code, code, name: code, category: 'rollup', condition: 'good', status: 'depot', place: { id: 'd1', name: 'd1', kind: 'depot' }, valueCents: 10000, note: '', load: null, inRepair: false, retiredAt: null, updatedAt: '2026-10-01T00:00:00.000Z', ...over,
 });
 const order = (id: string, over: Partial<Order> = {}): Order => ({
-  id, kind: 'delivery', returnOf: null, number: id, status: 'delivered', site: place('Lac', 'site'), depot: place('d1', 'depot'), from: '2026-10-10', to: '2026-10-20', note: '', lines: [], supplies: [],
+  id, kind: 'delivery', returnOf: null, campaignId: null, number: id, status: 'delivered', site: place('Lac', 'site'), depot: place('d1', 'depot'), from: '2026-10-10', to: '2026-10-20', note: '', lines: [], supplies: [],
   picked: [], tour: null, receptionPath: null, reception: null, incidents: [], costCents: null, createdAt: '', ...over,
 });
 const reception = (at: string): Order['reception'] => ({ at, by: '', checked: [], missing: [], extra: [], damaged: [], photoIds: [], gps: null, note: '' });

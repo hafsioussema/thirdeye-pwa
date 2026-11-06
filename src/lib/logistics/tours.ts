@@ -163,8 +163,13 @@ export async function updateTour(
   if (b.costCents !== undefined) {
     $set.costCents = b.costCents;
     // Each order carries its share: what the campaign budget (module 2) will read.
-    const share = b.costCents === null || !tour.stops.length ? null : Math.round(b.costCents / tour.stops.length);
-    await LogisticsOrder.updateMany({ _id: { $in: tour.stops.map((s) => s.orderId) } }, { $set: { costCents: share } });
+    // Equal shares in whole cents; the cents left go one each to the first stops, so the shares add up to the cost.
+    const n = tour.stops.length;
+    const base = b.costCents === null || !n ? null : Math.floor(b.costCents / n);
+    for (const [i, s] of [...tour.stops].sort((x, y) => x.seq - y.seq).entries()) {
+      const share = base === null ? null : base + (i < b.costCents! - base * n ? 1 : 0);
+      await LogisticsOrder.updateOne({ _id: s.orderId }, { $set: { costCents: share } });
+    }
   }
   if (Object.keys($set).length) await LogisticsTour.updateOne({ _id: tour._id }, { $set });
 
