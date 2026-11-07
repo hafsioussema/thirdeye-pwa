@@ -3,3 +3,4 @@ data/
 eval/data/
 __pycache__/
 *.onnx
+dist/

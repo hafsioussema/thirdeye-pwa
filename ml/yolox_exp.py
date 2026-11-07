@@ -1,4 +1,4 @@
-"""YOLOX-nano for ThirdEye plans: 6 classes, line drawings (no colour jitter). Mirrors YOLOX exps/default/yolox_nano.py."""
+"""YOLOX-nano for ThirdEye plans: 6 classes, line and colour plans (no HSV jitter: the generator already varies colours). Mirrors YOLOX exps/default/yolox_nano.py."""
 import os
 
 import torch.nn as nn
@@ -14,10 +14,21 @@ class Exp(BaseExp):
         self.random_size = (10, 20)
         self.mosaic_scale = (0.5, 1.5)
         self.mosaic_prob, self.enable_mixup, self.hsv_prob, self.flip_prob = 0.5, False, 0.0, 0.5
-        self.max_epoch, self.no_aug_epochs, self.eval_interval = 60, 10, 5
+        self.max_epoch, self.no_aug_epochs = 25, 3  # about 2 hours on Kaggle T4 x2 (0.7 s per step, 32 tiles per GPU)
         self.data_dir = os.environ.get("PLAN_DATA", "/kaggle/working/synth")
         self.train_ann, self.val_ann = "instances_train2017.json", "instances_val2017.json"
         self.exp_name = "plan_detector_nano"
+
+    # No YOLOX COCO evaluation during training: on dense tiles it runs out of RAM on Kaggle (process killed at epoch 5,
+    # then again at the no-augmentation switch, where the trainer sets eval_interval = 1). The setter ignores both the
+    # base class and the trainer; the checkpoint is saved every epoch (latest_ckpt.pth) and ml.eval.score scores it.
+    @property
+    def eval_interval(self):
+        return 10_000
+
+    @eval_interval.setter
+    def eval_interval(self, _value):
+        pass
 
     def get_model(self, sublinear=False):
         def init_yolo(module):

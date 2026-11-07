@@ -55,3 +55,20 @@ def test_detect_runs_the_onnx_model_with_tiling(tmp_path):
     assert [c for c, _, _ in found] == [0, 1]
     cls, score, box = found[0]
     assert abs(score - 0.855) < 1e-3 and [round(v) for v in box] == [170, 180, 470, 220]
+
+
+def test_scores_synthetic_tiles_when_no_real_section_exists(tmp_path, capsys):
+    from ml.eval.score import main
+    build(str(tmp_path / "test.onnx"))
+    synth = tmp_path / "synth"
+    (synth / "val2017").mkdir(parents=True)
+    (synth / "annotations").mkdir()
+    Image.new("RGB", (640, 640), "white").save(synth / "val2017" / "t.jpg")
+    shelf = {"id": 1, "image_id": 1, "category_id": 1, "bbox": [170, 180, 300, 40], "area": 12000, "iscrowd": 0}
+    (synth / "annotations" / "instances_val2017.json").write_text(json.dumps(
+        {"images": [{"id": 1, "file_name": "t.jpg", "width": 640, "height": 640}], "annotations": [shelf], "categories": []}))
+    empty = tmp_path / "no-real"
+    assert main(["--model", str(tmp_path / "test.onnx"), "--data", str(empty)]) == 2
+    assert main(["--model", str(tmp_path / "test.onnx"), "--data", str(empty), "--synthetic", str(synth), "--gate"]) == 0
+    out = capsys.readouterr().out
+    assert "AP@0.5 shelf     1.000" in out and "PROVISIONAL" in out and "GATE PASSED" not in out
