@@ -342,7 +342,9 @@ export async function acceptApplication(actor: Principal, applicationId: string)
     ).lean();
     busy = clashes.map((c) => ({ startsAt: dayString(c.startsAt < from ? from : c.startsAt), endsAt: dayString(c.endsAt > to ? to : c.endsAt) }));
     for (const range of freeRanges(from, to, clashes)) {
-      const assignment = await assign(actor, { promoterId: String(applicant._id), startsAt: dayString(range.startsAt), endsAt: dayString(range.endsAt) });
+      // The offer's daily hours become the promoter's shift (check-in times and lateness on the PM's side).
+      const shift = offer.schedule?.to > offer.schedule?.from ? { from: offer.schedule.from, to: offer.schedule.to } : undefined;
+      const assignment = await assign(actor, { promoterId: String(applicant._id), startsAt: dayString(range.startsAt), endsAt: dayString(range.endsAt), shift });
       assignmentIds.push(new Types.ObjectId(assignment.id));
       periods.push({ startsAt: assignment.startsAt, endsAt: assignment.endsAt });
     }

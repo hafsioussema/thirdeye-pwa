@@ -2,7 +2,7 @@
 
 import { Camera, CheckCircle2, Mic, Square, Volume2 } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
@@ -63,6 +63,7 @@ const mmss = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.ma
  */
 export function AiInterviewRoom({ interview }: { interview: CandidateAiInterview }) {
   const t = useTranslations("aiInterview.room");
+  const locale = useLocale();
   const closed = interview.status === "EXPIRED" || interview.status === "ANALYZED";
   const [phase, setPhase] = React.useState<Phase>(closed ? "closed" : "intro");
   const [consent, setConsent] = React.useState(false);
@@ -274,8 +275,9 @@ export function AiInterviewRoom({ interview }: { interview: CandidateAiInterview
             <li>{t("rule2", { prep: interview.prepSeconds, answer: Math.round(interview.answerSeconds / 60) })}</li>
             <li>{t("rule3")}</li>
             <li>{t("rule4")}</li>
+            <li>{t("rule5")}</li>
           </ul>
-          <p className="text-sm text-muted-foreground">{t("deadline", { date: new Date(interview.expiresAt).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}</p>
+          <p className="text-sm text-muted-foreground">{t("deadline", { date: new Date(interview.expiresAt).toLocaleString(locale === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) })}</p>
           <label className="flex min-h-11 cursor-pointer items-start gap-3 rounded-md border border-input p-3 text-sm">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} className="mt-0.5 size-5 accent-primary" />
             <span>{t("consent")}</span>

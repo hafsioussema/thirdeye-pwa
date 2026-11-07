@@ -20,15 +20,15 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
 |---|---|---|---|
 | **1. Passeport matériel + QR** | Dépôts et sites, un code unique par pièce, étiquettes QR imprimables, scan caméra → passeport (où, état, historique), déplacements en rafale. Puis : lieux choisis sur une carte, carte des lieux, modification et retrait des pièces, sélection multiple, annulation, scanner pro (son, lampe, hors ligne complet) | 🎯 scan caméra, cartes, chronologie, position GPS du scan | **Fait** |
 | **2. Commandes & transport** | Commande par catégorie et quantité pour un site et une période, préparation au dépôt par scan, tournée dans l'ordre le plus court, lien chauffeur sans compte, position en direct et heure d'arrivée | 🎯 carte en direct · ordre de tournée calculé | **Fait** |
-| 3. Plan de chargement 3D | Rangement de la commande dans un véhicule (Kangoo, Master, 20 m³), vue 3D couche par couche, taux de remplissage | 🎯 3D | À faire |
+| **3. Plan de chargement 3D** | Rangement des pièces d'une tournée dans son véhicule (catalogue d'utilitaires ou autre modèle), vue 3D étape par étape, taux de remplissage, pièces qui ne rentrent pas, pour la marque et le chauffeur | 🎯 3D · 🤖 dimensions d'un véhicule absent du catalogue | **Fait** |
 | **4. Réception sur place** | QR du bon de livraison (sans compte), pièces cochées par scan, photos du stand et des dégâts, GPS, écarts transformés en incidents, hors ligne complet | 🎯 scan + photo · 🤖 lecture du bon de livraison (Gemini) | **Fait** |
-| 5. Consommables & inventaire | Stock de produits, échantillons et flyers par lieu, comptage hors ligne | 🤖 comptage assisté sur photo · 🤖 prévision de rupture | À faire |
-| 6. Retours, casse & maintenance | Retour de fin de campagne, état à l'arrivée, maintenance, pièce perdue | 🤖 détection de dégâts sur photo | À faire |
+| **5. Consommables & inventaire** | Produits, échantillons, flyers et goodies comptés en quantité, stock par lieu, dans les commandes et les tournées, comptage sur site par QR sans compte (code-barres, hors ligne), prévision de rupture | 🎯 scan des codes-barres · prévision par calcul | **Fait** |
+| **6. Retours, casse & maintenance** | Matériel à récupérer, retour en tournée avec chauffeur, contrôle au dépôt par scan, dossiers de réparation, pièce perdue | 🎯 scan, carte 3D, plan de chargement · 🤖 détection de dégâts sur photo | **Fait** |
 | 7. Prestataires | Rôle `SUPPLIER` (transport, impression, montage), devis, commande, note | 🤖 score et résumé des devis | À faire |
-| 8. Tableau de bord & intégrations | Utilisation du matériel, pièces immobilisées, coût par campagne, branchements avec les modules 1, 2 et 4 | 🤖 alertes | À faire |
+| 8. Tableau de bord & intégrations | **Fait :** tableau de bord du module (utilisation, pièces immobilisées, coûts, qualité, alertes) et coûts logistiques par campagne pour le module 2 (`costsForCampaign`). **À faire :** branchements avec les modules 1 et 4 | 🤖 alertes | En cours |
 
 **Principes IA :**
-* Gemini en offre gratuite, via un adaptateur unique (`src/lib/ai/`), donc Claude plus tard.
+* Gemini en offre gratuite, via le Vercel AI SDK (`ai` + `@ai-sdk/google`) comme le reste de l'application, dans un adaptateur unique (`src/lib/ai/`) : changer de fournisseur (Claude, OpenAI, Groq) ne touche que ce fichier.
 * L'IA propose, l'humain confirme.
 * Aucune donnée personnelle n'est envoyée.
 * Sans clé, tout fonctionne à la main.
@@ -98,11 +98,81 @@ Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tu
 | **Réception** | QR du bon de livraison → `/reception/{jeton}` (sans compte, une seule livraison). Pièces cochées par scan ou au doigt, pièce abîmée avec note et photo, photos du stand et du bon, nom de la personne, GPS. À la validation : pièces cochées sur site, abîmées en état « endommagé », manquantes restées en route ; manquantes, en trop et abîmées deviennent des **écarts** visibles sur la commande. Fonctionne hors ligne (IndexedDB) et part une seule fois au retour du réseau. Photos réduites sur le téléphone, gardées dans MongoDB et visibles seulement par la marque. |
 | **Hors ligne (lots 2 et 4)** | La copie du téléphone contient aussi les commandes et les tournées : les pages Commandes, Tournées et la préparation s'ouvrent sans réseau. Un scan de préparation hors ligne est vérifié sur le téléphone avec les règles du serveur (dépôt, catégorie, pièce libre), affiché tout de suite, puis envoyé une seule fois (`batchId`). Côté chauffeur, « Démarrer » et « Je suis arrivé » sont gardés et envoyés au retour du réseau. Les tuiles de carte déjà vues sont gardées par le service worker (`thirdeye-tiles-v1`, 4000 au plus) : la carte de conduite reste utilisable dans les zones déjà parcourues ; sinon la liste des arrêts prend le relais, et une carte qui ne peut pas se charger ne fait jamais tomber la page. |
 | **Suivi en direct 3D** | Côté marque : carte inclinée avec bâtiments 3D, tournée tracée par les routes, camion 3D (three.js dans MapLibre, `map/truck-layer.ts`, construit en code) qui glisse et tourne selon son cap, actualisé toutes les 5 s, « Suivre le camion ». Côté chauffeur : mode **Conduite** (son camion 3D, la carte tourne avec lui, prochaine consigne en grand : « Dans 300 m, tournez à droite… », prochain arrêt, distance et heure d'arrivée par la route), pour qu'il n'ait pas à quitter l'app. Tracés par les routes : OSRM (`road.ts`, `OSRM_URL`, ligne droite si indisponible), routes `GET /api/logistics/driver/{jeton}/path` et `GET /api/logistics/tours/{id}/path`. Position envoyée toutes les 5 s en roulant, 30 s à l'arrêt, avec cap et vitesse. Écran maintenu allumé (Wake Lock, mini vidéo de secours) ; un téléphone verrouillé à la main arrête quand même la page. |
-| **IA** | « Lire le bon avec l'IA » : Gemini lit le bon papier (numéro, date, transporteur, lignes) et les lignes sont rapprochées des catégories de la commande. L'IA propose, la personne vérifie. Adaptateur unique `src/lib/ai/gemini.ts`, clé `GEMINI_API_KEY` côté serveur seulement, modèles essayés dans l'ordre (`GEMINI_MODELS`, par défaut `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`), un second essai sur les erreurs serveur. Sans clé, le bouton n'apparaît pas. Offre gratuite : Google peut utiliser ce qui est envoyé ; seule la photo du bon part, à la demande. |
+| **IA** | « Lire le bon avec l'IA » : Gemini lit le bon papier (numéro, date, transporteur, lignes) et les lignes sont rapprochées des catégories de la commande. L'IA propose, la personne vérifie. Adaptateur unique `src/lib/ai/gemini.ts` (Vercel AI SDK, `generateText` avec une sortie structurée vérifiée par un schéma Zod), clé `GEMINI_API_KEY` côté serveur seulement, modèles essayés dans l'ordre (`GEMINI_MODELS`, par défaut `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`), un second essai sur les erreurs serveur. Sans clé, le bouton n'apparaît pas. Offre gratuite : Google peut utiliser ce qui est envoyé ; seule la photo du bon part, à la demande. |
+
+### Lot 3 : plan de chargement
+
+| Sujet | Comment |
+|---|---|
+| **Véhicule** | Une tournée a un texte libre (nom, immatriculation) et un `cargo` : un modèle du catalogue `src/lib/logistics/vehicles.ts` (Kangoo, Berlingo, Trafic, Master, Boxer, Sprinter, Daily, camion 20 m³, dimensions des fiches constructeur, source notée) ou un autre modèle saisi avec L × l × h. La largeur est celle entre les passages de roues : le plan ne compte jamais sur une place qui n'existe pas au sol. Pour un modèle absent, « Proposer les dimensions (IA) » (`POST /api/logistics/vehicles/lookup`, Gemini via le Vercel AI SDK) propose une taille à vérifier ; une réponse hors bornes est refusée. |
+| **Pièces** | Une taille par catégorie (`sizes.ts`), corrigible sur la fiche d'une pièce (`load`), avec « toujours debout » et « on peut poser dessus ». |
+| **Calcul** | `planLoad` (`load-plan.ts`, pur, testé) : le dernier arrêt est chargé d'abord, contre la cabine ; chaque pièce prend la place libre la plus au fond, puis la plus basse, dans son sens le plus stable ; une pièce en hauteur repose sur au moins 70 % de sa base, jamais sur une pièce « rien dessus », et jamais derrière une pièce d'un arrêt plus lointain. Heuristique gloutonne : environ 50 ms pour 200 pièces. |
+| **Écrans** | Page de la tournée (marque) : choix du véhicule tant que la tournée est prévue, estimation en direct, vue 3D (three.js) avec les étapes, trois vues, la liste textuelle et la couleur de chaque arrêt (jetons `--stop-1…6`, numéro toujours écrit). Création d'une tournée : remplissage estimé et alerte si des pièces ne rentrent pas. Lien chauffeur : onglet « Chargement » (`GET /api/logistics/driver/{token}/load`), gardé sur le téléphone pour le hors ligne. Page de la marque hors ligne : le plan est calculé depuis la copie. |
+
+### Lot 6 : retours, casse et maintenance
+
+| Sujet | Comment |
+|---|---|
+| **Un retour est une commande** | `LogisticsOrder` avec `kind: 'return'` et `returnOf`, du site vers le dépôt, ses pièces connues dès le départ, `ready` tout de suite. Il profite des tournées, du lien chauffeur, de la carte, du plan de chargement, de la page de réception et du hors ligne. |
+| **À récupérer** | `returnable()` (`returns.ts`, pur, testé) : les commandes livrées dont des pièces sont encore sur le site et pas déjà dans un retour actif, les périodes finies en premier. `POST /api/logistics/orders/{id}/return` crée le retour, avec toutes les pièces restantes ou seulement `codes`. |
+| **Tournée de retour** | Une tournée porte `kind`, et une tournée mixte est refusée (409 `MIXED_RUN`). Au départ les pièces ne bougent pas. À chaque arrêt, le chauffeur confirme « Matériel chargé » (`POST .../stops/{orderId}/loaded`, compté une fois, gardé sur le téléphone hors ligne) : les pièces passent en route vers le dépôt. Le chargement s'inverse : le premier ramassage au fond. |
+| **Contrôle au dépôt** | La page de réception en mode retour, sans compte, par le QR de la page du retour : les pièces cochées rentrent au dépôt, les écarts deviennent des incidents, une pièce abîmée ouvre un dossier de réparation. Une pièce manquante reste enregistrée où elle était, et « Déclarer perdue » la passe en `lost` en affichant sa valeur. |
+| **IA dégâts** | Sur la photo d'une pièce abîmée, au retour comme à la réception sur site : « Analyser la photo (IA) » (`POST /api/logistics/reception/{token}/damage`) propose un état et une phrase, qui préremplit la note. La personne décide. Sans clé ou hors ligne, le bouton n'apparaît pas. |
+| **Réparations** | `AssetRepair`, un dossier ouvert par pièce (`todo`, `at_repairer`, `done`, `scrapped`) avec problème, photo, réparateur et coût. Tant qu'il est ouvert, `Asset.inRepair` refuse la pièce à la préparation (`in_repair`), y compris hors ligne. `send` passe la pièce en maintenance, `done` la remet en bon état au dépôt choisi, `scrap` la retire du parc. Page `/app/logistique/reparations`, et section sur la fiche d'une pièce. |
+| **Démo** | `npm run seed:logistics -- --returns` : un retour prêt et des dossiers de réparation dans chaque état. |
+
+### Lot 5 : consommables et inventaire
+
+#### Démo en une minute
+1. `npm run seed:logistics -- --supplies` (après la démo de base) : 4 produits avec code-barres, du stock au Dépôt Charguia, des comptages sur Monoprix Lac 2 et Géant Tunis City, et une commande de réassort à préparer. Le script affiche le lien de comptage et les codes-barres.
+2. **Logistique** → **Consommables** : **Ajouter un produit** crée son code-barres, à imprimer. Les flyers de Monoprix Lac 2 sont « bientôt en rupture », avec le rythme par jour et la quantité conseillée. **Commander** ouvre une commande déjà remplie.
+3. Ouvrir le lien de comptage sur un téléphone, scanner un code-barres (ou le taper) : chaque scan ajoute 1. **Envoyer le comptage**, même hors ligne.
+4. La commande de réassort : **Préparer** → **Tout est prêt** → tournée → départ : le stock quitte le dépôt. Sur la page de réception : **Tout est arrivé**, ou le nombre compté. Un écart devient un incident avec sa quantité.
+
+| Sujet | Comment |
+|---|---|
+| **Produit** | `Consumable` : nom, type (`product`, `sample`, `flyer`, `goodies`), code-barres EAN-13, coût unitaire, stock minimum sur un site. Un produit retiré reste dans l'historique. |
+| **Code-barres** | Créé à l'ajout du produit, rien à saisir (`newEan`, `ean.ts`) : un EAN-13 qui commence par 2, la plage réservée aux codes internes, donc jamais celui d'un produit vendu en magasin. Unique par marque. Il s'imprime depuis **Imprimer les codes-barres** (`/app/logistique/consommables/etiquettes`, dessiné dans la page par `eanBars`, sans dépendance, aussi hors ligne), pour le coller sur les cartons. Un produit qui a déjà son code sur l'emballage peut le prendre en modifiant le produit. |
+| **Stock** | Jamais stocké : c'est la somme de `ConsumableMove`, un journal jamais modifié (`in` au dépôt, `out` avec une commande, `received`, `count`). Le `batchId` est unique : un comptage ou une réception renvoyé (hors ligne, réseau instable) ne compte qu'une fois. Un comptage garde le nombre vu ; son écart est calculé au moment où il a été fait, et un comptage plus ancien qu'un autre déjà enregistré est gardé pour mémoire, sans effet. |
+| **Comptage sur site** | Chaque site a un QR de comptage (`/comptage/<token>`, signé, sans compte) à imprimer depuis sa fiche ; **Nouveau QR** coupe l'ancien (`countLinkVersion`). Comptage à l'aveugle : aucun nombre n'est proposé, les produits non comptés ne changent pas. Le comptage en cours survit à un rechargement, et un comptage fait hors ligne part au retour du réseau. |
+| **Dans les commandes** | Une commande peut demander des pièces, des consommables, ou les deux. Ils sont mis de côté au dépôt par nombre (`POST /api/logistics/orders/{id}/supplies`), la commande n'est prête que si tout l'est, ils quittent le stock du dépôt au départ de la tournée et entrent dans celui du site à la réception, au nombre compté. Un retour reprend ce qui reste de la livraison sur le site, compté au dépôt. |
+| **Prévision** | `forecast()` (`supply-forecast.ts`, pur, testé) : le rythme est mesuré entre les comptages des 60 derniers jours (ce qui est arrivé entre deux comptages n'est pas compté comme consommé), puis le stock du jour est estimé. Rupture prévue avant la fin de la commande en cours sur le site (ou dans la semaine), ou stock sous le minimum : alerte, avec la quantité à renvoyer. Moins de deux comptages : pas de rythme inventé. C'est un calcul, pas de l'IA : il marche hors ligne et se vérifie. |
+| **Où** | `/app/logistique/consommables`, la section « Consommables » de la fiche d'un site, l'alerte « bientôt en rupture » du tableau de bord, et la page hors ligne. |
+| **Pas fait** | Comptage assisté sur photo (non retenu). Les cartons de consommables n'apparaissent pas dans le plan de chargement 3D. Préparation et réception par nombre, pas par scan. |
+
+#### API
+| Méthode | Chemin | Accès | Rôle |
+|---|---|---|---|
+| GET, POST | `/api/logistics/supplies` | COMPANY | Produits, stock par lieu et mouvements des 90 derniers jours ; ajouter un produit (409 `EAN_TAKEN`) |
+| PATCH | `/api/logistics/supplies/{id}` | COMPANY | Modifier, retirer ou réutiliser un produit |
+| POST | `/api/logistics/supplies/{id}/stock` | COMPANY | Entrée au dépôt (`in`) ou comptage dans un lieu (`count`) |
+| POST | `/api/logistics/orders/{id}/supplies` | COMPANY | Consommables mis de côté pour une commande |
+| GET, POST | `/api/logistics/count/{token}` | lien sans compte | La page de comptage d'un site ; envoyer un comptage |
+
+### Lot 8, étape 2 : coûts dans le budget des campagnes (module 2)
+
+| Sujet | Comment |
+|---|---|
+| **Lien** | Une commande peut servir une campagne de la marque (`campaignId`, facultatif) : choisie à la création, ou corrigée sur la page de la commande, à tout moment. Un retour reprend la campagne de sa livraison. La campagne est vérifiée par le service public d'Emna (`getCampaign`), jamais par ses modèles ; une campagne archivée n'en prend pas de nouvelle. |
+| **Fonction offerte** | `costsForCampaign(companyId, campaignId)` dans `src/lib/logistics/public.ts`. Emna n'appelle que cette fonction. Chaque coût : `id` fixe, `category` (`logistique` ou `materiel`), `label`, `amount` en TND, `spentOn` (AAAA-MM-JJ). Le même `id` peut changer de montant : mise à jour par `id`. |
+| **Transport** (`order:<id>`, logistique) | La part de la commande dans le coût de sa tournée, une fois la tournée terminée et son coût supérieur à 0, à la date de la tournée. Le coût est partagé à parts égales entre les arrêts, au centime près (les centimes restants vont aux premiers arrêts). Les tournées de retour comptent aussi. |
+| **Réparation** (`repair:<id>`, materiel) | Un dossier ouvert depuis le retour d'une commande de la campagne, une fois son coût supérieur à 0, à sa date de clôture (d'ouverture tant qu'il est ouvert). Une réparation ouverte depuis la fiche d'une pièce n'est liée à aucune campagne. |
+| **Perte** (`loss:<idPièce>`, materiel) | La valeur de remplacement d'une pièce manquante à une réception d'une commande de la campagne puis déclarée perdue, à la date de la déclaration. La ligne disparaît si la pièce est retrouvée. |
+| **Tests** | `test/campaign-costs.e2e.test.ts`. |
+
+### Lot 8, étape 1 : tableau de bord
+
+| Sujet | Comment |
+|---|---|
+| **Où** | `/app/logistique/tableau-de-bord`, bouton sur l'accueil Logistique. Uniquement les données du module : aucun fichier ni aucune donnée des autres modules. |
+| **Calcul** | `logisticsStats()` (`stats.ts`, pur, testé) tourne sur le téléphone, sur les données de la page ou la copie hors ligne : changer de période ne recharge rien, et il n'y a pas de route en plus. La page n'envoie de l'historique que les dates et les statuts (`statsHistory`), jamais les notes, les noms ou les positions. |
+| **Utilisation** | Part du temps passé sur site sur le temps où la pièce existait dans la période, d'après ses déplacements. L'historique de la copie est plafonné à 5000 lignes : à recalculer côté serveur si un parc l'atteint. |
+| **Coûts** | Transport à la date de la tournée, réparation à l'ouverture du dossier, perte à la date du passage en `lost` (une pièce retrouvée ne compte plus). Le graphique utilise les jetons `--chart-1…3`, validés pour les daltoniens dans chaque thème, avec un tableau de données. |
+| **Alertes** | Matériel à récupérer après la fin de période, retours à contrôler, commandes prêtes pour demain sans tournée, réparations ouvertes depuis plus de 14 jours, pièces manquantes non traitées, consommables bientôt en rupture (lot 5). Chacune mène à la bonne page. |
 
 ### Tests
 * `npm test` : `src/lib/logistics/{codes,geocode}.test.ts`, `src/lib/client/field-errors.test.ts`, `src/components/logistics/{vendor,offline-store}.test.ts`, `src/lib/logistics/{route-plan,note-match}.test.ts`.
-* `npm run test:e2e` : `test/logistics.e2e.test.ts` et `test/delivery.e2e.test.ts` (commandes, préparation, tournées, liens sans compte, réception, isolation entre marques). Il couvre :
+* `npm run test:e2e` : `test/logistics.e2e.test.ts`, `test/delivery.e2e.test.ts` et `test/supplies.e2e.test.ts` (consommables, comptage par lien, commandes) (commandes, préparation, tournées, liens sans compte, réception, isolation entre marques). Il couvre :
   * l'accès réservé aux marques, et le mot de passe temporaire bloqué ;
   * l'isolation entre marques ;
   * la création en lot ;

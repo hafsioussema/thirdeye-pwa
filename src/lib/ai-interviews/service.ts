@@ -149,8 +149,8 @@ export async function inviteAiInterview(actor: Principal, applicationId: string,
     application._id,
     application.offerId,
     NotificationType.AI_INTERVIEW_INVITED,
-    'Entretien vidéo à passer',
-    `Pour la mission « ${offer.title} », répondez à ${questions.length} questions en vidéo (environ 8 minutes) avant le ${row.expiresAt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'Africa/Tunis' })}.`,
+    'Video interview to take',
+    `For the mission "${offer.title}", answer ${questions.length} questions on video (about 8 minutes, in French) before ${row.expiresAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'Africa/Tunis' })}.`,
     `/app/entretien-ia/${row._id}`,
   );
   audit('ai_interview.invited', { actorId: actor.id, applicationId, interviewId: String(row._id) });
@@ -330,8 +330,8 @@ async function finish(row: AiInterviewDoc) {
       row.applicationId,
       row.offerId,
       NotificationType.AI_INTERVIEW_COMPLETED,
-      'Entretien vidéo terminé',
-      `Un candidat a terminé l'entretien vidéo pour « ${offer.title} » : note ${analysis.overall}/100. Regardez ses vidéos avant de décider.`,
+      'Video interview finished',
+      `A candidate finished the video interview for "${offer.title}": score ${analysis.overall}/100. Watch their videos before deciding.`,
       `/app/offres/${row.offerId}`,
     );
     audit('ai_interview.analyzed', { interviewId: String(row._id), source: analysis.source });

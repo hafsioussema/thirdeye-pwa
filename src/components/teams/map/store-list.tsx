@@ -9,12 +9,16 @@ import type { MapStore } from "@/lib/teams/map";
 import type { TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { formatDay, initials } from "../format";
+import { PresenceBadge } from "../presence-badge";
 import { RemoveStore } from "./remove-store";
 
 /** "2 on duty" today, "2 working" on another day, "Needs cover": an icon and a word, never colour alone. */
 export function StoreCount({ store, live }: { store: MapStore; live: boolean }) {
   const t = useTranslations("App.teams.map");
   const count = store.members.length;
+  // Today: someone whose shift started without a check-in (or who said they can't come) comes first.
+  const notIn = live ? store.members.filter((m) => m.today?.presence === "missing").length : 0;
+  if (notIn) return <Badge tone="danger" icon={<TriangleAlert />}>{t("notCheckedIn", { count: notIn })}</Badge>;
   if (store.uncovered) return <Badge tone="warning" icon={<TriangleAlert />}>{t("needsCover")}</Badge>;
   if (!count) return <Badge tone="neutral" icon={<Store />}>{t("noPromoter")}</Badge>;
   return live
@@ -64,6 +68,11 @@ export function MemberRow({ member: m, live, onReplace }: { member: TeamMember; 
           {m.place ? ` · ${m.place}` : ""}
         </span>
         {!m.promoter.isActive && <Badge tone="danger" icon={<Ban />} className="mt-1 justify-self-start">{t("status.inactive")}</Badge>}
+        {live && m.today && (
+          <span className="mt-1 justify-self-start">
+            <PresenceBadge presence={m.today.presence} label={t(`map.presence.${m.today.presence}`, { time: m.today.time ?? m.shift?.from ?? "", minutes: m.today.lateMin })} />
+          </span>
+        )}
       </span>
       {onReplace && (
         <Button variant={m.promoter.isActive ? "ghost" : "outline"} size="sm" className="shrink-0" onClick={onReplace}>

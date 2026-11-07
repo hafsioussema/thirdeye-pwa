@@ -9,6 +9,11 @@ export interface StandCheckDoc {
   note?: string;
   /** Who worked on the stand that day (from the PM's own assignments, never from the request). */
   promoterIds: Types.ObjectId[];
+  /**
+   * "There and in uniform", person by person (only people of `promoterIds`). `checks.promoter` then holds the stand's
+   * summary (issue if anyone has one), so visits saved before this field read the same.
+   */
+  promoterChecks?: { promoterId: Types.ObjectId; value: CheckValue }[];
 }
 
 /**
@@ -46,6 +51,7 @@ const schema = new Schema<StoreInspectionDoc>(
           checks: { _id: false, stand: check, stock: check, signage: check, promoter: check },
           note: { type: String, trim: true, maxlength: 280 },
           promoterIds: [{ type: Schema.Types.ObjectId, ref: 'User' }],
+          promoterChecks: { type: [{ _id: false, promoterId: { type: Schema.Types.ObjectId, ref: 'User', required: true }, value: check }], default: undefined },
         },
       ],
       default: [],

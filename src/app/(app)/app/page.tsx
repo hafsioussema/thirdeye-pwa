@@ -1,15 +1,23 @@
+import { localeFor } from "@/i18n/locale";
 import { redirect } from "next/navigation";
 import { Dashboard } from "@/components/app/dashboard";
 import { BrandDashboard } from "@/components/campaigns/brand-dashboard";
+import { PmDashboard } from "@/components/teams/pm-dashboard";
 import { Role } from "@/lib/auth/roles";
-import { requireUser } from "@/lib/auth/server";
+import { getCurrentUser, requireUser } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
 import { homeRoute } from "@/lib/nav";
+import { indicators, teamOfflineCopy } from "@/lib/teams/presence";
+import { TeamOfflineCopy } from "@/components/teams/team-offline-copy";
 import { me } from "@/lib/users/service";
 
 export const instant = false; // per-user page, see layout.tsx
 
-export const metadata = { title: "Tableau de bord" };
+/** The tab says it in the reader's language: the area of the Project Manager and their promoters is English. */
+export async function generateMetadata() {
+  const user = await getCurrentUser();
+  return { title: user && localeFor(user.role) === "en" ? "Dashboard" : "Tableau de bord" };
+}
 
 export default async function Page() {
   const user = await requireUser({ allowRestricted: true, next: "/app" });
@@ -18,5 +26,14 @@ export default async function Page() {
   if (user.isHired && homeRoute[user.role] !== "/app") redirect(homeRoute[user.role]);
   await connectDb();
   const { name } = await me(user);
+  if (user.role === Role.PROJECT_MANAGER && user.isHired) {
+    const [data, copy] = await Promise.all([indicators(user), teamOfflineCopy(user, name)]);
+    return (
+      <>
+        <TeamOfflineCopy copy={copy} />
+        <PmDashboard name={name} data={data} />
+      </>
+    );
+  }
   return user.role === Role.COMPANY ? <BrandDashboard user={user} name={name} /> : <Dashboard name={name} />;
 }

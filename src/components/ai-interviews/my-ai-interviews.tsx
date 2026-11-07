@@ -2,7 +2,7 @@
 
 import { Video } from "lucide-react";
 import Link from "next/link";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import type { CandidateAiInterview } from "@/lib/ai-interviews/schemas";
 /** On "Mes candidatures": the recorded interviews a project manager asked for, with a button to take them. */
 export function MyAiInterviews() {
   const t = useTranslations("aiInterview.mine");
+  const locale = useLocale();
   const [items, setItems] = React.useState<CandidateAiInterview[]>([]);
 
   React.useEffect(() => {
@@ -32,7 +33,7 @@ export function MyAiInterviews() {
                 <p className="font-semibold">{i.offerTitle ?? t("mission")}</p>
                 <p className="text-sm text-muted-foreground">
                   {open
-                    ? t("before", { date: new Date(i.expiresAt).toLocaleString("fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), count: i.questionCount })
+                    ? t("before", { date: new Date(i.expiresAt).toLocaleString(locale === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }), count: i.questionCount })
                     : t(`status.${i.status}`)}
                 </p>
               </div>

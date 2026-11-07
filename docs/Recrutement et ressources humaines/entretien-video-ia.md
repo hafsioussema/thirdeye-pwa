@@ -84,15 +84,18 @@ Sans caméra (refusée ou absente), l'entretien se fait en **audio seulement**, 
 
 ## 2. Langue de l'entretien
 
-L'entretien se passe **en français** :
+L'**entretien se passe en français**, mais les **écrans sont en anglais** : depuis l'intégration avec le module
+équipes, l'espace agent et l'espace chef de projet sont en anglais (`src/i18n/locale.ts`).
 
 | Élément | Langue |
 |---|---|
-| Écrans de l'agent | Français (l'espace agent est en français) |
+| Écrans de l'agent et du chef de projet, notifications | Anglais |
 | Questions écrites par l'IA et lecture à voix haute | Français (voix `fr-FR` du navigateur) |
 | Transcription Whisper | Français imposé (`language: fr`) |
 | Analyse de l'IA | Français |
-| Écrans du chef de projet | Anglais (l'espace chef de projet est en anglais), contenu de l'IA en français |
+
+L'écran de présentation et la notification préviennent l'agent : « The interview is in French ». Les dates suivent la
+langue de l'écran.
 
 Une réponse en **anglais** ou en **arabe** n'est pas bien transcrite aujourd'hui, car Whisper attend du français.
 Évolution possible : laisser le chef de projet choisir la langue de l'entretien (français, anglais, arabe) lors de
@@ -267,7 +270,7 @@ npx vitest run --config ./vitest.config.e2e.mts test/ai-interviews.e2e.test.ts
 2. Agent : postuler à l'offre.
 3. Chef de projet : ouvrir la candidature, « Prepare an AI video interview », relire et modifier les questions, puis
    « Send to the agent ».
-4. Agent : Mes candidatures, « Passer l'entretien », répondre aux 3 questions.
+4. Agent : My applications, « Take the interview », répondre aux 3 questions.
 5. Chef de projet : recharger la page, ouvrir la candidature, lire l'analyse et regarder les vidéos.
 
 ## 11. Suite prévue

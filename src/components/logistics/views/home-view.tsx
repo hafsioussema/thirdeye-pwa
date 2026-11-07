@@ -1,6 +1,6 @@
 "use client";
 
-import { Boxes, ClipboardList, MapPinned, QrCode, ScanLine, Truck } from "lucide-react";
+import { Boxes, ChartColumn, ClipboardList, MapPinned, Package, QrCode, RotateCcw, ScanLine, Truck, Wrench } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { PageHeader } from "@/components/app/page-header";
@@ -72,8 +72,12 @@ export function HomeView({ assets: every, counts, places, done, filters: initial
       />
 
       <nav aria-label={t("title")} className="-mt-2 flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/tableau-de-bord"><ChartColumn aria-hidden="true" />{t("nav.dashboard")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/commandes"><ClipboardList aria-hidden="true" />{t("nav.orders")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/tournees"><Truck aria-hidden="true" />{t("nav.tours")}</LLink></Button>
+        <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/retours"><RotateCcw aria-hidden="true" />{t("nav.returns")}</LLink></Button>
+        <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/reparations"><Wrench aria-hidden="true" />{t("nav.repairs")}</LLink></Button>
+        <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/consommables"><Package aria-hidden="true" />{t("nav.supplies")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/lieux"><MapPinned aria-hidden="true" />{t("nav.places")}</LLink></Button>
         <Button variant="outline" size="sm" asChild><LLink href="/app/logistique/etiquettes"><QrCode aria-hidden="true" />{t("nav.labels")}</LLink></Button>
       </nav>
@@ -106,7 +110,7 @@ export function HomeView({ assets: every, counts, places, done, filters: initial
       </section>
 
       <div role="search" aria-label={t("filters.label")} className="grid gap-3 sm:flex sm:flex-wrap sm:items-end">
-        <form onSubmit={search} className="grid gap-1.5 sm:min-w-64 sm:flex-1">
+        <form onSubmit={search} noValidate className="grid gap-1.5 sm:min-w-64 sm:flex-1">
           <label htmlFor="assets-q" className="text-sm font-medium">{t("filters.search")}</label>
           <input id="assets-q" name="q" type="search" value={filters.q ?? ""} onChange={(e) => apply({ q: e.target.value || undefined })} maxLength={80} aria-describedby="search-hint" enterKeyHint="search"
             className="h-11 min-w-0 rounded-md border border-input bg-card px-3 text-base" />

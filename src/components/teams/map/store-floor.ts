@@ -353,3 +353,24 @@ export function floorFrame(store: MapStore) {
 }
 
 export type FloorFrame = ReturnType<typeof floorFrame>;
+
+/**
+ * The plan seen from the entrance, flat, for the promoter's phone (no map, no 3D): the building outline, the shelves,
+ * every stand (`mine` marked) and the way in, in metres across the store (a) and into it (b); the door is at (0, 0).
+ * The same layout as the PM's plan and the walk-through, so all three agree on where a stand is.
+ */
+export function flatPlan(store: MapStore, mine: string | null) {
+  const { floor } = storeShape(store);
+  const f = planFrame(floor);
+  const groups = standsOf(store);
+  const { shelves, spots, size } = layout(floor, groups);
+  return {
+    outline: floor.ring.map(f.toAB),
+    extent: { minA: f.minA, maxA: f.maxA, minB: f.minB, maxB: f.maxB },
+    shelves: shelves.map((s) => ({ ...f.toAB(s.c), w: s.w, d: s.d })),
+    size,
+    stands: groups.map((g) => ({ key: g.key, place: g.place, mine: g.key === mine, people: g.members.length, ...f.toAB(spots.get(g.key)!) })),
+  };
+}
+
+export type FlatPlan = ReturnType<typeof flatPlan>;

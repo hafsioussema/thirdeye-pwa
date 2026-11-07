@@ -18,7 +18,7 @@ import { formatDay, initials } from "../../format";
 import { inCatalog, type StandDraft, StandEditor } from "../stand-editor";
 import { type Added, addedMessages, StandTeamDialog, standMembers, type TeamStand } from "../stand-team";
 import { MemberRow } from "../store-list";
-import { NO_CHECKS, StandChecklist, type StandState, tally } from "./checklist";
+import { NO_CHECKS, StandChecklist, type StandState, tally, toStandBody } from "./checklist";
 import { Joystick, startAmbience, startPhoneLook } from "./controls";
 import { buildInterior, type WalkStand } from "./interior";
 import { findPath, type Grid, nearestFree, pathLength, roundOrder, standStop, walkGrid } from "./nav";
@@ -180,7 +180,10 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
       if (!mine) return;
       setChecks((now) => {
         const next = { ...now };
-        for (const s of mine.stands) next[standKey(s.place)] ??= { checks: s.checks, note: s.note ?? "" };
+        for (const s of mine.stands) {
+          const people = Object.fromEntries(s.promoters.filter((p) => p.check !== null).map((p) => [p.id, p.check]));
+          next[standKey(s.place)] ??= { checks: s.checks, note: s.note ?? "", ...(Object.keys(people).length && { people }) };
+        }
         return next;
       });
       setSave("saved");
@@ -479,6 +482,30 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
     [mode, activeGrid, walker, nudge],
   );
 
+  /**
+   * Straight to a stand, at once, in either mode: the PM who has no time for the round (or wants one stand) gets its
+   * card and check-list now. In the guided round, the round goes on from that stand.
+   */
+  const jumpTo = React.useCallback(
+    (key: string) => {
+      const stop = stops.find((x) => x.stand.key === key);
+      if (!stop) return;
+      window.clearTimeout(timer.current);
+      const i = order.findIndex((o) => o.stand.key === key);
+      if (mode === "round" && i >= 0) {
+        setDone(false);
+        setStep(i);
+      }
+      goal.current = key;
+      walker.teleport(stop.at, stop.look);
+      setCard(key);
+      const st = stands.find((x) => x.key === key);
+      if (st) setAnnounce(t("walk.arrived", { place: st.place ?? t("plan.noPlace") }));
+      nudge();
+    },
+    [stops, order, mode, walker, stands, t, nudge],
+  );
+
   const onStand = React.useCallback(
     (key: string) => {
       if (mode === "round") {
@@ -551,11 +578,7 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
       body: {
         storeName: store.name,
         location: { lat: store.lat, lng: store.lng },
-        stands: interior.stands.map((s) => {
-          const c = checks[s.key];
-          const note = c?.note.trim();
-          return { place: s.place, checks: c?.checks ?? NO_CHECKS, ...(note ? { note } : {}) };
-        }),
+        stands: interior.stands.map((s) => ({ place: s.place, ...toStandBody(checks[s.key]) })),
       },
     });
     setSave(r.ok ? "saved" : "failed");
@@ -839,7 +862,12 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                   )}
                   {live ? (
                     <div className="mt-1 border-t border-border pt-2">
-                      <StandChecklist id={`check-${standKey(current.place) || "none"}`} value={checks[current.key] ?? { checks: NO_CHECKS, note: "" }} onChange={(v) => setStand(current.key, v)} />
+                      <StandChecklist
+                        id={`check-${standKey(current.place) || "none"}`}
+                        people={current.members.map((m) => ({ id: m.promoter.id, name: m.promoter.name }))}
+                        value={checks[current.key] ?? { checks: NO_CHECKS, note: "" }}
+                        onChange={(v) => setStand(current.key, v)}
+                      />
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground">{t("walk.check.notToday")}</p>
@@ -858,11 +886,19 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                   </p>
                   {done && totals.issues > 0 && (
                     <ul className="grid gap-0.5 text-sm text-muted-foreground">
-                      {interior.stands.flatMap((s) =>
-                        CHECK_ITEMS.filter((item) => checks[s.key]?.checks[item] === "issue").map((item) => (
-                          <li key={`${s.key}-${item}`} className="flex items-center gap-1.5"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden="true" />{name(s)}: {t(`walk.check.items.${item}`)}</li>
-                        )),
-                      )}
+                      {interior.stands.flatMap((s) => {
+                        const c = checks[s.key];
+                        const perPerson = Boolean(c?.people && Object.keys(c.people).length);
+                        return [
+                          ...CHECK_ITEMS.filter((item) => c?.checks[item] === "issue" && !(perPerson && item === "promoter")).map((item) => (
+                            <li key={`${s.key}-${item}`} className="flex items-center gap-1.5"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden="true" />{name(s)}: {t(`walk.check.items.${item}`)}</li>
+                          )),
+                          // "There and in uniform", person by person: the name of whom it concerns.
+                          ...s.members.filter((m) => c?.people?.[m.promoter.id] === "issue").map((m) => (
+                            <li key={`${s.key}-${m.promoter.id}`} className="flex items-center gap-1.5"><TriangleAlert className="size-3.5 shrink-0 text-warning" aria-hidden="true" />{name(s)}: {m.promoter.name}, {t("walk.check.items.promoter")}</li>
+                          )),
+                        ];
+                      })}
                     </ul>
                   )}
                   <div className="flex flex-wrap items-center gap-2">
@@ -889,15 +925,19 @@ export default function StoreWalk({ store, team, day, live, today, dayName, onCl
                   <Button size="sm" onClick={() => goStep(step + 1)}>{t("walk.next")}<ChevronRight /></Button>
                 </div>
               )}
-              {mode === "free" && interior.stands.length > 0 && (
+              {interior.stands.length > 0 && (
                 <div className="grid gap-1">
-                  <p className="text-sm font-medium">{t("walk.goTo")}</p>
+                  <p className="text-sm font-medium">{t("walk.goStraight")}</p>
                   <div className="flex flex-wrap gap-2">
-                    {interior.stands.map((s) => (
-                      <Button key={s.key} size="sm" variant={card === s.key ? "default" : "outline"} onClick={() => onStand(s.key)} aria-pressed={card === s.key}>
-                        {name(s)}
-                      </Button>
-                    ))}
+                    {interior.stands.map((s) => {
+                      const x = tally(checks[s.key]);
+                      return (
+                        <Button key={s.key} size="sm" variant={card === s.key ? "default" : "outline"} onClick={() => jumpTo(s.key)} aria-pressed={card === s.key}>
+                          {name(s)}
+                          {live && x.checked > 0 && <span className="text-xs opacity-80">{x.issues ? `· ${t("walk.check.issuesTag", { count: x.issues })}` : `· ${t("walk.check.checkedTag")}`}</span>}
+                        </Button>
+                      );
+                    })}
                   </div>
                 </div>
               )}

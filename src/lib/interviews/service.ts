@@ -49,9 +49,9 @@ async function toPublic(rows: InterviewDoc[]): Promise<PublicInterview[]> {
   }));
 }
 
-/** "mardi 4 novembre à 10:30", in Tunisia's time zone (the app's users). */
+/** "Tuesday 4 November at 10:30", in Tunisia's time zone (the app's users; the project manager's area is in English). */
 const when = (d: Date) =>
-  d.toLocaleString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tunis' });
+  d.toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Tunis' });
 
 /**
  * Tells the candidate. One notification per interview and type (unique index): moving the interview rewrites it and
@@ -63,10 +63,10 @@ async function notify(row: InterviewDoc, type: NotificationType) {
     { userId: row.candidateId, applicationId: row._id, type },
     {
       $set: {
-        title: scheduled ? 'Entretien en ligne planifié' : 'Entretien en ligne annulé',
+        title: scheduled ? 'Online interview scheduled' : 'Online interview cancelled',
         message: scheduled
-          ? `Votre entretien avec l'équipe RH est prévu le ${when(row.scheduledAt)} (${row.durationMinutes} min). Le lien de la visioconférence est sur votre page.`
-          : `Votre entretien du ${when(row.scheduledAt)} est annulé. L'équipe RH vous proposera une autre date.`,
+          ? `Your interview with the HR team is on ${when(row.scheduledAt)} (${row.durationMinutes} min). The video call link is on your page.`
+          : `Your interview on ${when(row.scheduledAt)} is cancelled. The HR team will suggest another date.`,
         link: '/profil',
         read: false,
       },

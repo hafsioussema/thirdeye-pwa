@@ -2,11 +2,11 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { env } from '../env';
 
 /**
- * Links without an account (lot 2/4): `<id>.<signature>`. The signature is an HMAC of the kind, the id and a version
+ * Links without an account (lot 2/4, lot 5 for counting on a site): `<id>.<signature>`. The signature is an HMAC of the kind, the id and a version
  * with the server secret, so nothing secret is stored, a delivery note's QR can be printed again, and a new driver link
  * (version + 1) stops the previous one. A link only ever opens its own tour or delivery.
  */
-export type LinkKind = 'driver' | 'reception';
+export type LinkKind = 'driver' | 'reception' | 'count';
 
 const sign = (kind: LinkKind, id: string, version: number) =>
   createHmac('sha256', env().jwtSecret).update(`thirdeye:logistics:${kind}:${id}:${version}`).digest('base64url').slice(0, 32);
