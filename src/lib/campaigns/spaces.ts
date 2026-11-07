@@ -16,7 +16,6 @@ import { bookingById, bookings, standDirectory } from './marketplace';
 import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, RequestSpaceBody, SpaceView, StandDetailView, StandQuery } from './schemas';
 import { createCampaign, findOwn, scopeFor } from './service';
 import { statusOf } from './status';
-import { restateStandCosts } from './ttc-restate';
 import { listPresets } from './presets';
 import { PROMOTER_RATES_IS_SAMPLE, promoterRates } from './providers';
 import { estimatePrice, estimateWithTaxes, isDeadContract, OPEN_SPACE_STATUSES, PROMOTER_LEVELS, type PromoterLevel, withTaxes } from './types';
@@ -91,7 +90,6 @@ async function pullSpaces(company: Principal, campaignId?: string): Promise<void
     const b = await bookings.get(company, space.bookingId);
     if (b) await applyBooking(space, b); // null: not in the marketplace (e.g. made with the former sample data)
   }
-  await restateStandCosts(company.id, campaignId); // stand costs recorded HT, from before budgets were TTC
 }
 
 /**

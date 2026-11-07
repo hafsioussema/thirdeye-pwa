@@ -93,7 +93,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, rate
   /** Testnets configured on the server, for the stand contracts; picked at creation, fixed afterwards. */
   chains: ChainKey[];
   sample: { promoters: boolean };
-  /** Shows the AI ideas on creation (a Groq key is configured). */
+  /** Shows the AI ideas on creation (a Gemini key is configured). */
   aiEnabled: boolean;
 }) {
   const t = useTranslations("Campaigns");

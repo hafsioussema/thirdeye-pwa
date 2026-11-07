@@ -1,13 +1,10 @@
-import { createGroq } from '@ai-sdk/groq';
-import { generateText, Output } from 'ai';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
-import { env } from '../env';
 import { HttpError } from '../http/errors';
 import type { z } from 'zod';
+import { askCampaignAi, campaignAiEnabled, clean } from './ai';
 import type { LogisticsItem } from './emna-integrations';
 import { type IdeaView, type IdeasView, ideasOutput } from './ideas-schema';
-import { clean } from './insight';
 import { logisticsCatalog, promoterPool, promoterRates } from './providers';
 import type { IdeasBody } from './schemas';
 import { type CampaignType, dayCount, needsCost, sumTnd } from './types';
@@ -67,14 +64,13 @@ export function keepIdeas(output: z.infer<typeof ideasOutput>, { catalogue, rate
 }
 
 /**
- * Three ways to run the brand's chosen mission for its chosen objective, products and budget, written by a Groq model.
+ * Three ways to run the brand's chosen mission for its chosen objective, products and budget, written by a Gemini model.
  * The model only receives the objective, the mission type, the products promoted (categories and names), the budget,
  * the duration, the brand's own equipment (names and counts) and how many promoters exist: no personal data. Costs are
  * recomputed here, and ideas that don't fit the budget are dropped.
  */
 export async function suggestCampaigns(company: Principal, b: IdeasBody): Promise<IdeasView> {
-  const { groqApiKey, groqModel } = env();
-  if (!groqApiKey) throw new HttpError(503, "Les idées par l'IA ne sont pas configurées", 'AI_DISABLED');
+  if (!campaignAiEnabled()) throw new HttpError(503, "Les idées par l'IA ne sont pas configurées", 'AI_DISABLED');
 
   const days = b.startsAt && b.endsAt ? dayCount(b.startsAt, b.endsAt) : DEFAULT_DAYS;
   const [catalogue, rate, maxPromoters, t] = await Promise.all([
@@ -99,26 +95,19 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
     materielDeLaMarque: catalogue.map((i) => ({ id: i.id, article: i.label, disponible: i.available ?? null })),
   };
 
-  const groq = createGroq({ apiKey: groqApiKey });
-  let output;
-  try {
-    ({ output } = await generateText({
-      model: groq(groqModel),
-      system: SYSTEM,
-      prompt: `Données (JSON) :\n${JSON.stringify(facts)}\n\nPropose trois façons de mener cette mission pour cet objectif.`,
-      output: Output.object({ schema: ideasOutput }),
-      maxOutputTokens: 1500,
-      temperature: 0.7,
-      abortSignal: AbortSignal.timeout(30_000),
-    }));
-  } catch (e) {
-    // Log the kind of failure only: never the key, never the prompt.
-    console.error('AI ideas failed', e instanceof Error ? e.name : 'unknown');
+  const { output, model } = await askCampaignAi({
+    task: 'AI ideas',
+    schema: ideasOutput,
+    system: SYSTEM,
+    prompt: `Données (JSON) :\n${JSON.stringify(facts)}\n\nPropose trois façons de mener cette mission pour cet objectif.`,
+    temperature: 0.7,
+  }).catch(() => {
+    // askCampaignAi logged the kind of failure only: never the key, never the prompt.
     throw new HttpError(502, "Les idées n'ont pas pu être générées, réessayez", 'AI_FAILED');
-  }
+  });
 
   const ideas = keepIdeas(output, { catalogue, rate, days, budget: b.budget, type: b.type, maxPromoters });
 
-  audit('campaign.ideas', { actorId: company.id, model: groqModel, type: b.type, objective: b.objective ?? 'own', ownMission: Boolean(b.missionLabel), products: b.products?.categories ?? [], kept: ideas.length });
-  return { ideas: ideas.slice(0, 3), days, model: groqModel, generatedAt: new Date().toISOString() };
+  audit('campaign.ideas', { actorId: company.id, model, type: b.type, objective: b.objective ?? 'own', ownMission: Boolean(b.missionLabel), products: b.products?.categories ?? [], kept: ideas.length });
+  return { ideas: ideas.slice(0, 3), days, model, generatedAt: new Date().toISOString() };
 }

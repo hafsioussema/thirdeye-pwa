@@ -16,7 +16,6 @@ import { findOwn, scopeFor, toCampaign, warnAtByCampaign } from './service';
 import { alertFor, dayCount, estimateByCategory, EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd, withTaxes } from './types';
 import { logisticsCosts, promoterRates } from './providers';
 import { syncReportedCosts } from './reported-costs';
-import { restateStandCosts } from './ttc-restate';
 
 function toExpense(e: CampaignExpenseDoc): ExpenseView {
   return {
@@ -107,7 +106,6 @@ async function pullLogisticsCosts(company: Principal, campaign: CampaignDoc) {
 export async function getBudget(company: Principal, id: string): Promise<BudgetView> {
   const campaign = await findOwn(company, id);
   await expireStaleContracts(company, id);
-  await restateStandCosts(company.id, campaign._id); // stand costs recorded HT, from before budgets were TTC
   await pullLogisticsCosts(company, campaign);
   const [rows, estimates, warnAt] = await Promise.all([expensesOf(company, campaign._id), plannedOf(company, campaign), warnAtByCampaign(company, [campaign._id])]);
   return summarize(campaign, rows, estimates, warnAt.get(String(campaign._id)));

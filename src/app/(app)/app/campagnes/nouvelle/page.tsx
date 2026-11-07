@@ -7,7 +7,7 @@ import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { campaignFormOptions } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
-import { env } from "@/lib/env";
+import { campaignAiEnabled } from "@/lib/campaigns/ai";
 import { dayString, today } from "@/lib/teams/days";
 import { me } from "@/lib/users/service";
 
@@ -28,7 +28,7 @@ export default async function Page() {
         <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />{t("form.back")}
       </Link>
       <PageHeader className="mb-0" title={t("form.createTitle")} />
-      <CampaignForm today={dayString(today())} defaultClient={profile.name} aiEnabled={Boolean(env().groqApiKey)} {...options} />
+      <CampaignForm today={dayString(today())} defaultClient={profile.name} aiEnabled={campaignAiEnabled()} {...options} />
     </div>
   );
 }

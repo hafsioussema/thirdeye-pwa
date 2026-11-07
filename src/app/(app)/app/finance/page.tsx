@@ -14,7 +14,6 @@ import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
-import { restateStandCosts } from "@/lib/campaigns/ttc-restate";
 import { syncCampaignFinance } from "@/lib/finance/campaign-sync";
 import { getFinanceSummary, listCategories, listTransactions } from "@/lib/finance/service";
 import type { BudgetAllocationView, TransactionView } from "@/lib/finance/types";
@@ -41,7 +40,6 @@ export default async function Page() {
   const user = await requireRole([Role.COMPANY], { next: "/app/finance" });
   const t = await getTranslations("Finance");
   await connectDb();
-  await restateStandCosts(user.id); // stand costs recorded HT, from before budgets were TTC (resyncs what it changes)
   await syncCampaignFinance(user.id); // every campaign's budget and expenses, before reading the totals
 
   const [summary, transactions, categories] = await Promise.all([getFinanceSummary(user), listTransactions(user, { limit: 50 }), listCategories(user)]);
@@ -62,7 +60,7 @@ export default async function Page() {
       note: o.available !== null && o.available < 0 ? t("kpis.overCommitted") : undefined,
     },
     {
-      label: t("kpis.spent"),
+      label: t("kpis.spent", { year: o.year }),
       value: formatTnd(summary.totalExpenses),
       note: annual ? t("kpis.ofAnnual", { percent: percentText(summary.globalConsumptionPercent) }) : undefined,
       danger: Boolean(annual) && summary.globalConsumptionPercent >= 100,

@@ -13,7 +13,6 @@ import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { offlineSnapshot } from "@/lib/campaigns/offline";
 import { listCampaigns } from "@/lib/campaigns/service";
-import { restateStandCosts } from "@/lib/campaigns/ttc-restate";
 import { me } from "@/lib/users/service";
 import { CAMPAIGN_STATUSES, type CampaignStatus, isEngaged, sumTnd } from "@/lib/campaigns/types";
 import { connectDb } from "@/lib/db";
@@ -35,7 +34,6 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
   const q = one(sp.q)?.trim().slice(0, 80) || undefined;
 
   await connectDb();
-  await restateStandCosts(user.id); // stand costs recorded HT, from before budgets were TTC
   const [all, offline] = await Promise.all([listCampaigns(user, {}), me(user).then((p) => offlineSnapshot(user, p.name))]); // read straight from the service, no API round trip
   const needle = q?.toLowerCase();
   const shown = all.filter((c) => (!status || c.status === status) && (!needle || `${c.name} ${c.client}`.toLowerCase().includes(needle)));

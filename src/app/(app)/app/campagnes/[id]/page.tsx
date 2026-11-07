@@ -20,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
+import { campaignAiEnabled } from "@/lib/campaigns/ai";
 import { chainConfigured } from "@/lib/campaigns/chain";
 import { listContracts } from "@/lib/campaigns/contracts";
 import { getBudget } from "@/lib/campaigns/expenses";
@@ -84,7 +85,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   ]);
   const tApp = await getTranslations("App");
   const todayStr = dayString(today());
-  const aiEnabled = Boolean(env().groqApiKey);
+  const aiEnabled = campaignAiEnabled();
   const onlinePay = pspProvider();
   const walletConnectProjectId = env().walletConnectProjectId ?? null;
   const counts: Record<Tab, number | null> = { overview: null, stands: standsCount, expenses: budget.expenses.length, invoices: invoicesCount };

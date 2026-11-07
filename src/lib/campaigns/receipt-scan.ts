@@ -1,18 +1,24 @@
-import { createOpenAI } from '@ai-sdk/openai';
-import { generateText } from 'ai';
+import { z } from 'zod';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
-import { env } from '../env';
 import { HttpError } from '../http/errors';
 import { readReceiptGemini } from '../ai/gemini';
 import { pdfText } from '../cv/pdf-text';
 import { dayString, isRealDay, today } from '../teams/days';
+import { askCampaignAi, campaignAiEnabled } from './ai';
 import { sniffType } from './receipt-store';
 import type { ScanReceiptResponse } from './schemas';
 import { findOwn } from './service';
 import { EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, RECEIPT_MAX_BYTES } from './types';
 
-const AI_MODEL = 'openai/gpt-oss-120b';
+/** What the model must return from a receipt's text. No length limits (strict JSON-schema mode): sanitized after. */
+const receiptOutput = z.object({
+  amount: z.number().nullable().describe('Total TTC en TND, ex: 125.5'),
+  date: z.string().nullable().describe('Date de la dépense, AAAA-MM-JJ'),
+  supplier: z.string().nullable().describe('Nom du magasin ou du fournisseur'),
+  reference: z.string().nullable().describe('Numéro de facture ou de ticket'),
+  category: z.enum(EXPENSE_CATEGORIES).nullable(),
+});
 
 /** Validate and normalize an extracted date string to a valid YYYY-MM-DD that is not in the future. */
 function sanitizeDate(raw?: string | null): string | null {
@@ -129,47 +135,36 @@ export function extractFromText(text: string): {
   return { amount, spentOn, supplier, reference, category };
 }
 
-/** Call Groq/OpenAI LLM for structured extraction from PDF text. */
-async function extractWithGroq(rawText: string): Promise<{
+/** The Campaigns AI model (src/lib/campaigns/ai.ts) reads a PDF receipt's text; every field is sanitized after. */
+async function extractWithAi(rawText: string): Promise<{
   amount: number | null;
   date: string | null;
   supplier: string | null;
   reference: string | null;
   category: ExpenseCategory | null;
 } | null> {
-  const { aiApiKey, aiBaseUrl } = env();
-  if (!aiApiKey || rawText.trim().length < 20) return null;
+  if (!campaignAiEnabled() || rawText.trim().length < 20) return null;
 
   try {
-    const aiClient = createOpenAI({ baseURL: aiBaseUrl, apiKey: aiApiKey });
-    const response = await generateText({
-      model: aiClient(AI_MODEL),
+    const { output } = await askCampaignAi({
+      task: 'Receipt text reading',
+      schema: receiptOutput,
       system:
         "Tu es un expert comptable en Tunisie. Tu reçois le texte brut d'un reçu ou d'une facture de dépense. " +
-        "Extrais un JSON strict avec : " +
-        '{"amount": nombre positif (total TTC en TND, ex: 125.5), "date": "AAAA-MM-JJ", "supplier": "nom du magasin ou fournisseur", ' +
-        '"reference": "numéro de facture", "category": "espaces"|"promoteurs"|"materiel"|"logistique"|"autre"}. ' +
-        'Réponds UNIQUEMENT avec l\'objet JSON, sans markdown ni texte additionnel.',
+        'Extrais le total TTC, la date, le fournisseur, le numéro et la catégorie. Mets null pour ce qui ne figure pas dans le texte.',
       prompt: `Texte de la facture :\n\n${rawText.slice(0, 3500)}`,
       temperature: 0.1,
-      abortSignal: AbortSignal.timeout(15_000),
+      timeoutMs: 15_000,
     });
-
-    const text = response.text?.trim() ?? '';
-    const start = text.indexOf('{');
-    const end = text.lastIndexOf('}');
-    if (start >= 0 && end > start) {
-      const parsed = JSON.parse(text.slice(start, end + 1));
-      return {
-        amount: sanitizeAmount(parsed.amount),
-        date: sanitizeDate(parsed.date),
-        supplier: sanitizeSupplier(parsed.supplier),
-        reference: sanitizeReference(parsed.reference),
-        category: sanitizeCategory(parsed.category),
-      };
-    }
+    return {
+      amount: sanitizeAmount(output.amount),
+      date: sanitizeDate(output.date),
+      supplier: sanitizeSupplier(output.supplier),
+      reference: sanitizeReference(output.reference),
+      category: sanitizeCategory(output.category),
+    };
   } catch (err) {
-    console.warn('Groq extraction fallback failed:', err instanceof Error ? err.name : 'unknown');
+    console.warn('AI text extraction fallback failed:', err instanceof Error ? err.name : 'unknown');
   }
   return null;
 }
@@ -177,7 +172,7 @@ async function extractWithGroq(rawText: string): Promise<{
 /**
  * Scan an uploaded receipt or invoice (JPEG, PNG, WebP or PDF, up to 5 MB):
  * 1. Primary: Gemini Vision API (reads images and PDFs natively).
- * 2. Secondary fallback (for PDF): unpdf text extraction + Groq / OpenAI LLM.
+ * 2. Secondary fallback (for PDF): unpdf text extraction + the Campaigns Gemini model (ai.ts).
  * 3. Tertiary fallback: regex/NLP rule-based extraction from PDF text.
  */
 export async function scanReceipt(company: Principal, campaignId: string, file: File): Promise<ScanReceiptResponse> {
@@ -201,7 +196,7 @@ export async function scanReceipt(company: Principal, campaignId: string, file: 
   let reference: string | null = null;
   let category: ExpenseCategory | null = null;
   let confidence: 'high' | 'medium' | 'low' = 'low';
-  let source: 'gemini' | 'groq' | 'nlp' = 'gemini';
+  let source: 'gemini' | 'ai' | 'nlp' = 'gemini';
 
   // 1. Try Gemini Vision first (works on JPEG, PNG, WebP, and PDF)
   try {
@@ -219,15 +214,15 @@ export async function scanReceipt(company: Principal, campaignId: string, file: 
       try {
         const rawText = await pdfText(bytes);
         if (rawText.trim().length >= 20) {
-          const groqRes = await extractWithGroq(rawText);
-          if (groqRes && (groqRes.amount || groqRes.supplier)) {
-            amount = groqRes.amount;
-            spentOn = groqRes.date;
-            supplier = groqRes.supplier;
-            reference = groqRes.reference;
-            category = groqRes.category;
+          const aiRes = await extractWithAi(rawText);
+          if (aiRes && (aiRes.amount || aiRes.supplier)) {
+            amount = aiRes.amount;
+            spentOn = aiRes.date;
+            supplier = aiRes.supplier;
+            reference = aiRes.reference;
+            category = aiRes.category;
             confidence = 'medium';
-            source = 'groq';
+            source = 'ai';
           } else {
             // 3. Fallback: rule-based text extraction
             const nlpRes = extractFromText(rawText);
