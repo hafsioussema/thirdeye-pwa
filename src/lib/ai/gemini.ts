@@ -107,6 +107,14 @@ const readReceipt = z.object({
 });
 export type ReadReceiptNote = z.infer<typeof readReceipt> & { model: string };
 
+/** The JSON object in a model's answer, even wrapped in ```json fences or prose; throws when there is none. */
+function jsonIn(text: string): unknown {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start < 0 || end <= start) throw new SyntaxError('No JSON object in the answer');
+  return JSON.parse(text.slice(start, end + 1));
+}
+
 const RECEIPT_PROMPT = `Tu lis la photo ou le scan d'un justificatif de dépense en Tunisie (ticket de caisse, reçu de paiement, note de frais ou facture).
 Réponds uniquement avec un objet JSON strict :
 {"amount": montant total TTC ou net à payer en Dinars Tunisiens (TND) (nombre décimal positif, ex: 145.500),
