@@ -21,6 +21,13 @@ type ChainInfo = {
   /** Wallets offered on this chain, the first one being the default. */
   wallets: readonly WalletKind[];
   explorer: string;
+  /**
+   * The hypermarket's deposit (StandAgreement.depositAmount) is in the chain's native unit as the EVM sees it: wei on
+   * Sepolia (18 decimals), tinybar on Hedera (8 decimals). A wallet transaction's `value` is always in 18 decimals
+   * (Hedera's JSON-RPC relay divides by 10^10), so `valueScale` turns the contract's amount into the value to send.
+   */
+  depositDecimals: number;
+  valueScale: bigint;
 };
 
 export const CHAINS: Record<ChainKey, ChainInfo> = {
@@ -30,6 +37,8 @@ export const CHAINS: Record<ChainKey, ChainInfo> = {
     label: 'Ethereum Sepolia',
     wallets: ['injected'],
     explorer: sepolia.blockExplorers.default.url,
+    depositDecimals: 18,
+    valueScale: BigInt(1),
   },
   'hedera-testnet': {
     key: 'hedera-testnet',
@@ -38,8 +47,19 @@ export const CHAINS: Record<ChainKey, ChainInfo> = {
     // HashPack signs EIP-712 over WalletConnect (eip155:296) with an ECDSA account; MetaMask works there too.
     wallets: ['hashpack', 'injected'],
     explorer: 'https://hashscan.io/testnet',
+    depositDecimals: 8,
+    valueScale: BigInt('10000000000'),
   },
 };
+
+/** "0.001 ETH", "1 HBAR": a deposit amount (contract units, as a decimal string) for people. */
+export function formatDeposit(key: ChainKey, amount: string): string {
+  const { depositDecimals, viem } = CHAINS[key];
+  const raw = BigInt(amount).toString().padStart(depositDecimals + 1, '0');
+  const whole = raw.slice(0, raw.length - depositDecimals);
+  const fraction = raw.slice(raw.length - depositDecimals).replace(/0+$/, '');
+  return `${whole}${fraction ? `,${fraction}` : ''} ${viem.nativeCurrency.symbol}`;
+}
 
 export const isChainKey = (v: unknown): v is ChainKey => typeof v === 'string' && (CHAIN_KEYS as readonly string[]).includes(v);
 /** The chain of a stored campaign or contract; older ones, made before multi-chain, are on Sepolia. */

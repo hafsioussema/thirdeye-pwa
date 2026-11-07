@@ -200,7 +200,7 @@ async function engageSpace(space: CampaignSpaceDoc): Promise<CampaignSpaceDoc> {
   if (space.status !== 'accepted' || !price || price <= 0) return space;
   // Its contract expired (or was cancelled) unsigned: the stand is off the campaign, even if the marketplace booking
   // still reads "accepted". Re-engaging it would bring back the expense the expiry voided.
-  const contract = await CampaignContract.findOne({ spaceId: space._id }, { cancelledAt: 1, expiredAt: 1, documentHash: 1, brandSignedAt: 1, hypermarketSignedAt: 1, createdAt: 1 }).lean();
+  const contract = await CampaignContract.findOne({ spaceId: space._id }, { cancelledAt: 1, expiredAt: 1, withdrawnAt: 1, documentHash: 1, brandSignedAt: 1, hypermarketSignedAt: 1, createdAt: 1 }).lean();
   if (contract && isDeadContract(contract)) return space;
   if (space.confirmedAt || space.expenseId) {
     await prepareContract(space, price); // no-op when the PDF exists

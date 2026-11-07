@@ -15,7 +15,7 @@ import { Role } from '../auth/roles';
 import { HttpError } from '../http/errors';
 import { dayString } from '../teams/days';
 import { agreementIdOf, judgeAgreement, signAgreementTypedData } from './agreement';
-import { agreementAddressOf, agreementExists, chainConfigured, createAgreement, findAgreementTx, readAgreement, submitSignature } from './chain';
+import { agreementAddressOf, agreementExists, chainConfigured, createAgreement, factoryDeposit, findAgreementTx, readAgreement, readRental, readRentalCard, releaseDeposit, submitSignature, waitForTx } from './chain';
 import { CHAINS, chainOf, type ChainKey } from './chains';
 import { buildContractPdf } from './contract-pdf';
 import { issueInvoice } from './invoices';
@@ -62,6 +62,13 @@ function toContract(c: CampaignContractDoc, campaignName: string): ContractView 
     hypermarketSignTx: c.hypermarketSignTx ?? null,
     cancelledAt: iso(c.cancelledAt),
     expiredAt: iso(c.expiredAt),
+    depositAmount: c.depositAmount ?? null,
+    depositState: c.depositState ?? 'none',
+    depositPaidAt: iso(c.depositPaidAt),
+    depositTx: c.depositTx ?? null,
+    withdrawnAt: iso(c.withdrawnAt),
+    withdrawTx: c.withdrawTx ?? null,
+    cardMinted: Boolean(c.cardMinted),
     createdAt: c.createdAt.toISOString(),
   };
 }
@@ -176,7 +183,7 @@ export async function closeContract(spaceId: Types.ObjectId): Promise<void> {
  * The marketplace booking itself is the marketplace's to release: it has no server-side release yet (asked to
  * étudiant 1), so the stand's slot stays held there until the brand or the hypermarket cancels it in Réservations.
  */
-async function retireStandOf(contract: Pick<CampaignContractDoc, '_id' | 'spaceId'>): Promise<void> {
+async function retireStandOf(contract: Pick<CampaignContractDoc, '_id' | 'spaceId'>, reason: 'expiry' | 'withdrawal' = 'expiry'): Promise<void> {
   const space = await CampaignSpace.findOneAndUpdate(
     { _id: contract.spaceId, status: { $in: OPEN_SPACE_STATUSES } },
     { $set: { status: 'cancelled', expenseId: null, confirmedAt: null } },
@@ -187,7 +194,7 @@ async function retireStandOf(contract: Pick<CampaignContractDoc, '_id' | 'spaceI
   const { deletedCount } = await CampaignExpense.deleteMany({
     $or: [...(space.expenseId ? [{ _id: space.expenseId }] : []), { campaignId: space.campaignId, source: 'stand', sourceRef: space.bookingId }],
   });
-  audit('campaign.stand_retired_on_contract_expiry', { contractId: String(contract._id), spaceId: String(space._id), expensesVoided: deletedCount });
+  audit(`campaign.stand_retired_on_contract_${reason}`, { contractId: String(contract._id), spaceId: String(space._id), expensesVoided: deletedCount });
   if (deletedCount) await syncCampaignFinance(space.companyId, space.campaignId);
 }
 
@@ -263,7 +270,7 @@ export async function listContracts(company: Principal, filter: ContractFilter =
 export async function contractCounts(company: Principal): Promise<Record<ContractStatus, number>> {
   await expireStaleContracts(company);
   const counts = Object.fromEntries(CONTRACT_STATUSES.map((s) => [s, 0])) as Record<ContractStatus, number>;
-  const rows = await CampaignContract.find(contractScope(company), { documentHash: 1, brandSignedAt: 1, hypermarketSignedAt: 1, cancelledAt: 1, expiredAt: 1, createdAt: 1 }).lean();
+  const rows = await CampaignContract.find(contractScope(company), { documentHash: 1, brandSignedAt: 1, hypermarketSignedAt: 1, cancelledAt: 1, expiredAt: 1, withdrawnAt: 1, createdAt: 1 }).lean();
   for (const r of rows) counts[contractStatusOf(r)]++;
   return counts;
 }
@@ -386,11 +393,19 @@ async function settleOnChain(contractId: string, key: ChainKey, address: Address
       registerTx = await findAgreementTx(key, address, 'AgreementRegistered');
       audit('campaign.contract_creation_recovered', { contractId, tx: registerTx });
     } else {
-      registerTx = await createAgreement(key, row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket);
+      registerTx = await createAgreement(key, row.agreementId as Hex, row.documentHash as Hex, brand, hypermarket, ...periodOf(row));
     }
+    const deposit = await factoryDeposit(key); // what the hypermarket now pays to guarantee the rental
     await CampaignContract.updateOne(
       { _id: row._id, chain: null },
-      { $set: { brandWallet: brand, hypermarketWallet: hypermarket, chain: { chainId: CHAINS[key].viem.id, contractAddress: address, registerTx } } },
+      {
+        $set: {
+          brandWallet: brand,
+          hypermarketWallet: hypermarket,
+          chain: { chainId: CHAINS[key].viem.id, contractAddress: address, registerTx },
+          depositAmount: deposit && deposit > BigInt(0) ? deposit.toString() : null,
+        },
+      },
     );
     row = (await CampaignContract.findById(contractId).lean())!;
   }
@@ -414,6 +429,93 @@ async function settleOnChain(contractId: string, key: ChainKey, address: Address
     await CampaignContract.updateOne({ _id: row._id }, { $set: { [f.tx]: tx, [f.signedAt]: row[f.signedAt] ?? new Date() } });
     audit('campaign.contract_signature_relayed', { contractId, side: s, tx });
   }
+  await refreshRental(contractId, key, address); // the last signature may complete the rental (and mint the card)
+}
+
+/* ---------- deposit, withdrawal and collection card ---------- */
+
+/** The rental's period on chain: the start of its first day and the end of its last day (days are UTC midnights). */
+const periodOf = (c: Pick<CampaignContractDoc, 'from' | 'to'>): [bigint, bigint] => [
+  BigInt(Math.floor(c.from.getTime() / 1000)),
+  BigInt(Math.floor(c.to.getTime() / 1000) + 86_400),
+];
+
+/**
+ * Records what the rental's StandAgreement holds now: where the deposit is, whether the brand's card is minted, and
+ * a withdrawal by the hypermarket (which takes the stand off the campaign, like an expiry: its expense is voided).
+ * The chain decides; this only copies. A contract from before deposits is left as it is.
+ */
+async function refreshRental(contractId: string, key: ChainKey, address: Address): Promise<void> {
+  const onChain = await readRental(key, address);
+  if (!onChain) return;
+  const row = await CampaignContract.findById(contractId, { spaceId: 1, withdrawnAt: 1 }).lean();
+  if (!row) return;
+  const at = (seconds: bigint) => (seconds > BigInt(0) ? new Date(Number(seconds) * 1000) : null);
+  await CampaignContract.updateOne(
+    { _id: row._id },
+    {
+      $set: {
+        depositAmount: onChain.depositAmount > BigInt(0) ? onChain.depositAmount.toString() : null,
+        depositState: onChain.depositState,
+        depositPaidAt: at(onChain.depositPaidAt),
+        cardMinted: onChain.completed,
+        ...(onChain.cancelledAt > BigInt(0) && !row.withdrawnAt && { withdrawnAt: at(onChain.cancelledAt) }),
+      },
+    },
+  );
+  if (onChain.cancelledAt > BigInt(0) && !row.withdrawnAt) {
+    audit('campaign.contract_withdrawn', { contractId, depositState: onChain.depositState });
+    await retireStandOf(row, 'withdrawal');
+  }
+}
+
+/** A registered, not-from-before-deposits contract the caller is a party to: its chain and its own address. */
+async function rentalOf(user: Principal, id: string, contractId: string) {
+  const { campaignName, row } = await findOwnContract(user, id, contractId);
+  if (!row.chain) throw new HttpError(409, "Le contrat n'est pas encore sur la blockchain : il y est enregistré dès que les deux portefeuilles sont connus", 'CONTRACT_NOT_REGISTERED');
+  return { campaignName, row, key: chainOf(row.chainKey).key, address: getAddress(row.chain.contractAddress) };
+}
+
+/**
+ * The hypermarket paid its deposit (StandAgreement.payDeposit) or withdrew (StandAgreement.withdraw) from its own
+ * wallet: waits for that transaction, checks it is this contract's, then records what the chain now holds. Only the
+ * hypermarket. 409 `CONTRACT_NOT_REGISTERED`; 400 for another contract's transaction; 502 `CHAIN_FAILED`.
+ */
+export async function recordRentalTx(user: Principal, id: string, contractId: string, action: 'deposit' | 'withdraw', tx: Hex): Promise<ContractView> {
+  if (sideOf(user) !== 'hypermarket') throw new HttpError(403, "Seul l'hypermarché dépose la caution ou se désiste");
+  const { campaignName, row, key, address } = await rentalOf(user, id, contractId);
+  await waitForTx(key, tx, address);
+  await CampaignContract.updateOne({ _id: row._id }, { $set: action === 'deposit' ? { depositTx: tx } : { withdrawTx: tx } });
+  await refreshRental(String(row._id), key, address);
+  audit(`campaign.contract_${action}_recorded`, { actorId: user.id, campaignId: id, contractId, tx });
+  return toContract((await CampaignContract.findById(row._id).lean())!, campaignName);
+}
+
+/**
+ * Once the rental is over, gives the hypermarket its deposit back (StandAgreement.releaseDeposit, relayed by the app,
+ * which pays the gas). Either party may ask. 409 `RENTAL_NOT_OVER` before the end of its last day, `NO_DEPOSIT_HELD`
+ * when there is nothing to give back.
+ */
+export async function releaseRentalDeposit(user: Principal, id: string, contractId: string): Promise<ContractView> {
+  const { campaignName, row, key, address } = await rentalOf(user, id, contractId);
+  await refreshRental(String(row._id), key, address);
+  const fresh = (await CampaignContract.findById(row._id).lean())!;
+  if (fresh.depositState !== 'held' || fresh.withdrawnAt) throw new HttpError(409, "Il n'y a pas de caution à rendre", 'NO_DEPOSIT_HELD');
+  if (Date.now() < Number(periodOf(fresh)[1]) * 1000) throw new HttpError(409, "La location n'est pas terminée : la caution sera rendue après son dernier jour", 'RENTAL_NOT_OVER');
+  await releaseDeposit(key, address);
+  await refreshRental(String(row._id), key, address);
+  audit('campaign.contract_deposit_released', { actorId: user.id, campaignId: id, contractId });
+  return toContract((await CampaignContract.findById(row._id).lean())!, campaignName);
+}
+
+/** The brand's collection card, drawn on chain from the rental's live state. 404 while it isn't minted. */
+export async function rentalCard(user: Principal, id: string, contractId: string) {
+  const { row, key, address } = await rentalOf(user, id, contractId);
+  if (!row.cardMinted) await refreshRental(String(row._id), key, address); // completed since the last read?
+  const card = await readRentalCard(key, row.agreementId as Hex);
+  if (!card) throw new HttpError(404, "La carte n'existe pas encore : il faut les deux signatures et la caution");
+  if (!row.cardMinted) await CampaignContract.updateOne({ _id: row._id }, { $set: { cardMinted: true } });
+  return { ...card, chain: key };
 }
 
 /**

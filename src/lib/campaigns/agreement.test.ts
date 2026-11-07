@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type Abi, type AbiFunction, toFunctionSignature } from "viem";
-import { agreementIdOf, bookingFactoryAbi, predictAgreementAddress, signAgreementTypedData, standAgreementAbi } from "./agreement";
+import { agreementIdOf, bookingFactoryAbi, predictAgreementAddress, rentalCardAbi, signAgreementTypedData, standAgreementAbi } from "./agreement";
 
 // The app's ABIs must match the compiled contracts (`npm run build` in blockchain/ writes blockchain/artifacts/).
 // blockchain/artifacts/ is git-ignored: on a fresh clone (or CI) without that build, the check is skipped, not failed.
 const artifactOf = (contract: string) => `blockchain/artifacts/contracts/${contract}.sol/${contract}.json`;
-const compiled = ["BookingFactory", "StandAgreement"].every((c) => existsSync(artifactOf(c)));
+const compiled = ["BookingFactory", "StandAgreement", "RentalCard"].every((c) => existsSync(artifactOf(c)));
 const functionsOf = (contract: string) => {
   const { abi } = JSON.parse(readFileSync(artifactOf(contract), "utf8")) as { abi: AbiFunction[] };
   return new Set(abi.filter((e) => e.type === "function").map(toFunctionSignature));
@@ -19,6 +19,8 @@ describe("contract ABIs", () => {
     for (const fn of signatures(bookingFactoryAbi)) expect(factory).toContain(fn);
     const agreement = functionsOf("StandAgreement");
     for (const fn of signatures(standAgreementAbi)) expect(agreement).toContain(fn);
+    const card = functionsOf("RentalCard");
+    for (const fn of signatures(rentalCardAbi)) expect(card).toContain(fn);
   });
 });
 

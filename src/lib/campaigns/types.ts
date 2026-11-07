@@ -193,10 +193,12 @@ export function contractStatusOf(
     documentHash?: unknown;
     brandSignedAt?: unknown;
     hypermarketSignedAt?: unknown;
+    withdrawnAt?: unknown;
     createdAt?: Date | string;
   },
   now = new Date(),
 ): ContractStatus {
+  if (c.withdrawnAt) return 'cancelled'; // the hypermarket withdrew on chain, even from a signed rental
   if (c.brandSignedAt && c.hypermarketSignedAt) return 'signed';
   if (c.cancelledAt) return 'cancelled';
   if (c.expiredAt) return 'expired';

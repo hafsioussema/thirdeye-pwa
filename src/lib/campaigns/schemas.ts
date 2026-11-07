@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { isRealDay } from '../teams/days';
+import { DEPOSIT_STATES } from './agreement';
 import { CHAIN_KEYS } from './chains';
 import { FORECAST_STATUSES } from './forecast';
 import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, DECLARED_PAYMENT_METHODS, EXPENSE_CATEGORIES, EXPENSE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
@@ -392,7 +393,27 @@ export const contractResponse = z.object({
   hypermarketSignTx: z.string().nullable(),
   cancelledAt: z.string().nullable(),
   expiredAt: z.string().nullable(),
+  depositAmount: z.string().nullable().describe("The hypermarket's deposit, in the chain's native unit (wei; tinybar on Hedera); null before registration or for contracts from before deposits"),
+  depositState: z.enum(DEPOSIT_STATES).describe('none, held (paid, in the contract), refunded, forfeited (to the brand), released (back after the rental)'),
+  depositPaidAt: z.string().nullable(),
+  depositTx: z.string().nullable(),
+  withdrawnAt: z.string().nullable().describe('The hypermarket withdrew from the rental on chain'),
+  withdrawTx: z.string().nullable(),
+  cardMinted: z.boolean().describe("The brand's collection card (NFT) is minted: both signatures and the deposit are in"),
   createdAt: z.string(),
+});
+
+/** A transaction the hypermarket sent from its own wallet (deposit or withdrawal), for the app to record its result. */
+export const contractChainTxBody = z.strictObject({
+  action: z.enum(['deposit', 'withdraw']),
+  tx: z.string().regex(/^0x[a-fA-F0-9]{64}$/, 'must be a 0x transaction hash'),
+});
+
+/** The brand's collection card, drawn on chain. */
+export const contractCardResponse = z.object({
+  name: z.string(),
+  image: z.string().describe('data:image/svg+xml;base64,… as the RentalCard contract draws it'),
+  chain,
 });
 
 export const createCampaignResponse = z.object({

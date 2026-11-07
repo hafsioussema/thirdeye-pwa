@@ -9,19 +9,41 @@ import { CHAINS, type ChainKey } from './chains';
 export { explorerAddress, explorerTx } from './chains';
 
 export const bookingFactoryAbi = parseAbi([
-  'function create(bytes32 agreementId, bytes32 documentHash, address brand, address hypermarket) returns (address)',
+  'function create(bytes32 agreementId, bytes32 documentHash, address brand, address hypermarket, uint64 startsAt, uint64 endsAt) returns (address)',
   'function predictAddress(bytes32 agreementId) view returns (address)',
   'function implementation() view returns (address)',
+  'function card() view returns (address)',
+  'function depositAmount() view returns (uint256)',
 ]);
 
 export const standAgreementAbi = parseAbi([
   'function sign(bytes signature)',
   'function getAgreement() view returns ((bytes32 documentHash, address brand, address hypermarket, uint64 registeredAt, uint64 brandSignedAt, uint64 hypermarketSignedAt))',
   'function verify(bytes32 documentHash) view returns (bool)',
+  // The hypermarket's deposit (paid and withdrawn from its own wallet) and the rental's state, read by the app.
+  'function payDeposit() payable',
+  'function withdraw()',
+  'function releaseDeposit()',
+  'function status() view returns (uint8)',
+  'function depositState() view returns (uint8)',
+  'function depositAmount() view returns (uint256)',
+  'function depositPaidAt() view returns (uint64)',
+  'function cancelledAt() view returns (uint64)',
+  'function completed() view returns (bool)',
   // Emitted by the rental's own contract: its creation (in the factory's transaction) and each relayed signature.
   'event AgreementRegistered(bytes32 indexed agreementId, bytes32 documentHash, address indexed brand, address indexed hypermarket)',
   'event AgreementSigned(bytes32 indexed agreementId, address indexed signer)',
 ]);
+
+export const rentalCardAbi = parseAbi(['function tokenURI(uint256 tokenId) view returns (string)', 'function ownerOf(uint256 tokenId) view returns (address)']);
+
+/** StandAgreement.Status and DepositState, in their on-chain order. */
+export const RENTAL_STATUSES = ['pending', 'active', 'ended', 'cancelled'] as const;
+export const DEPOSIT_STATES = ['none', 'held', 'refunded', 'forfeited', 'released'] as const;
+export type DepositState = (typeof DEPOSIT_STATES)[number];
+
+/** A withdrawal this close to the first day (or later) costs the hypermarket its deposit (StandAgreement.LAST_MINUTE). */
+export const LAST_MINUTE_MS = 48 * 3_600_000;
 
 /** Salt used in agreementId generation to prevent collision or precomputation. */
 export const AGREEMENT_SALT = 'thirdeye-agreement-v1-salt';

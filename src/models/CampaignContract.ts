@@ -1,4 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
+import { DEPOSIT_STATES, type DepositState } from '@/lib/campaigns/agreement';
 import { CHAIN_KEYS, type ChainKey } from '@/lib/campaigns/chains';
 
 /**
@@ -50,6 +51,20 @@ export interface CampaignContractDoc {
   cancelledAt?: Date | null;
   /** Set if unsigned after CONTRACT_EXPIRATION_DAYS. */
   expiredAt?: Date | null;
+  /**
+   * The hypermarket's deposit, as last read from the rental's StandAgreement (the chain decides, the app records):
+   * its amount in the chain's native unit (decimal string; null for contracts from before deposits), where it is, and
+   * the transactions the hypermarket sent from its wallet.
+   */
+  depositAmount?: string | null;
+  depositState?: DepositState;
+  depositPaidAt?: Date | null;
+  depositTx?: string | null;
+  /** The hypermarket withdrew from the signed rental on chain (StandAgreement.withdraw). */
+  withdrawnAt?: Date | null;
+  withdrawTx?: string | null;
+  /** The brand's collection card (RentalCard NFT) is minted: both signatures and the deposit are in. */
+  cardMinted?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -97,6 +112,13 @@ const schema = new Schema<CampaignContractDoc>(
     hypermarketSignTx: optional,
     cancelledAt: { type: Date, default: null },
     expiredAt: { type: Date, default: null },
+    depositAmount: optional,
+    depositState: { type: String, enum: DEPOSIT_STATES, default: 'none' },
+    depositPaidAt: { type: Date, default: null },
+    depositTx: optional,
+    withdrawnAt: { type: Date, default: null },
+    withdrawTx: optional,
+    cardMinted: { type: Boolean, default: false },
   },
   { timestamps: true },
 );

@@ -17,6 +17,7 @@ import { type ConnectedWallet, connectWallet, type WalletProblem } from "@/lib/c
 import { cn } from "@/lib/utils";
 import { ContractVerification } from "./contract-verification";
 import { formatDay, formatTnd } from "./format";
+import { RentalDeposit } from "./rental-deposit";
 
 const tone = { pending: "neutral", to_sign: "warning", brand_signed: "info", hypermarket_signed: "info", signed: "success", cancelled: "danger", expired: "danger" } as const;
 const icon = { pending: <Clock />, to_sign: <PenLine />, brand_signed: <PenLine />, hypermarket_signed: <PenLine />, signed: <CircleCheck />, cancelled: <Ban />, expired: <Clock /> };
@@ -163,7 +164,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
       </div>
 
       {c.status === "cancelled" ? (
-        <p className="text-sm text-muted-foreground">{t("cancelledNote")}</p>
+        <p className="text-sm text-muted-foreground">{c.withdrawnAt ? t("withdrawnNote") : t("cancelledNote")}</p>
       ) : c.status === "expired" ? (
         <p className="text-sm text-muted-foreground">{t("expiredNote")}</p>
       ) : (
@@ -218,6 +219,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
       {mySignatureWaiting && <p className="text-sm text-muted-foreground">{t("signatureWaiting")}</p>}
       {/* A div, not a p: some errors carry a paragraph and a button (wallet not linked). */}
       {error && <div role="alert" className="text-sm font-medium text-danger">{error}</div>}
+      <RentalDeposit contract={c} side={side} walletKind={walletKind} walletConnectProjectId={walletConnectProjectId} enabled={enabled} readOnly={readOnly} />
       {c.registered && <ContractVerification campaignId={c.campaignId} contractId={c.id} chain={c.chain} />}
     </Card>
   );
