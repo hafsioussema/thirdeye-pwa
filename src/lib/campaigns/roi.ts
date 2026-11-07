@@ -2,7 +2,6 @@ import { Campaign } from '@/models/Campaign';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { HttpError } from '../http/errors';
-import { addDays, dayString, today } from '../teams/days';
 import type { FieldResults } from './emna-integrations';
 import { findOwn } from './service';
 import { type CampaignObjective, isObjective, normalizeTnd } from './types';
@@ -12,12 +11,8 @@ import { type CampaignObjective, isObjective, normalizeTnd } from './types';
  * its promoters report each evening (units sold, shoppers spoken to, samples given). The brand gives what one unit
  * sold brings it (`unitValue`) to get a ROI.
  *
- * Spec for the team module (étudiant 4): the day reports are not tied to a campaign yet, so the results are sample
- * data ("exemple"). Needed: an optional `campaignId` on TeamAssignment (chosen by the PM when creating the mission,
- * from the brand's campaigns), then a public function in src/lib/teams/public.ts:
- *   fieldResultsForCampaign(campaignId: string): Promise<FieldResults | null>
- * summing TeamDayReport.sales / contacts / samples of the campaign's missions (cancelled ones excepted), with the
- * number of reports and the last reported day. Campaigns then binds it in providers.ts (salesReports).
+ * The results come from the team module (salesForCampaign in src/lib/teams/campaign-figures.ts, bound in
+ * providers.ts as salesReports): the day reports of the missions tied to the campaign, in units, priced here.
  */
 
 /** The figure put first, from the campaign's objective: sales objectives look at the return, the others at reach. */
@@ -61,31 +56,6 @@ export function computeRoi(o: { spent: number; results: FieldResults | null; uni
     costPerContact: per(spent, results?.contacts),
     costPerSample: per(spent, results?.samples),
     headline: headlineFor(o.objective, unitValue !== null),
-  };
-}
-
-/** Sample results until the team module ships fieldResultsForCampaign: per promoter and per day worked. */
-const SAMPLE_PER_DAY = { units: 14, contacts: 55, samples: 35 };
-
-/** A stable 0.8 to 1.2 factor per campaign, so two sample campaigns don't show the same figures. */
-const spread = (id: string) => 0.8 + (parseInt(id.slice(-4), 16) % 41) / 100;
-
-/**
- * Sample results ("exemple") for a campaign: its promoters (at least one) times the days already over, from its
- * start to yesterday or its last day. null before its first day is over.
- */
-export function sampleFieldResults(c: { _id: { toString(): string }; startsAt: Date; endsAt: Date; needs?: { promoters?: { count?: number } } | null }, now = today()): FieldResults | null {
-  const last = new Date(Math.min(addDays(now, -1).getTime(), c.endsAt.getTime()));
-  const days = Math.floor((last.getTime() - c.startsAt.getTime()) / 86_400_000) + 1;
-  if (days < 1) return null;
-  const workDays = days * Math.max(1, c.needs?.promoters?.count ?? 1);
-  const f = spread(String(c._id));
-  return {
-    units: Math.round(workDays * SAMPLE_PER_DAY.units * f),
-    contacts: Math.round(workDays * SAMPLE_PER_DAY.contacts * f),
-    samples: Math.round(workDays * SAMPLE_PER_DAY.samples * f),
-    days: workDays,
-    reportedUntil: dayString(last),
   };
 }
 

@@ -1,10 +1,8 @@
-import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { computeRoi, headlineFor, sampleFieldResults } from './roi';
+import { computeRoi, headlineFor } from './roi';
 import { unitValueBody } from './schemas';
 
 const results = { units: 400, contacts: 2000, samples: 1000, days: 20, reportedUntil: '2026-11-06' };
-const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
 
 describe('campaign ROI', () => {
   it('compares what the units sold bring with what was spent', () => {
@@ -47,26 +45,6 @@ describe('the figure put first', () => {
     expect(headlineFor('notoriete', true)).toBe('costPerContact');
     expect(headlineFor('contacts', false)).toBe('costPerContact');
     expect(headlineFor(null, false)).toBe('costPerSale');
-  });
-});
-
-describe('sample field results', () => {
-  const c = { _id: new Types.ObjectId(), startsAt: day('2026-11-01'), endsAt: day('2026-11-30'), needs: { promoters: { count: 2 } } };
-
-  it('count the days already over, per promoter', () => {
-    const r = sampleFieldResults(c, day('2026-11-06'))!;
-    expect(r.days).toBe(10); // 5 days (1st to 5th) × 2 promoters
-    expect(r.reportedUntil).toBe('2026-11-05');
-    expect(r.units).toBeGreaterThan(0);
-  });
-
-  it('stop at the last day, and are none before the first day is over', () => {
-    expect(sampleFieldResults(c, day('2026-12-15'))!.reportedUntil).toBe('2026-11-30');
-    expect(sampleFieldResults(c, day('2026-11-01'))).toBeNull();
-  });
-
-  it('are the same for the same campaign (no random figures between two visits)', () => {
-    expect(sampleFieldResults(c, day('2026-11-06'))).toEqual(sampleFieldResults(c, day('2026-11-06')));
   });
 });
 
