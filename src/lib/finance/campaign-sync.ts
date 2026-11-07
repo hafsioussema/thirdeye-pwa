@@ -1,6 +1,8 @@
 import { type AnyBulkWriteOperation, Types } from 'mongoose';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpense';
+import { CampaignSpace } from '@/models/CampaignSpace';
+import { OPEN_SPACE_STATUSES } from '@/lib/campaigns/types';
 import { BudgetAllocation, type BudgetAllocationDoc } from '@/models/BudgetAllocation';
 import { Transaction, type TransactionDoc } from '@/models/Transaction';
 import { checkAllocationThresholds } from './alerts';
@@ -16,18 +18,37 @@ import { sumTnd } from './types';
  */
 
 type CampaignLite = Pick<CampaignDoc, '_id' | 'name' | 'budget' | 'startsAt' | 'endsAt' | 'archivedAt' | 'createdBy'>;
-type EnvelopeLite = Pick<BudgetAllocationDoc, '_id' | 'campaignId' | 'name' | 'allocatedAmount' | 'startDate' | 'endDate' | 'status' | 'spentAmount'>;
+type EnvelopeLite = Pick<BudgetAllocationDoc, '_id' | 'campaignId' | 'name' | 'allocatedAmount' | 'startDate' | 'endDate' | 'status' | 'spentAmount'> & { region?: string | null };
 type ExpenseLite = Pick<CampaignExpenseDoc, '_id' | 'campaignId' | 'category' | 'label' | 'amount' | 'spentOn' | 'reference' | 'createdBy'>;
 type MirrorLite = Pick<TransactionDoc, '_id' | 'campaignExpenseId' | 'campaignId' | 'allocationId' | 'type' | 'amount' | 'category' | 'label' | 'date' | 'reference' | 'status'>;
 
 const sameDay = (a: Date, b: Date) => a.getTime() === b.getTime();
 const sameId = (a: Types.ObjectId | null | undefined, b: Types.ObjectId | null | undefined) => String(a ?? '') === String(b ?? '');
 
+/** The region of a campaign whose stands are in several cities. Shown as is in Finance and its PDF report. */
+export const MULTI_REGION = 'Plusieurs régions';
+
+/**
+ * A campaign's region, from the cities of its stands still on (requested, negotiating, accepted): the city when they
+ * share one, MULTI_REGION when they don't, null before any stand is booked. Case and spaces don't split a city.
+ */
+export function regionOf(cities: readonly string[]): string | null {
+  const byKey = new Map<string, string>();
+  for (const raw of cities) {
+    const city = raw.trim().replace(/\s+/g, ' ');
+    if (city && !byKey.has(city.toLowerCase())) byKey.set(city.toLowerCase(), city);
+  }
+  if (byKey.size === 0) return null;
+  return byKey.size === 1 ? [...byKey.values()][0] : MULTI_REGION;
+}
+
 /** What a campaign's envelope must hold, as a `$set` of the fields that differ; null when it is up to date. */
-export function envelopeChanges(c: CampaignLite, current?: EnvelopeLite): Record<string, unknown> | null {
+export function envelopeChanges(c: CampaignLite, current?: EnvelopeLite, region: string | null = null): Record<string, unknown> | null {
   const want = { name: c.name, allocatedAmount: c.budget, startDate: c.startsAt, endDate: c.endsAt };
   const set: Record<string, unknown> = {};
   if (!current || current.name !== want.name) set.name = want.name;
+  // The region follows the campaign's stands (regionOf), so Finance's region breakdown includes campaign money.
+  if (!current || (current.region ?? null) !== region) set.region = region;
   if (!current || current.allocatedAmount !== want.allocatedAmount) set.allocatedAmount = want.allocatedAmount;
   if (!current || !sameDay(current.startDate, want.startDate)) set.startDate = want.startDate;
   if (!current || !sameDay(current.endDate, want.endDate)) set.endDate = want.endDate;
@@ -93,14 +114,17 @@ export async function reconcileCampaignFinance(companyId: Types.ObjectId | strin
   const one = campaignId ? new Types.ObjectId(String(campaignId)) : null;
   const ofCampaign = one ? [{ campaignId: one }] : [];
 
-  const [campaigns, envelopes] = await Promise.all([
+  const [campaigns, envelopes, spaces] = await Promise.all([
     Campaign.find({ $and: [{ companyId: company }, ...(one ? [{ _id: one }] : [])] })
       .select('name budget startsAt endsAt archivedAt createdBy')
       .lean<CampaignLite[]>(),
     BudgetAllocation.find({ $and: [{ companyId: company }, { type: 'campaign' }, { campaignId: one ?? { $ne: null } }] })
-      .select('campaignId name allocatedAmount startDate endDate status spentAmount')
+      .select('campaignId name allocatedAmount startDate endDate status spentAmount region')
       .lean<EnvelopeLite[]>(),
+    CampaignSpace.find({ $and: [{ companyId: company }, { status: { $in: OPEN_SPACE_STATUSES } }, ...ofCampaign] }, { campaignId: 1, 'stand.city': 1 }).lean(),
   ]);
+  const citiesOf = new Map<string, string[]>();
+  for (const s of spaces) citiesOf.set(String(s.campaignId), [...(citiesOf.get(String(s.campaignId)) ?? []), s.stand.city]);
 
   // 1. Envelopes: one per campaign; an envelope whose campaign is gone (a deleted draft) goes with its mirrors.
   const touched = new Set<string>();
@@ -108,7 +132,7 @@ export async function reconcileCampaignFinance(companyId: Types.ObjectId | strin
   const live = new Set(campaigns.map((c) => String(c._id)));
   for (const c of campaigns) {
     const current = envelopeOf.get(String(c._id));
-    const set = envelopeChanges(c, current);
+    const set = envelopeChanges(c, current, regionOf(citiesOf.get(String(c._id)) ?? []));
     if (!set) continue;
     if (current) {
       await BudgetAllocation.updateOne({ _id: current._id }, { $set: set });
@@ -123,7 +147,7 @@ export async function reconcileCampaignFinance(companyId: Types.ObjectId | strin
             $setOnInsert: {
               status, spentAmount: 0, alertThresholds: [80, 90, 100], triggeredThresholds: [],
               alertsTriggered: { at80: false, at90: false, at100: false, lastAlertAt: null },
-              region: null, teamId: null, teamName: null, categoryCode: null, notes: null, createdBy: c.createdBy,
+              teamId: null, // region is in `rest`: it follows the stands teamName: null, categoryCode: null, notes: null, createdBy: c.createdBy,
             },
           },
           { upsert: true },

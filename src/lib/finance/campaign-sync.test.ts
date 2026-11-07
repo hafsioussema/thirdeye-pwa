@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import { describe, expect, it } from 'vitest';
 import { EXPENSE_CATEGORIES } from '@/lib/campaigns/types';
 import { DEFAULT_EXPENSE_CATEGORIES } from '@/models/ExpenseCategory';
-import { envelopeChanges, mirrorChanges, mirrorFields } from './campaign-sync';
+import { envelopeChanges, MULTI_REGION, mirrorChanges, mirrorFields, regionOf } from './campaign-sync';
 
 const day = (s: string) => new Date(`${s}T00:00:00.000Z`);
 const campaign = {
@@ -26,8 +26,15 @@ const envelope = {
 };
 
 describe('campaign envelope', () => {
-  it('takes name, budget and dates from a campaign that has none yet', () => {
-    expect(envelopeChanges(campaign)).toEqual({ name: campaign.name, allocatedAmount: 12000, startDate: campaign.startsAt, endDate: campaign.endsAt });
+  it('takes name, budget, dates and region from a campaign that has none yet', () => {
+    expect(envelopeChanges(campaign)).toEqual({ name: campaign.name, region: null, allocatedAmount: 12000, startDate: campaign.startsAt, endDate: campaign.endsAt });
+    expect(envelopeChanges(campaign, undefined, 'Sfax')).toMatchObject({ region: 'Sfax' });
+  });
+
+  it("follows the region of the campaign's stands", () => {
+    expect(envelopeChanges(campaign, envelope, 'Tunis')).toEqual({ region: 'Tunis' });
+    expect(envelopeChanges(campaign, { ...envelope, region: 'Tunis' }, 'Tunis')).toBeNull();
+    expect(envelopeChanges(campaign, { ...envelope, region: 'Tunis' }, null)).toEqual({ region: null }); // its stands were cancelled
   });
 
   it('has nothing to change when it already matches', () => {
@@ -46,6 +53,17 @@ describe('campaign envelope', () => {
 
   it('keeps "exceeded" (set by the threshold check) on an open campaign', () => {
     expect(envelopeChanges(campaign, { ...envelope, status: 'exceeded' })).toBeNull();
+  });
+});
+
+describe('regionOf', () => {
+  it('is the city its stands share, ignoring case and spaces', () => {
+    expect(regionOf(['Sfax', ' sfax ', 'SFAX'])).toBe('Sfax');
+  });
+  it('is "Plusieurs régions" across cities, null without any stand', () => {
+    expect(regionOf(['Tunis', 'Sousse'])).toBe(MULTI_REGION);
+    expect(regionOf([])).toBeNull();
+    expect(regionOf(['  '])).toBeNull();
   });
 });
 
