@@ -686,6 +686,8 @@ test('Plan analysis places detected elements and suggests stand spots', async ({
   expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
   const current = await (await page.request.get('/api/stores/mine/layout')).json();
   expect((await page.request.put('/api/stores/mine/layout', { data: { revision: current.revision, layout: { ...current.draft, width: 32, depth: 22, objects: [], blueprint: undefined } } })).ok()).toBeTruthy();
+  // This scenario checks the rules detector on a hand-drawn plan, so the installed model is kept out of it.
+  await page.route('**/vendor/plan-detector-v1/plan-detector.onnx', route => route.fulfill({ status: 404, body: '' }));
   await page.goto('/app/espaces/atelier');
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 640; c.height = 440;
