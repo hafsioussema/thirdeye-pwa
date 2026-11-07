@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ExpenseCategory, DEFAULT_EXPENSE_CATEGORIES } from '@/models/ExpenseCategory';
-import { BudgetAllocation, ALLOCATION_TYPES, ALLOCATION_STATUSES } from '@/models/BudgetAllocation';
+import { BudgetAllocation, ALLOCATION_TYPES } from '@/models/BudgetAllocation';
 import { Transaction, TRANSACTION_TYPES, TRANSACTION_STATUSES, PAYMENT_METHODS } from '@/models/Transaction';
 import { Notification, NotificationType } from '@/models/Notification';
 

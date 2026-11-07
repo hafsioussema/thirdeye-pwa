@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { sumTnd, percentOf, normalizeTnd } from './types';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { buildFinancialReportPdf, fitText, makeWinAnsiSafe } from './report-pdf';

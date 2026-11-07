@@ -16,7 +16,6 @@ import type { IdeaView } from "@/lib/campaigns/ideas-schema";
 import type { CampaignView, CreateCampaignView, PresetListView, PresetView } from "@/lib/campaigns/schemas";
 import {
   CAMPAIGN_TYPES,
-  type CampaignType,
   dayCount,
   estimatePrice,
   needsCost,
