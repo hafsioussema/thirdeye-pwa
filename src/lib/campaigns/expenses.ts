@@ -14,7 +14,7 @@ import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from '
 import type { BudgetView, CheckExpenseBody, CreateExpenseBody, ExpenseCheckView, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign, warnAtByCampaign } from './service';
 import { alertFor, dayCount, estimateByCategory, EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd, withTaxes } from './types';
-import { logisticsCosts, promoterRates } from './providers';
+import { logisticsCosts, promoterCosts, promoterRates } from './providers';
 import { syncReportedCosts } from './reported-costs';
 
 function toExpense(e: CampaignExpenseDoc): ExpenseView {
@@ -103,10 +103,41 @@ async function pullLogisticsCosts(company: Principal, campaign: CampaignDoc) {
   }
 }
 
+/**
+ * Brings in what the campaign's promoters cost so far (team module: days worked × the pay of their job offer) as
+ * read-only "promoteurs" expenses, one per promoter, updated as they work more days. Dated today, or the campaign's
+ * last day once it is over (so a finished campaign's costs stop moving). A team failure never breaks the budget.
+ */
+async function pullPromoterCosts(company: Principal, campaign: CampaignDoc) {
+  if (campaign.archivedAt) return;
+  try {
+    const costs = await promoterCosts.forCampaign(company, String(campaign._id));
+    const now = today();
+    const spentOn = dayString(campaign.endsAt < now ? campaign.endsAt : now);
+    await syncReportedCosts(
+      campaign._id,
+      'promoters',
+      costs
+        .filter((c) => c.amount > 0)
+        .map((c) => ({
+          id: c.promoterId,
+          category: 'promoteurs' as const,
+          label: `Promoteur …${c.promoterId.slice(-4)} : ${c.days} jour${c.days > 1 ? 's' : ''} travaillé${c.days > 1 ? 's' : ''}`,
+          amount: c.amount,
+          spentOn,
+        })),
+    );
+  } catch (e) {
+    console.error('Promoter costs could not be brought in', e instanceof Error ? e.name : 'unknown');
+  }
+}
+
 export async function getBudget(company: Principal, id: string): Promise<BudgetView> {
   const campaign = await findOwn(company, id);
   await expireStaleContracts(company, id);
+  // One after the other: each sync updates Finance (syncCampaignFinance), which shouldn't run twice at once.
   await pullLogisticsCosts(company, campaign);
+  await pullPromoterCosts(company, campaign);
   const [rows, estimates, warnAt] = await Promise.all([expensesOf(company, campaign._id), plannedOf(company, campaign), warnAtByCampaign(company, [campaign._id])]);
   return summarize(campaign, rows, estimates, warnAt.get(String(campaign._id)));
 }

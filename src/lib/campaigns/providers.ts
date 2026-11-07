@@ -2,9 +2,9 @@ import { listAssets } from '../logistics/assets';
 import { listOrders } from '../logistics/orders';
 import { costsForCampaign } from '../logistics/public';
 import { samplePromoterRates } from '../sample';
-import { salesForCampaign } from '../teams/campaign-figures';
+import { promoterCostsForCampaign, salesForCampaign } from '../teams/campaign-figures';
 import { promoterCount } from '../teams/public';
-import type { LogisticsCatalog, LogisticsCosts, LogisticsOrders, PromoterPool, PromoterRates, SalesReports } from './emna-integrations';
+import type { LogisticsCatalog, LogisticsCosts, LogisticsOrders, PromoterCosts, PromoterPool, PromoterRates, SalesReports } from './emna-integrations';
 
 // Where Campaigns binds the other modules, through their functions only (never their models): the logistics module
 // (module 5, Saif) for the brand's equipment and the real costs of its campaigns, the team module for promoters (the
@@ -15,6 +15,15 @@ export const promoterRates: PromoterRates = {
   async dailyRate(level) {
     return samplePromoterRates[level ?? 'debutant'];
   },
+};
+
+/**
+ * BF-09, "promoteurs" category: what each promoter on the campaign has cost so far (days worked up to today, priced
+ * with the pay of the job offer their mission comes from): see promoterCostsForCampaign in
+ * src/lib/teams/campaign-figures.ts. Only missions tied to the campaign count; [] for another company's campaign.
+ */
+export const promoterCosts: PromoterCosts = {
+  forCampaign: promoterCostsForCampaign,
 };
 
 export const promoterPool: PromoterPool = {
