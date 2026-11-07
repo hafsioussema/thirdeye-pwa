@@ -1,4 +1,4 @@
-import { ArrowLeft, CircleAlert, PencilLine, Store, TriangleAlert, Users } from "lucide-react";
+import { ArrowLeft, CircleAlert, PencilLine, Store, TriangleAlert, Truck, Users } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -23,6 +23,7 @@ import { chainConfigured } from "@/lib/campaigns/chain";
 import { listContracts } from "@/lib/campaigns/contracts";
 import { getBudget } from "@/lib/campaigns/expenses";
 import { listInvoices } from "@/lib/campaigns/invoices";
+import { logisticsOrders } from "@/lib/campaigns/providers";
 import { listSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -60,7 +61,16 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   // Not archived nor over: the budget can be split and stands booked.
   const open = c.status === "draft" || c.status === "planned" || c.status === "active";
   const spaces = await listSpaces(user, id); // syncs the marketplace answers first
-  const [contracts, invoices] = await Promise.all([listContracts(user, "all", id), listInvoices(user, "all", id)]);
+  const [contracts, invoices, orders] = await Promise.all([
+    listContracts(user, "all", id),
+    listInvoices(user, "all", id),
+    // The logistics module plans the equipment; if it can't be read, the page still shows (orders: null).
+    logisticsOrders.forCampaign(user, id).catch((e: unknown) => {
+      console.error("Logistics orders could not be read", e instanceof Error ? e.name : "unknown");
+      return null;
+    }),
+  ]);
+  const tApp = await getTranslations("App");
   const todayStr = dayString(today());
   const aiEnabled = Boolean(env().groqApiKey);
   const walletConnectProjectId = env().walletConnectProjectId ?? null;
@@ -159,20 +169,39 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
                     {t("needs.promoters", { count: c.needs.promoters.count })}
                     {c.needs.promoters.level && <span className="text-muted-foreground">· {t("needs.level", { level: t(`levels.${c.needs.promoters.level}`) })}</span>}
                   </p>
-                  <div className="grid gap-1">
-                    <h3 className="font-medium">{t("needs.logistics")}</h3>
-                    {c.needs.logistics.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">{t("needs.noLogistics")}</p>
-                    ) : (
-                      <ul className="flex flex-wrap gap-1.5">
-                        {c.needs.logistics.map((l) => <li key={l.itemId} className="rounded-pill border border-border px-2.5 py-0.5 text-sm">{t("needs.item", { label: l.label, quantity: l.quantity })}</li>)}
-                      </ul>
-                    )}
-                  </div>
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">{t("needs.none")}</p>
               )}
+
+              {/* Equipment is planned in the logistics module: its orders for this campaign, and where to add one. */}
+              <div className="grid gap-2 border-t border-border pt-3">
+                <h3 className="flex items-center gap-1.5 font-medium"><Truck className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />{t("logistics.title")}</h3>
+                {orders === null ? (
+                  <p className="text-sm text-muted-foreground">{t("logistics.unavailable")}</p>
+                ) : orders.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{t("logistics.empty")}</p>
+                ) : (
+                  <ul className="grid gap-1">
+                    {orders.map((o) => (
+                      <li key={o.id}>
+                        <Link href={o.path} className="flex min-h-11 flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm px-1 text-sm hover:bg-muted">
+                          <span className="font-medium">{o.kind === "return" ? t("logistics.return", { number: o.number }) : t("logistics.delivery", { number: o.number })}</span>
+                          <span className="text-muted-foreground">{o.site} · {t("period", { from: formatDay(o.from), to: formatDay(o.to) })}</span>
+                          <span className="rounded-pill bg-muted px-2 text-xs">{tApp(`logistics.orders.status.${o.status}`)}</span>
+                          {o.cost !== null && <span className="tabular ms-auto">{formatTnd(o.cost)}</span>}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {open && (
+                  <Button asChild variant="outline" size="sm" className="justify-self-start">
+                    <Link href={logisticsOrders.newOrderPath(c.id)}><Truck />{t("logistics.prepare")}</Link>
+                  </Button>
+                )}
+                <p className="text-xs text-muted-foreground">{t("logistics.hint")}</p>
+              </div>
             </Card>
           </div>
 

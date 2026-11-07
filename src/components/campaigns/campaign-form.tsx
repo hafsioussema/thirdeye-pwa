@@ -1,7 +1,6 @@
 "use client";
 
 import { Circle, CircleCheck, CircleDashed, Plus, Rocket, Save, Trash2, TriangleAlert, X } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -11,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { CHAINS, type ChainKey } from "@/lib/campaigns/chains";
-import type { LogisticsItem, Stand } from "@/lib/campaigns/emna-integrations";
+import type { Stand } from "@/lib/campaigns/emna-integrations";
 import type { IdeaView } from "@/lib/campaigns/ideas-schema";
 import type { CampaignView, CreateCampaignView, PresetListView, PresetView } from "@/lib/campaigns/schemas";
 import {
@@ -34,7 +33,6 @@ import { IdeasPanel } from "./ideas-panel";
 import { View3dButton } from "./view-3d-button";
 
 type StandRow = { key: number; standId: string; from: string; to: string };
-type ItemRow = { key: number; itemId: string; quantity: string };
 type Rates = Record<PromoterLevel | "any", number>;
 /** A problem to fix before sending: `target` is the id of the field it is about (the summary links to it). */
 type Issue = { target: string; message: string };
@@ -76,23 +74,23 @@ function goTo(id: string) {
 }
 
 /**
- * The whole campaign on one page: details, objective and mission, budget, stands to book, team, logistics and launch,
- * with a live cost estimate and the steps still to do. Creating sends everything at once; editing changes the campaign
- * itself (its stands live on its page). Problems are shown once the brand tries to send, then follow its edits.
+ * The whole campaign on one page: details, objective and mission, budget, stands to book, team and launch, with a live
+ * cost estimate and the steps still to do. Creating sends everything at once; editing changes the campaign itself (its
+ * stands live on its page). Equipment isn't asked here: it is planned in the logistics module, from the campaign page.
+ * Problems are shown once the brand tries to send, then follow its edits.
  */
-export function CampaignForm({ today, campaign, defaultClient = "", stands, items, rates, presets, chains, sample, aiEnabled }: {
+export function CampaignForm({ today, campaign, defaultClient = "", stands, rates, presets, chains, sample, aiEnabled }: {
   today: string;
   campaign?: CampaignView;
   /** Prefills the client on creation: most brands run campaigns for themselves. */
   defaultClient?: string;
   stands: Stand[];
-  items: LogisticsItem[];
   rates: Rates;
   /** The brand's own objectives and missions, offered next to the standard ones. */
   presets: PresetListView;
   /** Testnets configured on the server, for the stand contracts; picked at creation, fixed afterwards. */
   chains: ChainKey[];
-  sample: { promoters: boolean; logistics: boolean };
+  sample: { promoters: boolean };
   /** Shows the AI ideas on creation (a Groq key is configured). */
   aiEnabled: boolean;
 }) {
@@ -122,9 +120,6 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
   const [standRows, setStandRows] = React.useState<StandRow[]>([]);
   const [promoters, setPromoters] = React.useState(String(needs?.promoters.count ?? 0));
   const [level, setLevel] = React.useState<PromoterLevel | "">(needs?.promoters.level ?? "");
-  const [itemRows, setItemRows] = React.useState<ItemRow[]>(
-    () => (needs?.logistics ?? []).map((l, i) => ({ key: -1 - i, itemId: l.itemId, quantity: String(l.quantity) })), // new rows get positive keys
-  );
   const [launch, setLaunch] = React.useState(false);
   /** Counts the sending attempts: problems are only shown from the first one on. */
   const [attempts, setAttempts] = React.useState(0);
@@ -135,24 +130,18 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
   const type = mission.type;
   const allowed = stands.filter((s) => s.allowedTypes.includes(type));
   const byId = new Map(stands.map((s) => [s.id, s]));
-  const itemsById = new Map(items.map((i) => [i.id, i]));
   const validPeriod = Boolean(startsAt && endsAt && endsAt >= startsAt);
   const days = validPeriod ? dayCount(startsAt, endsAt) : 0;
 
   // Live estimate: only what is filled in correctly counts.
   const promoterCount = /^\d+$/.test(promoters) ? Math.min(Number(promoters), 500) : 0;
-  const pickedItems = itemRows.flatMap((r) => {
-    const item = itemsById.get(r.itemId);
-    const q = Number(r.quantity);
-    return item && Number.isInteger(q) && q >= 1 ? [{ itemId: item.id, label: item.label, unitPrice: item.unitPrice, quantity: q }] : [];
-  });
-  const needCosts = needsCost({ promoters: { count: promoterCount, level: level || null }, logistics: pickedItems }, days, rates[level || "any"]);
+  const needCosts = needsCost({ promoters: { count: promoterCount, level: level || null }, logistics: [] }, days, rates[level || "any"]);
   const standsCost = sumTnd(standRows.flatMap((r) => {
     const s = byId.get(r.standId);
     const p = s && r.from && r.to && r.to >= r.from ? estimatePrice(s.prices, r.from, r.to) : null;
     return p === null ? [] : [p];
   }));
-  const total = sumTnd([standsCost, needCosts.promoters, needCosts.logistics]);
+  const total = sumTnd([standsCost, needCosts.promoters]);
   const budgetValue = parseTnd(budget);
   const share = budgetValue === null ? 0 : percentOf(total, budgetValue);
   const over = budgetValue !== null && total > budgetValue;
@@ -166,7 +155,6 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
     setStandRows((rows) => rows.map((r) => (r.standId && !byId.get(r.standId)?.allowedTypes.includes(next.type) ? { ...r, standId: "" } : r)));
   }
   const updateStand = (key: number, patch: Partial<StandRow>) => setStandRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
-  const updateItem = (key: number, patch: Partial<ItemRow>) => setItemRows((rows) => rows.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
   function toggleCategory(c: ProductCategory) {
     setProductCategories((all) => (all.includes(c) ? all.filter((x) => x !== c) : all.length < MAX_PRODUCT_CATEGORIES ? [...all, c] : all));
@@ -180,17 +168,18 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
     setProductDraft("");
   }
 
-  /** Fills the form from an AI idea; mission, stands, dates, budget and client stay as the brand set them. */
+  /**
+   * Fills the form from an AI idea: its name and promoters. Mission, stands, dates, budget and client stay as the brand
+   * set them; the equipment it advises is prepared later in the logistics module.
+   */
   function applyIdea(idea: IdeaView) {
     setName(idea.title.slice(0, 80));
     setPromoters(String(idea.promoters));
     setLevel("");
-    setItemRows(idea.logistics.map((l) => ({ key: nextKey.current++, itemId: l.itemId, quantity: String(l.quantity) })));
   }
 
   // ---- What is still wrong, each tied to its field ----
   const firstStand = standRows[0] ? `st-${standRows[0].key}` : "s-stands";
-  const firstItem = itemRows[0] ? `it-${itemRows[0].key}` : "s-logistics";
   const issues: Issue[] = [];
   if (name.trim().length < 2) issues.push({ target: "c-name", message: t("errors.name") });
   if (!client.trim()) issues.push({ target: "c-client", message: t("errors.client") });
@@ -202,13 +191,6 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
   if (standRows.some((r) => !r.standId)) issues.push({ target: firstStand, message: t("form.errorStandMissing") });
   if (standRows.some((r) => !r.from || !r.to || r.to < r.from || r.from < startsAt || r.to > endsAt || r.from < today)) issues.push({ target: firstStand, message: t("form.errorStandDates") });
   if (!/^\d+$/.test(promoters) || Number(promoters) > 500) issues.push({ target: "c-promoters", message: t("form.errorPromoters") });
-  if (itemRows.some((r) => !r.itemId)) issues.push({ target: firstItem, message: t("form.errorItemMissing") });
-  if (pickedItems.length !== itemRows.filter((r) => r.itemId).length || pickedItems.some((i) => i.quantity > 1000)) issues.push({ target: firstItem, message: t("form.errorQuantity") });
-  for (const p of pickedItems) {
-    const max = itemsById.get(p.itemId)?.available;
-    const row = itemRows.find((r) => r.itemId === p.itemId);
-    if (max !== undefined && p.quantity > max) issues.push({ target: row ? `it-${row.key}-q` : firstItem, message: t("form.errorStock", { label: p.label, count: max }) });
-  }
   const shown = attempts > 0 ? issues : [];
   /** The message under a field, once the brand has tried to send. */
   const errorOf = (target: string) => shown.find((i) => i.target === target)?.message;
@@ -221,7 +203,6 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
     { id: "s-budget", label: t("form.sectionBudget"), state: budgetValue !== null ? "done" : "todo" },
     ...(edit ? [] : [{ id: "s-stands", label: t("form.sectionStands"), state: (standsOk ? "done" : "optional") as StepState }]),
     { id: "s-team", label: t("form.sectionTeam"), state: promoterCount > 0 ? "done" : "optional" },
-    { id: "s-logistics", label: t("form.sectionLogistics"), state: pickedItems.length > 0 ? "done" : "optional" },
   ];
   /** Info, objective and budget must be done; the other steps can stay empty. */
   const required = steps.filter((s) => ["s-info", "s-mission", "s-budget"].includes(s.id));
@@ -242,7 +223,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
       name: name.trim(), client: client.trim(), type, products, budget: budgetValue, startsAt, endsAt,
       ...(objective && ("standard" in objective ? { objective: objective.standard } : { objectiveLabel: objective.own })),
       ...(mission.label ? { missionLabel: mission.label } : edit ? { missionLabel: null } : {}),
-      needs: { promoters: { count: Number(promoters), level: level || null }, logistics: pickedItems.map(({ itemId, quantity }) => ({ itemId, quantity })) },
+      needs: { promoters: { count: Number(promoters), level: level || null } },
       ...(!edit && { stands: standRows.map(({ standId, from, to }) => ({ standId, from, to })), launch, ...(chain && { chain }) }),
     };
     const r = campaign
@@ -453,57 +434,8 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
           </div>
         </Section>
 
-        <Section id="s-logistics" step={6} title={t("form.sectionLogistics")} lead={t("form.logisticsLead")} sample={sample.logistics ? t("form.sample") : undefined}>
-          {itemRows.length > 0 && (
-            <ul className="grid gap-3">
-              {itemRows.map((r, i) => {
-                const item = itemsById.get(r.itemId);
-                const rowError = errorOf(`it-${r.key}`) ?? errorOf(`it-${r.key}-q`);
-                return (
-                  <li key={r.key} className={cn("grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] sm:items-end", rowError ? "border-danger" : "border-border")}>
-                    <div className="grid gap-1.5">
-                      <Label htmlFor={`it-${r.key}`}>{t("form.item")} {i + 1}</Label>
-                      <select id={`it-${r.key}`} value={r.itemId} onChange={(e) => updateItem(r.key, { itemId: e.target.value })} aria-invalid={errorOf(`it-${r.key}`) ? true : undefined} className={select}>
-                        <option value="" disabled>{t("form.itemChoose")}</option>
-                        {items.map((it) => (
-                          <option key={it.id} value={it.id} disabled={itemRows.some((o) => o.key !== r.key && o.itemId === it.id)}>
-                            {it.label} ({it.available !== undefined ? t("form.inFleet", { count: it.available }) : formatTnd(it.unitPrice)})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <Field id={`it-${r.key}-q`} type="number" min={1} max={item?.available ?? 1000} step={1} inputMode="numeric" label={t("form.quantity")} value={r.quantity}
-                      onChange={(e) => updateItem(r.key, { quantity: e.target.value })} aria-invalid={errorOf(`it-${r.key}-q`) ? true : undefined} className="min-w-0 grid-cols-[minmax(0,1fr)]" />
-                    <Button type="button" variant="ghost" size="sm" className="justify-self-start sm:justify-self-auto" onClick={() => setItemRows((rows) => rows.filter((o) => o.key !== r.key))}>
-                      <Trash2 />{t("form.removeItem")}<span className="sr-only"> {i + 1}</span>
-                    </Button>
-                    {rowError ? (
-                      <p className="-mt-1.5 text-sm font-medium text-danger sm:col-span-full">{rowError}</p>
-                    ) : item && (
-                      <p className="-mt-1.5 text-sm text-muted-foreground sm:col-span-full">
-                        {item.available !== undefined ? t("form.ownedHint", { count: item.available }) : t("form.unitPrice", { price: formatTnd(item.unitPrice) })}
-                      </p>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          {items.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              {t("form.logisticsEmpty")}{" "}
-              <Link href="/app/logistique" className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">{t("form.logisticsOpen")}</Link>
-            </p>
-          )}
-          {items.length > itemRows.length && (
-            <Button type="button" variant="outline" className="justify-self-start" onClick={() => setItemRows((rows) => [...rows, { key: nextKey.current++, itemId: "", quantity: "1" }])}>
-              <Plus />{t("form.addItem")}
-            </Button>
-          )}
-        </Section>
-
         {!edit && (
-          <Section id="s-launch" step={7} title={t("form.sectionLaunch")}>
+          <Section id="s-launch" step={6} title={t("form.sectionLaunch")}>
             <label htmlFor="c-launch" className="flex min-h-11 cursor-pointer items-start gap-3">
               <input id="c-launch" type="checkbox" checked={launch} onChange={(e) => setLaunch(e.target.checked)} aria-describedby="c-launch-hint" className="mt-0.5 size-6 shrink-0 accent-[var(--primary)]" />
               <span className="grid gap-0.5">
@@ -540,7 +472,6 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, item
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm" aria-live="polite">
           {!edit && <><dt>{t("form.summaryStands")}</dt><dd className="tabular text-end">{formatTnd(standsCost)}</dd></>}
           <dt>{t("form.summaryPromoters", { count: promoterCount, days })}</dt><dd className="tabular text-end">{formatTnd(needCosts.promoters)}</dd>
-          <dt>{t("form.summaryLogistics")}</dt><dd className="tabular text-end">{formatTnd(needCosts.logistics)}</dd>
           <dt className="border-t border-border pt-1.5 font-semibold">{t("form.summaryTotal")}</dt><dd className="tabular border-t border-border pt-1.5 text-end font-semibold">{formatTnd(total)}</dd>
           <dt className="text-muted-foreground">{t("form.summaryBudget")}</dt><dd className="tabular text-end text-muted-foreground">{budgetValue === null ? "" : formatTnd(budgetValue)}</dd>
         </dl>

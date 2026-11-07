@@ -95,9 +95,11 @@ export async function getCampaign(company: Principal, id: string): Promise<Campa
 
 /**
  * Prices the logistics items from the brand's own catalogue, so the campaign keeps what was chosen. 400 for an item the
- * brand doesn't have, or more pieces than it has in working order.
+ * brand doesn't have, or more pieces than it has in working order. Without `logistics` (the form no longer asks: the
+ * logistics module plans the equipment), `keep` is kept as is.
  */
-async function resolveNeeds(company: Principal, n: NeedsInput): Promise<CampaignNeeds> {
+async function resolveNeeds(company: Principal, n: NeedsInput, keep: CampaignNeeds['logistics'] = []): Promise<CampaignNeeds> {
+  if (!n.logistics) return { promoters: n.promoters, logistics: keep };
   const catalogue = new Map((await logisticsCatalog.items(company)).map((i) => [i.id, i]));
   const logistics = n.logistics.map(({ itemId, quantity }) => {
     const item = catalogue.get(itemId);
@@ -172,7 +174,7 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
   }
 
   const { name, client, type, objective, objectiveLabel, products, allocations } = b;
-  const needs = b.needs && (await resolveNeeds(company, b.needs));
+  const needs = b.needs && (await resolveNeeds(company, b.needs, current.needs?.logistics ?? []));
   // A standard objective replaces the brand's own and the other way round. A new type without a mission name goes back
   // to the type's standard name (the old name was for the old type).
   const missionLabel = b.missionLabel !== undefined ? b.missionLabel : type !== undefined ? null : undefined;

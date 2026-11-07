@@ -2426,6 +2426,7 @@
       "rejected": "Connection or signature rejected in the wallet.",
       "wrongNetwork": "Switch MetaMask to the Sepolia network and try again.",
       "linkFailed": "Wallet linking failed. Try again."
+    },
     "dayReport": {
       "title": "My reports",
       "lead": "The summary of each day on your stand, read by your project manager.",

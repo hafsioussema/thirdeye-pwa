@@ -35,7 +35,9 @@ const needs = z.strictObject({
   logistics: z
     .array(z.strictObject({ itemId: z.string().trim().min(1).max(120).describe('An item of the brand\'s catalogue: category:name of its equipment'), quantity: z.number().int().min(1).max(1000) }))
     .max(30)
-    .refine((a) => new Set(a.map((x) => x.itemId)).size === a.length, 'each item at most once'),
+    .refine((a) => new Set(a.map((x) => x.itemId)).size === a.length, 'each item at most once')
+    .optional()
+    .describe('Optional: equipment is planned in the logistics module (orders tied to the campaign). Left out: kept as is on an update, none on creation'),
 });
 
 /** What the campaign promotes: 1 to 5 categories, and up to 10 product names (optional). Each at most once. */

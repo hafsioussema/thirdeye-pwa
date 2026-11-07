@@ -15,7 +15,7 @@ import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, Reques
 import { createCampaign, findOwn, scopeFor } from './service';
 import { statusOf } from './status';
 import { listPresets } from './presets';
-import { LOGISTICS_IS_SAMPLE, logisticsCatalog, PROMOTER_RATES_IS_SAMPLE, promoterRates } from './providers';
+import { PROMOTER_RATES_IS_SAMPLE, promoterRates } from './providers';
 import { estimatePrice, normalizeTnd, OPEN_SPACE_STATUSES, PROMOTER_LEVELS, type PromoterLevel } from './types';
 
 function toSpace(s: CampaignSpaceDoc): SpaceView {
@@ -271,15 +271,14 @@ export async function createCampaignWithStands(company: Principal, b: CreateCamp
   return { campaign, spaces, failedStands };
 }
 
-/** What the campaign form offers: every published stand, the brand's equipment, its own objectives and missions, and the promoter rates. */
+/** What the campaign form offers: every published stand, the brand's own objectives and missions, and the promoter rates (equipment is planned in the logistics module). */
 export async function campaignFormOptions(company: Principal) {
-  const [presets, stands, items, any, ...byLevel] = await Promise.all([
+  const [presets, stands, any, ...byLevel] = await Promise.all([
     listPresets(company),
     standDirectory.search({}),
-    logisticsCatalog.items(company),
     promoterRates.dailyRate(null),
     ...PROMOTER_LEVELS.map((l) => promoterRates.dailyRate(l)),
   ]);
   const rates = { any, ...Object.fromEntries(PROMOTER_LEVELS.map((l, i) => [l, byLevel[i]])) } as Record<PromoterLevel | 'any', number>;
-  return { stands, items, rates, presets, chains: configuredChains(), sample: { promoters: PROMOTER_RATES_IS_SAMPLE, logistics: LOGISTICS_IS_SAMPLE } };
+  return { stands, rates, presets, chains: configuredChains(), sample: { promoters: PROMOTER_RATES_IS_SAMPLE } };
 }

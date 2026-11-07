@@ -496,7 +496,16 @@
       "noLogistics": "Aucun article de logistique.",
       "item": "{label} × {quantity}",
       "edit": "Modifier les besoins",
-      "none": "Aucun besoin indiqué. Ajoutez les promoteurs et la logistique en modifiant la campagne."
+      "none": "Aucun besoin indiqué. Ajoutez les promoteurs en modifiant la campagne."
+    },
+    "logistics": {
+      "title": "Logistique",
+      "empty": "Aucune commande de matériel pour cette campagne.",
+      "unavailable": "Les commandes de matériel ne peuvent pas être lues pour l'instant.",
+      "delivery": "Livraison {number}",
+      "return": "Retour {number}",
+      "prepare": "Préparer la logistique",
+      "hint": "Le matériel se prépare dans le module Logistique. Ses coûts arrivent ici dans les dépenses."
     },
     "ideas": {
       "title": "Idées de campagne (IA)",
@@ -518,7 +527,7 @@
         "disabled": "Les idées IA ne sont pas configurées sur ce serveur.",
         "network": "Connexion impossible. Vérifiez votre réseau et réessayez."
       },
-      "logistics": "Logistique",
+      "logistics": "Matériel conseillé (à préparer dans Logistique)",
       "costLabel": "Coût estimé",
       "costNote": "{days, plural, one {Sur # jour} other {Sur # jours}}, hors stands"
     },
@@ -2640,6 +2649,7 @@
       "rejected": "Connexion ou signature annulée dans le portefeuille.",
       "wrongNetwork": "Passez MetaMask sur le réseau Sepolia, puis réessayez.",
       "linkFailed": "La liaison du portefeuille a échoué. Réessayez."
+    },
     "dayReport": {
       "title": "Mes rapports",
       "lead": "Le bilan de chaque journée sur votre stand, lu par votre chef de projet.",

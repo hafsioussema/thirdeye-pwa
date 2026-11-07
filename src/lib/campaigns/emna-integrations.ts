@@ -144,6 +144,28 @@ export interface SalesReports {
 
 /* ---------- étudiant 5: logistics ---------- */
 
+/** A logistics order (a delivery or a return) tied to a campaign, as the campaign page shows it. Days as YYYY-MM-DD. */
+export type CampaignLogisticsOrder = {
+  id: string;
+  number: string;
+  kind: 'delivery' | 'return';
+  status: 'draft' | 'confirmed' | 'preparing' | 'ready' | 'in_transit' | 'delivered' | 'delivered_issues' | 'cancelled';
+  site: string;
+  from: string;
+  to: string;
+  /** Its share of the transport, TND; null until a cost is entered. */
+  cost: number | null;
+  /** Where the order opens in the logistics module. */
+  path: string;
+};
+
+export interface LogisticsOrders {
+  /** The campaign's deliveries and returns, earliest first. The logistics module plans the equipment, not Campaigns. */
+  forCampaign(company: Principal, campaignId: string): Promise<CampaignLogisticsOrder[]>;
+  /** Where to prepare a new order for this campaign in the logistics module. */
+  newOrderPath(campaignId: string): string;
+}
+
 /** One real cost of the logistics module for a campaign: `amount` in TND (up to 3 decimals), `spentOn` as YYYY-MM-DD. */
 export type LogisticsCost = { category: 'materiel' | 'logistique'; label: string; amount: number; spentOn: string };
 
