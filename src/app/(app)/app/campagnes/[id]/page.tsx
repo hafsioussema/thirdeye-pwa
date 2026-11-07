@@ -113,12 +113,13 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
         <dl className="grid grid-cols-3 gap-3 border-t border-border pt-4">
           {[
             { label: t("budgetView.planned"), value: formatTnd(budget.planned) },
-            { label: t("budgetView.spent"), value: formatTnd(budget.spent) },
+            { label: t("budgetView.spent"), value: formatTnd(budget.spent), note: `${budget.percent.toLocaleString("fr-FR")} %` },
             { label: t("budgetView.remaining"), value: formatTnd(budget.remaining), danger: budget.remaining < 0 },
           ].map((k) => (
-            <div key={k.label} className="grid gap-0.5">
+            <div key={k.label} className="grid content-start gap-0.5">
               <dt className="text-sm text-muted-foreground">{k.label}</dt>
               <dd className={cn("text-lg font-bold tabular-nums sm:text-xl", k.danger && "text-danger")}>{k.value}</dd>
+              {k.note && <dd className="text-xs tabular-nums text-muted-foreground">{k.note}</dd>}
             </div>
           ))}
         </dl>

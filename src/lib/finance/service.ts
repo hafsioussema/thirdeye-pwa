@@ -441,10 +441,13 @@ export async function listTransactions(
     teamName?: string;
     startDate?: string;
     endDate?: string;
+    /** true: only what was spent outside campaigns (campaign expenses are listed on their campaign). */
+    offCampaign?: boolean;
     limit?: number;
   },
 ): Promise<TransactionView[]> {
   const filter: Record<string, unknown>[] = [{ companyId: actor.id }];
+  if (query?.offCampaign) filter.push({ campaignExpenseId: null }); // null or absent: not mirrored from a campaign
 
   if (query?.allocationId && Types.ObjectId.isValid(query.allocationId)) {
     filter.push({ allocationId: new Types.ObjectId(query.allocationId) });

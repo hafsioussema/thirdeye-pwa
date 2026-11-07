@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { ContractCard } from "@/components/campaigns/contract-card";
+import { MoneyTabs } from "@/components/finance/money-tabs";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { chainConfigured } from "@/lib/campaigns/chain";
@@ -35,7 +36,11 @@ export default async function Page({ searchParams }: PageProps<"/app/contrats">)
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={t("title")} lead={side === "brand" ? t("lead") : t("leadHypermarket")} />
+      <div className="grid gap-4">
+        <PageHeader className="mb-0" title={t("title")} lead={side === "brand" ? t("lead") : t("leadHypermarket")} />
+        {/* The brand reaches its contracts from "Argent", next to its budget and invoices. */}
+        {side === "brand" && <MoneyTabs current="contracts" />}
+      </div>
 
       <nav aria-label={t("filters.label")}>
         <ul className="flex flex-wrap gap-2">

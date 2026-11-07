@@ -7,14 +7,13 @@ import { CampaignItem } from "@/components/campaigns/campaign-item";
 import { CampaignsOfflineCopy } from "@/components/campaigns/campaigns-offline-copy";
 import { CampaignsOfflineSync } from "@/components/campaigns/campaigns-offline-sync";
 import { CampaignSearch } from "@/components/campaigns/campaign-search";
-import { formatTnd } from "@/components/campaigns/format";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { offlineSnapshot } from "@/lib/campaigns/offline";
 import { listCampaigns } from "@/lib/campaigns/service";
 import { me } from "@/lib/users/service";
-import { CAMPAIGN_STATUSES, type CampaignStatus, isEngaged, sumTnd } from "@/lib/campaigns/types";
+import { CAMPAIGN_STATUSES, type CampaignStatus } from "@/lib/campaigns/types";
 import { connectDb } from "@/lib/db";
 import { cn } from "@/lib/utils";
 
@@ -38,7 +37,6 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
   const needle = q?.toLowerCase();
   const shown = all.filter((c) => (!status || c.status === status) && (!needle || `${c.name} ${c.client}`.toLowerCase().includes(needle)));
   const count = (s: CampaignStatus) => all.filter((c) => c.status === s).length;
-  const engaged = sumTnd(all.filter(isEngaged).map((c) => c.budget));
 
   const href = (s?: CampaignStatus) => {
     const p = new URLSearchParams({ ...(s && { status: s }), ...(q && { q }) }).toString();
@@ -52,12 +50,11 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
       <CampaignsOfflineSync />
 
       <section aria-label={t("summary.label")}>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <dl className="grid grid-cols-3 gap-2 sm:gap-3">
           {[
             { label: t("summary.active"), value: String(count("active")) },
             { label: t("summary.planned"), value: String(count("planned")) },
             { label: t("summary.draft"), value: String(count("draft")) },
-            { label: t("summary.engaged"), value: formatTnd(engaged) },
           ].map((k) => (
             <Card key={k.label} className="grid content-between gap-1 p-3 sm:p-5">
               <dt className="text-sm leading-5 text-muted-foreground">{k.label}</dt>

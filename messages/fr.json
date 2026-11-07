@@ -198,7 +198,8 @@
       "over": "Budget dépassé"
     },
     "dashboard": {
-      "lead": "Vos campagnes en cours et leur budget.",
+      "lead": "Ce qui demande votre attention, et vos campagnes en cours.",
+      "openFinance": "Voir le budget",
       "label": "Indicateurs clés",
       "active": "Campagnes actives",
       "engaged": "Budget engagé",
@@ -980,7 +981,14 @@
     "money": {
       "label": "Argent",
       "budget": "Budget",
-      "invoices": "Factures et paiements"
+      "invoices": "Factures et paiements",
+      "contracts": "Contrats"
+    },
+    "trxFilter": {
+      "label": "Filtrer les écritures",
+      "lead": "Par défaut, ce qui est dépensé hors campagne : les dépenses d'une campagne se gèrent sur sa page.",
+      "offCampaign": "Hors campagne",
+      "all": "Toutes"
     },
     "annual": {
       "set": "Définir le budget {year}",

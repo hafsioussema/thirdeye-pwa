@@ -8,7 +8,6 @@ import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpen
 import { CampaignSpace } from '@/models/CampaignSpace';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { expireStaleContracts } from './contracts';
-import { type SpendingView, spendByCategory, weeklyCumulative } from './charts';
 import { forecastBudget } from './forecast';
 import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from './receipt-store';
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
@@ -179,15 +178,6 @@ export async function deleteExpense(company: Principal, id: string, expenseId: s
   audit('campaign.expense_deleted', { actorId: company.id, campaignId: id, expenseId });
   await syncCampaignFinance(company.id, campaign._id);
   return getBudget(company, id);
-}
-
-/** The dashboard charts for the given campaigns of the caller: cumulative spend per week and spend per category. */
-export async function spendingOf(company: Principal, campaignIds: string[]): Promise<SpendingView> {
-  const ids = campaignIds.map((id) => new Types.ObjectId(id));
-  const rows = ids.length
-    ? await CampaignExpense.find({ $and: [scopeFor(company), { campaignId: { $in: ids } }] }, { amount: 1, category: 1, spentOn: 1 }).lean()
-    : [];
-  return { weekly: weeklyCumulative(rows, today()), byCategory: spendByCategory(rows) };
 }
 
 /** One of the caller's expenses on that campaign, or 404. */

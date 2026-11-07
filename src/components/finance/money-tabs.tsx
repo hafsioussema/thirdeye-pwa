@@ -5,11 +5,12 @@ import { cn } from "@/lib/utils";
 const TABS = [
   { key: "budget", href: "/app/finance" },
   { key: "invoices", href: "/app/paiements" },
+  { key: "contracts", href: "/app/contrats" },
 ] as const;
 
 /**
- * The brand's money in one place ("Argent"): the budget (Finance) and the stand invoices with their payments. Two
- * pages, one entry in the menu; these tabs move between them.
+ * The brand's money in one place ("Argent"): the budget (Finance), the stand invoices with their payments, and the stand
+ * contracts they come from. Three pages, one entry in the menu; these tabs move between them.
  */
 export async function MoneyTabs({ current }: { current: (typeof TABS)[number]["key"] }) {
   const t = await getTranslations("Finance.money");

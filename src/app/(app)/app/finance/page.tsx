@@ -32,17 +32,26 @@ const fill = { ok: "bg-primary", warning: "bg-warning", over: "bg-danger" } as c
 
 type T = Awaited<ReturnType<typeof getTranslations>>;
 
+/** The latest entries' filter, in the URL (?trx=all). First = default. */
+const TRX_FILTERS = ["offCampaign", "all"] as const;
+
 /**
  * The brand's budget for the year: one annual budget, what its campaigns hold of it, what was spent outside them and
  * what is left. Then where the money went (region, team, category), the latest entries and the PDF report.
  */
-export default async function Page() {
+export default async function Page({ searchParams }: PageProps<"/app/finance">) {
   const user = await requireRole([Role.COMPANY], { next: "/app/finance" });
   const t = await getTranslations("Finance");
+  // Latest entries: what was spent outside campaigns by default (campaign expenses are on their campaign page).
+  const trx: (typeof TRX_FILTERS)[number] = (await searchParams).trx === "all" ? "all" : "offCampaign";
   await connectDb();
   await syncCampaignFinance(user.id); // every campaign's budget and expenses, before reading the totals
 
-  const [summary, transactions, categories] = await Promise.all([getFinanceSummary(user), listTransactions(user, { limit: 50 }), listCategories(user)]);
+  const [summary, transactions, categories] = await Promise.all([
+    getFinanceSummary(user),
+    listTransactions(user, { limit: 50, offCampaign: trx === "offCampaign" }),
+    listCategories(user),
+  ]);
   const o = summary.overview!;
   const annual = o.annual;
   const todayStr = dayString(today());
@@ -166,7 +175,29 @@ export default async function Page() {
       </section>
 
       <section aria-labelledby="fin-transactions" className="grid gap-3">
-        <h2 id="fin-transactions" className="text-xl font-bold">{t("sections.transactions")}</h2>
+        <div className="grid gap-0.5">
+          <h2 id="fin-transactions" className="text-xl font-bold">{t("sections.transactions")}</h2>
+          <p className="text-sm text-muted-foreground">{t("trxFilter.lead")}</p>
+        </div>
+        <nav aria-label={t("trxFilter.label")}>
+          <ul className="flex flex-wrap gap-2">
+            {TRX_FILTERS.map((f) => (
+              <li key={f}>
+                <Link
+                  href={f === "all" ? "/app/finance?trx=all#fin-transactions" : "/app/finance#fin-transactions"}
+                  aria-current={f === trx ? "page" : undefined}
+                  scroll={false}
+                  className={cn(
+                    "inline-flex min-h-11 items-center rounded-pill border px-4 text-sm font-medium transition-colors",
+                    f === trx ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted",
+                  )}
+                >
+                  {t(`trxFilter.${f}`)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
         {transactions.length === 0 ? (
           <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("empty.transactions")}</p>
         ) : (

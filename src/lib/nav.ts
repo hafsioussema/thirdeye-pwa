@@ -28,8 +28,7 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "campaigns", href: "/app/campagnes", Icon: Megaphone },
     { key: "logistics", href: "/app/logistique", Icon: Boxes }, // module 5: equipment passport + QR
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
-    { key: "contracts", href: "/app/contrats", Icon: FileSignature },
-    // One entry for the money: the budget (Finance) and the invoices (Paiements), with tabs between them.
+    // One entry for the money: the budget (Finance), the invoices (Paiements) and the contracts, with tabs between them.
     { key: "money", href: "/app/finance", Icon: PiggyBank },
   ],
   // English area. Home is the PM dashboard (team data, attendance); on phones "Offers" goes in the "More" menu.
