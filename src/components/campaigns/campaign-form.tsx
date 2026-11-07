@@ -81,9 +81,14 @@ function goTo(id: string) {
  * stands live on its page). Equipment isn't asked here: it is planned in the logistics module, from the campaign page.
  * Problems are shown once the brand tries to send, then follow its edits.
  */
-export function CampaignForm({ today, campaign, defaultClient = "", stands, rates, presets, chains, sample, aiEnabled }: {
+export function CampaignForm({ today, campaign, template, defaultClient = "", stands, rates, presets, chains, sample, aiEnabled }: {
   today: string;
   campaign?: CampaignView;
+  /**
+   * Creation only ("Dupliquer"): prefills the form from a past campaign (its dates already moved by the page). It
+   * stays a creation: stands, expenses and contracts are never copied, they belong to the dates of the original.
+   */
+  template?: CampaignView;
   /** Prefills the client on creation: most brands run campaigns for themselves. */
   defaultClient?: string;
   stands: Stand[];
@@ -101,25 +106,28 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, rate
   const summaryRef = React.useRef<HTMLDivElement>(null);
   const nextKey = React.useRef(1);
   const edit = Boolean(campaign);
-  const needs = campaign?.needs;
+  /** Where the fields start from: the campaign edited, else the one duplicated, else nothing. */
+  const src = campaign ?? template;
+  const needs = src?.needs;
   const isLaunched = Boolean(campaign?.launchedAt);
 
-  const [name, setName] = React.useState(campaign?.name ?? "");
-  const [client, setClient] = React.useState(campaign?.client ?? defaultClient);
+  const [name, setName] = React.useState(src?.name ?? "");
+  const [client, setClient] = React.useState(src?.client ?? defaultClient);
   const [objective, setObjective] = React.useState<ObjectiveChoice>(
-    campaign?.objectiveLabel ? { own: campaign.objectiveLabel } : campaign?.objective ? { standard: campaign.objective } : null,
+    src?.objectiveLabel ? { own: src.objectiveLabel } : src?.objective ? { standard: src.objective } : null,
   );
-  const [mission, setMission] = React.useState<MissionChoice>({ type: campaign?.type ?? CAMPAIGN_TYPES[0], label: campaign?.missionLabel ?? null });
+  const [mission, setMission] = React.useState<MissionChoice>({ type: src?.type ?? CAMPAIGN_TYPES[0], label: src?.missionLabel ?? null });
   const [ownObjectives, setOwnObjectives] = React.useState<PresetView[]>(presets.objectives);
   const [ownMissions, setOwnMissions] = React.useState<PresetView[]>(presets.missions);
-  const [productCategories, setProductCategories] = React.useState<ProductCategory[]>(campaign?.products?.categories ?? []);
-  const [productNames, setProductNames] = React.useState<string[]>(campaign?.products?.names ?? []);
+  const [productCategories, setProductCategories] = React.useState<ProductCategory[]>(src?.products?.categories ?? []);
+  const [productNames, setProductNames] = React.useState<string[]>(src?.products?.names ?? []);
   const [productDraft, setProductDraft] = React.useState("");
   const [allCategories, setAllCategories] = React.useState(false);
-  const [chain, setChain] = React.useState<ChainKey | undefined>(campaign?.chain ?? chains[0]);
-  const [startsAt, setStartsAt] = React.useState(campaign?.startsAt ?? today);
-  const [endsAt, setEndsAt] = React.useState(campaign?.endsAt ?? today);
-  const [budget, setBudget] = React.useState(campaign ? String(campaign.budget).replace(".", ",") : "");
+  // A duplicate keeps its original's testnet only while the server still offers it.
+  const [chain, setChain] = React.useState<ChainKey | undefined>(campaign?.chain ?? (template && chains.includes(template.chain) ? template.chain : chains[0]));
+  const [startsAt, setStartsAt] = React.useState(src?.startsAt ?? today);
+  const [endsAt, setEndsAt] = React.useState(src?.endsAt ?? today);
+  const [budget, setBudget] = React.useState(src ? String(src.budget).replace(".", ",") : "");
   const [standRows, setStandRows] = React.useState<StandRow[]>([]);
   const [promoters, setPromoters] = React.useState(String(needs?.promoters.count ?? 0));
   const [level, setLevel] = React.useState<PromoterLevel | "">(needs?.promoters.level ?? "");
@@ -148,6 +156,11 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, rate
   const budgetValue = parseTnd(budget);
   const share = budgetValue === null ? 0 : percentOf(total, budgetValue);
   const over = budgetValue !== null && total > budgetValue;
+
+  /** The duplicated campaign's budget split, when it has one and it fits the budget typed; else null (not sent). */
+  const copiedSplit = template?.allocations.length && budgetValue !== null && sumTnd(template.allocations.map((a) => a.amount)) <= budgetValue
+    ? template.allocations.map(({ category, amount }) => ({ category, amount }))
+    : null;
 
   /** What the campaign promotes, as the API takes it; null until a category is picked. */
   const products = productCategories.length ? { categories: productCategories, names: productNames } : null;
@@ -228,6 +241,8 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, rate
       ...(mission.label ? { missionLabel: mission.label } : edit ? { missionLabel: null } : {}),
       needs: { promoters: { count: Number(promoters), level: level || null } },
       ...(!edit && { stands: standRows.map(({ standId, from, to }) => ({ standId, from, to })), launch, ...(chain && { chain }) }),
+      // A duplicate keeps its original's split per category, while it still fits the budget typed here.
+      ...(!edit && copiedSplit && { allocations: copiedSplit }),
     };
     const r = campaign
       ? await api(`/api/campaigns/${campaign.id}`, { method: "PATCH", body })

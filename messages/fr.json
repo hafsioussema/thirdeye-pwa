@@ -43,6 +43,7 @@
     },
     "actions": {
       "edit": "Modifier",
+      "duplicate": "Dupliquer",
       "launch": "Lancer",
       "launching": "Lancement…",
       "archive": "Archiver",
@@ -56,6 +57,9 @@
     "form": {
       "createTitle": "Nouvelle campagne",
       "editTitle": "Modifier la campagne",
+      "duplicateTitle": "Dupliquer la campagne",
+      "duplicateLead": "Tout est repris sauf les stands, les dépenses et les contrats. Vérifiez les dates et le budget, puis créez la campagne.",
+      "copyName": "{name} (copie)",
       "lead": "Les champs marqués d'un astérisque sont obligatoires.",
       "name": "Nom de la campagne *",
       "client": "Client *",
