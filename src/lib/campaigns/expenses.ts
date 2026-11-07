@@ -8,9 +8,10 @@ import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpen
 import { CampaignSpace } from '@/models/CampaignSpace';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { expireStaleContracts } from './contracts';
+import { expenseWarnings } from './anomalies';
 import { forecastBudget } from './forecast';
 import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from './receipt-store';
-import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
+import type { BudgetView, CheckExpenseBody, CreateExpenseBody, ExpenseCheckView, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign, warnAtByCampaign } from './service';
 import { alertFor, dayCount, estimateByCategory, EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd, withTaxes } from './types';
 import { logisticsCosts, promoterRates } from './providers';
@@ -178,6 +179,32 @@ export async function deleteExpense(company: Principal, id: string, expenseId: s
   audit('campaign.expense_deleted', { actorId: company.id, campaignId: id, expenseId });
   await syncCampaignFinance(company.id, campaign._id);
   return getBudget(company, id);
+}
+
+/** Past amounts read per category to find the brand's usual spend: the latest ones are enough for a median. */
+const HISTORY_LIMIT = 200;
+
+/**
+ * Warnings for an expense about to be saved (nothing is written): a look-alike already on this campaign, or an amount
+ * far above the brand's usual one in that category (src/lib/campaigns/anomalies.ts). When editing, the expense is
+ * never compared with itself. 404 for a campaign that is not the caller's.
+ */
+export async function checkExpense(company: Principal, id: string, b: CheckExpenseBody): Promise<ExpenseCheckView> {
+  const campaign = await findOwn(company, id);
+  const notSelf = b.expenseId ? [{ _id: { $ne: new Types.ObjectId(b.expenseId) } }] : [];
+  const [siblings, history] = await Promise.all([
+    CampaignExpense.find({ $and: [scopeFor(company), { campaignId: campaign._id }, ...notSelf] }, { label: 1, amount: 1, spentOn: 1, reference: 1 }).lean(),
+    CampaignExpense.find({ $and: [scopeFor(company), { category: b.category }, ...notSelf] }, { amount: 1 })
+      .sort({ spentOn: -1, _id: -1 })
+      .limit(HISTORY_LIMIT)
+      .lean(),
+  ]);
+  const warnings = expenseWarnings(
+    b,
+    siblings.map((e) => ({ id: String(e._id), label: e.label, amount: e.amount, spentOn: dayString(e.spentOn), reference: e.reference ?? null })),
+    history.map((e) => e.amount),
+  );
+  return { warnings };
 }
 
 /** One of the caller's expenses on that campaign, or 404. */

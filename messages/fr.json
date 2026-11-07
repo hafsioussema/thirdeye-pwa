@@ -395,6 +395,14 @@
       "save": "Enregistrer la répartition"
     },
     "expenses": {
+      "warnings": {
+        "title": "Vérifiez avant d'enregistrer",
+        "sameReference": "Même numéro de facture que « {label} » ({amount}, le {date}).",
+        "sameAmount": "Même montant que « {label} » ({amount}, le {date}).",
+        "unusual": "Montant {ratio} fois plus élevé que d'habitude dans cette catégorie (en général {usual}).",
+        "hint": "Si c'est bien une nouvelle dépense, enregistrez-la quand même.",
+        "saveAnyway": "Enregistrer quand même"
+      },
       "title": "Dépenses",
       "add": "Ajouter une dépense",
       "empty": "Aucune dépense pour l'instant.",

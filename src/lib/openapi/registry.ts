@@ -56,6 +56,7 @@ import * as campaignExpenses from '@/app/api/campaigns/[id]/expenses/route';
 import * as campaignExpense from '@/app/api/campaigns/[id]/expenses/[expenseId]/route';
 import * as campaignExpenseReceipt from '@/app/api/campaigns/[id]/expenses/[expenseId]/receipt/route';
 import * as campaignExpenseScan from '@/app/api/campaigns/[id]/expenses/scan/route';
+import * as campaignExpenseCheck from '@/app/api/campaigns/[id]/expenses/check/route';
 import * as campaignInvoicePaymentConfirm from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/confirm/route';
 import * as campaignInvoicePaymentDispute from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/dispute/route';
 import * as campaignStands from '@/app/api/campaigns/[id]/stands/route';
@@ -230,6 +231,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]/expenses/[expenseId]', module: campaignExpense },
   { path: '/api/campaigns/[id]/expenses/[expenseId]/receipt', module: campaignExpenseReceipt },
   { path: '/api/campaigns/[id]/expenses/scan', module: campaignExpenseScan },
+  { path: '/api/campaigns/[id]/expenses/check', module: campaignExpenseCheck },
   { path: '/api/campaigns/[id]/stands', module: campaignStands },
   { path: '/api/campaigns/[id]/stands/[standId]', module: campaignStand },
   { path: '/api/campaigns/[id]/spaces', module: campaignSpaces },

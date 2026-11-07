@@ -179,6 +179,32 @@ export const updateExpenseBody = z
 
 export const expenseParams = z.strictObject({ id: objectId, expenseId: objectId });
 
+/** An expense about to be saved, checked for warnings first (nothing is written). */
+export const checkExpenseBody = z.strictObject({
+  category,
+  amount: dinars.describe('Amount in TND'),
+  spentOn: day,
+  reference: reference.optional().describe('Invoice or receipt number'),
+  expenseId: objectId.optional().describe('When editing: the expense itself, never compared with itself'),
+});
+
+export const expenseCheckResponse = z.strictObject({
+  warnings: z.array(
+    z.discriminatedUnion('kind', [
+      z.strictObject({
+        kind: z.literal('duplicate'),
+        reason: z.enum(['reference', 'amountDate']).describe('Same invoice number, or same amount within a day'),
+        match: z.strictObject({ id: z.string(), label: z.string(), amount: z.number(), spentOn: z.string() }).describe('The expense it looks like'),
+      }),
+      z.strictObject({
+        kind: z.literal('unusual'),
+        usual: z.number().describe("The brand's median amount in this category, TND"),
+        ratio: z.number().describe('How many times the usual amount, one decimal'),
+      }),
+    ]),
+  ),
+});
+
 export const scanReceiptResponse = z.strictObject({
   amount: dinars.nullable(),
   spentOn: day.nullable(),
@@ -445,6 +471,8 @@ export type UpdateCampaignBody = z.infer<typeof updateCampaignBody>;
 export type ListCampaignsQuery = z.infer<typeof listCampaignsQuery>;
 export type CreateExpenseBody = z.infer<typeof createExpenseBody>;
 export type UpdateExpenseBody = z.infer<typeof updateExpenseBody>;
+export type CheckExpenseBody = z.infer<typeof checkExpenseBody>;
+export type ExpenseCheckView = z.infer<typeof expenseCheckResponse>;
 export type StandQuery = z.infer<typeof standQuery>;
 export type RequestSpaceBody = z.infer<typeof requestSpaceBody>;
 export type StandView = CampaignStandsView['stands'][number];

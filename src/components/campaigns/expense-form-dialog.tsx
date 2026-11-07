@@ -1,17 +1,18 @@
 "use client";
 
-import { CheckCircle2, Loader2, Paperclip, PencilLine, Plus, Sparkles, X } from "lucide-react";
+import { CheckCircle2, Loader2, Paperclip, PencilLine, Plus, Sparkles, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
-import type { BudgetView, ExpenseView, ScanReceiptResponse } from "@/lib/campaigns/schemas";
+import type { ExpenseWarning } from "@/lib/campaigns/anomalies";
+import type { BudgetView, ExpenseCheckView, ExpenseView, ScanReceiptResponse } from "@/lib/campaigns/schemas";
 import { EXPENSE_CATEGORIES, RECEIPT_MAX_BYTES, RECEIPT_TYPES } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
-import { parseTnd } from "./format";
+import { formatDay, formatTnd, parseTnd } from "./format";
 
 type Errors = Partial<Record<"label" | "amount" | "spentOn", string>>;
 
@@ -42,6 +43,11 @@ export function ExpenseFormDialog({ campaignId, today, expense }: { campaignId: 
   const [scanMessage, setScanMessage] = React.useState<{ type: "success" | "warning"; text: string } | null>(null);
   const [dragging, setDragging] = React.useState(false);
 
+  // Warnings from the last check, for the values they were computed on: saving those same values again confirms.
+  const [check, setCheck] = React.useState<{ key: string; warnings: ExpenseWarning[] } | null>(null);
+  const keyOf = (amountValue: number | null, day: string, ref: string) => JSON.stringify([category, amountValue, day, ref]);
+  const warnings = check && check.key === keyOf(parseTnd(amount), spentOn.trim(), reference.trim()) ? check.warnings : null;
+
   const prefix = expense ? `e-${expense.id}` : "e-new";
   const titleId = `${prefix}-title`;
   const messages = [...Object.values(errors), ...(serverError ? [serverError] : [])];
@@ -64,6 +70,7 @@ export function ExpenseFormDialog({ campaignId, today, expense }: { campaignId: 
     setErrors({});
     setServerError(null);
     setPending(false);
+    setCheck(null);
   }
 
   async function handleFile(file: File) {
@@ -147,6 +154,22 @@ export function ExpenseFormDialog({ campaignId, today, expense }: { campaignId: 
     if (Object.keys(next).length) return;
 
     setPending(true);
+
+    // Look-alike or unusual amount? Warn once; saving the same values again goes through. A failed check (network,
+    // server) never stops the brand: the expense is saved as before.
+    const key = keyOf(parsedAmount, cleanSpentOn, cleanRef);
+    if (check?.key !== key) {
+      const c = await api<ExpenseCheckView>(`/api/campaigns/${campaignId}/expenses/check`, {
+        method: "POST",
+        body: { category, amount: parsedAmount, spentOn: cleanSpentOn, ...(cleanRef ? { reference: cleanRef } : {}), ...(expense ? { expenseId: expense.id } : {}) },
+      });
+      if (c.ok && c.data?.warnings?.length) {
+        setCheck({ key, warnings: c.data.warnings });
+        setPending(false);
+        return;
+      }
+    }
+
     const body = {
       label: cleanLabel,
       category,
@@ -402,9 +425,31 @@ export function ExpenseFormDialog({ campaignId, today, expense }: { campaignId: 
             />
           </div>
 
-          <footer className="border-t border-border px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
-            <Button type="submit" className="w-full" disabled={pending || scanning} aria-busy={pending}>
-              {pending ? t("expenses.saving") : t(expense ? "expenses.save" : "expenses.create")}
+          <footer className="grid gap-3 border-t border-border px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
+            {warnings && (
+              <div role="alert" className="flex items-start gap-3 rounded-md border border-warning bg-warning-soft px-4 py-3 text-sm text-warning">
+                <TriangleAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+                <div className="grid gap-1">
+                  <p className="font-semibold">{t("expenses.warnings.title")}</p>
+                  <ul className="grid gap-1">
+                    {warnings.map((w) => (
+                      <li key={w.kind}>
+                        {w.kind === "duplicate"
+                          ? t(w.reason === "reference" ? "expenses.warnings.sameReference" : "expenses.warnings.sameAmount", {
+                              label: w.match.label,
+                              amount: formatTnd(w.match.amount),
+                              date: formatDay(w.match.spentOn),
+                            })
+                          : t("expenses.warnings.unusual", { ratio: w.ratio.toLocaleString("fr-FR"), usual: formatTnd(w.usual) })}
+                      </li>
+                    ))}
+                  </ul>
+                  <p>{t("expenses.warnings.hint")}</p>
+                </div>
+              </div>
+            )}
+            <Button type="submit" className="w-full" variant={warnings ? "outline" : undefined} disabled={pending || scanning} aria-busy={pending}>
+              {pending ? t("expenses.saving") : warnings ? t("expenses.warnings.saveAnyway") : t(expense ? "expenses.save" : "expenses.create")}
             </Button>
           </footer>
         </form>
