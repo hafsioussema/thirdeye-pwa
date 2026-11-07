@@ -196,6 +196,15 @@ export function contractStatusOf(
   return c.hypermarketSignedAt ? 'hypermarket_signed' : 'to_sign';
 }
 
+/**
+ * A contract that is over before both parties signed (expired, or cancelled with its booking): its stand must never be
+ * engaged again (no "espaces" expense, no new PDF), whatever the marketplace still says about the booking.
+ */
+export const isDeadContract = (c: Parameters<typeof contractStatusOf>[0], now = new Date()) => {
+  const s = contractStatusOf(c, now);
+  return s === 'expired' || s === 'cancelled';
+};
+
 /** Invoices (BF-22 to 26): one per fully signed contract, due this many days after it is issued. */
 export const INVOICE_DUE_DAYS = 15;
 export const PAYMENT_METHODS = ['virement', 'cheque', 'carte', 'especes'] as const;

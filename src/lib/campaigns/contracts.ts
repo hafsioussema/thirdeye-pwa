@@ -23,7 +23,7 @@ import { hypermarketWallets } from './marketplace';
 import { openFile, readFile, saveFile } from './receipt-store';
 import type { ContractVerification, ContractView } from './schemas';
 import { findOwn, scopeFor } from './service';
-import { computeTunisianTaxes, CONTRACT_EXPIRATION_DAYS, CONTRACT_STATUSES, type ContractStatus, contractStatusOf, dayCount } from './types';
+import { computeTunisianTaxes, CONTRACT_EXPIRATION_DAYS, CONTRACT_STATUSES, type ContractStatus, contractStatusOf, dayCount, OPEN_SPACE_STATUSES } from './types';
 
 const iso = (d?: Date | null) => d?.toISOString() ?? null;
 
@@ -169,47 +169,57 @@ export async function closeContract(spaceId: Types.ObjectId): Promise<void> {
 }
 
 /**
- * BF-18 & flow: checks unsigned contracts that have passed CONTRACT_EXPIRATION_DAYS.
- * Marks them expired and voids the associated space expense so the budget is released.
- * Safe and idempotent.
+ * An expired contract takes its stand off the campaign, for good: the space is marked cancelled (so reading the
+ * marketplace again never replays it: only open spaces are synced) and its "espaces" expense is voided, which
+ * releases the budget. Conditional on the space still being open, so it runs once even when called concurrently.
+ *
+ * The marketplace booking itself is the marketplace's to release: it has no server-side release yet (asked to
+ * étudiant 1), so the stand's slot stays held there until the brand or the hypermarket cancels it in Réservations.
+ */
+async function retireStandOf(contract: Pick<CampaignContractDoc, '_id' | 'spaceId'>): Promise<void> {
+  const space = await CampaignSpace.findOneAndUpdate(
+    { _id: contract.spaceId, status: { $in: OPEN_SPACE_STATUSES } },
+    { $set: { status: 'cancelled', expenseId: null, confirmedAt: null } },
+    { returnDocument: 'before' },
+  ).lean();
+  if (!space) return; // already closed
+  // The stand's cost, by its id and by its booking (an expense the old flow re-created has another id).
+  const { deletedCount } = await CampaignExpense.deleteMany({
+    $or: [...(space.expenseId ? [{ _id: space.expenseId }] : []), { campaignId: space.campaignId, source: 'stand', sourceRef: space.bookingId }],
+  });
+  audit('campaign.stand_retired_on_contract_expiry', { contractId: String(contract._id), spaceId: String(space._id), expensesVoided: deletedCount });
+  if (deletedCount) await syncCampaignFinance(space.companyId, space.campaignId);
+}
+
+/**
+ * BF-18: unsigned contracts older than CONTRACT_EXPIRATION_DAYS expire, and their stand leaves the campaign
+ * (retireStandOf). Also heals stands whose contract expired earlier but which were re-engaged since (before the
+ * engageSpace guard existed). Safe and idempotent.
  */
 export async function expireStaleContracts(company?: Principal, campaignId?: string): Promise<void> {
   const cutoff = new Date(Date.now() - CONTRACT_EXPIRATION_DAYS * 86_400_000);
-  const query: Record<string, unknown> = {
-    cancelledAt: null,
-    expiredAt: null,
-    documentHash: { $ne: null },
-    $or: [{ brandSignedAt: null }, { hypermarketSignedAt: null }],
-    createdAt: { $lte: cutoff },
-  };
-  if (campaignId) {
-    query.campaignId = new Types.ObjectId(campaignId);
-  }
+  const scope = [...(company ? [contractScope(company)] : []), ...(campaignId ? [{ campaignId: new Types.ObjectId(campaignId) }] : [])];
 
-  const staleContracts = await CampaignContract.find({ $and: [query, ...(company ? [contractScope(company)] : [])] }).lean();
-  if (staleContracts.length === 0) return;
-
+  const stale = await CampaignContract.find({
+    $and: [
+      { cancelledAt: null, expiredAt: null, documentHash: { $ne: null }, createdAt: { $lte: cutoff } },
+      { $or: [{ brandSignedAt: null }, { hypermarketSignedAt: null }] },
+      ...scope,
+    ],
+  }, { _id: 1, campaignId: 1, spaceId: 1 }).lean();
   const now = new Date();
-  for (const c of staleContracts) {
-    await CampaignContract.updateOne({ _id: c._id, expiredAt: null }, { $set: { expiredAt: now } });
-    audit('campaign.contract_expired', {
-      contractId: String(c._id),
-      campaignId: String(c.campaignId),
-      spaceId: String(c.spaceId),
-    });
-
-    const space = await CampaignSpace.findById(c.spaceId).lean();
-    if (space?.expenseId) {
-      await CampaignExpense.deleteOne({ _id: space.expenseId });
-      await CampaignSpace.updateOne({ _id: space._id }, { $set: { expenseId: null, confirmedAt: null } });
-      audit('campaign.expense_voided_on_contract_expiry', {
-        expenseId: String(space.expenseId),
-        spaceId: String(space._id),
-        contractId: String(c._id),
-      });
-      await syncCampaignFinance(space.companyId, space.campaignId);
-    }
+  for (const c of stale) {
+    const res = await CampaignContract.updateOne({ _id: c._id, expiredAt: null }, { $set: { expiredAt: now } });
+    if (res.modifiedCount) audit('campaign.contract_expired', { contractId: String(c._id), campaignId: String(c.campaignId), spaceId: String(c.spaceId) });
   }
+
+  // Every expired contract whose stand is still open: the ones just expired, and any left over by the old flow.
+  const expired = await CampaignContract.find({ $and: [{ expiredAt: { $ne: null } }, ...scope] }, { _id: 1, spaceId: 1 }).lean();
+  if (!expired.length) return;
+  const open = new Set(
+    (await CampaignSpace.find({ _id: { $in: expired.map((c) => c.spaceId) }, status: { $in: OPEN_SPACE_STATUSES } }, { _id: 1 }).lean()).map((s) => String(s._id)),
+  );
+  for (const c of expired) if (open.has(String(c.spaceId))) await retireStandOf(c);
 }
 
 /* ---------- reading ---------- */
