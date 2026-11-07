@@ -80,6 +80,7 @@ const schema = new Schema<CampaignInvoiceDoc>(
 schema.index({ contractId: 1 }, { unique: true }); // one invoice per contract
 schema.index({ companyId: 1, number: 1 }, { unique: true }); // numbers never repeat for a brand
 schema.index({ companyId: 1, dueOn: 1 }); // a brand's invoices by due day
+schema.index({ 'terms.hypermarketId': 1, dueOn: 1 }); // a hypermarket's invoices by due day
 
 // Re-register on every evaluation so `next dev` hot reload never keeps an old schema (see TeamAssignment).
 if (mongoose.models.CampaignInvoice) mongoose.deleteModel('CampaignInvoice');

@@ -674,7 +674,10 @@
       "errors": {
         "amount": "Indiquez un montant supérieur à 0, au plus {remaining}.",
         "paidOn": "Indiquez une date d'aujourd'hui ou passée.",
-        "changed": "La facture a changé entre-temps. La page est actualisée."
+        "changed": "La facture a changé entre-temps. La page est actualisée.",
+        "notPending": "Ce paiement a changé entre-temps. La page est actualisée.",
+        "reason": "Indiquez un motif d'au moins 3 caractères.",
+        "confirmedLocked": "Un paiement confirmé par l'hypermarché ne peut plus être supprimé."
       },
       "paymentStatus": {
         "declared": "Déclaré (en attente)",
@@ -682,7 +685,16 @@
         "disputed": "Contesté"
       },
       "disputeReason": "Motif de contestation : {reason}",
-      "confirmedOn": "Confirmé le {date}"
+      "confirmedOn": "Confirmé le {date}",
+      "disputedHelp": "Ce paiement ne compte plus. Supprimez-le puis déclarez le bon paiement.",
+      "client": "Client : {name}",
+      "confirmedOf": "{paid} reçus · {percent} %",
+      "awaiting": "{amount} déclarés, en attente de confirmation par l'hypermarché",
+      "confirm": "Confirmer la réception",
+      "dispute": "Contester",
+      "disputeLabel": "Motif de la contestation *",
+      "disputeHint": "Par exemple : virement non reçu, référence inconnue.",
+      "disputeSend": "Envoyer la contestation"
     },
     "payments": {
       "title": "Paiements",
@@ -711,7 +723,22 @@
       "colInvoice": "Facture",
       "colFor": "Objet",
       "colMethod": "Moyen",
-      "colAmount": "Montant"
+      "colAmount": "Montant",
+      "colStatus": "État",
+      "hypermarket": {
+        "title": "Paiements reçus",
+        "lead": "Les factures de location de vos stands. Confirmez les paiements déclarés par les marques dès que vous les recevez.",
+        "toConfirm": "À confirmer",
+        "toConfirmCount": "{count, plural, =0 {Aucun paiement à confirmer} one {# paiement à confirmer} other {# paiements à confirmer}}",
+        "receivedThisMonth": "Reçu ce mois-ci",
+        "filters": {
+          "toConfirm": "À confirmer",
+          "open": "En attente",
+          "overdue": "En retard",
+          "paid": "Payées",
+          "all": "Toutes"
+        }
+      }
     },
     "detail": {
       "tabs": {

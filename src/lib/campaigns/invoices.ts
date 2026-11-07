@@ -8,10 +8,16 @@ import { HttpError } from '../http/errors';
 import { addDays, dayString, toDay, today } from '../teams/days';
 import type { InvoiceView, PaymentHistoryEntry, RecordPaymentBody } from './schemas';
 import { findOwn, scopeFor } from './service';
-import { computeTunisianTaxes, INVOICE_DUE_DAYS, type InvoiceStatus, invoiceStatusOf, normalizeTnd, sumTnd } from './types';
+import { computeTunisianTaxes, INVOICE_DUE_DAYS, type InvoiceStatus, type PaymentStatus, invoiceStatusOf, normalizeTnd, paymentStatusOf, paymentTotals, sumTnd } from './types';
+
+/** What the brand may still declare: the amount less every payment that is not disputed. */
+const leftToDeclare = (i: Pick<CampaignInvoiceDoc, 'amount' | 'payments'>) => {
+  const { confirmed, declared } = paymentTotals(i.payments);
+  return Math.max(0, sumTnd([i.amount, -confirmed, -declared]));
+};
 
 function toInvoice(i: CampaignInvoiceDoc, now = dayString(today())): InvoiceView {
-  const paid = sumTnd(i.payments.map((p) => p.amount));
+  const { confirmed, declared } = paymentTotals(i.payments);
   const dueOn = dayString(i.dueOn);
   return {
     id: String(i._id),
@@ -19,9 +25,12 @@ function toInvoice(i: CampaignInvoiceDoc, now = dayString(today())): InvoiceView
     contractId: String(i.contractId),
     number: i.number,
     amount: i.amount,
-    paid,
-    remaining: Math.max(0, sumTnd([i.amount, -paid])),
-    status: invoiceStatusOf(i.amount, paid, dueOn, now),
+    // Paid as the brand sees it: confirmed plus declared. A disputed payment is not paid.
+    paid: sumTnd([confirmed, declared]),
+    confirmed,
+    awaiting: declared,
+    remaining: leftToDeclare(i),
+    status: invoiceStatusOf(i.amount, i.payments, dueOn, now),
     issuedOn: dayString(i.issuedOn),
     dueOn,
     terms: { ...i.terms, from: dayString(i.terms.from), to: dayString(i.terms.to) },
@@ -33,7 +42,7 @@ function toInvoice(i: CampaignInvoiceDoc, now = dayString(today())): InvoiceView
         paidOn: dayString(p.paidOn),
         method: p.method,
         reference: p.reference ?? null,
-        status: p.status ?? 'declared',
+        status: paymentStatusOf(p),
         confirmedAt: p.confirmedAt ? p.confirmedAt.toISOString() : null,
         disputedAt: p.disputedAt ? p.disputedAt.toISOString() : null,
         disputeReason: p.disputeReason ?? null,
@@ -108,7 +117,29 @@ export async function listInvoices(company: Principal, filter: InvoiceFilter = '
   return rows.map((r) => toInvoice(r)).filter((i) => keep[filter](i.status));
 }
 
-/** Totals for the payments page and the dashboard. */
+/**
+ * The hypermarket's side: invoices of the contracts of its stores, soonest due first. Matched on the invoice's
+ * `terms.hypermarketId`, or through its contract for invoices issued before that field existed.
+ */
+async function hypermarketInvoiceFilter(hypermarketId: string) {
+  const contracts = await CampaignContract.find({ 'stand.hypermarketId': hypermarketId }, { _id: 1 }).lean();
+  return { $or: [{ 'terms.hypermarketId': hypermarketId }, { contractId: { $in: contracts.map((c) => c._id) } }] };
+}
+
+export async function listInvoicesForHypermarket(hypermarket: Principal): Promise<InvoiceView[]> {
+  const rows = await CampaignInvoice.find(await hypermarketInvoiceFilter(hypermarket.id)).sort({ dueOn: 1, _id: 1 }).limit(500).lean();
+  return rows.map((r) => toInvoice(r));
+}
+
+/** Is this invoice one of the hypermarket's stores? Checked on the invoice, else on its contract (older invoices). */
+async function isHypermarketOf(invoice: Pick<CampaignInvoiceDoc, 'contractId' | 'terms'>, hypermarketId: string): Promise<boolean> {
+  if (invoice.terms.hypermarketId) return invoice.terms.hypermarketId === hypermarketId;
+  return Boolean(await CampaignContract.exists({ _id: invoice.contractId, 'stand.hypermarketId': hypermarketId }));
+}
+
+const notDisputed = (p: { status: string }) => p.status !== 'disputed';
+
+/** Totals for the brand's payments page and the dashboard. A disputed payment is not counted as paid. */
 export function financeSummary(invoices: InvoiceView[], now = dayString(today())) {
   const month = now.slice(0, 7);
   const open = invoices.filter((i) => i.status !== 'paid');
@@ -118,7 +149,21 @@ export function financeSummary(invoices: InvoiceView[], now = dayString(today())
     openCount: open.length,
     overdue: sumTnd(overdue.map((i) => i.remaining)),
     overdueCount: overdue.length,
-    paidThisMonth: sumTnd(invoices.flatMap((i) => i.payments.filter((p) => p.paidOn.startsWith(month)).map((p) => p.amount))),
+    paidThisMonth: sumTnd(invoices.flatMap((i) => i.payments.filter((p) => notDisputed(p) && p.paidOn.startsWith(month)).map((p) => p.amount))),
+  };
+}
+
+/** Totals for the hypermarket's payments page: what waits for its confirmation, what is late, what it received. */
+export function hypermarketSummary(invoices: InvoiceView[], now = dayString(today())) {
+  const month = now.slice(0, 7);
+  const toConfirm = invoices.flatMap((i) => i.payments.filter((p) => p.status === 'declared'));
+  const overdue = invoices.filter((i) => i.status === 'overdue');
+  return {
+    toConfirm: sumTnd(toConfirm.map((p) => p.amount)),
+    toConfirmCount: toConfirm.length,
+    overdue: sumTnd(overdue.map((i) => i.remaining)),
+    overdueCount: overdue.length,
+    receivedThisMonth: sumTnd(invoices.flatMap((i) => i.payments.filter((p) => p.status === 'confirmed' && p.paidOn.startsWith(month)).map((p) => p.amount))),
   };
 }
 
@@ -144,7 +189,7 @@ export async function recordPayment(company: Principal, id: string, invoiceId: s
   const invoice = await findOwnInvoice(company, id, invoiceId);
   const paidOn = toDay(b.paidOn);
   if (paidOn > today()) throw new HttpError(400, 'paidOn: must be today or earlier');
-  const remaining = sumTnd([invoice.amount, -sumTnd(invoice.payments.map((p) => p.amount))]);
+  const remaining = leftToDeclare(invoice); // a disputed payment doesn't count: the brand pays again
   if (b.amount > remaining) throw new HttpError(400, `amount: more than what is left to pay (${remaining} TND)`, 'PAYMENT_TOO_HIGH');
   const payment = {
     _id: new Types.ObjectId(),
@@ -170,100 +215,83 @@ export async function recordPayment(company: Principal, id: string, invoiceId: s
   return toInvoice(row);
 }
 
-/** Removes a payment recorded by mistake. */
+/**
+ * Removes a payment recorded by mistake, or a disputed one before declaring it again. A payment the hypermarket
+ * confirmed is settled: it can't be removed (409 `PAYMENT_CONFIRMED`).
+ */
 export async function deletePayment(company: Principal, id: string, invoiceId: string, paymentId: string): Promise<InvoiceView> {
   const invoice = await findOwnInvoice(company, id, invoiceId);
+  const payment = invoice.payments.find((p) => String(p._id) === paymentId);
+  if (!payment) throw new HttpError(404, 'Not Found');
+  if (paymentStatusOf(payment) === 'confirmed') throw new HttpError(409, 'A confirmed payment can no longer be removed', 'PAYMENT_CONFIRMED');
   const row = await CampaignInvoice.findOneAndUpdate(
-    { _id: invoice._id, 'payments._id': new Types.ObjectId(paymentId) },
-    { $pull: { payments: { _id: new Types.ObjectId(paymentId) } } },
+    { _id: invoice._id, payments: { $elemMatch: { _id: payment._id, status: { $in: ['declared', 'disputed'] } } } },
+    { $pull: { payments: { _id: payment._id } } },
     { returnDocument: 'after' },
   ).lean();
-  if (!row) throw new HttpError(404, 'Not Found');
+  if (!row) throw new HttpError(409, 'The invoice changed meanwhile, reload and try again', 'INVOICE_CHANGED');
   audit('campaign.payment_deleted', { actorId: company.id, campaignId: id, invoiceId, paymentId });
   return toInvoice(row);
 }
 
 /**
- * BF-24: The hypermarket confirms receipt of a declared payment.
- * Transitions payment to 'confirmed'. If total confirmed equals invoice amount, invoice becomes 'paid'.
+ * The invoice a hypermarket (or an admin) answers a payment on: 404 when it doesn't exist, 403 when it is another
+ * hypermarket's. The owner check is strict: an invoice whose store can't be traced to the caller is refused.
  */
-export async function confirmPaymentReceipt(
-  actor: Principal,
-  campaignId: string,
-  invoiceId: string,
-  paymentId: string,
-): Promise<InvoiceView> {
+async function invoiceForAnswer(actor: Principal, campaignId: string, invoiceId: string) {
   const invoice = await CampaignInvoice.findOne({ _id: invoiceId, campaignId: new Types.ObjectId(campaignId) }).lean();
   if (!invoice) throw new HttpError(404, 'Invoice not found');
+  if (actor.role === Role.ADMIN) return invoice;
+  if (actor.role !== Role.HYPERMARKET) throw new HttpError(403, 'Forbidden');
+  if (!(await isHypermarketOf(invoice, actor.id))) throw new HttpError(403, 'This invoice is for another hypermarket');
+  return invoice;
+}
 
-  if (actor.role !== Role.ADMIN) {
-    if (actor.role !== Role.HYPERMARKET) {
-      throw new HttpError(403, 'Forbidden');
-    }
-    if (invoice.terms.hypermarketId && invoice.terms.hypermarketId !== actor.id) {
-      throw new HttpError(403, 'This invoice is for another hypermarket');
-    }
-  }
-
+/**
+ * Moves one payment to `status` when it is in one of `from`. 404 when the payment isn't on the invoice, 409
+ * `PAYMENT_NOT_PENDING` when it is in another state (already confirmed, or the brand removed it meanwhile).
+ */
+async function answerPayment(invoice: CampaignInvoiceDoc, paymentId: string, from: PaymentStatus[], set: Record<string, unknown>) {
+  if (!Types.ObjectId.isValid(paymentId) || !invoice.payments.some((p) => String(p._id) === paymentId)) throw new HttpError(404, 'Payment not found on this invoice');
   const row = await CampaignInvoice.findOneAndUpdate(
-    { _id: invoice._id, 'payments._id': new Types.ObjectId(paymentId) },
-    {
-      $set: {
-        'payments.$.status': 'confirmed',
-        'payments.$.confirmedAt': new Date(),
-        'payments.$.confirmedBy': new Types.ObjectId(actor.id),
-        'payments.$.disputedAt': null,
-        'payments.$.disputeReason': null,
-      },
-    },
+    { _id: invoice._id, payments: { $elemMatch: { _id: new Types.ObjectId(paymentId), status: { $in: from } } } },
+    { $set: Object.fromEntries(Object.entries(set).map(([k, v]) => [`payments.$.${k}`, v])) },
     { returnDocument: 'after' },
   ).lean();
+  if (!row) throw new HttpError(409, 'This payment is no longer awaiting an answer', 'PAYMENT_NOT_PENDING');
+  return row;
+}
 
-  if (!row) throw new HttpError(404, 'Payment not found on this invoice');
-
+/**
+ * BF-24: the hypermarket confirms it received a declared payment (or, after checking again, a payment it disputed).
+ * Once the confirmed payments cover the amount, the invoice is paid.
+ */
+export async function confirmPaymentReceipt(actor: Principal, campaignId: string, invoiceId: string, paymentId: string): Promise<InvoiceView> {
+  const invoice = await invoiceForAnswer(actor, campaignId, invoiceId);
+  const row = await answerPayment(invoice, paymentId, ['declared', 'disputed'], {
+    status: 'confirmed',
+    confirmedAt: new Date(),
+    confirmedBy: new Types.ObjectId(actor.id),
+    disputedAt: null,
+    disputeReason: null,
+  });
   audit('campaign.payment_confirmed', { actorId: actor.id, campaignId, invoiceId, paymentId });
   return toInvoice(row);
 }
 
 /**
- * BF-24: The hypermarket disputes a declared payment (e.g. transfer never arrived or incorrect reference).
- * Transitions payment to 'disputed'. Invoice status transitions to 'disputed'.
+ * BF-24: the hypermarket disputes a declared payment (transfer never arrived, wrong reference...). The payment no longer
+ * counts: the brand sees the reason, removes it and declares the right one.
  */
-export async function disputePaymentReceipt(
-  actor: Principal,
-  campaignId: string,
-  invoiceId: string,
-  paymentId: string,
-  reason: string,
-): Promise<InvoiceView> {
-  const invoice = await CampaignInvoice.findOne({ _id: invoiceId, campaignId: new Types.ObjectId(campaignId) }).lean();
-  if (!invoice) throw new HttpError(404, 'Invoice not found');
-
-  if (actor.role !== Role.ADMIN) {
-    if (actor.role !== Role.HYPERMARKET) {
-      throw new HttpError(403, 'Forbidden');
-    }
-    if (invoice.terms.hypermarketId && invoice.terms.hypermarketId !== actor.id) {
-      throw new HttpError(403, 'This invoice is for another hypermarket');
-    }
-  }
-
-  const row = await CampaignInvoice.findOneAndUpdate(
-    { _id: invoice._id, 'payments._id': new Types.ObjectId(paymentId) },
-    {
-      $set: {
-        'payments.$.status': 'disputed',
-        'payments.$.disputedAt': new Date(),
-        'payments.$.disputeReason': reason.trim(),
-        'payments.$.confirmedAt': null,
-        'payments.$.confirmedBy': null,
-      },
-    },
-    { returnDocument: 'after' },
-  ).lean();
-
-  if (!row) throw new HttpError(404, 'Payment not found on this invoice');
-
-  audit('campaign.payment_disputed', { actorId: actor.id, campaignId, invoiceId, paymentId, reason: reason.trim() });
+export async function disputePaymentReceipt(actor: Principal, campaignId: string, invoiceId: string, paymentId: string, reason: string): Promise<InvoiceView> {
+  const invoice = await invoiceForAnswer(actor, campaignId, invoiceId);
+  const row = await answerPayment(invoice, paymentId, ['declared'], {
+    status: 'disputed',
+    disputedAt: new Date(),
+    disputeReason: reason.trim(),
+    confirmedAt: null,
+    confirmedBy: null,
+  });
+  audit('campaign.payment_disputed', { actorId: actor.id, campaignId, invoiceId, paymentId });
   return toInvoice(row);
 }

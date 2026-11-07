@@ -207,21 +207,41 @@ export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 /** An invoice's state, derived from its payments and due day (never stored, so "overdue" needs no scheduled job). */
 export const INVOICE_STATUSES = ['unpaid', 'declared', 'disputed', 'partial', 'paid', 'overdue'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
+
+/**
+ * A payment's status. Payments recorded before the hypermarket could confirm them have none: they count as confirmed
+ * (recording one meant "paid" back then).
+ */
+export const paymentStatusOf = (p: { status?: PaymentStatus | null }): PaymentStatus => p.status ?? 'confirmed';
+
+/**
+ * What an invoice's payments add up to: `confirmed` by the hypermarket, `declared` by the brand and awaiting
+ * confirmation, `disputed` by the hypermarket. A disputed payment counts for nothing: the brand pays again.
+ */
+export function paymentTotals(payments: { amount: number; status?: PaymentStatus | null }[]) {
+  const of = (s: PaymentStatus) => sumTnd(payments.filter((p) => paymentStatusOf(p) === s).map((p) => p.amount));
+  return { confirmed: of('confirmed'), declared: of('declared'), disputed: of('disputed'), hasDispute: payments.some((p) => paymentStatusOf(p) === 'disputed') };
+}
+
+/**
+ * The status, most decisive first: paid once the hypermarket confirmed it all; disputed while a contested payment
+ * leaves something to settle; declared when the brand declared the rest (it is waiting on the hypermarket, so not
+ * "overdue"); then overdue after the due day, partial, unpaid. `payments` as a number = that much confirmed.
+ */
 export function invoiceStatusOf(
   amount: number,
-  payments: { amount: number; status?: PaymentStatus }[] | number,
+  payments: { amount: number; status?: PaymentStatus | null }[] | number,
   dueOn: string,
   today: string,
 ): InvoiceStatus {
   const list = Array.isArray(payments) ? payments : [{ amount: Number(payments) || 0, status: 'confirmed' as const }];
-  const confirmed = sumTnd(list.filter((p) => p.status === 'confirmed' || (!p.status && p.amount > 0)).map((p) => p.amount));
-  const declared = sumTnd(list.filter((p) => p.status === 'declared').map((p) => p.amount));
-  const hasDispute = list.some((p) => p.status === 'disputed');
+  const { confirmed, declared, hasDispute } = paymentTotals(list);
+  const covered = sumTnd([confirmed, declared]);
 
-  if (hasDispute) return 'disputed';
   if (confirmed >= amount) return 'paid';
-  if (today > dueOn && confirmed < amount) return 'overdue';
-  if (confirmed + declared >= amount) return 'declared';
-  if (confirmed > 0 || declared > 0) return 'partial';
+  if (hasDispute) return 'disputed';
+  if (covered >= amount) return 'declared';
+  if (today > dueOn) return 'overdue';
+  if (covered > 0) return 'partial';
   return 'unpaid';
 }

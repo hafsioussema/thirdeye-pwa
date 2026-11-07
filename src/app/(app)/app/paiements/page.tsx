@@ -7,7 +7,8 @@ import { InvoiceCard } from "@/components/campaigns/invoice-card";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
-import { financeSummary, type InvoiceFilter, listInvoices, paymentHistory } from "@/lib/campaigns/invoices";
+import { financeSummary, hypermarketSummary, listInvoices, listInvoicesForHypermarket, paymentHistory } from "@/lib/campaigns/invoices";
+import type { InvoiceView } from "@/lib/campaigns/schemas";
 import { syncSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { dayString, today } from "@/lib/teams/days";
@@ -17,35 +18,73 @@ export const instant = false; // per-user page, see layout.tsx
 
 export const metadata = { title: "Paiements" };
 
-const FILTERS: InvoiceFilter[] = ["open", "overdue", "paid", "all"];
+/** The invoice filters, per side: the brand pays, the hypermarket confirms what it received. First = default. */
+const FILTERS = {
+  brand: ["open", "overdue", "paid", "all"],
+  hypermarket: ["toConfirm", "open", "overdue", "paid", "all"],
+} as const;
+type Filter = (typeof FILTERS)["brand" | "hypermarket"][number];
+const matches: Record<Filter, (i: InvoiceView) => boolean> = {
+  toConfirm: (i) => i.payments.some((p) => p.status === "declared"),
+  open: (i) => i.status !== "paid",
+  overdue: (i) => i.status === "overdue",
+  paid: (i) => i.status === "paid",
+  all: () => true,
+};
+
 const pill = (current: boolean) =>
   cn("inline-flex min-h-11 items-center rounded-pill border px-4 text-sm font-medium transition-colors", current ? "border-primary bg-primary text-primary-foreground" : "border-input bg-card hover:bg-muted");
 
-/** BF-22 to 26: the brand's invoices (filtered in the URL) or its financial history, with the totals on top. */
+/**
+ * BF-22 to 26: the invoices (filtered in the URL) or the payment history, with the totals on top. The brand sees what
+ * it has to pay and records its payments; the hypermarket sees the invoices of its stores and confirms or disputes
+ * the payments the brands declared.
+ */
 export default async function Page({ searchParams }: PageProps<"/app/paiements">) {
-  const user = await requireRole([Role.COMPANY], { next: "/app/paiements" });
+  const user = await requireRole([Role.COMPANY, Role.HYPERMARKET], { next: "/app/paiements" });
+  const side = user.role === Role.HYPERMARKET ? "hypermarket" : "brand";
   const t = await getTranslations("Campaigns.payments");
   const ti = await getTranslations("Campaigns.invoices");
   const sp = await searchParams;
   const view = sp.view === "history" ? "history" : "invoices";
-  const filter = FILTERS.includes(sp.filter as InvoiceFilter) ? (sp.filter as InvoiceFilter) : "open";
+  const filters: readonly Filter[] = FILTERS[side];
+  const filter = filters.includes(sp.filter as Filter) ? (sp.filter as Filter) : filters[0];
   await connectDb();
-  await syncSpaces(user); // marketplace answers since the last visit
-  const all = await listInvoices(user);
-  const summary = financeSummary(all);
-  const shown = all.filter((i) => filter === "all" || (filter === "open" ? i.status !== "paid" : i.status === filter));
+  let all: InvoiceView[];
+  if (side === "brand") {
+    await syncSpaces(user); // marketplace answers since the last visit
+    all = await listInvoices(user);
+  } else {
+    all = await listInvoicesForHypermarket(user);
+  }
+  const shown = all.filter(matches[filter]);
   const history = paymentHistory(all);
   const todayStr = dayString(today());
 
-  const kpis = [
-    { label: t("toPay"), value: formatTnd(summary.toPay), note: t("openCount", { count: summary.openCount }) },
-    { label: t("overdue"), value: formatTnd(summary.overdue), note: t("overdueCount", { count: summary.overdueCount }), danger: summary.overdueCount > 0 },
-    { label: t("paidThisMonth"), value: formatTnd(summary.paidThisMonth) },
-  ];
+  let kpis: { label: string; value: string; note?: string; danger?: boolean }[];
+  if (side === "brand") {
+    const s = financeSummary(all);
+    kpis = [
+      { label: t("toPay"), value: formatTnd(s.toPay), note: t("openCount", { count: s.openCount }) },
+      { label: t("overdue"), value: formatTnd(s.overdue), note: t("overdueCount", { count: s.overdueCount }), danger: s.overdueCount > 0 },
+      { label: t("paidThisMonth"), value: formatTnd(s.paidThisMonth) },
+    ];
+  } else {
+    const s = hypermarketSummary(all);
+    kpis = [
+      { label: t("hypermarket.toConfirm"), value: formatTnd(s.toConfirm), note: t("hypermarket.toConfirmCount", { count: s.toConfirmCount }) },
+      { label: t("overdue"), value: formatTnd(s.overdue), note: t("overdueCount", { count: s.overdueCount }), danger: s.overdueCount > 0 },
+      { label: t("hypermarket.receivedThisMonth"), value: formatTnd(s.receivedThisMonth) },
+    ];
+  }
+  const filterLabel = (f: Filter) => (side === "hypermarket" ? t(`hypermarket.filters.${f}`) : t(`filters.${f as (typeof FILTERS)["brand"][number]}`));
+  // The campaign page is the brand's: the hypermarket reads the campaign's name only.
+  const campaignOf = (p: { campaignId: string; campaignName: string }) =>
+    side === "brand" ? <Link href={`/app/campagnes/${p.campaignId}`} className="underline-offset-4 hover:underline">{p.campaignName}</Link> : p.campaignName;
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} />
+      <PageHeader className="mb-0" title={side === "brand" ? t("title") : t("hypermarket.title")} lead={side === "brand" ? t("lead") : t("hypermarket.lead")} />
 
       <section aria-label={t("label")}>
         <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-3">
@@ -73,8 +112,8 @@ export default async function Page({ searchParams }: PageProps<"/app/paiements">
         <>
           <nav aria-label={t("filters.label")}>
             <ul className="flex flex-wrap gap-2">
-              {FILTERS.map((f) => (
-                <li key={f}><Link href={`/app/paiements?filter=${f}`} aria-current={f === filter ? "page" : undefined} className={pill(f === filter)}>{t(`filters.${f}`)}</Link></li>
+              {filters.map((f) => (
+                <li key={f}><Link href={`/app/paiements?filter=${f}`} aria-current={f === filter ? "page" : undefined} className={pill(f === filter)}>{filterLabel(f)}</Link></li>
               ))}
             </ul>
           </nav>
@@ -87,7 +126,7 @@ export default async function Page({ searchParams }: PageProps<"/app/paiements">
             <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("noMatch")}</p>
           ) : (
             <ul className="grid gap-3 lg:grid-cols-2">
-              {shown.map((i) => <li key={i.id} className="grid"><InvoiceCard invoice={i} today={todayStr} showCampaign /></li>)}
+              {shown.map((i) => <li key={i.id} className="grid"><InvoiceCard invoice={i} today={todayStr} showCampaign side={side} /></li>)}
             </ul>
           )}
         </>
@@ -99,7 +138,7 @@ export default async function Page({ searchParams }: PageProps<"/app/paiements">
           <table className="hidden w-full text-sm md:table">
             <thead className="bg-muted text-muted-foreground">
               <tr>
-                {[t("colDate"), t("colInvoice"), t("colFor"), t("colMethod")].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-medium">{h}</th>)}
+                {[t("colDate"), t("colInvoice"), t("colFor"), t("colMethod"), t("colStatus")].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-medium">{h}</th>)}
                 <th scope="col" className="px-4 py-3 text-end font-medium">{t("colAmount")}</th>
               </tr>
             </thead>
@@ -108,9 +147,10 @@ export default async function Page({ searchParams }: PageProps<"/app/paiements">
                 <tr key={p.id} className="border-t border-border">
                   <td className="whitespace-nowrap px-4 py-3">{formatDay(p.paidOn)}</td>
                   <th scope="row" className="px-4 py-3 text-start font-medium tabular-nums">{p.number}</th>
-                  <td className="px-4 py-3"><Link href={`/app/campagnes/${p.campaignId}`} className="underline-offset-4 hover:underline">{p.campaignName}</Link> · {p.standName}</td>
+                  <td className="px-4 py-3">{campaignOf(p)} · {p.standName}</td>
                   <td className="px-4 py-3">{ti(`methods.${p.method}`)}{p.reference ? ` · ${p.reference}` : ""}</td>
-                  <td className="px-4 py-3 text-end font-semibold tabular-nums">{formatTnd(p.amount)}</td>
+                  <td className={cn("px-4 py-3", p.status === "disputed" && "text-danger")}>{ti(`paymentStatus.${p.status}`)}</td>
+                  <td className={cn("px-4 py-3 text-end font-semibold tabular-nums", p.status === "disputed" && "line-through")}>{formatTnd(p.amount)}</td>
                 </tr>
               ))}
             </tbody>
@@ -118,8 +158,9 @@ export default async function Page({ searchParams }: PageProps<"/app/paiements">
           <ul className="divide-y divide-border md:hidden">
             {history.map((p) => (
               <li key={p.id} className="grid gap-0.5 px-4 py-3 text-sm">
-                <div className="flex justify-between gap-3"><span className="font-medium tabular-nums">{p.number}</span><span className="font-semibold tabular-nums">{formatTnd(p.amount)}</span></div>
+                <div className="flex justify-between gap-3"><span className="font-medium tabular-nums">{p.number}</span><span className={cn("font-semibold tabular-nums", p.status === "disputed" && "line-through")}>{formatTnd(p.amount)}</span></div>
                 <span className="text-muted-foreground">{formatDay(p.paidOn)} · {ti(`methods.${p.method}`)}</span>
+                <span className={cn(p.status === "disputed" && "text-danger")}>{ti(`paymentStatus.${p.status}`)}</span>
                 <span>{p.campaignName} · {p.standName}</span>
               </li>
             ))}
