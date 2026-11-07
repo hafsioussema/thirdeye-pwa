@@ -2,10 +2,9 @@ import { listAssets } from '../logistics/assets';
 import { listOrders } from '../logistics/orders';
 import { costsForCampaign } from '../logistics/public';
 import { samplePromoterRates } from '../sample';
+import { salesForCampaign } from '../teams/campaign-figures';
 import { promoterCount } from '../teams/public';
 import type { LogisticsCatalog, LogisticsCosts, LogisticsOrders, PromoterPool, PromoterRates, SalesReports } from './emna-integrations';
-import { sampleFieldResults } from './roi';
-import { findOwn } from './service';
 
 // Where Campaigns binds the other modules, through their functions only (never their models): the logistics module
 // (module 5, Saif) for the brand's equipment and the real costs of its campaigns, the team module for promoters (the
@@ -83,15 +82,18 @@ export const logisticsOrders: LogisticsOrders = {
 export const PROMOTER_RATES_IS_SAMPLE = true;
 
 /**
- * BF-29: the field results of a campaign (units sold, contacts, samples). Sample data until the team module ties its
- * missions to campaigns and ships fieldResultsForCampaign (spec in roi.ts): then bind it here, set
- * SALES_REPORTS_IS_SAMPLE to false and delete sampleFieldResults.
+ * BF-29: the field results of a campaign, added up by the team module over its promoters' day reports (units sold,
+ * shoppers spoken to, samples given): see salesForCampaign in src/lib/teams/campaign-figures.ts. Units, not money: the
+ * ROI prices them with the campaign's unitValue. Only missions tied to the campaign count; null when nothing is reported
+ * yet or the campaign is not the company's.
  */
 export const salesReports: SalesReports = {
   async forCampaign(company, campaignId) {
-    return sampleFieldResults(await findOwn(company, campaignId));
+    const sales = await salesForCampaign(company, campaignId);
+    if (!sales) return null;
+    return { units: sales.units, contacts: sales.contacts, samples: sales.samples, days: sales.reports, reportedUntil: sales.reportedUntil };
   },
 };
 
 /** Show the "exemple" notice on the ROI card while the results are sample data. */
-export const SALES_REPORTS_IS_SAMPLE = true;
+export const SALES_REPORTS_IS_SAMPLE = false;
