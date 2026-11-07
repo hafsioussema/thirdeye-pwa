@@ -1,4 +1,4 @@
-import { BellRing, CalendarDays, CalendarX, ClipboardCheck, MapIcon, TriangleAlert, Users } from "lucide-react";
+import { ArrowRightLeft, BellRing, CalendarDays, CalendarX, ClipboardCheck, Clock3, MapIcon, TriangleAlert, Users } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { formatDay } from "./format";
  * The Project Manager's dashboard (S4-1, D6): only their team's real data. Today's attendance first (alert when
  * someone has not checked in), then the team, the stores needing cover this week and the last 30 days.
  */
-export async function PmDashboard({ name, data }: { name: string; data: Indicators }) {
+export async function PmDashboard({ name, data, todo = { swaps: 0, hoursToFix: 0 } }: { name: string; data: Indicators; todo?: { swaps: number; hoursToFix: number; hoursWeek?: string } }) {
   const t = await getTranslations({ locale: "en", namespace: "App.teams.dashboard" });
   const today = data.today;
   const checkedIn = today.present + today.late;
@@ -55,6 +55,23 @@ export async function PmDashboard({ name, data }: { name: string; data: Indicato
           </ul>
           <Button asChild variant="outline" size="sm" className="justify-self-start"><Link href="/app/map"><MapIcon />{t("gaps.action")}</Link></Button>
         </div>
+      )}
+
+      {(todo.swaps > 0 || todo.hoursToFix > 0) && (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {todo.swaps > 0 && (
+            <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+              <p className="flex items-center gap-2 font-semibold"><ArrowRightLeft className="size-5 shrink-0 text-primary" aria-hidden="true" />{t("todo.swaps", { count: todo.swaps })}</p>
+              <Button asChild variant="outline" size="sm"><Link href="/app/teams/week#swaps">{t("todo.swapsAction")}</Link></Button>
+            </li>
+          )}
+          {todo.hoursToFix > 0 && (
+            <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-4">
+              <p className="flex items-center gap-2 font-semibold"><Clock3 className="size-5 shrink-0 text-danger" aria-hidden="true" />{t("todo.hours", { count: todo.hoursToFix })}</p>
+              <Button asChild variant="outline" size="sm"><Link href={todo.hoursWeek ? `/app/teams/hours?start=${todo.hoursWeek}` : "/app/teams/hours"}>{t("todo.hoursAction")}</Link></Button>
+            </li>
+          )}
+        </ul>
       )}
 
       <section aria-labelledby="dash-today" className="grid gap-3">

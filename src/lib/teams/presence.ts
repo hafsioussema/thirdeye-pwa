@@ -32,6 +32,10 @@ import { listStores } from '../stores/service';
 import { distanceKm, type MapStore, nextDays, standKey, storeKeyOf, storesOnDay } from './map';
 import { reportsOfDay } from './day-reports';
 import type { TeamCopy } from './offline-copy';
+import { hoursRecords } from './hours';
+import { paidMin } from './hours-rules';
+import { TeamHoursFix } from '@/models/TeamHoursFix';
+import { weekStartOf } from './week';
 import { photosOf } from './photos';
 import { notifyAbsence, notifyOffSite } from './notices';
 import type { AbsenceBody, AttendanceReport, AttendanceRow, CheckInBody, DayAttendance, Indicators, MemberDetail, Mission, MyHistory } from './schemas';
@@ -45,12 +49,12 @@ const checkInOf = (c: TeamCheckInDoc | undefined) =>
   c ? { at: c.at.toISOString(), leftAt: c.leftAt?.toISOString() ?? null, workedMin: workedMin(c), offline: Boolean(c.offline), onSite: c.onSite ?? null, distanceM: c.distanceM ?? null } : null;
 const absenceOf = (a: TeamAbsenceDoc | undefined) => (a ? { reason: a.reason, note: a.note ?? null, at: a.createdAt.toISOString() } : null);
 
-/** Check-ins and reported absences of these assignments, each by "assignmentId|day". */
+/** Check-ins, reported absences and the PM's hours corrections of these assignments, each by "assignmentId|day". */
 async function recordsOf(ids: Types.ObjectId[], range?: { from: Date; to: Date }) {
   const q = { assignmentId: { $in: ids }, ...(range && { day: { $gte: range.from, $lte: range.to } }) };
-  const [checks, absences] = await Promise.all([TeamCheckIn.find(q).lean(), TeamAbsence.find(q).lean()]);
+  const [checks, absences, fixes] = await Promise.all([TeamCheckIn.find(q).lean(), TeamAbsence.find(q).lean(), TeamHoursFix.find(q, { assignmentId: 1, day: 1, workedMin: 1 }).lean()]);
   const key = (r: { assignmentId: Types.ObjectId; day: Date }) => `${r.assignmentId}|${dayString(r.day)}`;
-  return { checks: new Map(checks.map((c) => [key(c), c])), absences: new Map(absences.map((a) => [key(a), a])) };
+  return { checks: new Map(checks.map((c) => [key(c), c])), absences: new Map(absences.map((a) => [key(a), a])), fixes: new Map(fixes.map((f) => [key(f), f.workedMin])) };
 }
 
 const emptyCounts = () => Object.fromEntries(PRESENCES.map((p) => [p, 0])) as Record<Presence, number>;
@@ -232,7 +236,7 @@ export async function reportAbsence(sp: Principal, b: AbsenceBody) {
 
 /** Each working day of these assignments in [from, to], with its presence. Cancelled assignments have none. */
 async function presenceDays(rows: TeamAssignmentDoc[], from: string, to: string) {
-  const { checks, absences } = await recordsOf(rows.map((r) => r._id), { from: toDay(from), to: toDay(to) });
+  const { checks, absences, fixes } = await recordsOf(rows.map((r) => r._id), { from: toDay(from), to: toDay(to) });
   const now = new Date();
   return rows.flatMap((r) => {
     if (r.cancelledAt) return [];
@@ -240,7 +244,10 @@ async function presenceDays(rows: TeamAssignmentDoc[], from: string, to: string)
     return daysWithin({ startsAt: dayString(r.startsAt), endsAt: dayString(r.endsAt) }, from, to).map((day) => {
       const c = checks.get(`${r._id}|${day}`);
       const a = absences.get(`${r._id}|${day}`);
-      return { row: r, day, ...presenceOf({ day, shift, checkedInAt: c?.at ?? null, now, reported: Boolean(a) }), checkIn: checkInOf(c), absence: absenceOf(a) };
+      const checkIn = checkInOf(c);
+      // The hours that count: the PM's correction when there is one (the Hours tab, the summary and here agree).
+      const paid = paidMin(checkIn?.workedMin ?? null, fixes.get(`${r._id}|${day}`));
+      return { row: r, day, ...presenceOf({ day, shift, checkedInAt: c?.at ?? null, now, reported: Boolean(a) }), checkIn, absence: absenceOf(a), paidMin: paid };
     });
   });
 }
@@ -260,7 +267,7 @@ export async function myHistory(sp: Principal): Promise<MyHistory> {
     from,
     to: day,
     counts: countPresence(days.map((x) => x.presence)),
-    workedMin: days.reduce((n, x) => n + (x.checkIn?.workedMin ?? 0), 0),
+    workedMin: days.reduce((n, x) => n + x.paidMin, 0),
     careerLevel: profile?.careerLevel ?? null,
     ratingAvg: profile?.stats?.ratingCount ? (profile.stats.ratingAvg ?? null) : null,
     days: days
@@ -325,7 +332,7 @@ export async function memberDetail(pm: Principal, promoterId: string): Promise<M
       ratingAvg: profile?.stats?.ratingCount ? (profile.stats.ratingAvg ?? null) : null,
     },
     attendance: countPresence(decided.map((x) => x.presence)),
-    workedMin: decided.reduce((n, x) => n + (x.checkIn?.workedMin ?? 0), 0),
+    workedMin: decided.reduce((n, x) => n + x.paidMin, 0),
     assignments: members.map((m) => ({ ...m, attendance: countPresence(decided.filter((x) => String(x.row._id) === m.id).map((x) => x.presence)) })),
     recent: decided
       .sort((a, b) => b.day.localeCompare(a.day))
@@ -365,7 +372,7 @@ export async function attendanceReport(pm: Principal, from: string, to: string):
     totals: {
       ...countPresence(days.map((x) => x.presence)),
       planned: decided.length,
-      workedMin: days.reduce((n, x) => n + (x.checkIn?.workedMin ?? 0), 0),
+      workedMin: days.reduce((n, x) => n + x.paidMin, 0),
       offSite: days.filter((x) => x.checkIn?.onSite === false).length,
     },
     promoters: [...byPromoter]
@@ -380,7 +387,7 @@ export async function attendanceReport(pm: Principal, from: string, to: string):
           planned: list.filter((x) => x.presence !== 'missing').length,
           ...countPresence(list.map((x) => x.presence)),
           avgLateMin: late.length ? Math.round(late.reduce((n, x) => n + x.lateMin, 0) / late.length) : null,
-          workedMin: list.reduce((n, x) => n + (x.checkIn?.workedMin ?? 0), 0),
+          workedMin: list.reduce((n, x) => n + x.paidMin, 0),
           offSite: list.filter((x) => x.checkIn?.onSite === false).length,
           days: Object.fromEntries(list.map((x) => [x.day, x.presence])),
         }];
@@ -418,7 +425,10 @@ export async function indicators(pm: Principal): Promise<Indicators> {
     alerts: attendance.rows.filter((r) => r.presence === 'missing' || r.presence === 'reported'),
     upcomingAbsences: absences.flatMap((a) => {
       const m = byAssignment.get(String(a.assignmentId));
-      return m ? [{ day: dayString(a.day), reason: a.reason, note: a.note ?? null, member: m }] : [];
+      const d = dayString(a.day);
+      // Only while the day is still theirs: once the PM replaced them, ended or cancelled the mission, it is settled.
+      const theirs = m && (m.status === 'planned' || m.status === 'active') && d >= m.startsAt && d <= m.endsAt;
+      return theirs ? [{ day: d, reason: a.reason, note: a.note ?? null, member: m }] : [];
     }),
     team: {
       people: new Set(current.map((m) => m.promoter.id)).size,
@@ -453,22 +463,27 @@ const hm = (min: number | null) => (min === null ? '' : `${Math.floor(min / 60)}
 /**
  * The hours of the caller's team over a period, one line per promoter and working day, for payroll or HR: store,
  * stand, planned hours, arrival, departure, time worked (h:mm and decimal hours), attendance, minutes late, off site,
- * absence reported. Semicolon-separated with a byte order mark, so a French Excel opens it as is.
+ * absence reported, then the hours that count (the PM's correction if any), its note and when the week was approved.
+ * Semicolon-separated with a byte order mark, so a French Excel opens it as is.
  */
 export async function attendanceCsv(pm: Principal, from: string, to: string) {
   const rows = await TeamAssignment.find({ $and: [scopeFor(pm), { cancelledAt: null, startsAt: { $lte: toDay(to) }, endsAt: { $gte: toDay(from) } }] }).limit(1000).lean();
-  const [days, people] = await Promise.all([
+  const [days, people, { fixes, approved }] = await Promise.all([
     presenceDays(rows, from, to),
     User.find({ _id: { $in: rows.map((r) => r.promoterId) } }, { name: 1 }).lean(),
+    hoursRecords(rows, from, to),
   ]);
   const names = new Map(people.map((u) => [String(u._id), u.name]));
-  const header = ['Date', 'Promoter', 'Store', 'Stand', 'Shift start', 'Shift end', 'Arrival', 'Departure', 'Worked (h:mm)', 'Worked (hours)', 'Attendance', 'Minutes late', 'Off site', 'Absence reported', 'Taken offline'];
+  const header = ['Date', 'Promoter', 'Store', 'Stand', 'Shift start', 'Shift end', 'Arrival', 'Departure', 'Worked (h:mm)', 'Worked (hours)', 'Attendance', 'Minutes late', 'Off site', 'Absence reported', 'Taken offline', 'Hours that count (h:mm)', 'Hours that count (hours)', 'Correction note', 'Week approved on'];
   const lines = days
     .filter((x) => x.presence !== 'upcoming')
     .sort((a, b) => a.day.localeCompare(b.day) || (names.get(String(a.row.promoterId)) ?? '').localeCompare(names.get(String(b.row.promoterId)) ?? ''))
     .map((x) => {
       const shift = shiftOf(x.row);
       const c = x.checkIn;
+      const fix = fixes.get(`${x.row._id}|${x.day}`);
+      const counted = fix ? fix.workedMin : (c?.workedMin ?? null);
+      const approvedAt = approved.get(`${x.row.promoterId}|${weekStartOf(x.day)}`);
       return [
         x.day,
         names.get(String(x.row.promoterId)) ?? '',
@@ -485,6 +500,10 @@ export async function attendanceCsv(pm: Principal, from: string, to: string) {
         c?.onSite === false ? `yes (${c.distanceM} m)` : '',
         x.absence ? (REASON_WORDS[x.absence.reason] ?? x.absence.reason) : '',
         c?.offline ? 'yes' : '',
+        hm(counted),
+        counted !== null ? (counted / 60).toFixed(2).replace('.', ',') : '',
+        fix?.note ?? '',
+        approvedAt ? dayString(approvedAt) : '',
       ].map(csv).join(';');
     });
   return `﻿${[header.join(';'), ...lines].join('\r\n')}\r\n`;

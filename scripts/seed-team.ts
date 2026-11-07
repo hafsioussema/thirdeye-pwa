@@ -15,6 +15,8 @@ import { TeamAbsence } from '../src/models/TeamAbsence';
 import { TeamAssignment } from '../src/models/TeamAssignment';
 import { TeamBrief } from '../src/models/TeamBrief';
 import { TeamCheckIn } from '../src/models/TeamCheckIn';
+import { TeamHoursFix } from '../src/models/TeamHoursFix';
+import { TeamTimesheet } from '../src/models/TeamTimesheet';
 import { TeamDayReport } from '../src/models/TeamDayReport';
 import { User } from '../src/models/User';
 
@@ -140,6 +142,8 @@ await TeamCheckIn.deleteMany({ promoterId: { $in: ids } });
 await TeamAbsence.deleteMany({ promoterId: { $in: ids } });
 await TeamDayReport.deleteMany({ promoterId: { $in: ids } });
 await TeamBrief.deleteMany({ projectManagerId: pm._id });
+await TeamHoursFix.deleteMany({ projectManagerId: pm._id });
+await TeamTimesheet.deleteMany({ projectManagerId: pm._id });
 const day0 = today();
 const rows = await TeamAssignment.insertMany(
   plan.map(([i, from, to, store, place, shift]) => ({
@@ -172,10 +176,16 @@ const checkIns = rows.flatMap((row, n) => {
     const distanceM = 40 + (seed % 9) * 25;
     // They leave at the end of the shift, give or take a few minutes; today only once the shift is over.
     const leftAt = new Date(day.getTime() + (minutesOf(shift.to) + (seed % 11) - 5 - 60) * 60_000);
+    // Hours: Youssef (index 1) forgot to check out two days ago, so his week has a day to fix.
+    if (i === 1 && d === -2) return [{ assignmentId: row._id, projectManagerId: pm._id, promoterId: row.promoterId, day, at, distanceM, accuracyM: 15, onSite: true }];
     return [{ assignmentId: row._id, projectManagerId: pm._id, promoterId: row.promoterId, day, at, distanceM, accuracyM: 15, onSite: true, ...(leftAt.getTime() <= now && { leftAt }) }];
   });
 });
 await TeamCheckIn.insertMany(checkIns);
+
+// Hours: three days ago the PM set Sarah's (index 0) time by hand, with the reason the promoter sees.
+const fixed = checkIns.find((c) => String(c.promoterId) === String(ids[0]) && c.day.getTime() === addDays(day0, -3).getTime());
+if (fixed) await TeamHoursFix.create({ assignmentId: fixed.assignmentId, projectManagerId: pm._id, promoterId: fixed.promoterId, day: fixed.day, workedMin: 7 * 60 + 30, note: 'Phone without battery, left at 17:00 (checked with the store)' });
 
 // End-of-day reports for the past days worked; Sarah (index 0) has not written yesterday's yet, so her Rapports page
 // shows a day to write. Youssef (index 1) ran low on stock two days ago: a stock alert in the PM's field reports.

@@ -11,7 +11,7 @@ const STATUS: Partial<Record<Presence, { bg: string; fg: string; sign: string; I
   late: { bg: "bg-warning", fg: "text-warning-soft", sign: "!", Icon: Clock },
   reported: { bg: "bg-info", fg: "text-info-soft", sign: "R", Icon: CalendarX },
   absent: { bg: "bg-danger", fg: "text-danger-soft", sign: "×", Icon: UserX },
-  missing: { bg: "bg-danger/60", fg: "text-danger-soft", sign: "?", Icon: UserX },
+  missing: { bg: "bg-danger-soft border border-dashed border-danger", fg: "text-danger", sign: "?", Icon: UserX },
 };
 
 /** A ring that fills to `value` %: the headline of a tile (attendance, punctuality, checked in today). */
@@ -137,7 +137,7 @@ export function PresenceWeeks({ days, values, labels, locale = "en-GB", caption 
           return (
             <li key={day} title={text} className={cn("grid aspect-square place-items-center rounded-md p-0.5 text-center leading-tight", s ? cn(s.bg, s.fg) : "bg-muted text-muted-foreground")}>
               <span aria-hidden="true" className="grid">
-                <span className="text-[10px] capitalize opacity-90">{wd.format(d(day)).replace(".", "")}</span>
+                <span className="text-[10px] capitalize">{wd.format(d(day)).replace(".", "")}</span>
                 <span className="tabular text-sm font-bold">{dn.format(d(day))}</span>
                 <span className="text-[11px] font-bold">{s?.sign ?? ""}</span>
               </span>

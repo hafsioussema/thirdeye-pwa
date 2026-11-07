@@ -6,7 +6,7 @@ import { TeamAssignment } from '@/models/TeamAssignment';
 import { TeamCheckIn } from '@/models/TeamCheckIn';
 import { TeamDayReport, type TeamDayReportDoc } from '@/models/TeamDayReport';
 import { User } from '@/models/User';
-import { goalsOf, storeToday } from './attendance';
+import { goalsOf, minutesOf, shiftOf, storeClock, storeToday } from './attendance';
 import { addDays, dayString, toDay } from './days';
 import { notifyStock } from './notices';
 import { photosOf } from './photos';
@@ -60,15 +60,16 @@ export async function saveDayReport(sp: Principal, b: DayReportBody) {
 export async function myDayReports(sp: Principal): Promise<MyDayReports> {
   const today = storeToday();
   const from = addDays(toDay(today), -(HISTORY_DAYS - 1));
-  const checks = await TeamCheckIn.find({ promoterId: sp.id, day: { $gte: from, $lte: toDay(today) } }, { assignmentId: 1, day: 1 }).sort({ day: -1 }).limit(200).lean();
+  const checks = await TeamCheckIn.find({ promoterId: sp.id, day: { $gte: from, $lte: toDay(today) } }, { assignmentId: 1, day: 1, leftAt: 1 }).sort({ day: -1 }).limit(200).lean();
   const ids = checks.map((c) => c.assignmentId);
   const [rows, reports] = await Promise.all([
-    TeamAssignment.find({ _id: { $in: ids }, promoterId: sp.id }, { storeName: 1, place: 1, goals: 1 }).lean(),
+    TeamAssignment.find({ _id: { $in: ids }, promoterId: sp.id }, { storeName: 1, place: 1, goals: 1, shift: 1 }).lean(),
     TeamDayReport.find({ promoterId: sp.id, assignmentId: { $in: ids }, day: { $gte: from } }).lean(),
   ]);
   const byId = new Map(rows.map((r) => [String(r._id), r]));
   const byDay = new Map(reports.map((r) => [`${r.assignmentId}|${dayString(r.day)}`, r]));
   const oldest = dayString(addDays(toDay(today), -EDIT_DAYS));
+  const { minutes } = storeClock(new Date());
   return {
     totals: totalsOf(reports),
     days: checks.flatMap((c) => {
@@ -76,6 +77,8 @@ export async function myDayReports(sp: Principal): Promise<MyDayReports> {
       if (!r) return [];
       const d = dayString(c.day);
       const rep = byDay.get(`${c.assignmentId}|${d}`);
+      // Today's report is asked for once the day is done: checked out, or the shift is over.
+      if (!rep && d === today && !c.leftAt && minutes < minutesOf(shiftOf(r).to)) return [];
       return [{ day: d, assignmentId: String(c.assignmentId), storeName: r.storeName ?? null, place: r.place ?? null, editable: d >= oldest, goals: rep ? goalOfReport(rep, r) : goalsOf(r), report: rep ? shape(rep) : null }];
     }),
   };
@@ -135,7 +138,7 @@ export async function teamDayReports(pm: Principal, from: string, to: string): P
 }
 
 /** The goal a report is judged on: the one kept with it, or (reports written before goals were kept) the mission's. */
-function goalOfReport(r: TeamDayReportDoc, row?: { goals?: { sales?: number | null; contacts?: number | null } | null }) {
+export function goalOfReport(r: TeamDayReportDoc, row?: { goals?: { sales?: number | null; contacts?: number | null } | null }) {
   return r.goals !== undefined ? goalsOf(r) : row ? goalsOf(row) : null;
 }
 

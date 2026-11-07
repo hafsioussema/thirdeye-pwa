@@ -30,6 +30,10 @@ export const NotificationType = {
   MISSION_UPDATE: 'MISSION_UPDATE',
   /** To a promoter, when their project manager's store check found issues on their stand. */
   INSPECTION_FEEDBACK: 'INSPECTION_FEEDBACK',
+  /** To a promoter, when their project manager approves or corrects their hours. */
+  HOURS_UPDATE: 'HOURS_UPDATE',
+  /** A day swap between two promoters: asked to the colleague, accepted (to the PM), decided (to both). */
+  SWAP_REQUEST: 'SWAP_REQUEST',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

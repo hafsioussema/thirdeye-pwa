@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: './test/browser',
-  testMatch: 'offline-plans.spec.ts',
+  testMatch: ['offline-plans.spec.ts', 'team-module.spec.ts'],
   webServer: { command: 'node scripts/browser-server.mjs --production', url: 'http://localhost:3100/connexion', reuseExistingServer: false, timeout: 240_000 },
   workers: 1,
   timeout: 90_000,

@@ -2,6 +2,9 @@ import { CalendarDays, Star, Timer } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 import { MissionCheckIn } from "@/components/app/mission-check-in";
 import { MyBriefs } from "@/components/app/my-briefs";
+import { MyHours } from "@/components/app/my-hours";
+import { MySwaps, type SwapDay } from "@/components/app/my-swaps";
+import { MyUnavailability } from "@/components/app/my-unavailability";
 import { OfflineSync } from "@/components/app/offline-sync";
 import { UpcomingMission } from "@/components/app/upcoming-mission";
 import { PresenceLegend, PresenceWeeks, Ring } from "@/components/teams/charts";
@@ -17,6 +20,10 @@ import { isRealDay } from "@/lib/teams/days";
 import { formatWorked, storeTime, storeToday } from "@/lib/teams/attendance";
 import { nextDays } from "@/lib/teams/map";
 import { myBriefs } from "@/lib/teams/briefs";
+import { myHours } from "@/lib/teams/hours";
+import { myUnavailability } from "@/lib/teams/unavailability";
+import { mySwaps, swapDayOver } from "@/lib/teams/swaps";
+import { daysWithin } from "@/lib/teams/attendance";
 import { checkableStores } from "@/lib/teams/inspections";
 import { dayAttendance, myHistory, myMissions, teamOfflineCopy } from "@/lib/teams/presence";
 import { TeamOfflineCopy } from "@/components/teams/team-offline-copy";
@@ -51,7 +58,18 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
   }
 
   const t = await getTranslations({ locale: localeFor(user.role), namespace: "App.missions" });
-  const [{ day, today, upcoming }, history, { name }, briefs] = await Promise.all([myMissions(user), myHistory(user), me(user), myBriefs(user)]); // straight from the services
+  const [{ day, today, upcoming }, history, { name }, briefs, hours, off, swaps] = await Promise.all([myMissions(user), myHistory(user), me(user), myBriefs(user), myHours(user), myUnavailability(user), mySwaps(user)]);
+  // Days that can be handed over to a colleague: today if not checked in yet and the shift is not over, then the next two weeks of their
+  // missions (`upcoming` has the running ones too), minus the days already asked for.
+  const until = nextDays(day, 15).at(-1)!;
+  const tomorrow = nextDays(day, 2)[1];
+  const asked = new Set(swaps.sent.filter((s) => s.status === "asked" || s.status === "accepted").map((s) => s.day));
+  const swapDays: SwapDay[] = [
+    ...today.filter((m) => !m.checkIn && !swapDayOver(day, m.shift)).map((m) => ({ assignmentId: m.id, day })),
+    ...upcoming.flatMap((m) => daysWithin(m, tomorrow, until).map((x) => ({ assignmentId: m.id, day: x }))),
+  ]
+    .filter((x) => !asked.has(x.day))
+    .sort((a, b) => a.day.localeCompare(b.day));
   const week = nextDays(day, 8).slice(1);
   const c = history.counts;
   const legend = { present: t("record.onTimeWord"), late: t("record.lateWord"), reported: t("presence.reported"), absent: t("presence.absent"), missing: t("presence.missing") };
@@ -96,6 +114,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">{upcoming.map((m) => <UpcomingMission key={m.id} mission={m} days={week} />)}</div>
             )}
           </section>
+
+          <MySwaps received={swaps.received} sent={swaps.sent} days={swapDays} />
+
+          <MyUnavailability periods={off} today={day} />
 
           <section aria-labelledby="record-title" className="grid grid-cols-[minmax(0,1fr)] gap-4">
             <div className="flex flex-wrap items-end justify-between gap-2">
@@ -154,6 +176,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
               </div>
             )}
           </section>
+
+          <MyHours weeks={hours} />
         </div>
       </div>
     </div>
