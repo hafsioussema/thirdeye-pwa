@@ -5,7 +5,7 @@ import { TeamAssignment } from '@/models/TeamAssignment';
 import { TeamAbsence } from '@/models/TeamAbsence';
 import { TeamCheckIn } from '@/models/TeamCheckIn';
 import { User } from '@/models/User';
-import { presenceOf, shiftOf, storeToday } from './attendance';
+import { isWorkDay, presenceOf, shiftOf, storeToday } from './attendance';
 import { toDay } from './days';
 
 /** One alert per assignment and day: a stable id made from both, as the record the notification is about. */
@@ -23,8 +23,8 @@ export async function alertMissingCheckIns(pmId: string) {
   const d = toDay(day);
   const rows = await TeamAssignment.find(
     { projectManagerId: pmId, cancelledAt: null, startsAt: { $lte: d }, endsAt: { $gte: d } },
-    { promoterId: 1, storeName: 1, place: 1, shift: 1 },
-  ).lean();
+    { promoterId: 1, storeName: 1, place: 1, shift: 1, workDays: 1 },
+  ).lean().then((list) => list.filter((r) => isWorkDay(r, day))); // a day off of the mission needs no check-in
   if (!rows.length) return;
   const ids = rows.map((r) => r._id);
   // A promoter who checked in, or told the PM they could not come (the PM was notified then), needs no alert.

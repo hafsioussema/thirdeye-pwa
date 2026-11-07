@@ -9,11 +9,11 @@ import { TeamCheckIn } from '@/models/TeamCheckIn';
 import { OPEN_SWAP, TeamSwap, type TeamSwapDoc } from '@/models/TeamSwap';
 import { TeamUnavailability } from '@/models/TeamUnavailability';
 import { User } from '@/models/User';
-import { minutesOf, shiftOf, storeClock, storeToday } from './attendance';
+import { isWorkDay, minutesOf, shiftOf, storeClock, storeToday, trimToWorkDays } from './attendance';
 import { addDays, dayString, toDay } from './days';
 import { noticeId, sendNotice } from './notices';
 import type { Swap, SwapBody } from './schemas';
-import { ASSIGNABLE, assertFree, assertWeeksOpen, busyDuring, scopeFor } from './service';
+import { ASSIGNABLE, assertFree, assertWeeksOpen, busyDuring, linkOf, scopeFor } from './service';
 
 /** How far back the lists go. */
 const SHOWN_DAYS = 14;
@@ -79,7 +79,7 @@ async function ownDay(sp: Principal, assignmentId: string, day: string) {
   const row = await TeamAssignment.findOne({ _id: assignmentId, promoterId: sp.id, cancelledAt: null }).lean();
   if (!row) throw new HttpError(404, 'Not Found');
   if (day < storeToday()) throw new HttpError(400, 'day: must be today or later');
-  if (day < dayString(row.startsAt) || day > dayString(row.endsAt)) throw new HttpError(400, 'day: must be a day of the mission');
+  if (day < dayString(row.startsAt) || day > dayString(row.endsAt) || !isWorkDay(row, day)) throw new HttpError(400, 'day: must be a working day of the mission');
   if (swapDayOver(day, shiftOf(row))) throw new HttpError(409, "That day's shift is over", 'DAY_OVER');
   if (await TeamCheckIn.exists({ assignmentId: row._id, day: toDay(day) })) throw new HttpError(409, 'Already checked in that day', 'ALREADY_CHECKED_IN');
   return row;
@@ -206,25 +206,28 @@ export async function teamSwaps(pm: Principal) {
  * open swap requests). Returns a function that puts it back.
  */
 async function takeOut(row: TeamAssignmentDoc, d: Date) {
-  const first = +row.startsAt === +d;
-  const last = +row.endsAt === +d;
+  // With work days, the parts left are narrowed to their work days; a part with none is not kept.
+  const before = trimToWorkDays(row, dayString(row.startsAt), dayString(addDays(d, -1)));
+  const later = trimToWorkDays(row, dayString(addDays(d, 1)), dayString(row.endsAt));
+  const first = !before;
+  const last = !later;
   if (first && last) {
     await TeamAssignment.updateOne({ _id: row._id }, { $set: { cancelledAt: new Date() } });
     return () => TeamAssignment.updateOne({ _id: row._id }, { $set: { cancelledAt: null } });
   }
   if (first || last) {
-    await TeamAssignment.updateOne({ _id: row._id }, { $set: first ? { startsAt: addDays(d, 1) } : { endsAt: addDays(d, -1) } });
+    await TeamAssignment.updateOne({ _id: row._id }, { $set: first ? { startsAt: toDay(later!.startsAt) } : { endsAt: toDay(before!.endsAt) } });
     return () => TeamAssignment.updateOne({ _id: row._id }, { $set: { startsAt: row.startsAt, endsAt: row.endsAt } });
   }
   const { _id, createdAt, updatedAt, ...rest } = row;
   void createdAt;
   void updatedAt;
-  const after = await TeamAssignment.create({ ...rest, startsAt: addDays(d, 1), endsAt: row.endsAt });
-  await TeamAssignment.updateOne({ _id }, { $set: { endsAt: addDays(d, -1) } });
+  const after = await TeamAssignment.create({ ...rest, startsAt: toDay(later!.startsAt), endsAt: row.endsAt });
+  await TeamAssignment.updateOne({ _id }, { $set: { endsAt: toDay(before!.endsAt) } });
   // The later days keep their reported absences and their open swap requests (approved later on the new part).
-  const later = { assignmentId: _id, day: { $gt: d } };
-  await TeamAbsence.updateMany(later, { $set: { assignmentId: after._id } });
-  await TeamSwap.updateMany({ ...later, status: { $in: OPEN_SWAP } }, { $set: { assignmentId: after._id } });
+  const laterDays = { assignmentId: _id, day: { $gt: d } };
+  await TeamAbsence.updateMany(laterDays, { $set: { assignmentId: after._id } });
+  await TeamSwap.updateMany({ ...laterDays, status: { $in: OPEN_SWAP } }, { $set: { assignmentId: after._id } });
   return async () => {
     await TeamAbsence.updateMany({ assignmentId: after._id }, { $set: { assignmentId: _id } });
     await TeamSwap.updateMany({ assignmentId: after._id, status: { $in: OPEN_SWAP } }, { $set: { assignmentId: _id } });
@@ -257,7 +260,7 @@ export async function decideSwap(pm: Principal, id: string, approve: boolean) {
       const { storeName, location, footprint, place, floorSpot, shift, goals } = row;
       const next = await TeamAssignment.create({
         ...scopeFor(pm), promoterId: swap.toId, startsAt: swap.day, endsAt: swap.day, storeName, location, footprint, place,
-        floorSpot: floorSpot ?? undefined, shift: shift ?? undefined, goals: goals ?? undefined, createdBy: pm.id,
+        floorSpot: floorSpot ?? undefined, shift: shift ?? undefined, goals: goals ?? undefined, ...linkOf(row), createdBy: pm.id,
       });
       newAssignmentId = next._id;
       // Another manager gave the colleague that day at the same moment: theirs wins.

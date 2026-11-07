@@ -36,7 +36,7 @@ async function hoursDays(rows: TeamAssignmentDoc[], from: string, to: string): P
   return rows.flatMap((r) => {
     if (r.cancelledAt) return [];
     const shift = shiftOf(r);
-    return daysWithin({ startsAt: dayString(r.startsAt), endsAt: dayString(r.endsAt) }, from, to).map((day) => {
+    return daysWithin({ startsAt: dayString(r.startsAt), endsAt: dayString(r.endsAt), workDays: r.workDays }, from, to).map((day) => {
       const k = `${r._id}|${day}`;
       const c = checkOf.get(k);
       const f = fixOf.get(k);

@@ -6,6 +6,7 @@ import { HttpError } from '../http/errors';
 import { StoreInspection, type StoreInspectionDoc } from '@/models/StoreInspection';
 import { TeamAssignment } from '@/models/TeamAssignment';
 import { User } from '@/models/User';
+import { isWorkDay } from './attendance';
 import { addDays, dayString, today } from './days';
 import { standKey } from './map';
 import type { CHECK_ITEMS, Inspection } from './schemas';
@@ -38,9 +39,9 @@ const sameStore = (b: Pick<Body, 'storeName' | 'location'>) => ({ storeName: b.s
  */
 export async function saveInspection(pm: Principal, b: Body) {
   const day = today();
-  const rows = await TeamAssignment.find({ $and: [scopeFor(pm), sameStore(b), { cancelledAt: null, endsAt: { $gte: addDays(day, -RECENT_DAYS) } }] }, { place: 1, promoterId: 1, startsAt: 1, endsAt: 1 }).lean();
+  const rows = await TeamAssignment.find({ $and: [scopeFor(pm), sameStore(b), { cancelledAt: null, endsAt: { $gte: addDays(day, -RECENT_DAYS) } }] }, { place: 1, promoterId: 1, startsAt: 1, endsAt: 1, workDays: 1 }).lean();
   if (!rows.length) throw new HttpError(404, 'Not Found');
-  const working = rows.filter((r) => r.startsAt <= day && r.endsAt >= day);
+  const working = rows.filter((r) => r.startsAt <= day && r.endsAt >= day && isWorkDay(r, dayString(day)));
   const stands = b.stands.map((s) => {
     const promoterIds = working.filter((r) => standKey(r.place) === standKey(s.place)).map((r) => r.promoterId);
     // Person by person: only people really on that stand today are kept, whatever the request says.
@@ -124,8 +125,8 @@ export async function checkableStores(pm: Principal): Promise<CheckableStore[]> 
   const day = today();
   const rows = await TeamAssignment.find(
     { $and: [scopeFor(pm), { cancelledAt: null, startsAt: { $lte: day }, endsAt: { $gte: day }, storeName: { $ne: null }, 'location.lat': { $exists: true } }] },
-    { storeName: 1, location: 1, place: 1, promoterId: 1 },
-  ).lean();
+    { storeName: 1, location: 1, place: 1, promoterId: 1, workDays: 1 },
+  ).lean().then((list) => list.filter((r) => isWorkDay(r, dayString(day)))); // not on a day off of the mission
   if (!rows.length) return [];
   const [people, saved] = await Promise.all([
     User.find({ _id: { $in: rows.map((r) => r.promoterId) } }, { name: 1 }).lean(),

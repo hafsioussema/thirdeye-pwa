@@ -1,4 +1,5 @@
 // Week planner data, shared by the server page and the API (no server-only imports here).
+import { isWorkDay } from './attendance';
 import { storesOnDay } from './map';
 import type { TeamMember } from './schemas';
 
@@ -15,8 +16,8 @@ export const weekDays = (start: string) =>
 
 export const shiftWeek = (start: string, weeks: number) => new Date(Date.parse(`${start}T00:00:00Z`) + weeks * 7 * 86_400_000).toISOString().slice(0, 10);
 
-/** On the team that day: any assignment covering it that was not cancelled (past days included, unlike the map). */
-export const onDay = (m: TeamMember, day: string) => m.status !== 'cancelled' && m.startsAt <= day && m.endsAt >= day;
+/** On the team that day: any assignment covering it that was not cancelled, on one of its work days (past days included, unlike the map). */
+export const onDay = (m: TeamMember, day: string) => m.status !== 'cancelled' && m.startsAt <= day && m.endsAt >= day && isWorkDay(m, day);
 
 export type WeekDay = {
   day: string;

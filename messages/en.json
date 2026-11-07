@@ -343,6 +343,10 @@
         },
         "withdraw": "Withdraw",
         "withdrawFor": "Withdraw from taking {name}'s day on {day}"
+      },
+      "workDays": {
+        "line": "You work {days}",
+        "range": "{from} to {to}"
       }
     },
     "pendingRoute": "Access blocked: your profile is being reviewed.",
@@ -507,7 +511,12 @@
         "goalSales": "Units sold",
         "goalContacts": "Shoppers spoken to",
         "goalsHint": "Shown to the promoter on their mission and in their end-of-day report.",
-        "unavailableWhen": "Said they can't work: {periods}. Change the days to add them."
+        "unavailableWhen": "Said they can't work: {periods}. Change the days to add them.",
+        "bookedStand": "Booked stand",
+        "noBookedStand": "No booked stand (choose the store below)",
+        "bookedStandOption": "{name}, {store} ({from} to {to})",
+        "bookedStandHint": "The stands of this campaign the hypermarket accepted. The promoters work there, inside the booked days.",
+        "bookedWhere": "{name} at {store}, the booked stand of this campaign."
       },
       "errors": {
         "summary": "Please check the form",
@@ -520,7 +529,8 @@
         "end": "The assignment could not be changed. Refresh the page and try again.",
         "storeForPin": "Add the store name for this pin.",
         "someFailed": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}: busy on some of these days, or no longer available. The others were added.",
-        "shift": "The shift must end after it starts."
+        "shift": "The shift must end after it starts.",
+        "workDays": "The first and last days must be days worked."
       },
       "map": {
         "title": "Team map",
@@ -1292,10 +1302,12 @@
           "shift": "The shift must end after it starts.",
           "conflict": "The promoter has another assignment on these days: {detail}",
           "network": "No connection. Try again once online.",
-          "generic": "The change did not go through."
+          "generic": "The change did not go through.",
+          "workDays": "The first and last days must be days worked."
         },
         "goalSales": "Goal: units sold a day",
-        "goalContacts": "Goal: shoppers a day"
+        "goalContacts": "Goal: shoppers a day",
+        "workDaysStarted": "The days worked can change only before the mission starts."
       },
       "briefs": {
         "title": "Briefs",
@@ -1526,6 +1538,16 @@
           "due": "Not started",
           "upcoming": "Upcoming"
         }
+      },
+      "campaign": {
+        "line": "Campaign: {name}",
+        "booked": "Campaign: {name}, on its booked stand"
+      },
+      "workDays": {
+        "legend": "Days worked",
+        "hint": "The other days between the dates are days off: no check-in, no alert, no hours.",
+        "range": "{from} to {to}",
+        "line": "Works {days}"
       }
     },
     "spaces": {

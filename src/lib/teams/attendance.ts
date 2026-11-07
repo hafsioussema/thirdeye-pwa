@@ -99,13 +99,35 @@ export function onSiteOf(distanceM: number | null, accuracyM: number | null): bo
   return distanceM <= ON_SITE_M + Math.min(accuracyM ?? 0, 200);
 }
 
-/** The days of an assignment inside [from, to], "YYYY-MM-DD", in order. */
-export function daysWithin(a: { startsAt: string; endsAt: string }, from: string, to: string): string[] {
+/**
+ * Week days a mission works, as job offers name them (`schedule.days`): a mission with `workDays` works only those
+ * days between its two dates (an offer for Monday to Friday leaves the weekend off); without, every day.
+ */
+export const WEEK_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] as const;
+export type WorkDayName = (typeof WEEK_DAYS)[number];
+
+/** "2026-11-09" -> "monday". */
+export const weekDayOf = (day: string): WorkDayName => WEEK_DAYS[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7];
+
+/** Whether the mission works that week day (always without `workDays`). The dates are not checked here. */
+export const isWorkDay = (a: { workDays?: readonly string[] | null }, day: string) => !a.workDays?.length || a.workDays.includes(weekDayOf(day));
+
+/** The working days of an assignment inside [from, to], "YYYY-MM-DD", in order (its `workDays` only, when set). */
+export function daysWithin(a: { startsAt: string; endsAt: string; workDays?: readonly string[] | null }, from: string, to: string): string[] {
   const first = a.startsAt > from ? a.startsAt : from;
   const last = a.endsAt < to ? a.endsAt : to;
   const out: string[] = [];
-  for (let t = Date.parse(`${first}T00:00:00Z`); t <= Date.parse(`${last}T00:00:00Z`); t += 86_400_000) out.push(new Date(t).toISOString().slice(0, 10));
+  for (let t = Date.parse(`${first}T00:00:00Z`); t <= Date.parse(`${last}T00:00:00Z`); t += 86_400_000) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    if (isWorkDay(a, day)) out.push(day);
+  }
   return out;
+}
+
+/** [from, to] narrowed to its first and last working days, or null when it has none. */
+export function trimToWorkDays(a: { workDays?: readonly string[] | null }, from: string, to: string): { startsAt: string; endsAt: string } | null {
+  const days = daysWithin({ startsAt: from, endsAt: to, workDays: a.workDays }, from, to);
+  return days.length ? { startsAt: days[0], endsAt: days.at(-1)! } : null;
 }
 
 export type PresenceCounts = { present: number; late: number; absent: number; reported: number; missing: number; rate: number | null; punctuality: number | null };

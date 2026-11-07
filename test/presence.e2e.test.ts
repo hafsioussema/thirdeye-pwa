@@ -344,7 +344,7 @@ describe('add promoter helpers', () => {
     await JobOffer.create({ ...offer, ownerId: other._id, title: 'Not mine' });
     const r = await plannings(pm);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual([{ id: expect.any(String), title: 'Tasting week', campaign: null, startsAt: day(1), endsAt: day(5), shift: { from: '10:00', to: '18:00' } }]);
+    expect(r.body).toEqual([{ id: expect.any(String), title: 'Tasting week', campaign: null, campaignId: null, workDays: null, stands: [], startsAt: day(1), endsAt: day(5), shift: { from: '10:00', to: '18:00' } }]);
   });
 });
 

@@ -9,6 +9,7 @@ test.use({ viewport: { width: 390, height: 844 } });
 
 const password = 'team-swaps-password';
 const pmId = new Types.ObjectId(), linaId = new Types.ObjectId(), amelId = new Types.ObjectId();
+const brandId = new Types.ObjectId(), campaignId = new Types.ObjectId();
 const PM = 'swaps-pm@browser.test', LINA = 'swaps-lina@browser.test', AMEL = 'swaps-amel@browser.test';
 const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Tunis' }).format(new Date());
 const dayN = (n: number) => new Date(Date.parse(`${today}T00:00:00Z`) + n * 86_400_000);
@@ -21,6 +22,8 @@ async function clean() {
   await Promise.all(['teamassignments', 'teamswaps'].map((c) => db.collection(c).deleteMany({ projectManagerId: pmId })));
   await Promise.all(['sessions', 'notifications', 'professionalprofiles'].map((c) => db.collection(c).deleteMany({ userId: { $in: ids } })));
   await db.collection('teamunavailabilities').deleteMany({ promoterId: { $in: ids } });
+  await Promise.all(['campaigns', 'campaignspaces'].map((c) => db.collection(c).deleteMany({ _id: { $exists: true }, $or: [{ _id: campaignId }, { campaignId }] })));
+  await db.collection('joboffers').deleteMany({ ownerId: pmId });
 }
 
 test.beforeAll(async () => {
@@ -42,6 +45,10 @@ test.beforeAll(async () => {
     // Amel worked for the same manager last week: a colleague of the team.
     { ...mission, promoterId: amelId, startsAt: dayN(-8), endsAt: dayN(-6), storeName: 'Other Market' },
   ]);
+  // The manager's job offer for a brand's campaign, with a stand the hypermarket accepted (days 20 to 25).
+  await db.collection('campaigns').insertOne({ _id: campaignId, companyId: brandId, name: 'Tasting week', client: 'Brand', type: 'degustation', budget: 1000, startsAt: dayN(15), endsAt: dayN(30), createdBy: brandId, createdAt: new Date(), updatedAt: new Date() });
+  await db.collection('campaignspaces').insertOne({ campaignId, companyId: brandId, bookingId: 'b1', status: 'accepted', from: dayN(20), to: dayN(25), stand: { id: 's1', name: 'Entrance stand', storeName: 'Booked Market', city: 'Tunis', hypermarketId: 'h1' }, createdAt: new Date(), updatedAt: new Date() });
+  await db.collection('joboffers').insertOne({ ownerId: pmId, targetRole: 'SALES_PROMOTER', title: 'Tasting promoters for the new range at the entrance stand, weekdays only', description: 'Tasting', headcount: 2, city: 'Tunis', startDate: dayN(15), endDate: dayN(30), schedule: { days: ['MON'], from: '10:00', to: '18:00' }, payCents: 5000, payUnit: 'HOUR', requiredSkills: [], minLevel: 'BEGINNER', campaignId, status: 'OPEN', filledCount: 0, createdAt: new Date(), updatedAt: new Date() });
 });
 
 test.afterAll(async () => {
@@ -113,5 +120,27 @@ test("days off, then a day swap from ask to approval", async ({ page }) => {
   await page.goto('/app/missions');
   await expect(page.getByRole('region', { name: 'Swap a day' }).getByText('Approved: this day is yours')).toBeVisible();
   await expect(page.getByText('Swap Market').first()).toBeVisible();
+  await axe(page);
+
+  // The manager staffs the campaign's booked stand from the job offer: the store and stand come from the booking.
+  await loginAs(page, PM);
+  await page.goto('/app/teams');
+  await page.getByRole('button', { name: 'Add promoter' }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Use a planning').selectOption({ index: 1 });
+  // A long planning name never pushes the form out of the sheet.
+  const edge = (await sheet.boundingBox())!;
+  for (const label of ['Last day', 'Ends at']) {
+    const f = (await sheet.getByLabel(label).boundingBox())!;
+    expect(f.x + f.width).toBeLessThanOrEqual(edge.x + edge.width);
+  }
+  await sheet.getByLabel('Booked stand').selectOption({ index: 1 });
+  await expect(sheet.getByText('Entrance stand at Booked Market, the booked stand of this campaign.')).toBeVisible();
+  await expect(sheet.getByLabel('Store', { exact: true })).toHaveCount(0);
+  await axe(page);
+  await sheet.getByText('Amel Swap').click();
+  await sheet.getByRole('button', { name: /^Add/ }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText('Campaign: Tasting week, on its booked stand')).toBeVisible();
   await axe(page);
 });

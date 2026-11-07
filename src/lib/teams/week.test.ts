@@ -54,3 +54,10 @@ describe('weekPlan', () => {
     ]);
   });
 });
+
+describe('week planner: days off', () => {
+  it('a Monday to Friday mission is not on the planner at the weekend', () => {
+    const plan = weekPlan([member('1', { startsAt: '2026-11-02', endsAt: '2026-11-13', workDays: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'] })], '2026-11-02', '2026-11-02');
+    expect(plan.map((d) => d.members.length)).toEqual([1, 1, 1, 1, 1, 0, 0]);
+  });
+});

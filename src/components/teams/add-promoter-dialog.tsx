@@ -9,11 +9,12 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import type { KnownStore } from "@/lib/teams/map";
-import { DEFAULT_SHIFT } from "@/lib/teams/attendance";
+import { DEFAULT_SHIFT, isWorkDay, trimToWorkDays, WEEK_DAYS } from "@/lib/teams/attendance";
 import type { AvailablePromoter, BusyPromoter, Planning } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 import { formatDay, initials } from "./format";
 import { PromoterPreview } from "./promoter-preview";
+import { WorkDaysPicker } from "./work-days-picker";
 import type { Pin } from "./map/pin-map";
 
 // The pin map (MapLibre) is only downloaded when the PM opens it.
@@ -60,6 +61,10 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
   const [skill, setSkill] = React.useState("");
   const [plannings, setPlannings] = React.useState<Planning[]>([]);
   const [planning, setPlanning] = React.useState("");
+  // A stand booked for the planning's campaign (accepted by the hypermarket): the promoters work there.
+  const [booked, setBooked] = React.useState("");
+  // Week days worked: every day unless the planning (job offer) says otherwise or the PM unticks some.
+  const [workDays, setWorkDays] = React.useState<string[]>([...WEEK_DAYS]);
   // Daily goals of the mission (optional): units sold, shoppers spoken to.
   const [goalSales, setGoalSales] = React.useState("");
   const [goalContacts, setGoalContacts] = React.useState("");
@@ -129,18 +134,47 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
     setShiftTo(DEFAULT_SHIFT.to);
     setSkill("");
     setPlanning("");
+    setBooked("");
+    setWorkDays([...WEEK_DAYS]);
     setGoalSales("");
     setGoalContacts("");
   }
 
+  const offer = plannings.find((x) => x.id === planning);
+  const stand = offer?.stands.find((x) => x.id === booked);
+
   function applyPlanning(id: string) {
     setPlanning(id);
+    setBooked("");
     const p = plannings.find((x) => x.id === id);
     if (!p) return;
-    setFrom(p.startsAt < today ? today : p.startsAt);
-    setTo(p.endsAt);
+    const days = p.workDays ?? [...WEEK_DAYS];
+    setWorkDays(days);
+    // The first and last days are work days of the offer.
+    const span = trimToWorkDays({ workDays: days }, p.startsAt < today ? today : p.startsAt, p.endsAt);
+    if (span) {
+      setFrom(span.startsAt);
+      setTo(span.endsAt);
+    }
     setShiftFrom(p.shift.from);
     setShiftTo(p.shift.to);
+  }
+
+  /** Picking a booked stand keeps the days inside its booking (and the offer's). */
+  function applyStand(id: string) {
+    setBooked(id);
+    const s = offer?.stands.find((x) => x.id === id);
+    if (!s || !offer) return;
+    const first = [s.from, offer.startsAt, today].sort().at(-1)!;
+    const last = [s.to, offer.endsAt].sort()[0];
+    const span = last >= first ? trimToWorkDays({ workDays }, first, last) : null;
+    setFrom(span?.startsAt ?? first);
+    setTo(span?.endsAt ?? first);
+    // The same store on the map, when known: its pin and outline go with the mission.
+    const same = stores.find((x) => x.name.trim().toLowerCase() === s.storeName.trim().toLowerCase());
+    setStoreKey(same ? same.key : "");
+    setStandPick("");
+    setPlace("");
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -148,6 +182,7 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
     const next: string[] = [];
     if (!datesOk) next.push(t("errors.dates"));
     if (!shiftOk) next.push(t("errors.shift"));
+    if (datesOk && (!isWorkDay({ workDays }, from) || !isWorkDay({ workDays }, to))) next.push(t("errors.workDays"));
     if (!pickedOk.length) next.push(t("errors.pickPromoter"));
     if (typed && pin && !storeName.trim()) next.push(t("errors.storeForPin"));
     setErrors(next);
@@ -155,7 +190,10 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
 
     setPending(true);
     // A store from the list: its exact name, pin and outline, so the promoters land on its stand on the Team map.
-    const where = known
+    // A booked stand: the server takes its store and stand name (the pin too when that store is picked from the list).
+    const where = stand
+      ? { offerId: planning, campaignSpaceId: stand.id, ...(known && known.name.toLowerCase() === stand.storeName.toLowerCase() && { storeName: known.name, location: known.location, ...(known.footprint && { footprint: known.footprint }) }) }
+      : known
       ? { storeName: known.name, location: known.location, ...(known.footprint && { footprint: known.footprint }) }
       : typed
         ? { ...(storeName.trim() && { storeName: storeName.trim() }), ...(pin && { location: { lat: pin.lat, lng: pin.lng } }), ...(pin?.footprint && { footprint: pin.footprint }) }
@@ -165,7 +203,13 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
     let refetch = false;
     for (const promoterId of pickedOk) {
       const goals = { ...(goalSales && { sales: Number(goalSales) }), ...(goalContacts && { contacts: Number(goalContacts) }) };
-      const body = { promoterId, startsAt: from, endsAt: to, shift: { from: shiftFrom, to: shiftTo }, ...where, ...(placeValue.trim() && { place: placeValue.trim() }), ...(Object.keys(goals).length && { goals }) };
+      const body = {
+        promoterId, startsAt: from, endsAt: to, shift: { from: shiftFrom, to: shiftTo }, ...where,
+        ...(workDays.length < 7 && { workDays }),
+        ...(planning && !stand && { offerId: planning }),
+        ...(!stand && placeValue.trim() && { place: placeValue.trim() }),
+        ...(Object.keys(goals).length && { goals }),
+      };
       const r = await api("/api/teams/assignments", { method: "POST", body });
       if (r.ok) continue;
       failed.push(promoterId);
@@ -217,7 +261,7 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
             <Button variant="ghost" size="icon" onClick={() => dialog.current?.close()} aria-label={t("dialog.close")}><X /></Button>
           </header>
 
-          <div className="grid min-h-0 flex-1 content-start gap-5 overflow-y-auto px-4 py-5 sm:px-6">
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-5 overflow-y-auto px-4 py-5 sm:px-6">
             {errors.length > 0 && (
               <div ref={summary} tabIndex={-1} role="alert" className="rounded-sm border border-danger bg-danger-soft px-4 py-3 text-sm text-danger">
                 <p className="font-semibold">{t("errors.summary")}</p>
@@ -237,6 +281,8 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
                 error={!shiftOk ? t("errors.shift") : undefined} />
             </div>
 
+            <WorkDaysPicker value={workDays} onChange={setWorkDays} legend={t("workDays.legend")} hint={t("workDays.hint")} />
+
             <fieldset className="grid gap-2">
               <legend className="mb-1 text-sm font-medium">{t("dialog.goals")}</legend>
               <div className="grid grid-cols-2 gap-3">
@@ -250,7 +296,7 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
               <div className="grid gap-1.5">
                 <label htmlFor="team-planning" className="text-sm font-medium">{t("dialog.planning")}</label>
                 <select id="team-planning" value={planning} onChange={(e) => applyPlanning(e.target.value)} aria-describedby="team-planning-hint"
-                  className="h-11 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  className="h-11 min-w-0 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   <option value="">{t("dialog.noPlanning")}</option>
                   {plannings.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -259,6 +305,20 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
                   ))}
                 </select>
                 <p id="team-planning-hint" className="text-sm text-muted-foreground">{t("dialog.planningHint")}</p>
+              </div>
+            )}
+
+            {offer && offer.stands.length > 0 && (
+              <div className="grid gap-1.5">
+                <label htmlFor="team-booked" className="text-sm font-medium">{t("dialog.bookedStand")}</label>
+                <select id="team-booked" value={booked} onChange={(e) => applyStand(e.target.value)} aria-describedby="team-booked-hint"
+                  className="h-11 min-w-0 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  <option value="">{t("dialog.noBookedStand")}</option>
+                  {offer.stands.map((x) => (
+                    <option key={x.id} value={x.id}>{t("dialog.bookedStandOption", { name: x.name, store: x.storeName, from: formatDay(x.from), to: formatDay(x.to) })}</option>
+                  ))}
+                </select>
+                <p id="team-booked-hint" className="text-sm text-muted-foreground">{t("dialog.bookedStandHint")}</p>
               </div>
             )}
 
@@ -342,11 +402,16 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
             </fieldset>
             )}
 
+            {/* A booked stand sets the store and the stand: nothing to choose, it is said instead. */}
+            {stand ? (
+              <p className="flex items-center gap-2 rounded-md border border-border bg-muted px-3 py-2.5 text-sm"><MapPinned className="size-4 shrink-0 text-primary" aria-hidden="true" />{t("dialog.bookedWhere", { name: stand.name, store: stand.storeName })}</p>
+            ) : (
+            <>
             {/* The store and its stand, picked from the map's stores so the promoters land on that stand. */}
             <div className="grid gap-1.5">
               <label htmlFor="team-store-pick" className="text-sm font-medium">{t("dialog.store")}</label>
               <select id="team-store-pick" value={storeKey} onChange={(e) => { setStoreKey(e.target.value); setStandPick(""); setPlace(""); }} aria-describedby="team-store-pick-hint"
-                className="h-11 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                className="h-11 min-w-0 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                 <option value="">{t("dialog.noStore")}</option>
                 {stores.map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}
                 <option value={OTHER}>{t("dialog.otherStore")}</option>
@@ -359,7 +424,7 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
                 <div className="grid gap-1.5">
                   <label htmlFor="team-stand-pick" className="text-sm font-medium">{t("dialog.stand")}</label>
                   <select id="team-stand-pick" value={standPick} onChange={(e) => { setStandPick(e.target.value); setPlace(""); }}
-                    className="h-11 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                    className="h-11 min-w-0 rounded-md border border-input bg-card px-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                     <option value="">{t("dialog.noStand")}</option>
                     {known.stands.map((x) => <option key={x} value={x}>{x}</option>)}
                     <option value={OTHER}>{t("dialog.otherStand")}</option>
@@ -397,6 +462,8 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
 
               <Field id="team-place" label={t("dialog.place")} hint={t("dialog.placeHint")} value={place} maxLength={120} onChange={(e) => setPlace(e.target.value)} />
               </>
+            )}
+            </>
             )}
           </div>
 

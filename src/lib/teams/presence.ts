@@ -19,6 +19,7 @@ import {
   PRESENCE_ORDER,
   PRESENCES,
   presenceOf,
+  isWorkDay,
   OFFLINE_AFTER_MIN,
   OFFLINE_MAX_MIN,
   shiftOf,
@@ -74,7 +75,8 @@ export async function myMissions(sp: Principal): Promise<{ day: string; today: M
   // Their project manager's name and phone: the promoter calls them when something goes wrong.
   const managers = new Map((await User.find({ _id: { $in: rows.map((r) => r.projectManagerId) } }, { name: 1, phone: 1 }).lean()).map((u) => [String(u._id), u]));
   const { checks, absences } = await recordsOf(rows.map((r) => r._id), { from: d, to: addDays(d, 7) });
-  const todays = rows.filter((r) => r.startsAt <= d);
+  // Today's missions: started, and today is one of their work days (a day off has no check-in).
+  const todays = rows.filter((r) => r.startsAt <= d && isWorkDay(r, day));
   const [plans, photos] = await Promise.all([
     Promise.all(todays.map(async (r) => [String(r._id), await standPlan(sp, r, day)] as const)).then((x) => new Map(x)),
     photosOf(todays.map((r) => r._id), { from: d, to: d }),
@@ -93,6 +95,7 @@ export async function myMissions(sp: Principal): Promise<{ day: string; today: M
       place: r.place ?? null,
       location: r.location ? { lat: r.location.lat, lng: r.location.lng } : null,
       shift,
+      workDays: r.workDays?.length ? r.workDays : null,
       projectManager: { name: pm?.name ?? '', phone: pm?.phone ?? null },
       goals: goalsOf(r),
       photos: isToday ? (photos.get(`${r._id}|${day}`) ?? []) : [],
@@ -168,7 +171,7 @@ export async function checkIn(sp: Principal, b: CheckInBody) {
   const { when: now, offline } = whenOf(b.at);
   const day = storeToday(now);
   const d = toDay(day);
-  if (row.startsAt > d || row.endsAt < d) throw new HttpError(409, 'This mission is not today', 'NOT_TODAY');
+  if (row.startsAt > d || row.endsAt < d || !isWorkDay(row, day)) throw new HttpError(409, 'This mission is not today', 'NOT_TODAY');
   const shift = shiftOf(row);
   const window = checkInWindow(shift, now);
   if (window === 'early') throw new HttpError(409, `Check-in opens 2 hours before ${shift.from}`, 'TOO_EARLY');
@@ -220,7 +223,7 @@ export async function reportAbsence(sp: Principal, b: AbsenceBody) {
   const row = await ownAssignment(sp, b.assignmentId);
   const day = toDay(b.day);
   if (b.day < storeToday()) throw new HttpError(400, 'day: must be today or later');
-  if (day < row.startsAt || day > row.endsAt) throw new HttpError(400, 'day: must be a day of the mission');
+  if (day < row.startsAt || day > row.endsAt || !isWorkDay(row, b.day)) throw new HttpError(400, 'day: must be a working day of the mission');
   if (await TeamCheckIn.exists({ assignmentId: row._id, day })) throw new HttpError(409, 'Already checked in that day', 'ALREADY_CHECKED_IN');
   let created;
   try {
@@ -241,7 +244,7 @@ async function presenceDays(rows: TeamAssignmentDoc[], from: string, to: string)
   return rows.flatMap((r) => {
     if (r.cancelledAt) return [];
     const shift = shiftOf(r);
-    return daysWithin({ startsAt: dayString(r.startsAt), endsAt: dayString(r.endsAt) }, from, to).map((day) => {
+    return daysWithin({ startsAt: dayString(r.startsAt), endsAt: dayString(r.endsAt), workDays: r.workDays }, from, to).map((day) => {
       const c = checks.get(`${r._id}|${day}`);
       const a = absences.get(`${r._id}|${day}`);
       const checkIn = checkInOf(c);
@@ -287,7 +290,8 @@ export async function myHistory(sp: Principal): Promise<MyHistory> {
 /** Who works on `day` in the caller's team and whether they checked in: not checked in first, then reported, late... */
 export async function dayAttendance(pm: Principal, day = storeToday()): Promise<DayAttendance> {
   const d = toDay(day);
-  const rows = await TeamAssignment.find({ $and: [scopeFor(pm), { cancelledAt: null, startsAt: { $lte: d }, endsAt: { $gte: d } }] }).limit(300).lean();
+  // Those who work that day: a day off of a mission (its workDays) is left out.
+  const rows = (await TeamAssignment.find({ $and: [scopeFor(pm), { cancelledAt: null, startsAt: { $lte: d }, endsAt: { $gte: d } }] }).limit(300).lean()).filter((r) => isWorkDay(r, day));
   const [members, { checks, absences }, reports, photos] = await Promise.all([
     toMembers(rows),
     recordsOf(rows.map((r) => r._id), { from: d, to: d }),

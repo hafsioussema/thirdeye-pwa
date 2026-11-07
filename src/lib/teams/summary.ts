@@ -52,7 +52,7 @@ export async function missionSummary(pm: Principal, id: string): Promise<Mission
   const now = new Date();
   const shift = shiftOf(row);
   const goals = goalsOf(row);
-  const days = row.cancelledAt || last < startsAt ? [] : daysWithin({ startsAt, endsAt }, startsAt, last).map((day) => {
+  const days = row.cancelledAt || last < startsAt ? [] : daysWithin({ startsAt, endsAt, workDays: row.workDays }, startsAt, last).map((day) => {
     const c = checkOf.get(day);
     const r = reportOf.get(day);
     return {
