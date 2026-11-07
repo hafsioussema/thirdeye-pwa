@@ -9,6 +9,7 @@ import { GET as getTransactions, POST as postTransactions } from '@/app/api/fina
 import { GET as getTransaction, PUT as putTransaction, DELETE as deleteTransaction } from '@/app/api/finance/transactions/[id]/route';
 import { GET as getSummary } from '@/app/api/finance/summary/route';
 import { GET as getReportPdf } from '@/app/api/finance/report/pdf/route';
+import { PUT as putAnnualBudget } from '@/app/api/finance/annual-budget/route';
 
 function getAccess(handler: unknown): Access {
   const opts = (handler as Record<symbol, RouteOptions<Access, unknown, unknown, unknown>>)[GUARDED];
@@ -23,7 +24,7 @@ describe('Finance Routes Role Boundaries and Permissions', () => {
       getCategories, postCategories, putCategory, deleteCategory,
       getAllocations, postAllocations, getAllocation, putAllocation, deleteAllocation,
       getTransactions, postTransactions, getTransaction, putTransaction, deleteTransaction,
-      getSummary, getReportPdf,
+      getSummary, getReportPdf, putAnnualBudget,
     ];
     for (const h of handlers) expect(getAccess(h) as Role[]).toEqual([Role.COMPANY, Role.ADMIN]);
   });

@@ -183,16 +183,16 @@ async function extractWithGroq(rawText: string): Promise<{
 export async function scanReceipt(company: Principal, campaignId: string, file: File): Promise<ScanReceiptResponse> {
   // Campaign must belong to company and not be archived
   const campaign = await findOwn(company, campaignId);
-  if (campaign.archivedAt) throw new HttpError(409, 'Campaign is archived: its expenses are read-only', 'CAMPAIGN_ARCHIVED');
+  if (campaign.archivedAt) throw new HttpError(409, 'Campagne archivée : ses dépenses sont en lecture seule', 'CAMPAIGN_ARCHIVED');
 
   if (file.size > RECEIPT_MAX_BYTES) {
-    throw new HttpError(413, 'Receipt is larger than 5 MB', 'RECEIPT_TOO_LARGE');
+    throw new HttpError(413, 'Le justificatif dépasse 5 Mo', 'RECEIPT_TOO_LARGE');
   }
 
   const bytes = new Uint8Array(await file.arrayBuffer());
   const type = sniffType(bytes);
   if (!type) {
-    throw new HttpError(415, 'Receipt must be a JPEG, PNG, WebP image or a PDF', 'RECEIPT_TYPE');
+    throw new HttpError(415, 'Le justificatif doit être une image JPEG, PNG, WebP ou un PDF', 'RECEIPT_TYPE');
   }
 
   let amount: number | null = null;

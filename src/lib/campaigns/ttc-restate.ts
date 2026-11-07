@@ -12,14 +12,22 @@ import { normalizeTnd, withTaxes } from './types';
  * touched, so it runs once per expense and never on one already TTC. Archived campaigns are read-only: left as they are.
  * Called before a brand's money is read; delete this file once every brand has been through it.
  */
+/** Brands (or "brand:campaign") already restated by this server process: a one-off migration, not a check per visit. */
+const restated = new Set<string>();
+
 export async function restateStandCosts(companyId: string | Types.ObjectId, campaignId?: string | Types.ObjectId): Promise<void> {
+  const key = campaignId ? `${String(companyId)}:${String(campaignId)}` : String(companyId);
+  if (restated.has(String(companyId)) || restated.has(key)) return;
   try {
     const company = new Types.ObjectId(String(companyId));
     const expenses = await CampaignExpense.find(
       { $and: [{ companyId: company }, { source: 'stand' }, ...(campaignId ? [{ campaignId: new Types.ObjectId(String(campaignId)) }] : [])] },
       { campaignId: 1, sourceRef: 1, amount: 1 },
     ).lean();
-    if (!expenses.length) return;
+    if (!expenses.length) {
+      restated.add(key);
+      return;
+    }
 
     const [spaces, archived] = await Promise.all([
       CampaignSpace.find({ $and: [{ companyId: company }, { bookingId: { $in: expenses.flatMap((e) => (e.sourceRef ? [e.sourceRef] : [])) } }] }, { bookingId: 1, agreedPrice: 1 }).lean(),
@@ -39,6 +47,7 @@ export async function restateStandCosts(companyId: string | Types.ObjectId, camp
       audit('campaign.stand_costs_restated_ttc', { campaignId: id });
       await syncCampaignFinance(company, id);
     }
+    restated.add(key);
   } catch (e) {
     // Never breaks a page: the next read tries again.
     console.error('Stand costs could not be restated TTC', e instanceof Error ? e.name : 'unknown');

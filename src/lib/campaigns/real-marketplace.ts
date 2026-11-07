@@ -128,9 +128,9 @@ export const realBookings: Bookings = {
    */
   async request(company, b) {
     const found = await standOf(b.standId);
-    if (!found) throw new HttpError(404, 'Not Found');
+    if (!found) throw new HttpError(404, 'Introuvable');
     const campaign = await Campaign.findById(b.campaignId, { type: 1 }).lean();
-    if (!campaign) throw new HttpError(404, 'Not Found');
+    if (!campaign) throw new HttpError(404, 'Introuvable');
     const days = dayCount(b.from, b.to);
     const total = estimatePrice(found.stand.prices, b.from, b.to) ?? found.stand.prices.perDay ?? 1;
     const created = await createBookingRequest(company, {
@@ -151,12 +151,12 @@ export const realBookings: Bookings = {
   },
   async cancel(company, bookingId) {
     const current = await ownBooking(company, bookingId);
-    if (!current) throw new HttpError(404, 'Not Found');
+    if (!current) throw new HttpError(404, 'Introuvable');
     try {
       await counterBooking(company, bookingId, { action: 'CANCEL', message: 'Annulée par la marque depuis la campagne', cancellationReason: 'Annulée par la marque depuis la campagne' });
     } catch (e) {
       if (e instanceof HttpError && e.code === 'CONTRACT_SIGNED') throw e; // both signed: the contract binds them
-      if (e instanceof HttpError && e.status < 500) throw new HttpError(409, 'This booking can no longer be cancelled from here', 'BOOKING_CLOSED');
+      if (e instanceof HttpError && e.status < 500) throw new HttpError(409, 'Cette réservation ne peut plus être annulée ici', 'BOOKING_CLOSED');
       throw e;
     }
     return (await ownBooking(company, bookingId))!;

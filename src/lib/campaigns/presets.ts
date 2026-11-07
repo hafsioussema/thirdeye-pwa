@@ -35,7 +35,7 @@ export async function createPreset(company: Principal, b: PresetBody): Promise<{
   ).lean();
   if (existing) return { preset: toPreset(existing), created: false };
   if ((await CampaignPreset.countDocuments({ companyId, kind: b.kind })) >= MAX_PRESETS) {
-    throw new HttpError(409, `At most ${MAX_PRESETS} of your own ${b.kind === 'mission' ? 'missions' : 'objectives'}`, 'PRESET_LIMIT');
+    throw new HttpError(409, `Au plus ${MAX_PRESETS} ${b.kind === 'mission' ? 'missions' : 'objectifs'} personnalisés`, 'PRESET_LIMIT');
   }
   try {
     const row = await CampaignPreset.create({ companyId, kind: b.kind, label, key, baseType: b.kind === 'mission' ? b.baseType : null });
@@ -52,6 +52,6 @@ export async function createPreset(company: Principal, b: PresetBody): Promise<{
 /** Removes one of the brand's own entries; campaigns that used it keep their copy of the label. 404 if not its own. */
 export async function deletePreset(company: Principal, id: string): Promise<void> {
   const res = await CampaignPreset.deleteOne({ _id: id, companyId: new Types.ObjectId(company.id) });
-  if (res.deletedCount === 0) throw new HttpError(404, 'Not Found');
+  if (res.deletedCount === 0) throw new HttpError(404, 'Introuvable');
   audit('campaign.preset_deleted', { actorId: company.id, presetId: id });
 }

@@ -70,7 +70,7 @@ export function toCampaign(c: CampaignDoc, spent = 0, warnAt: number = DEFAULT_W
 /** The caller's campaign, or 404 (also for another brand's campaign, so its existence is not revealed). */
 export async function findOwn(company: Principal, id: string) {
   const row = await Campaign.findOne({ $and: [{ _id: id }, scopeFor(company)] }).lean();
-  if (!row) throw new HttpError(404, 'Not Found');
+  if (!row) throw new HttpError(404, 'Introuvable');
   return row;
 }
 
@@ -121,8 +121,8 @@ async function resolveNeeds(company: Principal, n: NeedsInput, keep: CampaignNee
   const catalogue = new Map((await logisticsCatalog.items(company)).map((i) => [i.id, i]));
   const logistics = n.logistics.map(({ itemId, quantity }) => {
     const item = catalogue.get(itemId);
-    if (!item) throw new HttpError(400, `needs.logistics: unknown item ${itemId}`);
-    if (item.available !== undefined && quantity > item.available) throw new HttpError(400, `needs.logistics: only ${item.available} of ${itemId} in working order`);
+    if (!item) throw new HttpError(400, `needs.logistics : article inconnu ${itemId}`);
+    if (item.available !== undefined && quantity > item.available) throw new HttpError(400, `needs.logistics : seulement ${item.available} ${itemId} en état de marche`);
     return { itemId, label: item.label, unitPrice: item.unitPrice, quantity };
   });
   return { promoters: n.promoters, logistics };
@@ -131,9 +131,9 @@ async function resolveNeeds(company: Principal, n: NeedsInput, keep: CampaignNee
 /** Creates a draft, or a launched campaign with `launch`. It may not start in the past. Stands are booked by the caller. */
 export async function createCampaign(company: Principal, b: CreateCampaignBody): Promise<CampaignView> {
   const startsAt = toDay(b.startsAt);
-  if (startsAt < today()) throw new HttpError(400, 'startsAt: must be today or later');
+  if (startsAt < today()) throw new HttpError(400, "startsAt : doit être aujourd'hui ou après");
   const available = configuredChains();
-  if (b.chain && !available.includes(b.chain)) throw new HttpError(400, 'chain: this network is not available');
+  if (b.chain && !available.includes(b.chain)) throw new HttpError(400, "chain : ce réseau n'est pas disponible");
   const row = await Campaign.create({
     ...scopeFor(company),
     name: b.name,
@@ -167,28 +167,28 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
 
   if (current.launchedAt) {
     if (b.type && b.type !== current.type) {
-      throw new HttpError(409, 'Mission type cannot be changed once the campaign is launched', 'CAMPAIGN_TYPE_LOCKED');
+      throw new HttpError(409, 'Le type de mission ne peut plus changer une fois la campagne lancée', 'CAMPAIGN_TYPE_LOCKED');
     }
     if (b.startsAt && toDay(b.startsAt).getTime() !== current.startsAt.getTime()) {
-      throw new HttpError(409, 'Dates cannot be changed once the campaign is launched', 'CAMPAIGN_DATES_LOCKED');
+      throw new HttpError(409, 'Les dates ne peuvent plus changer une fois la campagne lancée', 'CAMPAIGN_DATES_LOCKED');
     }
     if (b.endsAt && toDay(b.endsAt).getTime() !== current.endsAt.getTime()) {
-      throw new HttpError(409, 'Dates cannot be changed once the campaign is launched', 'CAMPAIGN_DATES_LOCKED');
+      throw new HttpError(409, 'Les dates ne peuvent plus changer une fois la campagne lancée', 'CAMPAIGN_DATES_LOCKED');
     }
   }
   const startsAt = b.startsAt ? toDay(b.startsAt) : current.startsAt;
   const endsAt = b.endsAt ? toDay(b.endsAt) : current.endsAt;
   if (b.startsAt && startsAt.getTime() !== current.startsAt.getTime() && startsAt < today()) {
-    throw new HttpError(400, 'startsAt: must be today or later');
+    throw new HttpError(400, "startsAt : doit être aujourd'hui ou après");
   }
-  if (endsAt < startsAt) throw new HttpError(400, 'endsAt: must be on or after startsAt');
+  if (endsAt < startsAt) throw new HttpError(400, 'endsAt : doit être le même jour que startsAt ou après');
 
   const budget = b.budget ?? current.budget;
   const split = b.allocations === undefined ? current.allocations : b.allocations;
-  if (split && sumTnd(split.map((a) => a.amount)) > budget) throw new HttpError(400, 'allocations: total may not exceed the budget');
+  if (split && sumTnd(split.map((a) => a.amount)) > budget) throw new HttpError(400, 'allocations : le total ne peut pas dépasser le budget');
   const spent = await spentOn(company, current._id);
   if (b.budget !== undefined && budget < spent) {
-    throw new HttpError(409, `Budget may not be below what is already spent (${spent} TND)`, 'BUDGET_BELOW_SPENT');
+    throw new HttpError(409, `Le budget ne peut pas être inférieur à ce qui est déjà dépensé (${spent} TND)`, 'BUDGET_BELOW_SPENT');
   }
 
   const { name, client, type, objective, objectiveLabel, products, allocations } = b;
@@ -206,7 +206,7 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
   if (Object.keys(unset).length) update.$unset = unset;
 
   const row = await Campaign.findOneAndUpdate({ $and: [{ _id: id }, scopeFor(company), editableFilter()] }, update, { returnDocument: 'after', runValidators: true }).lean();
-  if (!row) return conflictOr404(company, id, 'Campaign is archived or over and can no longer be edited', 'CAMPAIGN_LOCKED');
+  if (!row) return conflictOr404(company, id, 'La campagne est archivée ou terminée : elle ne peut plus être modifiée', 'CAMPAIGN_LOCKED');
   audit('campaign.updated', { actorId: company.id, campaignId: id, fields: Object.keys(b) });
   await syncCampaignFinance(company.id, row._id); // name, budget or dates of its envelope
   return toCampaign(row, spent, await warnAtOf(company, row._id));
@@ -219,7 +219,7 @@ export async function launchCampaign(company: Principal, id: string): Promise<Ca
     { $set: { launchedAt: new Date() } },
     { returnDocument: 'after' },
   ).lean();
-  if (!row) return conflictOr404(company, id, 'Only a draft that is not over can be launched', 'CAMPAIGN_NOT_LAUNCHABLE');
+  if (!row) return conflictOr404(company, id, "Seul un brouillon dont la période n'est pas passée peut être lancé", 'CAMPAIGN_NOT_LAUNCHABLE');
   audit('campaign.launched', { actorId: company.id, campaignId: id });
   return toCampaign(row, await spentOn(company, row._id), await warnAtOf(company, row._id));
 }
@@ -230,7 +230,7 @@ export async function archiveCampaign(company: Principal, id: string): Promise<C
     { $set: { archivedAt: new Date() } },
     { returnDocument: 'after' },
   ).lean();
-  if (!row) return conflictOr404(company, id, 'Campaign is already archived', 'CAMPAIGN_ARCHIVED');
+  if (!row) return conflictOr404(company, id, 'La campagne est déjà archivée', 'CAMPAIGN_ARCHIVED');
   audit('campaign.archived', { actorId: company.id, campaignId: id });
   await syncCampaignFinance(company.id, row._id); // closes its envelope
   return toCampaign(row, await spentOn(company, row._id), await warnAtOf(company, row._id));
@@ -239,7 +239,7 @@ export async function archiveCampaign(company: Principal, id: string): Promise<C
 /** Only drafts can be deleted, together with their expenses; a launched campaign is archived instead, so its history is kept. */
 export async function deleteCampaign(company: Principal, id: string): Promise<void> {
   const res = await Campaign.deleteOne({ $and: [{ _id: id }, scopeFor(company), { launchedAt: null, archivedAt: null }] });
-  if (res.deletedCount === 0) await conflictOr404(company, id, 'Only a draft can be deleted; archive a launched campaign', 'CAMPAIGN_NOT_DRAFT');
+  if (res.deletedCount === 0) await conflictOr404(company, id, 'Seul un brouillon peut être supprimé : archivez une campagne lancée', 'CAMPAIGN_NOT_DRAFT');
   const expenses = { $and: [scopeFor(company), { campaignId: new Types.ObjectId(id) }] };
   const receipts = await CampaignExpense.find({ $and: [expenses, { receipt: { $exists: true } }] }, { receipt: 1 }).lean();
   const { deletedCount } = await CampaignExpense.deleteMany(expenses);

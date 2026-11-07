@@ -23,11 +23,12 @@ import { requireRole } from "@/lib/auth/server";
 import { chainConfigured } from "@/lib/campaigns/chain";
 import { listContracts } from "@/lib/campaigns/contracts";
 import { getBudget } from "@/lib/campaigns/expenses";
-import { listInvoices } from "@/lib/campaigns/invoices";
+import { countInvoices, listInvoices } from "@/lib/campaigns/invoices";
 import { pspProvider } from "@/lib/campaigns/psp";
 import { logisticsOrders, SALES_REPORTS_IS_SAMPLE, salesReports } from "@/lib/campaigns/providers";
 import { campaignRoi } from "@/lib/campaigns/roi";
-import { listSpaces } from "@/lib/campaigns/spaces";
+import type { ContractView, InvoiceView, SpaceView } from "@/lib/campaigns/schemas";
+import { countSpaces, listSpaces, syncSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { env } from "@/lib/env";
 import { HttpError } from "@/lib/http/errors";
@@ -55,6 +56,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
   const t = await getTranslations("Campaigns");
   await connectDb();
+  await syncSpaces(user, id); // marketplace answers first (at most every few seconds): the budget below includes them
   const budget = await getBudget(user, id).catch((e) => {
     if (e instanceof HttpError && e.status === 404) notFound();
     throw e;
@@ -63,26 +65,29 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const archived = c.status === "archived";
   // Not archived nor over: the budget can be split and stands booked.
   const open = c.status === "draft" || c.status === "planned" || c.status === "active";
-  const spaces = await listSpaces(user, id); // syncs the marketplace answers first
-  const [contracts, invoices, orders] = await Promise.all([
-    listContracts(user, "all", id),
-    listInvoices(user, "all", id),
+  // Only what the open tab shows is read; the other tabs show their count.
+  const [spaces, contracts, invoices, orders, roi, standsCount, invoicesCount] = await Promise.all([
+    tab === "stands" ? listSpaces(user, id) : Promise.resolve<SpaceView[]>([]),
+    tab === "stands" ? listContracts(user, "all", id) : Promise.resolve<ContractView[]>([]),
+    tab === "invoices" ? listInvoices(user, "all", id) : Promise.resolve<InvoiceView[]>([]),
     // The logistics module plans the equipment; if it can't be read, the page still shows (orders: null).
-    logisticsOrders.forCampaign(user, id).catch((e: unknown) => {
-      console.error("Logistics orders could not be read", e instanceof Error ? e.name : "unknown");
-      return null;
-    }),
+    tab === "overview"
+      ? logisticsOrders.forCampaign(user, id).catch((e: unknown) => {
+          console.error("Logistics orders could not be read", e instanceof Error ? e.name : "unknown");
+          return null;
+        })
+      : Promise.resolve(null),
+    // BF-29: if the field results cannot be read, the card says there are none yet.
+    tab === "overview" ? salesReports.forCampaign(user, id).catch(() => null).then((r) => campaignRoi(user, id, budget.spent, r)) : Promise.resolve(null),
+    countSpaces(user, id),
+    countInvoices(user, id),
   ]);
-  // BF-29: computed on the overview tab only; if the field results cannot be read, the card says there are none yet.
-  const roi = tab === "overview"
-    ? await campaignRoi(user, id, budget.spent, await salesReports.forCampaign(user, id).catch(() => null))
-    : null;
   const tApp = await getTranslations("App");
   const todayStr = dayString(today());
   const aiEnabled = Boolean(env().groqApiKey);
   const onlinePay = pspProvider();
   const walletConnectProjectId = env().walletConnectProjectId ?? null;
-  const counts: Record<Tab, number | null> = { overview: null, stands: spaces.length, expenses: budget.expenses.length, invoices: invoices.length };
+  const counts: Record<Tab, number | null> = { overview: null, stands: standsCount, expenses: budget.expenses.length, invoices: invoicesCount };
 
   return (
     <div className="mx-auto grid w-full max-w-5xl gap-5">

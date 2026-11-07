@@ -136,7 +136,7 @@ describe('Receipt OCR & Scan (IA Vision)', () => {
       } as Awaited<ReturnType<typeof service.findOwn>>);
 
       const fakeFile = new File(['text content here'], 'receipt.txt', { type: 'text/plain' });
-      await expect(scanReceipt(mockCompany, campaignId, fakeFile)).rejects.toThrow('Receipt must be a JPEG, PNG, WebP image or a PDF');
+      await expect(scanReceipt(mockCompany, campaignId, fakeFile)).rejects.toThrow('Le justificatif doit être une image JPEG, PNG, WebP ou un PDF');
     });
 
     it('refuses archived campaigns', async () => {
@@ -146,7 +146,7 @@ describe('Receipt OCR & Scan (IA Vision)', () => {
       } as Awaited<ReturnType<typeof service.findOwn>>);
 
       const fakeFile = new File(['%PDF-1.4 test'], 'receipt.pdf', { type: 'application/pdf' });
-      await expect(scanReceipt(mockCompany, campaignId, fakeFile)).rejects.toThrow('Campaign is archived');
+      await expect(scanReceipt(mockCompany, campaignId, fakeFile)).rejects.toThrow('Campagne archivée');
     });
 
     it('parses receipt successfully via Gemini vision', async () => {

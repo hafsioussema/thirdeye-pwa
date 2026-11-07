@@ -276,7 +276,7 @@ async function findOwnContract(company: Principal, id: string, contractId: strin
   if (sideOf(company) === 'brand') await findOwn(company, id);
   await expireStaleContracts(company, id);
   const row = await CampaignContract.findOne({ $and: [{ _id: contractId, campaignId: new Types.ObjectId(id) }, contractScope(company)] }).lean();
-  if (!row) throw new HttpError(404, 'Not Found');
+  if (!row) throw new HttpError(404, 'Introuvable');
   const campaignName = row.terms?.campaignName ?? (await Campaign.findById(row.campaignId, { name: 1 }).lean())?.name ?? '';
   return { campaignName, row };
 }
@@ -289,7 +289,7 @@ export async function getContract(company: Principal, id: string, contractId: st
 /** The stored PDF, exactly the bytes whose hash is signed. 404 while the contract is pending. */
 export async function contractPdf(company: Principal, id: string, contractId: string) {
   const { row } = await findOwnContract(company, id, contractId);
-  if (!row.pdf) throw new HttpError(404, 'Not Found');
+  if (!row.pdf) throw new HttpError(404, 'Introuvable');
   return { name: `contrat-${row._id}.pdf`, size: row.pdf.size, stream: openFile('campaignContracts', row.pdf.fileId) };
 }
 
@@ -324,27 +324,27 @@ export async function signContract(user: Principal, id: string, contractId: stri
   const mine = FIELDS[side];
   const { campaignName, row } = await findOwnContract(user, id, contractId);
   const status = contractStatusOf(row);
-  if (status === 'cancelled') throw new HttpError(409, 'This contract was cancelled', 'CONTRACT_CANCELLED');
-  if (status === 'expired') throw new HttpError(409, 'This contract has expired', 'CONTRACT_EXPIRED');
-  if (status === 'pending' || !row.documentHash) throw new HttpError(409, 'The hypermarket has not accepted yet', 'CONTRACT_NOT_READY');
-  if (row[mine.signedAt]) throw new HttpError(409, 'You have already signed', 'ALREADY_SIGNED');
+  if (status === 'cancelled') throw new HttpError(409, 'Ce contrat a été annulé', 'CONTRACT_CANCELLED');
+  if (status === 'expired') throw new HttpError(409, 'Ce contrat a expiré', 'CONTRACT_EXPIRED');
+  if (status === 'pending' || !row.documentHash) throw new HttpError(409, "L'hypermarché n'a pas encore accepté", 'CONTRACT_NOT_READY');
+  if (row[mine.signedAt]) throw new HttpError(409, 'Vous avez déjà signé', 'ALREADY_SIGNED');
 
   const linked = (await User.findById(user.id, { walletAddress: 1 }).lean())?.walletAddress;
-  if (!linked) throw new HttpError(409, 'Your account has no linked wallet. Link it before signing.', 'WALLET_NOT_LINKED');
+  if (!linked) throw new HttpError(409, "Aucun portefeuille n'est lié à votre compte. Liez-en un avant de signer.", 'WALLET_NOT_LINKED');
   const signer = getAddress(wallet);
-  if (signer !== getAddress(linked)) throw new HttpError(409, 'Signing wallet does not match the wallet linked to your account', 'WALLET_MISMATCH');
+  if (signer !== getAddress(linked)) throw new HttpError(409, 'Le portefeuille qui signe ne correspond pas à celui lié à votre compte', 'WALLET_MISMATCH');
   const registered = row[mine.wallet];
-  if (row.chain && registered && getAddress(registered) !== signer) throw new HttpError(409, 'The contract is registered with another wallet', 'WALLET_MISMATCH');
+  if (row.chain && registered && getAddress(registered) !== signer) throw new HttpError(409, 'Le contrat est enregistré avec un autre portefeuille', 'WALLET_MISMATCH');
   const key = chainOf(row.chainKey).key;
-  if (!row.agreementAddress) throw new HttpError(409, 'This contract has no address on chain: its network was not configured when it was accepted', 'CONTRACT_NOT_READY');
+  if (!row.agreementAddress) throw new HttpError(409, "Ce contrat n'a pas d'adresse sur la blockchain : son réseau n'était pas configuré lors de son acceptation", 'CONTRACT_NOT_READY');
   const address = getAddress(row.agreementAddress);
   const typed = signAgreementTypedData(key, address, row.agreementId as Hex, row.documentHash as Hex);
-  if (!(await verifyTypedData({ ...typed, address: signer, signature }))) throw new HttpError(400, "signature: not this wallet's signature for this contract");
+  if (!(await verifyTypedData({ ...typed, address: signer, signature }))) throw new HttpError(400, "signature : ce n'est pas la signature de ce portefeuille pour ce contrat");
 
   // The other party's wallet: the one it already signed with (its waiting signature is tied to it), else its linked one.
   const otherWallet = row[FIELDS[other].wallet]
     ?? (other === 'brand' ? await brandWalletOf(row.companyId) : await hypermarketWallets.walletOf(row.stand.hypermarketId));
-  if (otherWallet && getAddress(otherWallet) === signer) throw new HttpError(409, "The brand's and the hypermarket's wallets must differ", 'SAME_WALLET');
+  if (otherWallet && getAddress(otherWallet) === signer) throw new HttpError(409, "Les portefeuilles de la marque et de l'hypermarché doivent être différents", 'SAME_WALLET');
 
   // Keep the checked signature first: whatever happens on chain next, it is not lost.
   await CampaignContract.updateOne({ _id: row._id, [mine.signedAt]: null }, { $set: { [mine.wallet]: signer, [mine.signature]: signature } });
@@ -382,7 +382,7 @@ async function settleOnChain(contractId: string, key: ChainKey, address: Address
       // Created by an earlier attempt: keep it only if it is exactly this contract.
       const onChain = await readAgreement(key, address);
       const same = onChain.documentHash.toLowerCase() === row.documentHash!.toLowerCase() && getAddress(onChain.brand) === brand && getAddress(onChain.hypermarket) === hypermarket;
-      if (!same) throw new HttpError(409, 'The contract on chain does not match this one', 'CHAIN_MISMATCH');
+      if (!same) throw new HttpError(409, 'Le contrat sur la blockchain ne correspond pas à celui-ci', 'CHAIN_MISMATCH');
       registerTx = await findAgreementTx(key, address, 'AgreementRegistered');
       audit('campaign.contract_creation_recovered', { contractId, tx: registerTx });
     } else {
@@ -422,7 +422,7 @@ async function settleOnChain(contractId: string, key: ChainKey, address: Address
  */
 export async function verifyContract(company: Principal, id: string, contractId: string): Promise<ContractVerification> {
   const { row } = await findOwnContract(company, id, contractId);
-  if (!row.chain || !row.pdf || !row.documentHash) throw new HttpError(409, 'The contract is not on chain yet: it is registered at the first signature', 'CONTRACT_NOT_REGISTERED');
+  if (!row.chain || !row.pdf || !row.documentHash) throw new HttpError(409, "Le contrat n'est pas encore sur la blockchain : il y est enregistré à la première signature", 'CONTRACT_NOT_REGISTERED');
   const pdf = await readFile('campaignContracts', row.pdf.fileId);
   const pdfHash = `0x${createHash('sha256').update(pdf).digest('hex')}`;
   const key = chainOf(row.chainKey).key;

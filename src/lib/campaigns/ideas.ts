@@ -74,7 +74,7 @@ export function keepIdeas(output: z.infer<typeof ideasOutput>, { catalogue, rate
  */
 export async function suggestCampaigns(company: Principal, b: IdeasBody): Promise<IdeasView> {
   const { groqApiKey, groqModel } = env();
-  if (!groqApiKey) throw new HttpError(503, 'AI ideas are not configured', 'AI_DISABLED');
+  if (!groqApiKey) throw new HttpError(503, "Les idées par l'IA ne sont pas configurées", 'AI_DISABLED');
 
   const days = b.startsAt && b.endsAt ? dayCount(b.startsAt, b.endsAt) : DEFAULT_DAYS;
   const [catalogue, rate, maxPromoters, t] = await Promise.all([
@@ -114,7 +114,7 @@ export async function suggestCampaigns(company: Principal, b: IdeasBody): Promis
   } catch (e) {
     // Log the kind of failure only: never the key, never the prompt.
     console.error('AI ideas failed', e instanceof Error ? e.name : 'unknown');
-    throw new HttpError(502, 'The AI ideas could not be generated, try again', 'AI_FAILED');
+    throw new HttpError(502, "Les idées n'ont pas pu être générées, réessayez", 'AI_FAILED');
   }
 
   const ideas = keepIdeas(output, { catalogue, rate, days, budget: b.budget, type: b.type, maxPromoters });

@@ -25,7 +25,7 @@ export const clean = (s: string, max: number) => s.replace(/\s*[—–]\s*/g, ',
  */
 export async function explainBudget(company: Principal, id: string): Promise<InsightView> {
   const { groqApiKey, groqModel } = env();
-  if (!groqApiKey) throw new HttpError(503, 'AI explanation is not configured', 'AI_DISABLED');
+  if (!groqApiKey) throw new HttpError(503, "L'explication par l'IA n'est pas configurée", 'AI_DISABLED');
 
   const b = await getBudget(company, id); // 404 for anything that is not the caller's
   const facts = {
@@ -58,7 +58,7 @@ export async function explainBudget(company: Principal, id: string): Promise<Ins
   } catch (e) {
     // Log the kind of failure only: never the key, never the prompt.
     console.error('AI explanation failed', e instanceof Error ? e.name : 'unknown');
-    throw new HttpError(502, 'The AI explanation could not be generated, try again', 'AI_FAILED');
+    throw new HttpError(502, "L'explication n'a pas pu être générée, réessayez", 'AI_FAILED');
   }
 
   audit('campaign.insight', { actorId: company.id, campaignId: id, model: groqModel });

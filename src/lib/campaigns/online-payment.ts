@@ -33,7 +33,7 @@ export const isReusable = (c: Pick<PspCheckoutDoc, 'status' | 'amount' | 'expire
  * `origin` is the app's public address, for the webhook and the way back.
  */
 export async function startOnlinePayment(company: Principal, campaignId: string, invoiceId: string, origin: string) {
-  if (!pspConfigured()) throw new HttpError(503, 'Online payment is not configured', 'PSP_DISABLED');
+  if (!pspConfigured()) throw new HttpError(503, "Le paiement en ligne n'est pas configuré", 'PSP_DISABLED');
   let invoice = await findOwnInvoice(company, campaignId, invoiceId);
 
   // A payment made earlier whose webhook never came (closed tab, localhost) is recorded first: else the brand pays twice.
@@ -46,7 +46,7 @@ export async function startOnlinePayment(company: Principal, campaignId: string,
   }
 
   const amount = leftToDeclare(invoice);
-  if (amount <= 0) throw new HttpError(409, 'Nothing is left to pay on this invoice', 'INVOICE_SETTLED');
+  if (amount <= 0) throw new HttpError(409, 'Il ne reste rien à payer sur cette facture', 'INVOICE_SETTLED');
   if (latest && isReusable(latest, amount)) return { payUrl: latest.payUrl, checkoutId: String(latest._id) };
 
   const id = new Types.ObjectId();
@@ -143,7 +143,7 @@ export async function checkoutStatus(company: Principal, checkoutId: string): Pr
   const checkout = Types.ObjectId.isValid(checkoutId)
     ? await PspCheckout.findOne({ _id: checkoutId, companyId: new Types.ObjectId(company.id) }).lean()
     : null;
-  if (!checkout) throw new HttpError(404, 'Not Found');
+  if (!checkout) throw new HttpError(404, 'Introuvable');
   const status = await settleCheckout(checkout);
   return { status, amount: checkout.amount, campaignId: String(checkout.campaignId), invoiceId: String(checkout.invoiceId) };
 }
@@ -153,7 +153,7 @@ async function ownMockCheckout(company: Principal, checkoutId: string) {
   const checkout = env().pspMock && Types.ObjectId.isValid(checkoutId)
     ? await PspCheckout.findOne({ _id: checkoutId, companyId: new Types.ObjectId(company.id), provider: 'mock' }).lean()
     : null;
-  if (!checkout) throw new HttpError(404, 'Not Found');
+  if (!checkout) throw new HttpError(404, 'Introuvable');
   return checkout;
 }
 
@@ -179,9 +179,9 @@ export async function mockCheckoutView(company: Principal, checkoutId: string) {
  */
 export async function simulatePayment(company: Principal, checkoutId: string, result: 'completed' | 'failed') {
   const checkout = await ownMockCheckout(company, checkoutId);
-  if (checkout.expiresAt.getTime() < Date.now()) throw new HttpError(409, 'This payment page expired', 'CHECKOUT_EXPIRED');
+  if (checkout.expiresAt.getTime() < Date.now()) throw new HttpError(409, 'Cette page de paiement a expiré', 'CHECKOUT_EXPIRED');
   const row = await PspCheckout.updateOne({ _id: checkout._id, status: 'open' }, { $set: { mockResult: result } });
-  if (!row.matchedCount) throw new HttpError(409, 'This payment is already settled', 'CHECKOUT_CLOSED');
+  if (!row.matchedCount) throw new HttpError(409, 'Ce paiement est déjà réglé', 'CHECKOUT_CLOSED');
   audit('campaign.payment_simulated', { actorId: company.id, checkoutId, result });
   return { returnUrl: `/app/paiements?checkout=${checkout._id}${result === 'failed' ? '&failed=1' : ''}` };
 }

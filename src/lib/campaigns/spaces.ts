@@ -9,6 +9,7 @@ import { CampaignExpense } from '@/models/CampaignExpense';
 import { CampaignSpace, type CampaignSpaceDoc } from '@/models/CampaignSpace';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { configuredChains } from './chain';
+import { CATCH_UP, ranWithin, throttled } from './throttle';
 import { closeContract, prepareContract } from './contracts';
 import type { Booking, BookingEvents, StandSearch } from './emna-integrations';
 import { bookingById, bookings, standDirectory } from './marketplace';
@@ -60,7 +61,7 @@ export async function standsForCampaign(company: Principal, id: string, q: Stand
 export async function standForCampaign(company: Principal, id: string, standId: string): Promise<StandDetailView> {
   const c = await findOwn(company, id);
   const stand = await standDirectory.get(standId);
-  if (!stand) throw new HttpError(404, 'Not Found');
+  if (!stand) throw new HttpError(404, 'Introuvable');
   const period = bookablePeriod(c);
   return {
     stand,
@@ -76,7 +77,13 @@ export async function standForCampaign(company: Principal, id: string, standId: 
  * changed. Accepted: expense and contract (accepted()); refused or cancelled: closed(); a counter-offer: negotiating.
  * New dates from a counter-offer are copied first, so the expense and the contract use the agreed period.
  */
-export async function syncSpaces(company: Principal, campaignId?: string): Promise<void> {
+export function syncSpaces(company: Principal, campaignId?: string): Promise<void> {
+  // Page loads catch up every CATCH_UP.spaces at most; a run for the whole company covers each campaign.
+  if (campaignId && ranWithin(`spaces:${company.id}:all`, CATCH_UP.spaces)) return Promise.resolve();
+  return throttled(`spaces:${company.id}:${campaignId ?? 'all'}`, CATCH_UP.spaces, () => pullSpaces(company, campaignId));
+}
+
+async function pullSpaces(company: Principal, campaignId?: string): Promise<void> {
   const open = await CampaignSpace.find({
     $and: [scopeFor(company), { status: { $in: OPEN_SPACE_STATUSES } }, ...(campaignId ? [{ campaignId: new Types.ObjectId(campaignId) }] : [])],
   }).lean();
@@ -112,6 +119,11 @@ async function applyBooking(space: CampaignSpaceDoc, b: Booking): Promise<void> 
   else await CampaignSpace.updateOne({ _id: space._id }, { $set: { status: b.status } });
 }
 
+/** How many stands the campaign has (any status), for its tab: a count, without asking the marketplace. */
+export function countSpaces(company: Principal, id: string): Promise<number> {
+  return CampaignSpace.countDocuments({ $and: [scopeFor(company), { campaignId: new Types.ObjectId(id) }] });
+}
+
 export async function listSpaces(company: Principal, id: string): Promise<SpaceView[]> {
   const c = await findOwn(company, id);
   await syncSpaces(company, id);
@@ -126,11 +138,11 @@ export async function listSpaces(company: Principal, id: string): Promise<SpaceV
 export async function requestSpace(company: Principal, id: string, b: RequestSpaceBody): Promise<SpaceView> {
   const c = await findOwn(company, id);
   const period = bookablePeriod(c);
-  if (!period) throw new HttpError(409, 'Campaign is archived or over', 'CAMPAIGN_LOCKED');
-  if (b.from < period.from || b.to > period.to) throw new HttpError(400, `from/to: must be within ${period.from} and ${period.to}`);
+  if (!period) throw new HttpError(409, 'La campagne est archivée ou terminée', 'CAMPAIGN_LOCKED');
+  if (b.from < period.from || b.to > period.to) throw new HttpError(400, `from/to : doit être entre le ${period.from} et le ${period.to}`);
   const stand = await standDirectory.get(b.standId);
-  if (!stand) throw new HttpError(404, 'Not Found');
-  if (!stand.allowedTypes.includes(c.type)) throw new HttpError(409, "Stand doesn't allow this campaign's type", 'STAND_TYPE_NOT_ALLOWED');
+  if (!stand) throw new HttpError(404, 'Introuvable');
+  if (!stand.allowedTypes.includes(c.type)) throw new HttpError(409, "Ce stand n'accepte pas ce type de campagne", 'STAND_TYPE_NOT_ALLOWED');
 
   const booking = await bookings.request(company, { standId: stand.id, campaignId: id, from: b.from, to: b.to });
   const row = await CampaignSpace.create({
@@ -150,7 +162,7 @@ export async function requestSpace(company: Principal, id: string, b: RequestSpa
 
 async function findSpace(company: Principal, id: string, spaceId: string) {
   const row = await CampaignSpace.findOne({ $and: [{ _id: spaceId, campaignId: new Types.ObjectId(id) }, scopeFor(company)] }).lean();
-  if (!row) throw new HttpError(404, 'Not Found');
+  if (!row) throw new HttpError(404, 'Introuvable');
   return row;
 }
 
@@ -172,11 +184,11 @@ export async function confirmSpacePrice(company: Principal, id: string, spaceId:
   const c = await findOwn(company, id);
   const status = statusOf(c);
   if (status === 'archived' || status === 'finished') {
-    throw new HttpError(409, 'Campaign is archived or finished', 'CAMPAIGN_LOCKED');
+    throw new HttpError(409, 'La campagne est archivée ou terminée', 'CAMPAIGN_LOCKED');
   }
   const space = await findSpace(company, id, spaceId);
   if (space.status !== 'accepted' || space.agreedPrice === null || space.agreedPrice === undefined || space.agreedPrice <= 0) {
-    throw new HttpError(409, 'Space has not been accepted by the hypermarket yet', 'SPACE_NOT_ACCEPTED');
+    throw new HttpError(409, "L'hypermarché n'a pas encore accepté cet espace", 'SPACE_NOT_ACCEPTED');
   }
   return toSpace(await engageSpace(space));
 }

@@ -32,14 +32,14 @@ export function toPrivateKey(raw: string, variable: string): Hex {
   const hex = /^[0-9a-fA-F]{64}$/.test(key) ? `0x${key}` : key;
   if (!/^0x[0-9a-fA-F]{64}$/.test(hex)) {
     console.error(`${variable} is not a 0x + 64 hex characters private key`);
-    throw new HttpError(503, 'Booking contracts are misconfigured', 'CONTRACTS_MISCONFIGURED');
+    throw new HttpError(503, 'Les contrats de location sont mal configurés', 'CONTRACTS_MISCONFIGURED');
   }
   return hex as Hex;
 }
 
 function clients(key: ChainKey) {
   const { factoryAddress, rpcUrl, ownerKey } = env().chains[key];
-  if (!factoryAddress || !rpcUrl || !ownerKey) throw new HttpError(503, 'Booking contracts are not configured on this chain', 'CONTRACTS_DISABLED');
+  if (!factoryAddress || !rpcUrl || !ownerKey) throw new HttpError(503, 'Les contrats de location ne sont pas configurés sur ce réseau', 'CONTRACTS_DISABLED');
   const chain = CHAINS[key].viem;
   const transport = http(rpcUrl, { timeout: 20_000 });
   return {
@@ -61,7 +61,7 @@ async function send(key: ChainKey, address: Address, abi: Abi, functionName: str
   } catch (e) {
     // Log the kind of failure only: never the key, never the RPC URL.
     console.error(`${functionName} failed on ${key}`, e instanceof Error ? e.name : 'unknown');
-    throw new HttpError(502, 'The blockchain transaction failed, try again', 'CHAIN_FAILED');
+    throw new HttpError(502, 'La transaction sur la blockchain a échoué, réessayez', 'CHAIN_FAILED');
   }
 }
 
@@ -85,7 +85,7 @@ export async function agreementAddressOf(key: ChainKey, agreementId: Hex): Promi
     return predictAgreementAddress(factory, await implementation, agreementId);
   } catch (e) {
     console.error(`BookingFactory.implementation failed on ${key}`, e instanceof Error ? e.name : 'unknown');
-    throw new HttpError(502, 'The blockchain could not be read, try again', 'CHAIN_FAILED');
+    throw new HttpError(502, "La blockchain n'a pas pu être lue, réessayez", 'CHAIN_FAILED');
   }
 }
 
@@ -100,7 +100,7 @@ export async function agreementExists(key: ChainKey, agreement: Address): Promis
     return Boolean(code && code !== '0x');
   } catch (e) {
     console.error(`getCode failed on ${key}`, e instanceof Error ? e.name : 'unknown');
-    throw new HttpError(502, 'The blockchain could not be read, try again', 'CHAIN_FAILED');
+    throw new HttpError(502, "La blockchain n'a pas pu être lue, réessayez", 'CHAIN_FAILED');
   }
 }
 
@@ -149,6 +149,6 @@ export async function readAgreement(key: ChainKey, agreement: Address): Promise<
     return (await publicClient.readContract({ address: agreement, abi: standAgreementAbi, functionName: 'getAgreement' })) as OnChainAgreement;
   } catch (e) {
     console.error(`StandAgreement.getAgreement failed on ${key}`, e instanceof Error ? e.name : 'unknown');
-    throw new HttpError(502, 'The blockchain could not be read, try again', 'CHAIN_FAILED');
+    throw new HttpError(502, "La blockchain n'a pas pu être lue, réessayez", 'CHAIN_FAILED');
   }
 }

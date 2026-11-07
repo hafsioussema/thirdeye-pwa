@@ -32,8 +32,8 @@ export type ReportedCost = {
  */
 export async function recordReportedCost(campaignId: string | Types.ObjectId, cost: ReportedCost): Promise<string> {
   const campaign = await Campaign.findById(campaignId, { companyId: 1, archivedAt: 1 }).lean();
-  if (!campaign) throw new HttpError(404, 'Not Found');
-  if (campaign.archivedAt) throw new HttpError(409, 'Campaign is archived: its expenses are read-only', 'CAMPAIGN_ARCHIVED');
+  if (!campaign) throw new HttpError(404, 'Introuvable');
+  if (campaign.archivedAt) throw new HttpError(409, 'Campagne archivée : ses dépenses sont en lecture seule', 'CAMPAIGN_ARCHIVED');
   const key = { campaignId: campaign._id, source: cost.source, sourceRef: cost.sourceRef };
   const fields = {
     category: cost.category,

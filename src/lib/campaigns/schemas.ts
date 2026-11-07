@@ -4,17 +4,17 @@ import { CHAIN_KEYS } from './chains';
 import { FORECAST_STATUSES } from './forecast';
 import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, DECLARED_PAYMENT_METHODS, EXPENSE_CATEGORIES, EXPENSE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
+const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'doit être un identifiant de 24 caractères hexadécimaux');
 
 /** A calendar day, "YYYY-MM-DD". */
-const day = z.string().refine(isRealDay, 'must be a real day as YYYY-MM-DD');
+const day = z.string().refine(isRealDay, 'doit être une date réelle au format AAAA-MM-JJ');
 
 /** An amount in Tunisian dinars, up to 3 decimals (millimes). */
 export const dinars = z
   .number()
   .positive()
   .max(1_000_000_000)
-  .refine((v) => Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6, 'must have at most 3 decimals (millimes)');
+  .refine((v) => Math.abs(Math.round(v * 1000) - v * 1000) < 1e-6, '3 décimales au plus (millimes)');
 
 const name = z.string().trim().min(2).max(80);
 const client = z.string().trim().min(1).max(80);
@@ -35,7 +35,7 @@ const needs = z.strictObject({
   logistics: z
     .array(z.strictObject({ itemId: z.string().trim().min(1).max(120).describe('An item of the brand\'s catalogue: category:name of its equipment'), quantity: z.number().int().min(1).max(1000) }))
     .max(30)
-    .refine((a) => new Set(a.map((x) => x.itemId)).size === a.length, 'each item at most once')
+    .refine((a) => new Set(a.map((x) => x.itemId)).size === a.length, 'chaque article une seule fois')
     .optional()
     .describe('Optional: equipment is planned in the logistics module (orders tied to the campaign). Left out: kept as is on an update, none on creation'),
 });
@@ -46,11 +46,11 @@ const products = z.strictObject({
     .array(z.enum(PRODUCT_CATEGORIES))
     .min(1)
     .max(5)
-    .refine((a) => new Set(a).size === a.length, 'each category at most once'),
+    .refine((a) => new Set(a).size === a.length, 'chaque catégorie une seule fois'),
   names: z
     .array(z.string().trim().min(2).max(80))
     .max(10)
-    .refine((a) => new Set(a.map((n) => n.toLowerCase())).size === a.length, 'each product at most once')
+    .refine((a) => new Set(a.map((n) => n.toLowerCase())).size === a.length, 'chaque produit une seule fois')
     .describe('Products promoted, e.g. "Yaourt fraise 125 g"; may be empty'),
 });
 
@@ -59,16 +59,16 @@ const standId = z.string().trim().min(1).max(100);
 /** Stands asked for at creation, each for days within the campaign (checked in the service). */
 const standRequests = z
   .array(
-    z.strictObject({ standId, from: day, to: day }).refine((b) => b.to >= b.from, { path: ['to'], message: 'must be on or after from' }),
+    z.strictObject({ standId, from: day, to: day }).refine((b) => b.to >= b.from, { path: ['to'], message: 'doit être le même jour que from ou après' }),
   )
   .max(10)
-  .refine((a) => new Set(a.map((x) => x.standId)).size === a.length, 'each stand at most once');
+  .refine((a) => new Set(a.map((x) => x.standId)).size === a.length, 'chaque stand une seule fois');
 
 /** The planned budget split per category: each category at most once. The total is checked against the budget. */
 export const allocations = z
   .array(z.strictObject({ category, amount: dinars }))
   .max(EXPENSE_CATEGORIES.length)
-  .refine((a) => new Set(a.map((x) => x.category)).size === a.length, 'each category at most once');
+  .refine((a) => new Set(a.map((x) => x.category)).size === a.length, 'chaque catégorie une seule fois');
 
 const fitsBudget = (b: { budget?: number; allocations?: { amount: number }[] | null }) =>
   !b.budget || !b.allocations || sumTnd(b.allocations.map((a) => a.amount)) <= b.budget;
@@ -92,9 +92,9 @@ export const createCampaignBody = z
     startsAt: day,
     endsAt: day.describe('Last day, inclusive'),
   })
-  .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
-  .refine(oneObjective, { path: ['objective'], message: 'give either objective or objectiveLabel' })
-  .refine(fitsBudget, { path: ['allocations'], message: 'total may not exceed the budget' });
+  .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'doit être le même jour que startsAt ou après' })
+  .refine(oneObjective, { path: ['objective'], message: 'indiquez objective ou objectiveLabel' })
+  .refine(fitsBudget, { path: ['allocations'], message: 'le total ne peut pas dépasser le budget' });
 
 /**
  * Any subset of the fields; `allocations: null` clears the split. Dates, the budget (never below what
@@ -115,10 +115,10 @@ export const updateCampaignBody = z
     startsAt: day.optional(),
     endsAt: day.optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, { message: 'nothing to update' })
-  .refine((b) => b.objective === undefined || b.objectiveLabel === undefined, { path: ['objective'], message: 'give objective or objectiveLabel, not both' })
-  .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
-  .refine(fitsBudget, { path: ['allocations'], message: 'total may not exceed the budget' });
+  .refine((b) => Object.keys(b).length > 0, { message: 'rien à modifier' })
+  .refine((b) => b.objective === undefined || b.objectiveLabel === undefined, { path: ['objective'], message: 'indiquez objective ou objectiveLabel, pas les deux' })
+  .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'doit être le même jour que startsAt ou après' })
+  .refine(fitsBudget, { path: ['allocations'], message: 'le total ne peut pas dépasser le budget' });
 
 /** What the AI needs to suggest campaigns: no personal data (product names only). Dates are optional (a week is assumed). */
 export const ideasBody = z
@@ -128,8 +128,8 @@ export const ideasBody = z
     type: type.describe('Mission type chosen in the form: every idea keeps it'),
     missionLabel: missionLabel.optional(),
     products: products.optional().describe('What is promoted: the ideas are made for these products'), budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
-  .refine((b) => !b.startsAt === !b.endsAt && (!b.startsAt || b.endsAt! >= b.startsAt), { path: ['endsAt'], message: 'give both days, the end on or after the start' })
-  .refine(oneObjective, { path: ['objective'], message: 'give either objective or objectiveLabel' });
+  .refine((b) => !b.startsAt === !b.endsAt && (!b.startsAt || b.endsAt! >= b.startsAt), { path: ['endsAt'], message: 'indiquez les deux dates, la fin le même jour que le début ou après' })
+  .refine(oneObjective, { path: ['objective'], message: 'indiquez objective ou objectiveLabel' });
 
 /** A brand adds an objective or a mission to its own list. A mission names its closest standard type. */
 export const presetBody = z
@@ -138,7 +138,7 @@ export const presetBody = z
     label: ownLabel,
     baseType: type.optional().describe('Missions only: the closest standard type, used for stands and bookings'),
   })
-  .refine((b) => (b.kind === 'mission') === (b.baseType !== undefined), { path: ['baseType'], message: 'required for a mission, not allowed for an objective' });
+  .refine((b) => (b.kind === 'mission') === (b.baseType !== undefined), { path: ['baseType'], message: 'obligatoire pour une mission, interdit pour un objectif' });
 
 const preset = z.object({ id: z.string(), kind: z.enum(['objective', 'mission']), label: z.string(), baseType: type.nullable() });
 export const presetResponse = preset;
@@ -175,7 +175,7 @@ export const updateExpenseBody = z
     spentOn: day.optional(),
     reference: reference.nullable().optional(),
   })
-  .refine((b) => Object.keys(b).length > 0, { message: 'nothing to update' });
+  .refine((b) => Object.keys(b).length > 0, { message: 'rien à modifier' });
 
 export const expenseParams = z.strictObject({ id: objectId, expenseId: objectId });
 
@@ -287,7 +287,7 @@ export const spaceParams = z.strictObject({ id: objectId, spaceId: objectId });
 /** BF-15: a stand for part or all of the campaign's remaining period. */
 export const requestSpaceBody = z
   .strictObject({ standId, from: day, to: day })
-  .refine((b) => b.to >= b.from, { path: ['to'], message: 'must be on or after from' });
+  .refine((b) => b.to >= b.from, { path: ['to'], message: 'doit être le même jour que from ou après' });
 
 const period = z.object({ from: z.string(), to: z.string() }).nullable().describe("The campaign's remaining bookable period; null once archived or over");
 const nullablePrice = z.number().nullable();

@@ -48,7 +48,7 @@ export function parseKonnectPayment(json: unknown): PspPayment | null {
 
 async function call(path: string, init?: { method: 'POST'; body: unknown }): Promise<unknown> {
   const { apiKey, apiUrl } = env().konnect;
-  if (!apiKey) throw new HttpError(503, 'Online payment is not configured', 'PSP_DISABLED');
+  if (!apiKey) throw new HttpError(503, "Le paiement en ligne n'est pas configuré", 'PSP_DISABLED');
   let res: Response;
   try {
     res = await fetch(`${apiUrl}${path}`, {
@@ -59,11 +59,11 @@ async function call(path: string, init?: { method: 'POST'; body: unknown }): Pro
       cache: 'no-store',
     });
   } catch {
-    throw new HttpError(502, 'The payment provider did not answer', 'PSP_FAILED');
+    throw new HttpError(502, "Le prestataire de paiement n'a pas répondu", 'PSP_FAILED');
   }
   if (!res.ok) {
     console.error('Konnect error', res.status, path, await res.text().catch(() => ''));
-    throw new HttpError(502, 'The payment provider refused the request', 'PSP_FAILED');
+    throw new HttpError(502, 'Le prestataire de paiement a refusé la demande', 'PSP_FAILED');
   }
   return res.json();
 }
@@ -97,9 +97,9 @@ export async function createKonnectPayment(o: {
       theme: 'light',
     },
   })) as { payUrl?: unknown; paymentRef?: unknown };
-  if (typeof json.payUrl !== 'string' || typeof json.paymentRef !== 'string') throw new HttpError(502, 'Unexpected answer from the payment provider', 'PSP_FAILED');
+  if (typeof json.payUrl !== 'string' || typeof json.paymentRef !== 'string') throw new HttpError(502, 'Réponse inattendue du prestataire de paiement', 'PSP_FAILED');
   // Only ever send the brand to Konnect's own page.
-  if (!/^https:\/\/([a-z0-9-]+\.)*konnect\.network\//i.test(json.payUrl)) throw new HttpError(502, 'Unexpected payment page', 'PSP_FAILED');
+  if (!/^https:\/\/([a-z0-9-]+\.)*konnect\.network\//i.test(json.payUrl)) throw new HttpError(502, 'Page de paiement inattendue', 'PSP_FAILED');
   return { payUrl: json.payUrl, ref: json.paymentRef };
 }
 

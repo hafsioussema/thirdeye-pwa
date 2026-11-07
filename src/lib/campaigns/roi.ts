@@ -94,7 +94,7 @@ export async function setUnitValue(company: Principal, id: string, unitValue: nu
   await findOwn(company, id);
   const value = unitValue === null ? null : normalizeTnd(unitValue);
   const row = await Campaign.findOneAndUpdate({ _id: id, companyId: company.id }, { $set: { unitValue: value } }, { returnDocument: 'after' }).lean();
-  if (!row) throw new HttpError(404, 'Not Found');
+  if (!row) throw new HttpError(404, 'Introuvable');
   audit('campaign.unit_value_set', { actorId: company.id, campaignId: id, unitValue: value });
   return { unitValue: row.unitValue ?? null };
 }

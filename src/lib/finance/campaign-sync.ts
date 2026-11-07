@@ -7,6 +7,7 @@ import { BudgetAllocation, type BudgetAllocationDoc } from '@/models/BudgetAlloc
 import { Transaction, type TransactionDoc } from '@/models/Transaction';
 import { checkAllocationThresholds, checkAnnualBudgets } from './alerts';
 import { sumTnd } from './types';
+import { CATCH_UP, throttled } from '@/lib/campaigns/throttle';
 
 /**
  * Campaigns are the source of truth for campaign money; Finance mirrors them so its KPIs, breakdowns, alerts and PDF
@@ -232,7 +233,10 @@ export async function reconcileCampaignFinance(companyId: Types.ObjectId | strin
  */
 export async function syncCampaignFinance(companyId: Types.ObjectId | string, campaignId?: Types.ObjectId | string): Promise<void> {
   try {
-    await reconcileCampaignFinance(companyId, campaignId);
+    // One campaign (after a change to it): at once. All of them (a page or report about to read Finance): every
+    // CATCH_UP.finance at most, since each change already synced its own campaign.
+    if (campaignId) await reconcileCampaignFinance(companyId, campaignId);
+    else await throttled(`finance:${String(companyId)}`, CATCH_UP.finance, () => reconcileCampaignFinance(companyId));
   } catch (e) {
     console.error('Campaign finance sync failed', { campaignId: campaignId ? String(campaignId) : 'all', error: e instanceof Error ? e.name : 'unknown' });
   }
