@@ -687,7 +687,7 @@ test('Plan analysis places detected elements and suggests stand spots', async ({
   const current = await (await page.request.get('/api/stores/mine/layout')).json();
   expect((await page.request.put('/api/stores/mine/layout', { data: { revision: current.revision, layout: { ...current.draft, width: 32, depth: 22, objects: [], blueprint: undefined } } })).ok()).toBeTruthy();
   // This scenario checks the rules detector on a hand-drawn plan, so the installed model is kept out of it.
-  await page.route('**/vendor/plan-detector-v1/plan-detector.onnx', route => route.fulfill({ status: 404, body: '' }));
+  await page.route('**/vendor/plan-detector-v2/plan-detector.onnx', route => route.fulfill({ status: 404, body: '' }));
   await page.goto('/app/espaces/atelier');
   const png = await page.evaluate(() => {
     const c = document.createElement('canvas'); c.width = 640; c.height = 440;
@@ -744,7 +744,7 @@ test('Plan analysis runs the installed model in the browser and falls back witho
   expect((await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } })).ok()).toBeTruthy();
   const current = await (await page.request.get('/api/stores/mine/layout')).json();
   expect((await page.request.put('/api/stores/mine/layout', { data: { revision: current.revision, layout: { ...current.draft, width: 32, depth: 22, objects: [], blueprint: undefined } } })).ok()).toBeTruthy();
-  await page.route('**/vendor/plan-detector-v1/plan-detector.onnx', route => route.fulfill({ path: 'public/vendor/plan-detector-test/plan-detector.onnx', contentType: 'application/octet-stream' }));
+  await page.route('**/vendor/plan-detector-v2/plan-detector.onnx', route => route.fulfill({ path: 'public/vendor/plan-detector-test/plan-detector.onnx', contentType: 'application/octet-stream' }));
   await page.goto('/app/espaces/atelier');
   const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 640; c.height = 440; const g = c.getContext('2d')!; g.fillStyle = 'white'; g.fillRect(0, 0, 640, 440); return c.toDataURL('image/png'); });
   await page.locator('#twin-upload').setInputFiles({ name: 'vide.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64') });
@@ -754,8 +754,8 @@ test('Plan analysis runs the installed model in the browser and falls back witho
   await expect(page.getByRole('status').filter({ hasText: 'Rayonnage : 1' }).first()).toBeVisible();
   await expect(page.getByRole('status').filter({ hasText: 'Modèle indisponible' })).toHaveCount(0);
 
-  await page.unroute('**/vendor/plan-detector-v1/plan-detector.onnx');
-  await page.route('**/vendor/plan-detector-v1/plan-detector.onnx', route => route.fulfill({ status: 404, body: '' }));
+  await page.unroute('**/vendor/plan-detector-v2/plan-detector.onnx');
+  await page.route('**/vendor/plan-detector-v2/plan-detector.onnx', route => route.fulfill({ status: 404, body: '' }));
   await page.reload();
   // Fresh page: the model is loaded again (and now missing). Place the plan again rather than rely on draft recovery.
   await page.locator('#twin-upload').setInputFiles({ name: 'vide.png', mimeType: 'image/png', buffer: Buffer.from(png.split(',')[1], 'base64') });

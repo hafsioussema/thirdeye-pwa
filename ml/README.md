@@ -22,10 +22,12 @@ The score cell prints `GATE PASSED` / `GATE FAILED` when the zip had real sectio
 ## 3. Check and install the model
 - After a `PROVISIONAL` run, label real sections (step 1) and score locally:
   `ml/.venv/bin/python -m ml.eval.score --model ~/Downloads/plan-detector.onnx --gate`
-- Only after `GATE PASSED`: copy it to `public/vendor/plan-detector-v1/plan-detector.onnx`. A new model gets a new
-  folder (`-v2`) so a cached old model is never reused.
-- Exception: v4 (in `plan-detector-v1`) was shipped at the owner's request although it failed the gate
-  (checkouts 0.01, cold 0.16 on four real plans). Every detection still has to be confirmed before publishing.
+- Only after `GATE PASSED`: copy it to `public/vendor/plan-detector-vN/plan-detector.onnx` and update `MODEL_URL` in
+  `src/lib/layouts/plan-model.ts`. A new model gets a new folder (`-v3` next) so a cached old model is never reused.
+- Exception: the shipped models failed the gate and were installed at the owner's request; every detection still
+  has to be confirmed before publishing. On the four real plans:
+  v4 (`-v1`, replaced): shelf 0.45, checkout 0.01, cold 0.16, wall 0.22, column 0.42.
+  v5 (`-v2`, current): shelf 0.44, checkout 0.69, cold 0.10, wall 0.29, column 0.64.
 
 ## Local checks
 `python3.12 -m venv ml/.venv && ml/.venv/bin/pip install -r ml/requirements.txt && ml/.venv/bin/python -m pytest ml/tests -q`

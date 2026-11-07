@@ -4,7 +4,7 @@ import { boxesToAnalysis, decodeTile, nms, tileOrigins, tileTensor, TILE, type R
 /** Keep equal to the installed onnxruntime-web and the folder under public/vendor (test/ort-vendor.test.ts). */
 export const ORT_VERSION = '1.31.1';
 /** A new model gets a new folder (plan-detector-v2) so a cached old model is never reused. */
-export const MODEL_URL = '/vendor/plan-detector-v1/plan-detector.onnx';
+export const MODEL_URL = '/vendor/plan-detector-v2/plan-detector.onnx';
 
 type Ort = typeof import('onnxruntime-web/wasm');
 let loading: Promise<{ ort: Ort; session: import('onnxruntime-web').InferenceSession }> | null = null;
