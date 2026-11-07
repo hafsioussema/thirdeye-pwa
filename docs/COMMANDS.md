@@ -88,6 +88,18 @@ Reset the dev database (**destroys all dev data**): `docker compose down -v` and
 The production image sets Secure cookies, which browsers only keep over HTTPS (Chrome also accepts `http://localhost`).
 To click around the container over plain http in another browser, set `COOKIE_SECURE=false` in `.env`.
 
+## Deploy (Vercel)
+
+Every push is deployed by GitHub Actions (`.github/workflows/vercel-deploy.yml`), whoever wrote the commit:
+`main` goes to production, any other branch to a preview whose link is the **Vercel preview** check on the commit or PR.
+Vercel's own Git deploys are off (`vercel.json`): on the Hobby plan they block every commit the project owner did not write.
+
+| Where | What |
+|---|---|
+| GitHub > Actions > Vercel deploy | Logs of each deploy; "Run workflow" redeploys a branch by hand |
+| Repository secret `VERCEL_TOKEN` | The owner's token (vercel.com > Account Settings > Tokens). Without it every deploy fails at the first step |
+| Vercel > Project > Settings > Environment Variables | Production and Preview variables, pulled by each deploy |
+
 ## API docs (Swagger / OpenAPI)
 
 | URL | What |
