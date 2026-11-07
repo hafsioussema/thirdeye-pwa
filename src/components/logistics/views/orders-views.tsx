@@ -39,7 +39,7 @@ export type { SupplyOption } from "@/lib/logistics/supply-schemas";
 export type CampaignOption = { id: string; name: string; startsAt: string; endsAt: string };
 
 /** A new order to open filled in (from "Order" on a product running out): its site and consumables. */
-export type OrderPreset = { siteId: string; supplies: { supplyId: string; quantity: number }[] };
+export type OrderPreset = { siteId?: string; supplies: { supplyId: string; quantity: number }[]; campaignId?: string };
 
 /** Statuses a return reads differently: the pieces come back, they are not delivered. */
 const RETURN_LABELS = { ready: true, in_transit: true, delivered: true, delivered_issues: true, cancelled: true } as const;
@@ -143,6 +143,8 @@ function NewOrderDialog({ places, supplies, preset, campaigns }: { places: Place
   const [lines, setLines] = React.useState<{ category: AssetCategory; quantity: number }[]>([{ category: "rollup", quantity: 1 }]);
   const [wanted, setWanted] = React.useState<{ supplyId: string; quantity: number }[]>([]);
   const [siteId, setSiteId] = React.useState("");
+  const [campaignId, setCampaignId] = React.useState("");
+  const [toDefault, setToDefault] = React.useState(today);
   const v = useChecks();
   const [depotId, setDepotId] = React.useState("");
   const [from, setFrom] = React.useState(today);
@@ -150,13 +152,19 @@ function NewOrderDialog({ places, supplies, preset, campaigns }: { places: Place
   const [pending, setPending] = React.useState(false);
 
   function open(p?: OrderPreset) {
-    setLines(p ? [] : [{ category: "rollup", quantity: 1 }]);
+    setLines(p?.supplies.length ? [] : [{ category: "rollup", quantity: 1 }]);
+    // From a campaign's page: that campaign, and its dates (from today at the earliest).
+    const c = campaigns.find((x) => x.id === p?.campaignId);
+    setCampaignId(c?.id ?? "");
+    const start = c && c.startsAt.slice(0, 10) > today ? c.startsAt.slice(0, 10) : today;
+    const end = c ? c.endsAt.slice(0, 10) : start;
     setWanted(p?.supplies.filter((s) => supplies.some((x) => x.id === s.supplyId)) ?? []);
-    setSiteId(p && sites.some((s) => s.id === p.siteId) ? p.siteId : (sites[0]?.id ?? ""));
+    setSiteId(sites.find((s) => s.id === p?.siteId)?.id ?? sites[0]?.id ?? "");
     // A preset leaves from the depot that has the most of its first product.
     const stock = supplies.find((s) => s.id === p?.supplies[0]?.supplyId)?.depots ?? {};
     setDepotId([...depots].sort((a, b) => (stock[b.id] ?? 0) - (stock[a.id] ?? 0))[0]?.id ?? "");
-    setFrom(today);
+    setFrom(start);
+    setToDefault(end > start ? end : start);
     setError(null);
     v.clear();
     setRound((n) => n + 1);
@@ -167,7 +175,6 @@ function NewOrderDialog({ places, supplies, preset, campaigns }: { places: Place
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const note = String(f.get("note") ?? "").trim();
-    const campaignId = String(f.get("campaignId") ?? "");
     setError(null);
     const body = v.check(createOrderBody, { siteId, depotId, from: String(f.get("from") ?? ""), to: String(f.get("to") ?? ""), lines, ...(wanted.length && { supplies: wanted }), ...(campaignId && { campaignId }), ...(note && { note }) }, e.currentTarget);
     if (!body) return;
@@ -215,7 +222,7 @@ function NewOrderDialog({ places, supplies, preset, campaigns }: { places: Place
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <label className="grid content-start gap-1.5 text-sm font-medium">{t("orders.form.from")}<input type="date" name="from" aria-required="true" aria-invalid={v.has("from") || undefined} aria-describedby="order-from-error" min={today} value={from} onChange={(e) => setFrom(e.target.value)} className={inputClass} /><FieldError id="order-from-error" message={v.error("from")} /></label>
-                <label className="grid content-start gap-1.5 text-sm font-medium">{t("orders.form.to")}<input type="date" name="to" aria-required="true" aria-invalid={v.has("to") || undefined} aria-describedby="order-to-error" min={from} defaultValue={from} key={from} className={inputClass} /><FieldError id="order-to-error" message={v.error("to")} /></label>
+                <label className="grid content-start gap-1.5 text-sm font-medium">{t("orders.form.to")}<input type="date" name="to" aria-required="true" aria-invalid={v.has("to") || undefined} aria-describedby="order-to-error" min={from} defaultValue={toDefault > from ? toDefault : from} key={`${from}-${toDefault}`} className={inputClass} /><FieldError id="order-to-error" message={v.error("to")} /></label>
               </div>
               <fieldset className="grid min-w-0 gap-2">
                 <legend className="mb-1.5 text-sm font-medium">{t("orders.form.lines")}</legend>
@@ -267,7 +274,7 @@ function NewOrderDialog({ places, supplies, preset, campaigns }: { places: Place
               )}
               {campaigns.length > 0 && (
                 <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.campaign")}
-                  <select name="campaignId" defaultValue="" aria-describedby="order-campaign-hint order-campaign-error" aria-invalid={v.has("campaignId") || undefined} className={selectClass}>
+                  <select name="campaignId" value={campaignId} onChange={(e) => setCampaignId(e.target.value)} aria-describedby="order-campaign-hint order-campaign-error" aria-invalid={v.has("campaignId") || undefined} className={selectClass}>
                     <option value="">{t("orders.form.noCampaign")}</option>
                     {campaigns.map((c) => <option key={c.id} value={c.id}>{t("orders.form.campaignOption", { name: c.name, from: shortDay(c.startsAt.slice(0, 10)), to: shortDay(c.endsAt.slice(0, 10)) })}</option>)}
                   </select>

@@ -108,9 +108,16 @@ export async function findOrder(company: Principal, id: string) {
 
 export const getOrder = async (company: Principal, id: string) => (await toOrders([await findOrder(company, id)]))[0];
 
-export async function listOrders(company: Principal, q: { status?: OrderStatus } = {}) {
+/** The brand's orders, by status and/or for one campaign (module 2 lists a campaign's orders with `campaignId`). */
+export async function listOrders(company: Principal, q: { status?: OrderStatus; campaignId?: string } = {}) {
+  const filters: Record<string, unknown>[] = [scopeFor(company)];
+  if (q.status) filters.push({ status: q.status });
+  if (q.campaignId !== undefined) {
+    if (!/^[a-f\d]{24}$/i.test(q.campaignId)) return []; // not an id: no campaign has orders
+    filters.push({ campaignId: new Types.ObjectId(q.campaignId) });
+  }
   // ponytail: latest 200; add paging when a brand runs more orders than fit a screen.
-  const rows = await LogisticsOrder.find({ $and: [scopeFor(company), q.status ? { status: q.status } : {}] }).sort({ from: 1, createdAt: -1 }).limit(200).lean();
+  const rows = await LogisticsOrder.find({ $and: filters }).sort({ from: 1, createdAt: -1 }).limit(200).lean();
   return toOrders(rows);
 }
 
