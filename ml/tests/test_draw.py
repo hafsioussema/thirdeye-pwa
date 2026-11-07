@@ -40,3 +40,20 @@ def test_same_seed_same_drawing():
     a = np.asarray(render(store, random.Random(9), ppm=8))
     b = np.asarray(render(store, random.Random(9), ppm=8))
     assert (a == b).all()
+
+
+def test_plans_come_in_line_and_colour_styles():
+    styles = set()
+    for seed in range(12):
+        store = sample_store(random.Random(seed))
+        rgb = np.asarray(render(store, random.Random(seed), ppm=6)).astype(int)
+        saturation = (rgb.max(axis=2) - rgb.min(axis=2)) > 60
+        styles.add(bool(saturation.mean() > 0.002))
+    assert styles == {True, False}
+
+
+def test_decoys_add_ink_but_never_labels():
+    store = sample_store(random.Random(21))
+    before = list(store.boxes)
+    render(store, random.Random(21), ppm=10)
+    assert store.boxes == before
