@@ -2,9 +2,9 @@ import { listAssets } from '../logistics/assets';
 import { listOrders } from '../logistics/orders';
 import { costsForCampaign } from '../logistics/public';
 import { samplePromoterRates } from '../sample';
-import { promoterCostsForCampaign, salesForCampaign } from '../teams/campaign-figures';
+import { promoterCostsForCampaign, salesForCampaign, staffingForCampaign } from '../teams/campaign-figures';
 import { promoterCount } from '../teams/public';
-import type { LogisticsCatalog, LogisticsCosts, LogisticsOrders, PromoterCosts, PromoterPool, PromoterRates, SalesReports } from './emna-integrations';
+import type { LogisticsCatalog, LogisticsCosts, LogisticsOrders, PromoterCosts, PromoterPool, PromoterRates, PromoterStaffing, SalesReports } from './emna-integrations';
 
 // Where Campaigns binds the other modules, through their functions only (never their models): the logistics module
 // (module 5, Saif) for the brand's equipment and the real costs of its campaigns, the team module for promoters (the
@@ -24,6 +24,14 @@ export const promoterRates: PromoterRates = {
  */
 export const promoterCosts: PromoterCosts = {
   forCampaign: promoterCostsForCampaign,
+};
+
+/**
+ * "3 promoteurs affectés sur 4 prévus": distinct promoters with a planned or running mission on the campaign, against
+ * its needs. See staffingForCampaign in src/lib/teams/campaign-figures.ts.
+ */
+export const promoterStaffing: PromoterStaffing = {
+  forCampaign: staffingForCampaign,
 };
 
 export const promoterPool: PromoterPool = {

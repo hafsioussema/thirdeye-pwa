@@ -26,7 +26,7 @@ import { listContracts } from "@/lib/campaigns/contracts";
 import { getBudget } from "@/lib/campaigns/expenses";
 import { countInvoices, listInvoices } from "@/lib/campaigns/invoices";
 import { pspProvider } from "@/lib/campaigns/psp";
-import { logisticsOrders, SALES_REPORTS_IS_SAMPLE, salesReports } from "@/lib/campaigns/providers";
+import { logisticsOrders, promoterStaffing, SALES_REPORTS_IS_SAMPLE, salesReports } from "@/lib/campaigns/providers";
 import { campaignRoi } from "@/lib/campaigns/roi";
 import type { ContractView, InvoiceView, SpaceView } from "@/lib/campaigns/schemas";
 import { countSpaces, listSpaces, syncSpaces } from "@/lib/campaigns/spaces";
@@ -67,7 +67,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   // Not archived nor over: the budget can be split and stands booked.
   const open = c.status === "draft" || c.status === "planned" || c.status === "active";
   // Only what the open tab shows is read; the other tabs show their count.
-  const [spaces, contracts, invoices, orders, roi, standsCount, invoicesCount] = await Promise.all([
+  const [spaces, contracts, invoices, orders, roi, staffing, standsCount, invoicesCount] = await Promise.all([
     tab === "stands" ? listSpaces(user, id) : Promise.resolve<SpaceView[]>([]),
     tab === "stands" ? listContracts(user, "all", id) : Promise.resolve<ContractView[]>([]),
     tab === "invoices" ? listInvoices(user, "all", id) : Promise.resolve<InvoiceView[]>([]),
@@ -80,6 +80,13 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
       : Promise.resolve(null),
     // BF-29: if the field results cannot be read, the card says there are none yet.
     tab === "overview" ? salesReports.forCampaign(user, id).catch(() => null).then((r) => campaignRoi(user, id, budget.spent, r)) : Promise.resolve(null),
+    // The team module's missions on this campaign; if they can't be read, the needs card says so ("error").
+    tab === "overview"
+      ? promoterStaffing.forCampaign(user, id).catch((e: unknown) => {
+          console.error("Promoter staffing could not be read", e instanceof Error ? e.name : "unknown");
+          return "error" as const;
+        })
+      : Promise.resolve(null),
     countSpaces(user, id),
     countInvoices(user, id),
   ]);
@@ -187,6 +194,25 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
                 </>
               ) : (
                 <p className="text-sm text-muted-foreground">{t("needs.none")}</p>
+              )}
+              {/* Who the PM has actually put on it (team module), against what the campaign planned. */}
+              {staffing === "error" ? (
+                <p className="text-sm text-muted-foreground">{t("needs.staffingUnavailable")}</p>
+              ) : (
+                staffing &&
+                (staffing.needed || staffing.staffed > 0) && (
+                  <div className="grid gap-0.5">
+                    <p
+                      className={cn(
+                        "text-sm font-medium",
+                        staffing.needed && staffing.staffed < staffing.needed ? "text-warning" : "text-muted-foreground",
+                      )}
+                    >
+                      {t("needs.staffed", { staffed: staffing.staffed, needed: staffing.needed ? String(staffing.needed) : "none" })}
+                    </p>
+                    {staffing.staffed === 0 && <p className="text-xs text-muted-foreground">{t("needs.staffedHint")}</p>}
+                  </div>
+                )
               )}
 
               {/* Equipment is planned in the logistics module: its orders for this campaign, and where to add one. */}

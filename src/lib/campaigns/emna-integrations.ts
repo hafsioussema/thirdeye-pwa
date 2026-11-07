@@ -137,6 +137,14 @@ export interface PromoterCosts {
   forCampaign(company: Principal, campaignId: string): Promise<PromoterCost[]>;
 }
 
+/** Promoters planned for a campaign (its needs, null when not given) against those with a current mission on it. */
+export type CampaignStaffing = { needed: number | null; staffed: number };
+
+export interface PromoterStaffing {
+  /** null when the campaign is not the company's. */
+  forCampaign(company: Principal, campaignId: string): Promise<CampaignStaffing | null>;
+}
+
 /**
  * BF-29: what the promoters of a campaign reported from the field so far, added up over their day reports
  * (TeamDayReport: units sold, shoppers spoken to, samples given). `days` = day reports counted; `reportedUntil` = the
