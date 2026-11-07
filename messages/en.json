@@ -3044,8 +3044,8 @@
           "shortlisted": "Applicant shortlisted.",
           "accepted": "Applicant accepted.",
           "rejected": "Applicant rejected.",
-          "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, already booked: {busy}.",
-          "acceptedNoDays": "Applicant accepted. They are already booked on every remaining day ({busy}): add them to your team when they are free."
+          "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, booked elsewhere or unavailable: {busy}.",
+          "acceptedNoDays": "Applicant accepted. They are booked elsewhere or unavailable on every remaining day ({busy}): add them to your team when they are free."
         },
         "back": "Back to my job offers",
         "ok": "OK",

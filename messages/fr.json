@@ -2656,8 +2656,8 @@
           "shortlisted": "Candidat présélectionné.",
           "accepted": "Candidat accepté.",
           "rejected": "Candidat refusé.",
-          "acceptedPartly": "Candidat accepté et ajouté à votre équipe ({periods}). Jours sautés, déjà réservé : {busy}.",
-          "acceptedNoDays": "Candidat accepté. Il est déjà réservé sur tous les jours restants ({busy}) : ajoutez-le à votre équipe quand il sera libre."
+          "acceptedPartly": "Candidat accepté et ajouté à votre équipe ({periods}). Jours sautés, déjà réservé ailleurs ou indisponible : {busy}.",
+          "acceptedNoDays": "Candidat accepté. Il est déjà réservé ailleurs ou indisponible sur tous les jours restants ({busy}) : ajoutez-le à votre équipe quand il sera libre."
         },
         "back": "Retour à mes offres d'emploi",
         "ok": "OK",

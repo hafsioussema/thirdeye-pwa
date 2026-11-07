@@ -11,8 +11,7 @@ import { ProfessionalProfile } from '@/models/ProfessionalProfile';
 import { Skill } from '@/models/Skill';
 import { User } from '@/models/User';
 import { Role } from '@/lib/auth/roles';
-import { dayString, freeRanges, toDay } from '@/lib/teams/days';
-import { assign } from '@/lib/teams/service';
+import { staffFromOffer } from '@/lib/teams/staffing';
 import { TeamAssignment } from '@/models/TeamAssignment';
 import { createApplicationNotification } from '@/lib/notifications/service';
 
@@ -328,26 +327,14 @@ export async function acceptApplication(actor: Principal, applicationId: string)
   const applicant = await User.findById(application.applicantId).lean();
   if (!applicant) throw new HttpError(404, 'Applicant not found');
 
-  // A promoter joins the PM's team for the offer's days, except the days they are already booked elsewhere (and days
-  // already past): accepting never fails on a partial clash, the free days are assigned and the rest is reported.
-  const assignmentIds: Types.ObjectId[] = [];
-  const periods: { startsAt: string; endsAt: string }[] = [];
+  // A promoter joins the PM's team on the offer's work days and hours, tied to the offer and its campaign, except the
+  // days already past, booked elsewhere or marked unavailable: those are reported in `busy`. All or nothing on failure.
+  // An offer that is not open gets no mission: step (a) below refuses it with the right error.
+  let assignmentIds: Types.ObjectId[] = [];
+  let periods: { startsAt: string; endsAt: string }[] = [];
   let busy: { startsAt: string; endsAt: string }[] = [];
-  if (applicant.role === Role.SALES_PROMOTER) {
-    const from = toDay(dayString(new Date(offer.startDate)));
-    const to = toDay(dayString(new Date(offer.endDate)));
-    const clashes = await TeamAssignment.find(
-      { promoterId: applicant._id, cancelledAt: null, startsAt: { $lte: to }, endsAt: { $gte: from } },
-      { startsAt: 1, endsAt: 1 },
-    ).lean();
-    busy = clashes.map((c) => ({ startsAt: dayString(c.startsAt < from ? from : c.startsAt), endsAt: dayString(c.endsAt > to ? to : c.endsAt) }));
-    for (const range of freeRanges(from, to, clashes)) {
-      // The offer's daily hours become the promoter's shift (check-in times and lateness on the PM's side).
-      const shift = offer.schedule?.to > offer.schedule?.from ? { from: offer.schedule.from, to: offer.schedule.to } : undefined;
-      const assignment = await assign(actor, { promoterId: String(applicant._id), startsAt: dayString(range.startsAt), endsAt: dayString(range.endsAt), shift });
-      assignmentIds.push(new Types.ObjectId(assignment.id));
-      periods.push({ startsAt: assignment.startsAt, endsAt: assignment.endsAt });
-    }
+  if (applicant.role === Role.SALES_PROMOTER && offer.status === OfferStatus.OPEN) {
+    ({ assignmentIds, periods, busy } = await staffFromOffer(actor, String(applicant._id), offer));
   }
 
   // (a) Incrémenter filledCount atomiquement (seulement si status = OPEN ET filledCount < headcount)

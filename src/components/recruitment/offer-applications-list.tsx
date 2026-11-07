@@ -292,7 +292,7 @@ export function OfferApplicationsList({ offerId }: OfferApplicationsListProps) {
     setProcessing(false);
 
     if (result.ok) {
-      // A promoter already booked on some of the offer's days is added to the team on the free days only.
+      // A promoter booked elsewhere or unavailable on some of the offer's days is added to the team on the other days.
       const { periods = [], busy = [] } = result.data?.assignment ?? {};
       const day = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString(locale === "fr" ? "fr-FR" : "en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
       const list = (ranges: Period[]) => ranges.map((r) => (r.startsAt === r.endsAt ? day(r.startsAt) : `${day(r.startsAt)} - ${day(r.endsAt)}`)).join(", ");
