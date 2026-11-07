@@ -3003,7 +3003,8 @@
       "errors": {
         "already": "A video interview is already open for this application.",
         "invite": "The invitation couldn't be sent. Try again.",
-        "tooShort": "Each question needs at least 10 characters."
+        "tooShort": "Each question needs at least 10 characters.",
+        "rerun": "The analysis could not be run again. Try again."
       },
       "status": {
         "INVITED": "Video interview sent",
@@ -3033,7 +3034,19 @@
       "rewrite": "Rewrite with AI",
       "cancel": "Cancel",
       "sending": "Sending…",
-      "send": "Send to the agent"
+      "send": "Send to the agent",
+      "incomplete": "Transcription incomplete",
+      "rerun": "Re-run the analysis",
+      "rerunning": "Analysing…",
+      "transcriptFailed": "Transcription unavailable: watch the video, then run the analysis again.",
+      "noSpeech": "No speech found in the transcript: watch the video.",
+      "badge": {
+        "INVITED": "AI interview sent",
+        "IN_PROGRESS": "AI interview in progress",
+        "EXPIRED": "AI interview expired",
+        "done": "AI interview: {score}/100",
+        "incomplete": "AI interview to re-run"
+      }
     }
   }
 }

@@ -58,13 +58,14 @@ export const ownerResponse = candidateResponse.extend({
   analysis: z
     .object({
       criteria: z.object({ relevance: score, skills: score, examples: score, clarity: score, motivation: score }),
-      perQuestion: z.array(z.object({ index: z.number(), score, comment: z.string() })),
+      perQuestion: z.array(z.object({ index: z.number(), score: score.optional(), comment: z.string() })),
       overall: z.number(),
       summary: z.string(),
       strengths: z.array(z.string()),
       concerns: z.array(z.string()),
       followUps: z.array(z.string()),
       source: z.enum(['AI', 'RULES']).describe('RULES: the model was unavailable, scores come from answer length only'),
+      incomplete: z.boolean().optional().describe('Some recordings could not be transcribed: the scores mean nothing, run the analysis again'),
       model: z.string().optional(),
       analyzedAt: z.string(),
     })

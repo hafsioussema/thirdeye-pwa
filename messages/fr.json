@@ -2960,7 +2960,8 @@
       "errors": {
         "already": "Un entretien vidéo est déjà en cours pour cette candidature.",
         "invite": "L'invitation n'a pas pu être envoyée. Réessayez.",
-        "tooShort": "Chaque question doit faire au moins 10 caractères."
+        "tooShort": "Chaque question doit faire au moins 10 caractères.",
+        "rerun": "L'analyse n'a pas pu être relancée. Réessayez."
       },
       "status": {
         "INVITED": "Entretien vidéo envoyé",
@@ -2990,7 +2991,19 @@
       "rewrite": "Réécrire avec l'IA",
       "cancel": "Annuler",
       "sending": "Envoi…",
-      "send": "Envoyer à l'agent"
+      "send": "Envoyer à l'agent",
+      "incomplete": "Transcription incomplète",
+      "rerun": "Relancer l'analyse",
+      "rerunning": "Analyse en cours…",
+      "transcriptFailed": "Transcription indisponible : regardez la vidéo, puis relancez l'analyse.",
+      "noSpeech": "Aucune parole trouvée dans la transcription : regardez la vidéo.",
+      "badge": {
+        "INVITED": "Entretien IA envoyé",
+        "IN_PROGRESS": "Entretien IA en cours",
+        "EXPIRED": "Entretien IA expiré",
+        "done": "Entretien IA : {score}/100",
+        "incomplete": "Entretien IA à relancer"
+      }
     }
   }
 }

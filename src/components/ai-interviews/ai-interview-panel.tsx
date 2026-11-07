@@ -10,6 +10,19 @@ import type { OwnerAiInterview } from "@/lib/ai-interviews/schemas";
 
 const CRITERIA = ["relevance", "skills", "examples", "clarity", "motivation"] as const;
 
+/** Next to the application's status, visible without opening the card: where the AI video interview stands. */
+export function AiInterviewBadge({ interview }: { interview: OwnerAiInterview }) {
+  const t = useTranslations("aiInterview.panel.badge");
+  const a = interview.analysis;
+  const icon = <Bot className="size-3.5" />;
+  if (interview.status === "ANALYZED") {
+    if (a?.incomplete) return <Badge tone="warning" icon={icon}>{t("incomplete")}</Badge>;
+    return <Badge tone="success" icon={icon}>{t("done", { score: a?.overall ?? 0 })}</Badge>;
+  }
+  const tone = interview.status === "EXPIRED" ? "neutral" : "info";
+  return <Badge tone={tone} icon={icon}>{t(interview.status)}</Badge>;
+}
+
 /**
  * On an application, for the project manager who owns the offer: prepare the video interview (the AI drafts the
  * questions, the project manager reads, edits, adds or removes them), send it, follow it, then read the analysis and
@@ -55,6 +68,15 @@ export function AiInterviewPanel({
     setBusy(false);
     if (!r.ok) return setError(r.status === 409 ? t("errors.already") : t("errors.invite"));
     setDraft(null);
+    onChanged();
+  }
+
+  async function reanalyze() {
+    setBusy(true);
+    setError(null);
+    const r = await api(`/api/ai-interviews/${interview!.id}/reanalyze`, { method: "POST" });
+    setBusy(false);
+    if (!r.ok) return setError(t("errors.rerun"));
     onChanged();
   }
 
@@ -126,19 +148,31 @@ export function AiInterviewPanel({
       <div className="flex flex-wrap items-center gap-3">
         <Sparkles className="size-5 text-info" aria-hidden="true" />
         <h4 className="font-semibold">{t("resultsTitle")}</h4>
-        <span className="rounded-md bg-primary px-3 py-1 text-sm font-semibold text-primary-foreground">{a.overall}/100</span>
-        {a.source === "RULES" && <Badge tone="warning">{t("rulesOnly")}</Badge>}
+        {a.incomplete ? (
+          <Badge tone="warning">{t("incomplete")}</Badge>
+        ) : (
+          <>
+            <span className="rounded-md bg-primary px-3 py-1 text-sm font-semibold text-primary-foreground">{a.overall}/100</span>
+            {a.source === "RULES" && <Badge tone="warning">{t("rulesOnly")}</Badge>}
+          </>
+        )}
       </div>
       {a.summary && <p className="text-sm">{a.summary}</p>}
+      {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+      {(a.incomplete || a.source === "RULES") && (
+        <Button variant="outline" size="sm" disabled={busy} onClick={reanalyze} className="justify-self-start"><RefreshCw />{busy ? t("rerunning") : t("rerun")}</Button>
+      )}
 
-      <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
-        {CRITERIA.map((c) => (
-          <div key={c} className="rounded-md bg-muted p-2 text-center">
-            <dt className="text-xs text-muted-foreground">{t(`criteria.${c}`)}</dt>
-            <dd className="font-semibold">{a.criteria[c]}/5</dd>
-          </div>
-        ))}
-      </dl>
+      {!a.incomplete && (
+        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-5">
+          {CRITERIA.map((c) => (
+            <div key={c} className="rounded-md bg-muted p-2 text-center">
+              <dt className="text-xs text-muted-foreground">{t(`criteria.${c}`)}</dt>
+              <dd className="font-semibold">{a.criteria[c]}/5</dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       {[["strengths", a.strengths], ["concerns", a.concerns], ["followUps", a.followUps]].map(([key, list]) =>
         (list as string[]).length ? (
@@ -156,7 +190,7 @@ export function AiInterviewPanel({
             <details key={q.index} className="rounded-md border border-border p-3">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-sm font-medium">
                 <span>{t("question", { n: q.index + 1 })} : {q.text}</span>
-                {score && <span className="shrink-0 rounded-md bg-muted px-2 py-1 font-semibold">{score.score}/5</span>}
+                {!a.incomplete && score?.score !== undefined && <span className="shrink-0 rounded-md bg-muted px-2 py-1 font-semibold">{score.score}/5</span>}
               </summary>
               <div className="mt-3 grid gap-2 text-sm">
                 {q.hasMedia &&
@@ -165,7 +199,7 @@ export function AiInterviewPanel({
                   ) : (
                     <audio controls preload="none" src={`/api/ai-interviews/${interview.id}/answers/${q.index}/media`} className="w-full" />
                   ))}
-                <p className="whitespace-pre-wrap rounded-md bg-muted p-3">{q.transcript?.trim() || t("noAnswer")}</p>
+                <p className="whitespace-pre-wrap rounded-md bg-muted p-3">{q.transcript?.trim() || (!q.hasMedia ? t("noAnswer") : q.transcriptSource === "FAILED" ? t("transcriptFailed") : t("noSpeech"))}</p>
                 {score?.comment && <p className="text-muted-foreground">{score.comment}</p>}
               </div>
             </details>

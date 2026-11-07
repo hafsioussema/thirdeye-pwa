@@ -12,8 +12,11 @@ export const AiInterviewStatus = {
 } as const;
 export type AiInterviewStatus = (typeof AiInterviewStatus)[keyof typeof AiInterviewStatus];
 
-/** Where a transcript comes from: Groq Whisper on the server, the browser's speech recognition, or nothing heard. */
-export const TranscriptSource = { WHISPER: 'WHISPER', BROWSER: 'BROWSER', NONE: 'NONE' } as const;
+/**
+ * Where a transcript comes from: Groq Whisper on the server, the browser's speech recognition, or nothing heard (NONE).
+ * FAILED: there is a recording but it could not be transcribed (network, quota): it says nothing about the answer.
+ */
+export const TranscriptSource = { WHISPER: 'WHISPER', BROWSER: 'BROWSER', NONE: 'NONE', FAILED: 'FAILED' } as const;
 export type TranscriptSource = (typeof TranscriptSource)[keyof typeof TranscriptSource];
 
 export interface AiQuestion {
@@ -48,7 +51,8 @@ export interface AiCriteria {
 
 export interface AiAnalysis {
   criteria: AiCriteria;
-  perQuestion: { index: number; score: number; comment: string }[];
+  /** No score for an answer that could not be transcribed. */
+  perQuestion: { index: number; score?: number; comment: string }[];
   /** 0 to 100. */
   overall: number;
   summary: string;
@@ -58,6 +62,8 @@ export interface AiAnalysis {
   followUps: string[];
   /** AI: written by the model. RULES: the model was unavailable, scores from answer length only. */
   source: 'AI' | 'RULES';
+  /** Some recordings could not be transcribed: the scores mean nothing until the analysis is run again. */
+  incomplete?: boolean;
   model?: string;
   analyzedAt: Date;
 }
@@ -129,6 +135,7 @@ const schema = new Schema<AiInterviewDoc>(
           concerns: { type: [String], default: [] },
           followUps: { type: [String], default: [] },
           source: { type: String, enum: ['AI', 'RULES'], required: true },
+          incomplete: { type: Boolean },
           model: { type: String },
           analyzedAt: { type: Date, required: true },
         },

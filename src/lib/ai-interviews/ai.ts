@@ -77,11 +77,15 @@ export async function generateQuestions(offer: OfferFacts): Promise<{ questions:
  */
 export const WHISPER_NOISE = /^\W*$|^\W*(sous-titr|merci d'avoir regard|abonnez-vous)[^.!?]{0,80}[.!?]?\W*$|amara\.org/i;
 
+/** Whisper is called again after a network error, a timeout, a quota (429) or a server error (5xx), never past this. */
+const TRANSCRIBE_ATTEMPTS = 3;
+const TRANSCRIBE_BUDGET_MS = 45_000;
+
 /**
  * Groq Whisper (free tier), on an audio file or the sound track of a video (WebM, MP4). Null when there is no key or
- * Groq fails: the caller then keeps the browser's transcript.
+ * Groq still fails after the retries: the caller then keeps the browser's transcript or marks the answer FAILED.
  */
-export async function transcribe(audio: Uint8Array, mimeType: string): Promise<string | null> {
+export async function transcribe(audio: Uint8Array, mimeType: string, attempts = TRANSCRIBE_ATTEMPTS): Promise<string | null> {
   const { groqApiKey } = env();
   if (!groqApiKey) return null;
   const ext = mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mpeg') ? 'mp3' : 'webm';
@@ -90,21 +94,30 @@ export async function transcribe(audio: Uint8Array, mimeType: string): Promise<s
   form.append('model', 'whisper-large-v3-turbo');
   form.append('language', 'fr');
   form.append('response_format', 'json');
-  try {
-    const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-      method: 'POST',
-      headers: { authorization: `Bearer ${groqApiKey}` },
-      body: form,
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) throw new Error(`Whisper ${res.status}`);
-    const { text } = (await res.json()) as { text?: string };
-    const heard = clean(text ?? '', 6000);
-    return WHISPER_NOISE.test(heard) ? '' : heard;
-  } catch (e) {
-    console.warn('AI interview transcription failed, keeping the browser transcript', e instanceof Error ? e.message : 'unknown');
-    return null;
+  const startedAt = Date.now();
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    let retry = true;
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${groqApiKey}` },
+        body: form,
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (!res.ok) {
+        retry = res.status === 429 || res.status >= 500; // any other 4xx would fail the same way again
+        throw new Error(`Whisper ${res.status}`);
+      }
+      const { text } = (await res.json()) as { text?: string };
+      const heard = clean(text ?? '', 6000);
+      return WHISPER_NOISE.test(heard) ? '' : heard;
+    } catch (e) {
+      console.warn(`AI interview transcription failed (attempt ${attempt}/${attempts})`, e instanceof Error ? e.message : 'unknown');
+    }
+    if (!retry || Date.now() - startedAt > TRANSCRIBE_BUDGET_MS) break;
+    if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
   }
+  return null;
 }
 
 // --- Analysis ---------------------------------------------------------------------------------------------------
@@ -114,6 +127,8 @@ export interface AnswerFacts {
   question: string;
   transcript: string;
   durationSeconds: number;
+  /** There is a recording but no transcript could be made: this answer can't be scored. */
+  failed?: boolean;
 }
 
 const one5 = z.number().int().min(1).max(5);
@@ -128,6 +143,25 @@ const analysisOutput = z.object({
 });
 
 const words = (s: string) => (s.trim() ? s.trim().split(/\s+/).length : 0);
+
+/**
+ * Some recordings have no transcript yet: no score at all rather than a low one, since nothing is known about these
+ * answers. The project manager watches the videos and can run the analysis again.
+ */
+export function incompleteAnalysis(answers: AnswerFacts[]): AiAnalysis {
+  const failed = answers.filter((a) => a.failed).length;
+  return {
+    ...fallbackAnalysis(answers.filter((a) => !a.failed)),
+    perQuestion: answers.map((a) =>
+      a.failed
+        ? { index: a.index, comment: 'Transcription indisponible : regardez la vidéo.' }
+        : { index: a.index, comment: 'En attente des autres transcriptions.' },
+    ),
+    overall: 0,
+    summary: `${failed} réponse(s) sur ${answers.length} n'ont pas pu être transcrites (réseau ou quota). Ce n'est pas une absence de réponse : regardez les vidéos et relancez l'analyse.`,
+    incomplete: true,
+  };
+}
 
 /** Used when the model is unavailable: a score from how much was said (about 150 words fills two minutes). */
 export function fallbackAnalysis(answers: AnswerFacts[]): AiAnalysis {
@@ -153,6 +187,7 @@ export function fallbackAnalysis(answers: AnswerFacts[]): AiAnalysis {
 }
 
 export async function analyzeAnswers(offer: OfferFacts, answers: AnswerFacts[]): Promise<AiAnalysis> {
+  if (answers.some((a) => a.failed)) return incompleteAnalysis(answers);
   const client = groq();
   if (client && answers.some((a) => words(a.transcript) > 0)) {
     try {

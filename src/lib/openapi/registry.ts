@@ -125,6 +125,7 @@ import * as aiInterviewQuestions from '@/app/api/ai-interviews/questions/route';
 import * as aiInterviewById from '@/app/api/ai-interviews/[id]/route';
 import * as aiInterviewStart from '@/app/api/ai-interviews/[id]/start/route';
 import * as aiInterviewNext from '@/app/api/ai-interviews/[id]/next/route';
+import * as aiInterviewReanalyze from '@/app/api/ai-interviews/[id]/reanalyze/route';
 import * as aiInterviewAnswer from '@/app/api/ai-interviews/[id]/answers/[index]/route';
 import * as aiInterviewMedia from '@/app/api/ai-interviews/[id]/answers/[index]/media/route';
 import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
@@ -288,6 +289,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/ai-interviews/[id]', module: aiInterviewById },
   { path: '/api/ai-interviews/[id]/start', module: aiInterviewStart },
   { path: '/api/ai-interviews/[id]/next', module: aiInterviewNext },
+  { path: '/api/ai-interviews/[id]/reanalyze', module: aiInterviewReanalyze },
   { path: '/api/ai-interviews/[id]/answers/[index]', module: aiInterviewAnswer },
   { path: '/api/ai-interviews/[id]/answers/[index]/media', module: aiInterviewMedia },
   { path: '/api/skills', module: skills },

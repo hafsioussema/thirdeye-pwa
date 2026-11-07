@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { POST as login } from '@/app/api/auth/login/route';
 import { GET as mediaRoute } from '@/app/api/ai-interviews/[id]/answers/[index]/media/route';
 import { POST as answerRoute } from '@/app/api/ai-interviews/[id]/answers/[index]/route';
@@ -9,6 +9,8 @@ import { POST as startRoute } from '@/app/api/ai-interviews/[id]/start/route';
 import { GET as mineRoute } from '@/app/api/ai-interviews/me/route';
 import { POST as draftRoute } from '@/app/api/ai-interviews/questions/route';
 import { GET as listRoute, POST as inviteRoute } from '@/app/api/ai-interviews/route';
+import { POST as reanalyzeRoute } from '@/app/api/ai-interviews/[id]/reanalyze/route';
+import { transcribe } from '@/lib/ai-interviews/ai';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { AiInterview } from '@/models/AiInterview';
@@ -21,6 +23,12 @@ import { Client, makeUser, PASSWORD } from './helpers';
 
 // No GROQ_API_KEY in .env.test: questions come from the bank and the analysis from answer length (the fallbacks),
 // so these tests never call Groq.
+
+// Whisper is controlled here; by default it behaves as without a key (null: no transcript made).
+vi.mock('@/lib/ai-interviews/ai', async (importActual) => ({
+  ...(await importActual<typeof import('@/lib/ai-interviews/ai')>()),
+  transcribe: vi.fn(async () => null),
+}));
 
 async function loginAs(email: string) {
   const c = new Client();
@@ -158,6 +166,46 @@ describe('Recorded interviews with AI questions', () => {
     for (const questions of [[], ['Court ?'], Array.from({ length: 7 }, (_, i) => `Question numéro ${i + 1} assez longue ?`)]) {
       expect((await pm.call(inviteRoute, 'POST', '/api/ai-interviews', { body: { applicationId, questions } })).status).toBe(400);
     }
+  });
+
+  it('does not take a transcription failure for an empty answer, and recovers from the stored recording', async () => {
+    const { pm, agent, pmUser, offer, applicationId } = await setup();
+    const { body } = await invite(pm, applicationId);
+    const id = body.id;
+    const reanalyze = (c: Client) => c.call(reanalyzeRoute, 'POST', `/api/ai-interviews/${id}/reanalyze`, { params: { id } });
+    expect((await reanalyze(pm)).body.code).toBe('NOT_FINISHED');
+
+    await start(agent, id);
+    for (let i = 0; i < 3; i++) {
+      await next(agent, id);
+      await answer(agent, id, i, answerForm({ media: WEBM }));
+    }
+    const failed = (await pm.call(listRoute, 'GET', `/api/ai-interviews?offerId=${offer._id}`)).body.items[0];
+    expect(failed.questions.map((q: { transcriptSource: string }) => q.transcriptSource)).toEqual(['FAILED', 'FAILED', 'FAILED']);
+    expect(failed.analysis).toMatchObject({ incomplete: true, overall: 0 });
+    expect(failed.analysis.perQuestion.every((q: { score?: number }) => q.score === undefined)).toBe(true);
+    const note = await Notification.findOne({ userId: pmUser._id, type: NotificationType.AI_INTERVIEW_COMPLETED }).lean();
+    expect(note?.message).toContain('could not be transcribed');
+    expect(note?.message).not.toContain('/100');
+
+    // Only the project manager who owns the offer can run it again.
+    const otherPm = await loginAs((await makeUser(Role.PROJECT_MANAGER, { email: 'other-pm@test.dev', hired: true })).email);
+    expect((await reanalyze(otherPm)).status).toBe(404);
+    expect((await reanalyze(agent)).status).toBe(403);
+
+    // Whisper is back: the recordings kept in GridFS are transcribed and the analysis is complete.
+    vi.mocked(transcribe).mockResolvedValue('Je suis animatrice depuis deux ans et j ai fait goûter de nombreux clients.');
+    const redone = await reanalyze(pm);
+    vi.mocked(transcribe).mockResolvedValue(null);
+    expect(redone.status).toBe(200);
+    expect(redone.body.questions[0]).toMatchObject({ transcriptSource: 'WHISPER', hasMedia: true });
+    expect(redone.body.analysis.incomplete).toBeFalsy();
+    expect(redone.body.analysis.overall).toBeGreaterThan(0);
+    expect(redone.body.analysis.perQuestion[0].score).toBeGreaterThan(1);
+
+    // A complete analysis by AI is not redone (it would spend the free quota).
+    await AiInterview.updateOne({ _id: id }, { $set: { 'analysis.source': 'AI' } });
+    expect((await reanalyze(pm)).body.code).toBe('ALREADY_ANALYZED');
   });
 
   it('refuses a recording that is not a video or audio file', async () => {

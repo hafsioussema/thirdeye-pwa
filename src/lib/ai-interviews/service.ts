@@ -3,7 +3,7 @@ import mongoose, { Types } from 'mongoose';
 import { audit } from '@/lib/auth/audit';
 import type { Principal } from '@/lib/auth/principal';
 import { HttpError } from '@/lib/http/errors';
-import { AiInterview, AiInterviewStatus, TranscriptSource, type AiInterviewDoc } from '@/models/AiInterview';
+import { AiInterview, AiInterviewStatus, TranscriptSource, type AiAnswer, type AiInterviewDoc } from '@/models/AiInterview';
 import { Application, ApplicationStatus } from '@/models/Application';
 import { JobOffer } from '@/models/JobOffer';
 import { Notification, NotificationType } from '@/models/Notification';
@@ -283,6 +283,8 @@ export async function submitAnswer(
     if (heard !== null) {
       transcript = heard;
       transcriptSource = heard ? TranscriptSource.WHISPER : TranscriptSource.NONE;
+    } else if (!transcript) {
+      transcriptSource = TranscriptSource.FAILED; // retried before the analysis, and by "Re-run the analysis"
     }
   }
 
@@ -308,20 +310,41 @@ export async function submitAnswer(
   return last ? finish(saved) : { done: false, answered: saved.answers.filter((a) => a.answeredAt).length, total: saved.questions.length };
 }
 
+/** Transcribes again the recordings picked by `redo`, from GridFS. A failure leaves the answer as it was, or FAILED. */
+async function retryTranscripts(answers: AiAnswer[], redo: (a: AiAnswer) => boolean, attempts?: number) {
+  return Promise.all(
+    answers.map(async (a) => {
+      if (!a.mediaFileId || !redo(a)) return a;
+      const chunks: Buffer[] = [];
+      for await (const chunk of bucket().openDownloadStream(a.mediaFileId)) chunks.push(chunk as Buffer);
+      const heard = await transcribe(Buffer.concat(chunks), a.mimeType ?? 'audio/webm', attempts);
+      if (heard) return { ...a, transcript: heard, transcriptSource: TranscriptSource.WHISPER };
+      if (a.transcript) return a; // keep what the browser heard
+      return { ...a, transcript: '', transcriptSource: heard === null ? TranscriptSource.FAILED : TranscriptSource.NONE };
+    }),
+  );
+}
+
+function analyze(offer: OfferFacts, row: AiInterviewDoc, answers: AiAnswer[]) {
+  return analyzeAnswers(
+    offer,
+    row.questions.map((q, index) => {
+      const a = answers.find((x) => x.index === index);
+      return { index, question: q.text, transcript: a?.transcript ?? '', durationSeconds: a?.durationSeconds ?? 0, failed: a?.transcriptSource === TranscriptSource.FAILED };
+    }),
+  );
+}
+
 /** Analyses every answer once, then tells the project manager. */
 async function finish(row: AiInterviewDoc) {
   if (row.status === AiInterviewStatus.ANALYZED) return { done: true, answered: row.questions.length, total: row.questions.length };
   const offer = await offerFacts(row.offerId);
-  const analysis = await analyzeAnswers(
-    offer,
-    row.questions.map((q, index) => {
-      const a = row.answers.find((x) => x.index === index);
-      return { index, question: q.text, transcript: a?.transcript ?? '', durationSeconds: a?.durationSeconds ?? 0 };
-    }),
-  );
+  // One more try for the recordings that failed earlier; a single attempt each, the agent is waiting.
+  const answers = await retryTranscripts(row.answers, (a) => a.transcriptSource === TranscriptSource.FAILED, 1);
+  const analysis = await analyze(offer, row, answers);
   const updated = await AiInterview.findOneAndUpdate(
     { _id: row._id, status: AiInterviewStatus.IN_PROGRESS },
-    { $set: { status: AiInterviewStatus.ANALYZED, analysis } },
+    { $set: { status: AiInterviewStatus.ANALYZED, analysis, answers } },
     { returnDocument: 'after' },
   ).lean();
   if (updated) {
@@ -331,12 +354,34 @@ async function finish(row: AiInterviewDoc) {
       row.offerId,
       NotificationType.AI_INTERVIEW_COMPLETED,
       'Video interview finished',
-      `A candidate finished the video interview for "${offer.title}": score ${analysis.overall}/100. Watch their videos before deciding.`,
+      analysis.incomplete
+        ? `A candidate finished the video interview for "${offer.title}", but some answers could not be transcribed. Watch their videos and run the analysis again.`
+        : `A candidate finished the video interview for "${offer.title}": score ${analysis.overall}/100. Watch their videos before deciding.`,
       `/app/offres/${row.offerId}`,
     );
     audit('ai_interview.analyzed', { interviewId: String(row._id), source: analysis.source });
   }
   return { done: true, answered: row.questions.length, total: row.questions.length };
+}
+
+/**
+ * The project manager runs the analysis again after a failure (network, quota, AI unavailable): recordings not yet
+ * transcribed by Whisper are transcribed from storage, then everything is analysed. 409 when the analysis is already
+ * complete and by AI: nothing to redo, and it would spend the free quota.
+ */
+export async function reanalyzeInterview(actor: Principal, id: string) {
+  if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Not Found');
+  const row = await AiInterview.findById(id).lean();
+  if (!row || !(await JobOffer.exists({ _id: row.offerId, ownerId: actor.id }))) throw new HttpError(404, 'Not Found');
+  if (row.status !== AiInterviewStatus.ANALYZED) throw new HttpError(409, 'The interview is not finished', 'NOT_FINISHED');
+  if (row.analysis?.source === 'AI' && !row.analysis.incomplete) throw new HttpError(409, 'Already analysed', 'ALREADY_ANALYZED');
+  const offer = await offerFacts(row.offerId);
+  const answers = await retryTranscripts(row.answers, (a) => a.transcriptSource !== TranscriptSource.WHISPER);
+  const analysis = await analyze(offer, row, answers);
+  const updated = await AiInterview.findByIdAndUpdate(id, { $set: { answers, analysis } }, { returnDocument: 'after' }).lean();
+  if (!updated) throw new HttpError(404, 'Not Found');
+  audit('ai_interview.reanalyzed', { actorId: actor.id, interviewId: id, source: analysis.source, incomplete: Boolean(analysis.incomplete) });
+  return ownerView(updated);
 }
 
 /** The recorded answer (video or audio), for the project manager who owns the offer. */

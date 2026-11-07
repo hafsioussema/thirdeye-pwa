@@ -3,7 +3,7 @@
 import { CheckCircle2, ChevronDown, ChevronUp, CircleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
-import { AiInterviewPanel } from "@/components/ai-interviews/ai-interview-panel";
+import { AiInterviewBadge, AiInterviewPanel } from "@/components/ai-interviews/ai-interview-panel";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/client/api";
@@ -118,8 +118,9 @@ function ApplicationCard({ application, onShortlist, onAccept, onReject, process
               {application.applicant.headline || application.applicant.city || "—"}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <Badge className={getStatusColor(application.status)}>{t(`status.${application.status}`)}</Badge>
+            {aiInterview && <AiInterviewBadge interview={aiInterview} />}
             <div className="rounded-md bg-primary px-3 py-1 text-sm font-semibold text-primary-foreground">
               {application.score.toFixed(1)}/100
             </div>
