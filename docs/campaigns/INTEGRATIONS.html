@@ -107,6 +107,9 @@ jamais leurs modèles.</p>
     carte « Besoins » de la page campagne, avec <code>staffingForCampaign</code> (en orange s'il en manque).</li>
   <li><span class="tag done">fait</span> <strong>Promoteurs actifs (3.6)</strong> : <code>promoterCount</code> ne compte plus
     les comptes désactivés (<code>isActive: true</code>), donc l'IA ne propose pas plus de promoteurs que ceux réellement disponibles.</li>
+  <li><span class="tag done">fait</span> <strong>Test blockchain</strong> : <code>agreement.test.ts</code> ne tombe plus en échec
+    quand les contrats ne sont pas compilés (<code>blockchain/artifacts/</code> est ignoré par git). La vérification des ABI est
+    sautée dans ce cas, et tourne après <code>npm run build</code> dans <code>blockchain/</code>.</li>
   <li><span class="tag done">fait</span> <strong>Nettoyage</strong> : les ventes d'exemple (<code>sampleFieldResults</code>) sont
     supprimées.</li>
   <li><span class="tag done">fait</span> <strong>Point 4 d'Oussema</strong> : <code>jsonIn</code> ajouté dans
@@ -121,8 +124,6 @@ jamais leurs modèles.</p>
   <tbody>
     <tr><td>2.2</td><td>Ajouter <code>location: { lat, lng }</code> dans <code>CampaignSpace.stand</code> dès que Rayen l'envoie (3.7)</td>
       <td>La mission sur un stand réservé a son épingle sur la carte du PM</td><td><span class="tag mid">moyenne</span></td></tr>
-    <tr><td>2.3</td><td><code>src/lib/campaigns/agreement.test.ts</code> cherche un fichier de déploiement blockchain absent
-      (<code>blockchain/ignition/deployments/chain-11155111/...</code>)</td><td>Test en échec dans <code>main</code></td><td><span class="tag mid">moyenne</span></td></tr>
     <tr><td>2.4</td><td>Après la fusion : <code>npm install</code> (<code>@walletconnect/ethereum-provider</code>), puis
       <code>npx tsc --noEmit</code> et <code>npm test</code></td><td>Vérifier la branche avant la pull request</td><td><span class="tag high">haute</span></td></tr>
   </tbody>

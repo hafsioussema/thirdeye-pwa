@@ -1,17 +1,20 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type Abi, type AbiFunction, toFunctionSignature } from "viem";
 import { agreementIdOf, bookingFactoryAbi, predictAgreementAddress, signAgreementTypedData, standAgreementAbi } from "./agreement";
 
 // The app's ABIs must match the compiled contracts (`npm run build` in blockchain/ writes blockchain/artifacts/).
+// blockchain/artifacts/ is git-ignored: on a fresh clone (or CI) without that build, the check is skipped, not failed.
+const artifactOf = (contract: string) => `blockchain/artifacts/contracts/${contract}.sol/${contract}.json`;
+const compiled = ["BookingFactory", "StandAgreement"].every((c) => existsSync(artifactOf(c)));
 const functionsOf = (contract: string) => {
-  const { abi } = JSON.parse(readFileSync(`blockchain/artifacts/contracts/${contract}.sol/${contract}.json`, "utf8")) as { abi: AbiFunction[] };
+  const { abi } = JSON.parse(readFileSync(artifactOf(contract), "utf8")) as { abi: AbiFunction[] };
   return new Set(abi.filter((e) => e.type === "function").map(toFunctionSignature));
 };
 const signatures = (abi: Abi) => abi.filter((e): e is AbiFunction => e.type === "function").map(toFunctionSignature);
 
 describe("contract ABIs", () => {
-  it("only use functions the compiled contracts have, with the same signatures", () => {
+  it.skipIf(!compiled)("only use functions the compiled contracts have, with the same signatures (run `npm run build` in blockchain/ first)", () => {
     const factory = functionsOf("BookingFactory");
     for (const fn of signatures(bookingFactoryAbi)) expect(factory).toContain(fn);
     const agreement = functionsOf("StandAgreement");
