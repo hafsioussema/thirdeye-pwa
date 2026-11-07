@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, CircleCheck, Clock, CreditCard, Trash2, X } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, CreditCard, Globe, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -11,7 +11,7 @@ import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import type { InvoiceView } from "@/lib/campaigns/schemas";
-import { PAYMENT_METHODS, percentOf } from "@/lib/campaigns/types";
+import { DECLARED_PAYMENT_METHODS, percentOf } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { cn } from "@/lib/utils";
 import { formatDay, formatTnd, parseTnd } from "./format";
@@ -40,7 +40,7 @@ type Payment = InvoiceView["payments"][number];
 export type InvoiceSide = "brand" | "hypermarket";
 
 /** BF-24: records a payment; amount prefilled with what is left, day with today. Native <dialog>, a sheet on phones. */
-function PaymentDialog({ invoice: inv, today }: { invoice: InvoiceView; today: string }) {
+function PaymentDialog({ invoice: inv, today, secondary = false }: { invoice: InvoiceView; today: string; secondary?: boolean }) {
   const t = useTranslations("Campaigns.invoices");
   const tc = useTranslations("Campaigns");
   const router = useRouter();
@@ -80,7 +80,7 @@ function PaymentDialog({ invoice: inv, today }: { invoice: InvoiceView; today: s
 
   return (
     <>
-      <Button size="sm" onClick={() => dialog.current?.showModal()}><CreditCard />{t("record")}<span className="sr-only">: {inv.number}</span></Button>
+      <Button size="sm" variant={secondary ? "outline" : "default"} onClick={() => dialog.current?.showModal()}><CreditCard />{t("record")}<span className="sr-only">: {inv.number}</span></Button>
       <dialog
         ref={dialog}
         onClose={() => { setFormKey((k) => k + 1); setError(null); setPending(false); }}
@@ -105,7 +105,7 @@ function PaymentDialog({ invoice: inv, today }: { invoice: InvoiceView; today: s
             <div className="grid gap-1.5">
               <Label htmlFor={`pay-${inv.id}-method`}>{t("method")}</Label>
               <select id={`pay-${inv.id}-method`} name="method" defaultValue="virement" className="min-h-12 rounded-sm border border-input bg-card px-3 text-base">
-                {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{t(`methods.${m}`)}</option>)}
+                {DECLARED_PAYMENT_METHODS.map((m) => <option key={m} value={m}>{t(`methods.${m}`)}</option>)}
               </select>
             </div>
             <Field id={`pay-${inv.id}-ref`} name="reference" maxLength={60} autoComplete="off" label={t("reference")} hint={t("referenceHint")} />
@@ -116,6 +116,35 @@ function PaymentDialog({ invoice: inv, today }: { invoice: InvoiceView; today: s
         </form>
       </dialog>
     </>
+  );
+}
+
+/**
+ * Online payment of what is left: the server starts it with Konnect and the brand is sent to Konnect's page. It comes
+ * back to /app/paiements?checkout=..., where CheckoutReturn records the payment once Konnect confirms it.
+ */
+function OnlinePayButton({ invoice: inv, onError }: { invoice: InvoiceView; onError: (m: string | null) => void }) {
+  const t = useTranslations("Campaigns.invoices");
+  const tc = useTranslations("Campaigns");
+  const router = useRouter();
+  const [pending, setPending] = React.useState(false);
+
+  async function pay() {
+    onError(null);
+    setPending(true);
+    const r = await api(`/api/campaigns/${inv.campaignId}/invoices/${inv.id}/checkout`, { method: "POST" });
+    const payUrl = (r.data as { payUrl?: string } | null)?.payUrl;
+    if (r.ok && payUrl) return window.location.assign(payUrl); // stays "pending" while the page leaves
+    setPending(false);
+    const code = (r.data as { code?: string } | null)?.code;
+    if (code === "INVOICE_SETTLED") router.refresh();
+    onError(r.network ? tc("errors.network") : code === "INVOICE_SETTLED" ? t("errors.settled") : code === "PSP_FAILED" || code === "PSP_DISABLED" ? t("errors.psp") : tc("errors.generic"));
+  }
+
+  return (
+    <Button size="sm" onClick={pay} disabled={pending} aria-busy={pending}>
+      <Globe />{pending ? t("online.redirecting") : t("online.pay", { amount: formatTnd(inv.remaining) })}<span className="sr-only">: {inv.number}</span>
+    </Button>
   );
 }
 
@@ -181,7 +210,14 @@ function PaymentAnswer({ invoice: inv, payment: p, onError }: { invoice: Invoice
  * One invoice: number, status, what is paid and left, due day, payments with their status. The brand records and
  * removes its payments (a confirmed one stays); the hypermarket confirms or disputes the declared ones.
  */
-export function InvoiceCard({ invoice: inv, today, showCampaign = false, side = "brand" }: { invoice: InvoiceView; today: string; showCampaign?: boolean; side?: InvoiceSide }) {
+export function InvoiceCard({ invoice: inv, today, showCampaign = false, side = "brand", onlinePay = false }: {
+  invoice: InvoiceView;
+  today: string;
+  showCampaign?: boolean;
+  side?: InvoiceSide;
+  /** Konnect is configured: the brand can pay what is left online. */
+  onlinePay?: boolean;
+}) {
   const t = useTranslations("Campaigns.invoices");
   const tc = useTranslations("Campaigns");
   const router = useRouter();
@@ -252,7 +288,9 @@ export function InvoiceCard({ invoice: inv, today, showCampaign = false, side = 
                     ))}
                   </span>
                 </div>
-                <Badge tone={paymentTone[p.status]} icon={paymentIcon[p.status]} className="justify-self-start">{t(`paymentStatus.${p.status}`)}</Badge>
+                <Badge tone={paymentTone[p.status]} icon={paymentIcon[p.status]} className="justify-self-start">
+                  {p.method === "en_ligne" && p.status === "confirmed" ? t("online.confirmed") : t(`paymentStatus.${p.status}`)}
+                </Badge>
                 {p.status === "confirmed" && p.confirmedAt && <span className="text-muted-foreground">{t("confirmedOn", { date: formatDay(p.confirmedAt.slice(0, 10)) })}</span>}
                 {p.status === "disputed" && (
                   <p className="text-danger">
@@ -270,7 +308,8 @@ export function InvoiceCard({ invoice: inv, today, showCampaign = false, side = 
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
       {brand && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {inv.remaining > 0 && <PaymentDialog invoice={inv} today={today} />}
+          {inv.remaining > 0 && onlinePay && <OnlinePayButton invoice={inv} onError={setError} />}
+          {inv.remaining > 0 && <PaymentDialog invoice={inv} today={today} secondary={onlinePay} />}
           {showCampaign && <Button asChild variant="ghost" size="sm" className="ms-auto"><Link href={`/app/campagnes/${inv.campaignId}`}>{t("seeCampaign")}</Link></Button>}
         </div>
       )}

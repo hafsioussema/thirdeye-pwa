@@ -222,7 +222,10 @@ export const isDeadContract = (c: Parameters<typeof contractStatusOf>[0], now = 
 
 /** Invoices (BF-22 to 26): one per fully signed contract, due this many days after it is issued. */
 export const INVOICE_DUE_DAYS = 15;
-export const PAYMENT_METHODS = ['virement', 'cheque', 'carte', 'especes'] as const;
+/** What the brand can declare by hand. The hypermarket then confirms or disputes it. */
+export const DECLARED_PAYMENT_METHODS = ['virement', 'cheque', 'carte', 'especes'] as const;
+/** Plus `en_ligne`: paid through the PSP (Konnect), recorded by the app itself and confirmed from the start. */
+export const PAYMENT_METHODS = [...DECLARED_PAYMENT_METHODS, 'en_ligne'] as const;
 export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
 export const PAYMENT_STATUSES = ['declared', 'confirmed', 'disputed'] as const;

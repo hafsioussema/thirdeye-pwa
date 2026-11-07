@@ -72,6 +72,9 @@ import * as campaignInvoices from '@/app/api/campaigns/[id]/invoices/route';
 import * as campaignInvoicePayments from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/route';
 import * as campaignInvoicePayment from '@/app/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/route';
 import * as campaignInsight from '@/app/api/campaigns/[id]/forecast/insight/route';
+import * as campaignInvoiceCheckout from '@/app/api/campaigns/[id]/invoices/[invoiceId]/checkout/route';
+import * as campaignCheckout from '@/app/api/campaigns/checkouts/[checkoutId]/route';
+import * as campaignPspWebhook from '@/app/api/campaigns/psp-webhook/route';
 import * as teamsAssignmentEvaluation from '@/app/api/teams/assignments/[id]/evaluation/route';
 import * as storesMine from '@/app/api/stores/mine/route';
 import * as storesMineFloorPlan from '@/app/api/stores/mine/floor-plan/route';
@@ -239,6 +242,9 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]', module: campaignInvoicePayment },
   { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/confirm', module: campaignInvoicePaymentConfirm },
   { path: '/api/campaigns/[id]/invoices/[invoiceId]/payments/[paymentId]/dispute', module: campaignInvoicePaymentDispute },
+  { path: '/api/campaigns/[id]/invoices/[invoiceId]/checkout', module: campaignInvoiceCheckout },
+  { path: '/api/campaigns/checkouts/[checkoutId]', module: campaignCheckout },
+  { path: '/api/campaigns/psp-webhook', module: campaignPspWebhook },
   { path: '/api/campaigns/[id]/forecast/insight', module: campaignInsight },
   { path: '/api/teams/assignments/[id]/evaluation', module: teamsAssignmentEvaluation },
   { path: '/api/stores/mine', module: storesMine },

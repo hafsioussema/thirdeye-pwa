@@ -11,12 +11,12 @@ import { findOwn, scopeFor } from './service';
 import { computeTunisianTaxes, INVOICE_DUE_DAYS, type InvoiceStatus, type PaymentStatus, invoiceStatusOf, normalizeTnd, paymentStatusOf, paymentTotals, sumTnd } from './types';
 
 /** What the brand may still declare: the amount less every payment that is not disputed. */
-const leftToDeclare = (i: Pick<CampaignInvoiceDoc, 'amount' | 'payments'>) => {
+export const leftToDeclare = (i: Pick<CampaignInvoiceDoc, 'amount' | 'payments'>) => {
   const { confirmed, declared } = paymentTotals(i.payments);
   return Math.max(0, sumTnd([i.amount, -confirmed, -declared]));
 };
 
-function toInvoice(i: CampaignInvoiceDoc, now = dayString(today())): InvoiceView {
+export function toInvoice(i: CampaignInvoiceDoc, now = dayString(today())): InvoiceView {
   const { confirmed, declared } = paymentTotals(i.payments);
   const dueOn = dayString(i.dueOn);
   return {
@@ -174,7 +174,7 @@ export function paymentHistory(invoices: InvoiceView[]): PaymentHistoryEntry[] {
     .sort((a, b) => b.paidOn.localeCompare(a.paidOn) || b.id.localeCompare(a.id));
 }
 
-async function findOwnInvoice(company: Principal, id: string, invoiceId: string) {
+export async function findOwnInvoice(company: Principal, id: string, invoiceId: string) {
   const campaign = await findOwn(company, id);
   const row = await CampaignInvoice.findOne({ $and: [{ _id: invoiceId, campaignId: campaign._id }, scopeFor(company)] }).lean();
   if (!row) throw new HttpError(404, 'Not Found');

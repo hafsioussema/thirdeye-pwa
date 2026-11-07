@@ -663,7 +663,8 @@
         "virement": "Virement",
         "cheque": "Chèque",
         "carte": "Carte bancaire",
-        "especes": "Espèces"
+        "especes": "Espèces",
+        "en_ligne": "Paiement en ligne"
       },
       "reference": "Référence",
       "referenceHint": "Numéro de virement ou de chèque.",
@@ -677,7 +678,9 @@
         "changed": "La facture a changé entre-temps. La page est actualisée.",
         "notPending": "Ce paiement a changé entre-temps. La page est actualisée.",
         "reason": "Indiquez un motif d'au moins 3 caractères.",
-        "confirmedLocked": "Un paiement confirmé par l'hypermarché ne peut plus être supprimé."
+        "confirmedLocked": "Un paiement confirmé par l'hypermarché ne peut plus être supprimé.",
+        "settled": "Il ne reste rien à payer sur cette facture. La page est actualisée.",
+        "psp": "Le paiement en ligne est indisponible pour le moment. Réessayez plus tard ou déclarez un virement."
       },
       "paymentStatus": {
         "declared": "Déclaré (en attente)",
@@ -694,7 +697,19 @@
       "dispute": "Contester",
       "disputeLabel": "Motif de la contestation *",
       "disputeHint": "Par exemple : virement non reçu, référence inconnue.",
-      "disputeSend": "Envoyer la contestation"
+      "disputeSend": "Envoyer la contestation",
+      "online": {
+        "pay": "Payer {amount} en ligne",
+        "redirecting": "Ouverture de la page de paiement…",
+        "confirmed": "Payé en ligne (confirmé par Konnect)",
+        "checking": "Vérification de votre paiement auprès de Konnect…",
+        "checkError": "Impossible de vérifier le paiement pour le moment. S'il a abouti, il apparaîtra sur la facture d'ici quelques minutes.",
+        "paid": "Paiement de {amount} reçu. La facture est à jour.",
+        "stillOpen": "Konnect n'a pas encore confirmé le paiement. Il apparaîtra sur la facture dès sa confirmation.",
+        "failed": "Le paiement n'a pas abouti. Aucun montant n'a été enregistré : vous pouvez réessayer.",
+        "expired": "La page de paiement a expiré sans paiement. Vous pouvez relancer un paiement en ligne.",
+        "close": "Fermer"
+      }
     },
     "payments": {
       "title": "Paiements",

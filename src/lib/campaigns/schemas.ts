@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { isRealDay } from '../teams/days';
 import { CHAIN_KEYS } from './chains';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, EXPENSE_CATEGORIES, EXPENSE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
+import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, DECLARED_PAYMENT_METHODS, EXPENSE_CATEGORIES, EXPENSE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
 
@@ -401,7 +401,7 @@ export const paymentParams = z.strictObject({ id: objectId, invoiceId: objectId,
 export const recordPaymentBody = z.strictObject({
   amount: dinars.describe('Amount paid in TND'),
   paidOn: day.describe('Day of the payment; today or earlier'),
-  method: z.enum(PAYMENT_METHODS),
+  method: z.enum(DECLARED_PAYMENT_METHODS).describe('Online payments are recorded by the app, never declared'),
   reference: z.string().trim().min(1).max(60).optional().describe('Transfer or cheque number'),
 });
 
@@ -462,6 +462,19 @@ export type ContractVerification = z.infer<typeof contractVerificationResponse>;
 export type InvoiceView = z.infer<typeof invoiceResponse>;
 export type PaymentHistoryEntry = z.infer<typeof paymentHistoryEntry>;
 export type RecordPaymentBody = z.infer<typeof recordPaymentBody>;
+
+/** Online payment (Konnect). */
+export const checkoutParams = z.strictObject({ checkoutId: objectId });
+export const checkoutStartResponse = z.object({ payUrl: z.string().describe("Konnect's payment page"), checkoutId: z.string() });
+export const checkoutStatusResponse = z.object({
+  status: z.enum(['open', 'paid', 'expired']),
+  amount: z.number(),
+  campaignId: z.string(),
+  invoiceId: z.string(),
+});
+export type CheckoutStatusView = z.infer<typeof checkoutStatusResponse>;
+// Not strict: Konnect may add parameters of its own.
+export const pspWebhookQuery = z.object({ payment_ref: z.string().trim().min(1).max(100) });
 
 export const disputePaymentBody = z.strictObject({
   reason: z.string().trim().min(3).max(250).describe('Motif de contestation du paiement'),

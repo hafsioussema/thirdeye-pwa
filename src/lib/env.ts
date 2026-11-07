@@ -56,6 +56,15 @@ function load() {
     // WalletConnect Cloud project id (free, cloud.reown.com): lets HashPack sign on Hedera. Public by nature (the
     // browser sends it), passed to client components as a prop. Without it, Hedera contracts are signed with MetaMask.
     walletConnectProjectId: process.env.WALLETCONNECT_PROJECT_ID || undefined,
+    // Optional: online payment of stand invoices through Konnect (konnect.network). Both the key and the wallet are
+    // needed, else the "Payer en ligne" button is hidden and invoices are paid by transfer as before.
+    konnect: {
+      apiKey: process.env.KONNECT_API_KEY || undefined,
+      // The wallet that receives the money (the platform's for now; one per hypermarket later).
+      walletId: process.env.KONNECT_WALLET_ID || undefined,
+      // Sandbox by default: test cards, no real money. https://api.konnect.network/api/v2 in production.
+      apiUrl: (process.env.KONNECT_API_URL || 'https://api.sandbox.konnect.network/api/v2').replace(/\/+$/, ''),
+    },
     // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
     // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,

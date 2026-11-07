@@ -17,6 +17,8 @@ export interface InvoicePayment {
   confirmedBy?: Types.ObjectId | null;
   disputedAt?: Date | null;
   disputeReason?: string | null;
+  /** Online payments only: the PSP's payment reference (one payment per reference, see online-payment.ts). */
+  pspRef?: string | null;
   recordedBy: Types.ObjectId;
   createdAt: Date;
 }
@@ -48,6 +50,7 @@ const paymentSchema = new Schema<InvoicePayment>(
     confirmedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     disputedAt: { type: Date, default: null },
     disputeReason: { type: String, trim: true, maxlength: 250, default: null },
+    pspRef: { type: String, default: null },
     recordedBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: { createdAt: true, updatedAt: false } },
