@@ -58,6 +58,7 @@ Shortlist / Accept / Reject (décision humaine)
   **compléter** (6 questions au plus) ou **retirer**, ou faire **réécrire par l'IA**. Tant qu'il n'a pas cliqué sur
   **« Send to the agent »**, rien n'est enregistré et l'agent n'est pas prévenu. Chaque question doit faire au moins
   10 caractères.
+- Sur la carte de la candidature, à côté du statut : une **étiquette** visible sans ouvrir la carte (« AI interview sent », « in progress », « AI interview: 60/100 », « to re-run » ou « expired »).
 - Pendant l'entretien : « Video interview sent » puis « in progress », avec le nombre de réponses et la date limite.
 - Une fois terminé : la **note sur 100**, la synthèse, les 5 critères sur 5, les points forts, les points à vérifier,
   les **questions à poser à l'entretien humain**, puis pour chaque question la **vidéo**, la transcription et la note.
@@ -140,6 +141,11 @@ l'entretien ne soit jamais bloqué (clé absente, quota atteint, Groq indisponib
   reconnues et remplacées par une réponse vide (`WHISPER_NOISE`).
 - **Données envoyées à l'IA** : l'offre (titre, description, compétences, niveau) et le **texte** des réponses.
   Jamais le nom, l'e-mail, le téléphone, ni la vidéo pour l'analyse.
+- **Panne de transcription** : Whisper est rappelé jusqu'à 3 fois (coupure réseau, délai dépassé, quota, erreur
+  serveur), puis une dernière fois avant l'analyse. Si la transcription échoue quand même, la réponse est marquée
+  `FAILED` : ce n'est **pas** une absence de réponse. L'analyse est alors `incomplete`, sans aucune note, et le chef de
+  projet voit « Transcription unavailable » et le bouton **« Re-run the analysis »**, qui repart des vidéos conservées.
+  Le même bouton apparaît quand l'IA d'analyse était indisponible (`source: RULES`).
 - **Quotas** : l'offre gratuite de Groq limite les jetons par minute et par jour. Plusieurs appels très rapprochés
   peuvent dépasser la limite par minute : la solution de secours prend alors le relais (vu pendant les tests).
 
@@ -174,8 +180,8 @@ Fichier : `src/models/AiInterview.ts`. Un entretien par candidature (un nouveau 
 | `candidateId` | référence `User` | l'agent |
 | `invitedBy` | référence `User` | le chef de projet propriétaire de l'offre |
 | `questions[]` | `text`, `prepSeconds`, `answerSeconds` | 1 à 6 questions (3 par défaut, 60 s et 120 s) |
-| `answers[]` | `index`, `openedAt`, `answeredAt`, `mediaFileId`, `mimeType`, `durationSeconds`, `transcript`, `transcriptSource` | `transcriptSource` : `WHISPER`, `BROWSER` ou `NONE` |
-| `analysis` | `criteria`, `perQuestion[]`, `overall`, `summary`, `strengths[]`, `concerns[]`, `followUps[]`, `source`, `model`, `analyzedAt` | `source` : `AI` ou `RULES` (secours) |
+| `answers[]` | `index`, `openedAt`, `answeredAt`, `mediaFileId`, `mimeType`, `durationSeconds`, `transcript`, `transcriptSource` | `transcriptSource` : `WHISPER`, `BROWSER`, `NONE` (rien entendu) ou `FAILED` (transcription impossible) |
+| `analysis` | `criteria`, `perQuestion[]`, `overall`, `summary`, `strengths[]`, `concerns[]`, `followUps[]`, `source`, `model`, `analyzedAt` | `source` : `AI` ou `RULES` (secours) ; `incomplete` : des réponses n'ont pas pu être transcrites, notes sans valeur |
 | `status` | `INVITED` → `IN_PROGRESS` → `ANALYZED`, ou `EXPIRED` | `EXPIRED` est posé à la lecture, sans tâche planifiée |
 | `consentAt` | date | date du consentement de l'agent |
 | `expiresAt` | date | 3 jours, jamais après le début de la mission, au moins 2 heures |
@@ -199,10 +205,11 @@ Toutes les routes passent par `route()` (rôles, validation Zod, documentation S
 | `POST` | `/api/ai-interviews/[id]/start` | agent | Consentement (`{ "consent": true }`) et démarrage |
 | `POST` | `/api/ai-interviews/[id]/next` | agent | Ouvre la question suivante et lance ses minuteurs |
 | `POST` | `/api/ai-interviews/[id]/answers/[index]` | agent | Envoie la réponse : `media`, `kind` (`video` ou `audio`), `durationSeconds`, `transcript` |
+| `POST` | `/api/ai-interviews/[id]/reanalyze` | chef de projet propriétaire | Refait les transcriptions manquantes et l'analyse, après une panne |
 | `GET` | `/api/ai-interviews/[id]/answers/[index]/media` | chef de projet propriétaire | La vidéo (ou l'audio) d'une réponse, avec `Range` |
 
 **Codes d'erreur :** `INVALID_STATUS`, `ALREADY_INVITED`, `NOT_STARTED`, `NOT_OPEN`, `TIME_UP`, `EXPIRED`,
-`FINISHED`, `MEDIA_TOO_LARGE` (413), `MEDIA_FORMAT` (400).
+`FINISHED`, `NOT_FINISHED`, `ALREADY_ANALYZED`, `MEDIA_TOO_LARGE` (413), `MEDIA_FORMAT` (400).
 
 ## 8. Règles métier et sécurité
 
@@ -230,7 +237,7 @@ Toutes les routes passent par `route()` (rôles, validation Zod, documentation S
 | Questions, transcription, analyse et secours | `src/lib/ai-interviews/ai.ts` |
 | Règles métier, stockage GridFS, notifications | `src/lib/ai-interviews/service.ts` |
 | Validation (Zod) et réponses de l'API | `src/lib/ai-interviews/schemas.ts` |
-| Routes | `src/app/api/ai-interviews/**/route.ts` (8 fichiers) |
+| Routes | `src/app/api/ai-interviews/**/route.ts` (9 fichiers) |
 | Page de l'agent | `src/app/(app)/app/entretien-ia/[id]/page.tsx` |
 | Salle d'entretien (caméra, voix, minuteurs, enregistrement) | `src/components/ai-interviews/ai-interview-room.tsx` |
 | Bloc « Entretiens vidéo » de Mes candidatures | `src/components/ai-interviews/my-ai-interviews.tsx`, `src/app/(app)/app/mes-candidatures/page.tsx` |
@@ -241,7 +248,11 @@ Toutes les routes passent par `route()` (rôles, validation Zod, documentation S
 
 ## 10. Tests et vérification
 
-- `test/ai-interviews.e2e.test.ts` (6 tests) :
+- `src/lib/ai-interviews/transcribe.test.ts` (4 tests, Groq simulé) : nouvelles tentatives, abandon, fichier refusé,
+  analyse sans note quand une transcription manque.
+- `test/ai-interviews.e2e.test.ts` (7 tests) :
+  - panne de transcription : réponses `FAILED`, aucune note, notification sans score, puis reprise depuis les vidéos
+    avec « Re-run the analysis », droits d'accès, pas de reprise d'une analyse IA complète ;
   - relecture des questions : le brouillon n'enregistre rien et ne prévient personne, les questions modifiées sont
     celles envoyées, questions vides, trop courtes ou trop nombreuses refusées ;
   - parcours complet : invitation, consentement obligatoire, reprise après rechargement, une seule tentative, réponse
@@ -257,12 +268,13 @@ Toutes les routes passent par `route()` (rôles, validation Zod, documentation S
   enregistrement vidéo (`video/webm`, environ 2,9 Mo pour 2 minutes), transcription Whisper, analyse et lecteur vidéo
   chez le chef de projet.
 
-**Pour tester à la main :**
+**Pour tester à la main :** utiliser le build de production plutôt que `npm run dev`, qui a provoqué des délais dépassés
+sur les appels à Groq (explication dans [IMPORTANT : configuration](IMPORTANT-configuration.md#entretien-vidéo-ia-et-démonstration--utiliser-le-build-de-production)).
 
 ```bash
 cd "/Users/oumaymaayed/next project/thirdeye-pwa"
 docker compose up -d mongo
-npm run dev            # http://localhost:3001
+npm run build && PORT=3002 COOKIE_SECURE=false npm start   # http://localhost:3002
 npx vitest run --config ./vitest.config.e2e.mts test/ai-interviews.e2e.test.ts
 ```
 

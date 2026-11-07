@@ -95,6 +95,37 @@ npm run dev
 
 Pas de mode hors ligne ni de service worker en développement (désactivés volontairement).
 
+### Entretien vidéo IA et démonstration : utiliser le build de production
+
+Pour tester l'entretien vidéo avec l'IA et pour la démonstration, utiliser **le build de production** (port 3002 ou
+Docker sur le port 3000), **pas `npm run dev`** :
+
+```bash
+cd "/Users/oumaymaayed/next project/thirdeye-pwa" && npm run build && PORT=3002 COOKIE_SECURE=false npm start
+```
+
+**Pourquoi :** le 7 novembre 2026, le même test (relancer l'analyse d'un entretien de 3 réponses avec de vrais appels à
+Groq) a donné deux résultats très différents.
+
+| | `npm run dev` | Build de production |
+|---|---|---|
+| Durée | 90 secondes | 21 secondes |
+| Transcription Whisper | Réussie | Réussie, après un nouvel essai |
+| Analyse par l'IA | Délai dépassé : notes de secours, sans IA | Réussie (note 65/100) |
+| Connexion à MongoDB | Coupée (`server monitor timeout`) | Pas d'erreur |
+
+Au même moment, hors du serveur Next, Groq répondait en moins d'une seconde et MongoDB en quelques millisecondes.
+L'explication la plus probable, **non prouvée**, est que le serveur de développement se bloque par moments, ce qui fait
+expirer ses appels réseau. C'est aussi en mode `npm run dev` que le vrai entretien de test avait perdu ses 3
+transcriptions (« No answer heard »).
+
+En production aussi, le premier appel à Whisper peut échouer (`fetch failed`, cause non identifiée) : les nouvelles
+tentatives automatiques et le bouton **« Re-run the analysis »** sont là pour ça. En cas d'analyse sans note ou notée
+« Scores without AI », cliquer sur ce bouton sans refaire passer l'entretien.
+
+`npm run dev` reste adapté pour coder et tester les écrans. Après une modification du code, refaire `npm run build`
+avant de tester en production.
+
 ## 4. Prérequis
 
 - **Docker Desktop** lancé : MongoDB tourne dans Docker, même pour `npm run dev`, `npm start` et les tests.
