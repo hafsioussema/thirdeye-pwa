@@ -2473,7 +2473,11 @@
         "submit": "Enregistrer",
         "submitting": "Enregistrement…",
         "cancel": "Annuler",
-        "daysHint": "Tous les jours de la période sont cochés : décochez ceux où il n'y a pas de travail."
+        "daysHint": "Tous les jours de la période sont cochés : décochez ceux où il n'y a pas de travail.",
+        "store": "Magasin (facultatif)",
+        "storeNone": "Pas encore de magasin",
+        "storeHint": "Les promoteurs acceptés travaillent dans ce magasin et apparaissent sur la carte de l'équipe. La liste vient de votre carte de l'équipe.",
+        "storeEmpty": "Aucun magasin sur votre carte de l'équipe pour l'instant. Ajoutez-en un depuis la carte pour le choisir ici."
       },
       "payUnits": {
         "HOUR": "Par heure",
@@ -2524,7 +2528,8 @@
         "pay": "Rémunération",
         "level": "Niveau requis",
         "skills": "Compétences",
-        "noSkills": "Aucune compétence requise"
+        "noSkills": "Aucune compétence requise",
+        "store": "Magasin"
       },
       "loadMore": "Charger plus",
       "errors": {

@@ -21,12 +21,19 @@ import { unavailableDuring } from './unavailability';
 // `assignmentIds`, `periods` et `busy` ont la même forme que dans ta boucle : la suite (annulation si l'offre est pleine,
 // notification) reste la même. Questions : Oussema.
 
-export type OfferForStaffing = { _id: Types.ObjectId; startDate: Date; endDate: Date; schedule?: { days?: string[]; from: string; to: string } | null };
+export type OfferForStaffing = {
+  _id: Types.ObjectId;
+  startDate: Date;
+  endDate: Date;
+  schedule?: { days?: string[]; from: string; to: string } | null;
+  /** The offer's store (JobOffer.store, set by the recruitment module): the missions are there, on the Team map. */
+  store?: { name: string; location: { lat: number; lng: number } } | null;
+};
 
 /**
  * Gives the promoter missions on the caller's team for the offer's days, except the days already past, the days they
  * work elsewhere and the days they said they cannot work: one mission per free period, on the offer's week days and
- * hours, tied to the offer (and its campaign). All or nothing: if one cannot be made, those already made are removed
+ * hours, in the offer's store when it has one, tied to the offer (and its campaign). All or nothing: if one cannot be made, those already made are removed
  * and the error is thrown. `busy` lists the periods left out because of another mission or a day they cannot work.
  */
 export async function staffFromOffer(pm: Principal, promoterId: string, offer: OfferForStaffing) {
@@ -45,6 +52,7 @@ export async function staffFromOffer(pm: Principal, promoterId: string, offer: O
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
   const workDays = offerWorkDays(offer.schedule?.days) ?? undefined;
   const shift = offer.schedule && offer.schedule.to > offer.schedule.from ? { from: offer.schedule.from, to: offer.schedule.to } : { ...DEFAULT_SHIFT };
+  const where = offer.store ? { storeName: offer.store.name, location: { lat: offer.store.location.lat, lng: offer.store.location.lng } } : {};
 
   const assignmentIds: Types.ObjectId[] = [];
   const periods: { startsAt: string; endsAt: string }[] = [];
@@ -53,7 +61,7 @@ export async function staffFromOffer(pm: Principal, promoterId: string, offer: O
       // A free period with no work day of the offer in it (a weekend for a Monday to Friday offer) makes no mission.
       const days = trimToWorkDays({ workDays }, dayString(range.startsAt), dayString(range.endsAt));
       if (!days) continue;
-      const mission = await assign(pm, { promoterId, ...days, shift, ...(workDays && { workDays }), offerId: String(offer._id) });
+      const mission = await assign(pm, { promoterId, ...days, shift, ...where, ...(workDays && { workDays }), offerId: String(offer._id) });
       assignmentIds.push(new Types.ObjectId(mission.id));
       periods.push({ startsAt: mission.startsAt, endsAt: mission.endsAt });
     }

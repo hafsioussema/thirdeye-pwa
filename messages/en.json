@@ -2861,7 +2861,11 @@
         "submit": "Save",
         "submitting": "Saving…",
         "cancel": "Cancel",
-        "daysHint": "Every day in the period is ticked: untick the days with no work."
+        "daysHint": "Every day in the period is ticked: untick the days with no work.",
+        "store": "Store (optional)",
+        "storeNone": "No store yet",
+        "storeHint": "The promoters you accept work in this store and show on the Team map. The list comes from your Team map.",
+        "storeEmpty": "No store on your Team map yet. Add one from the map to pick it here."
       },
       "payUnits": {
         "HOUR": "Per hour",
@@ -2912,7 +2916,8 @@
         "pay": "Pay",
         "level": "Required level",
         "skills": "Skills",
-        "noSkills": "No skills required"
+        "noSkills": "No skills required",
+        "store": "Store"
       },
       "loadMore": "Load more",
       "errors": {

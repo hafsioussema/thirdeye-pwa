@@ -429,14 +429,14 @@ describe('Applications E2E', () => {
     const campaignId = new Types.ObjectId();
 
     /** A published Monday to Friday offer over two weeks, tied to a campaign, with one promoter's application. */
-    async function applied() {
+    async function applied(extra: Record<string, unknown> = {}) {
       const pm = await makeUser(Role.PROJECT_MANAGER, { hired: true });
       const sp = await makeUser(Role.SALES_PROMOTER, { hired: true, email: 'staffed@test.dev' });
       await ProfessionalProfile.create({ userId: sp._id, careerLevel: 'BEGINNER', city: 'Tunis', skills: [] });
       const pmClient = await loginAs(pm.email);
       const offerId = (
         await pmClient.call(createOffer, 'POST', '/api/offers', {
-          body: { title: 'Week tasting', description: 'Monday to Friday', headcount: 2, city: 'Tunis', startDate: mon(0), endDate: mon(13), schedule: { days: MON_TO_FRI, from: '10:00', to: '18:00' }, payCents: 10000, payUnit: 'DAY', minLevel: 'BEGINNER', requiredSkills: [], campaignId: String(campaignId) },
+          body: { title: 'Week tasting', description: 'Monday to Friday', headcount: 2, city: 'Tunis', startDate: mon(0), endDate: mon(13), schedule: { days: MON_TO_FRI, from: '10:00', to: '18:00' }, payCents: 10000, payUnit: 'DAY', minLevel: 'BEGINNER', requiredSkills: [], campaignId: String(campaignId), ...extra },
         })
       ).body.id;
       await pmClient.call(publishOffer, 'POST', `/api/offers/${offerId}/publish`, { params: { id: offerId } });
@@ -458,6 +458,18 @@ describe('Applications E2E', () => {
       expect(mission.shift).toMatchObject({ from: '10:00', to: '18:00' });
       expect(String(mission.offerId)).toBe(offerId);
       expect(String(mission.campaignId)).toBe(String(campaignId));
+      // An offer without a store gives a mission without one ("No store given", not on the Team map).
+      expect(mission.storeName).toBeUndefined();
+      expect(mission.location).toBeUndefined();
+    });
+
+    it("puts the promoter in the offer's store, with its pin on the Team map", async () => {
+      const store = { name: 'Carrefour La Marsa', location: { lat: 36.8782, lng: 10.3247 } };
+      const { sp, accept } = await applied({ store });
+      expect((await accept()).status).toBe(200);
+      const [mission] = await TeamAssignment.find({ promoterId: sp._id }).lean();
+      expect(mission.storeName).toBe(store.name);
+      expect(mission.location).toEqual(store.location);
     });
 
     it('accepts a promoter who cannot work on some days and leaves those days out', async () => {

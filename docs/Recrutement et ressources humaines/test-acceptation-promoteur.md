@@ -3,7 +3,8 @@
 Ce document permet de tester le point 3.1 de la note d'intégration d'Oussema, à la main et avec les tests automatiques.
 Il indique aussi l'effet de ce changement sur le travail des autres membres de l'équipe.
 
-État : point 3.1 fait sur `oumayma-rh`, basé sur `main` (`39721a8`), testé dans le navigateur par Oumayma.
+État : points 3.1 et 3.2 faits sur `oumayma-rh`, basés sur `main` (`39721a8`), testés dans le navigateur par Oumayma
+(3.2 : voir la partie 8).
 
 ## 1. Ce qui a changé
 
@@ -143,7 +144,7 @@ deux textes modifiés ne sont pas touchés.
 
 | Personne | Effet | À faire |
 |---|---|---|
-| **Oussema** (équipes, missions) | Son code `staffFromOffer` est maintenant utilisé. Ses tests passent, `src/lib/teams/staffing.ts` n'est pas modifié | Marquer le point 3.1 comme fait. Voir les deux remarques ci-dessous |
+| **Oussema** (équipes, missions) | Son code `staffFromOffer` est maintenant utilisé. Ses tests passent. Le point 3.1 ne modifie pas `src/lib/teams/staffing.ts` ; le point 3.2 le modifie (partie 8) | Marquer les points 3.1 et 3.2 comme faits. Voir les deux remarques ci-dessous |
 | **Emna** (campagnes, finance) | **Concernée à terme.** Elle bénéficiera du lien avec la campagne, mais seulement si l'offre a une campagne, et le formulaire ne le permet pas encore | Rien de nouveau pour le moment. Garder ses points 3.3 et 3.4. Décider avec Oussema et Oumayma qui ajoute le choix de la campagne |
 | **Rayen** (stands, réservations) | Aucun | Rien |
 | **Jizel** (engagement) | Aucun : son module ne lit pas les missions | Rien |
@@ -151,8 +152,8 @@ deux textes modifiés ne sont pas touchés.
 
 ### Remarques pour Oussema
 
-1. **Magasin (point 3.2) :** `staffFromOffer` ne transmet aucun magasin à `assign()`. Le point 3.2 demandera donc de
-   modifier aussi `src/lib/teams/staffing.ts`.
+1. **Magasin (point 3.2) :** `staffFromOffer` ne transmettait aucun magasin à `assign()`. Le point 3.2 (partie 8)
+   modifie donc `src/lib/teams/staffing.ts` : le magasin de l'offre est passé à `assign()`.
 2. **Notification :** `assign()` prévient le promoteur à chaque mission créée. Si une mission suivante échoue,
    `staffFromOffer` supprime les missions, mais pas la notification déjà envoyée. Constaté en lisant le code, pas reproduit.
 
@@ -169,3 +170,83 @@ les nouvelles règles.
 4. Passe ensuite au champ magasin du point 3.2.
 
 Si un scénario échoue, note son numéro, le message affiché et la capture d'écran.
+
+## 8. Point 3.2 : le magasin de l'offre
+
+### Ce qui a changé
+
+Une offre pour promoteurs peut avoir un **magasin** (champ facultatif). Les promoteurs acceptés sur cette offre ont leurs
+missions dans ce magasin : son nom remplace « No store given » et la mission a son épingle sur la carte de l'équipe.
+
+| Élément | Détail |
+|---|---|
+| Donnée | `JobOffer.store` : nom et position (`lat`, `lng`) du magasin, ou rien |
+| Choix | Formulaire d'offre, champ **Store (optional)** : la liste des magasins de la carte de l'équipe du chef de projet (catalogue commun et magasins de son équipe), la même que dans « Add promoter » |
+| Matching | **Inchangé.** Le magasin est séparé de `location`, que le matching utilise comme filtre de distance |
+| Offres RH | Refusé (400) : une offre pour chefs de projet n'a pas de magasin |
+| Modification | Comme les autres champs : seulement tant que l'offre est un brouillon |
+| Missions existantes | Inchangées : seules les acceptations suivantes prennent le magasin |
+
+Fichiers : `src/models/JobOffer.ts`, `src/lib/offers/schemas.ts`, `src/lib/offers/service.ts`,
+`src/components/recruitment/offer-form.tsx`, `src/components/recruitment/offer-list.tsx`,
+`src/app/(app)/app/offres/page.tsx`, `src/lib/teams/staffing.ts` (fichier d'Oussema), `messages/*.json`.
+
+### Scénario de test
+
+À faire après les scénarios S1 à S6, avec les mêmes comptes.
+
+| # | Avec qui | Action | Attendu | OK ? |
+|---|---|---|---|---|
+| **M1** Magasin sur la carte | Karim | Dans `/app/map`, **Add a store**, cherche un magasin (par exemple Carrefour La Marsa), puis **Add to the map**. Si un magasin est déjà sur la carte, passe à M2 | Le magasin apparaît sur la carte | ☐ |
+| **M2** Liste des magasins | Karim | `/app/offres`, **New job offer** | Le champ **Store (optional)** liste le magasin de M1 | ☐ |
+| **M3** Offre avec magasin | Karim | Crée **Test F** : 09/11/2026 au 13/11/2026, lundi à vendredi, 10:00 à 18:00, 2 postes, **Store** = le magasin de M1. Enregistre, puis publie | La carte de l'offre affiche **Store: <nom du magasin>** | ☐ |
+| **M4** Mission dans le magasin | Sarra, puis Karim | Sarra postule à Test F ; Karim accepte | `Applicant accepted.` | ☐ |
+| **M5** Équipe | Karim | `/app/teams` | La mission de Sarra du 9 au 13 nov. affiche le nom du magasin, plus « No store given » | ☐ |
+| **M6** Carte | Karim | `/app/map` : la carte s'ouvre sur **Today**. Clique sur un jour du 9 au 13 nov. dans la rangée en haut (par exemple **Mon 9**, « 1 person ») | Sarra apparaît sur l'épingle du magasin. Sur un jour sans mission (samedi, dimanche), l'épingle affiche « No promoter yet » : c'est normal | ☐ |
+| **M7** Sans magasin | Karim | Les missions de S1 à S6 | Toujours « No store given » : normal, leurs offres n'ont pas de magasin | ☐ |
+| **M8** Modifier le brouillon | Karim | Crée **Test G** avec un magasin, sans la publier, clique **Edit**, choisis **No store yet**, enregistre | La carte de l'offre n'affiche plus de magasin | ☐ |
+
+Si la liste de M2 est vide, le texte sous le champ l'explique : ajoute d'abord un magasin depuis la carte (M1).
+
+Test F doit commencer dans les 7 prochains jours pour que M6 soit visible sur la carte, et ne pas chevaucher les autres
+missions de Sarra (à partir du 16 nov.). Si tu testes plus tard, prends le lundi au vendredi de la semaine qui vient.
+
+### Tests automatiques
+
+| Cas | Test |
+|---|---|
+| Créer, changer, retirer le magasin ; valeurs invalides ; refus pour une offre RH ; `location` inchangée | `test/offers.e2e.test.ts` |
+| La mission prend le nom et la position du magasin ; sans magasin, la mission n'en a pas | `test/applications.e2e.test.ts` |
+
+```bash
+npm run test:e2e -- test/offers.e2e.test.ts test/applications.e2e.test.ts test/workdays.e2e.test.ts test/campaign-link.e2e.test.ts
+```
+
+Attendu : 28 tests réussis sur 28.
+
+### Vérifications faites (7 novembre 2026)
+
+| Vérification | Résultat |
+|---|---|
+| `npm run typecheck` | OK |
+| `npm run build` | OK (après un second lancement : l'alerte de sécurité de Next.js 16.4.0 arrête parfois le premier) |
+| `npm test` | 657 OK, 1 ignoré ; `agreement.test.ts` échoue, problème déjà présent dans `main` |
+| `npm run test:e2e` | 238 OK sur 245 ; les 7 échecs viennent de `receipts.e2e.test.ts`, problème déjà présent dans `main` |
+| `npm run lint` | 4 erreurs, comme avant ; celle de `offer-list.tsx` existait déjà |
+| Scénario M1 à M6 dans le navigateur | Fait par Oumayma le 7 novembre 2026 : Sarra sur l'épingle de Carrefour La Marsa le lundi 9 novembre |
+| Scénario M7 et M8 dans le navigateur | Résultat non transmis au moment du commit |
+
+### Effet sur l'équipe
+
+| Personne | Effet |
+|---|---|
+| **Oussema** | `src/lib/teams/staffing.ts` modifié : `OfferForStaffing` a un champ `store` facultatif, passé à `assign()` comme `storeName` et `location`. Ses tests passent. À le prévenir |
+| **Emna** | Rien à faire. Le stand réservé (`campaignSpaceId`) reste pour plus tard : il faut d'abord le choix de la campagne dans le formulaire et la position du stand (points 3.7 et 3.8) |
+| **Rayen, Jizel, Saif** | Aucun effet |
+
+### Limites
+
+- Une offre sans magasin donne toujours une mission « No store given ».
+- « Add promoter », puis « Use a planning », ne reprend pas encore le magasin de l'offre : le chef de projet le choisit
+  lui-même, comme avant.
+- Le magasin est visible des promoteurs dans l'API des offres ouvertes, mais leur écran des offres ne l'affiche pas encore.
