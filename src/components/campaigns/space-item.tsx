@@ -8,7 +8,7 @@ import * as React from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { SpaceView } from "@/lib/campaigns/schemas";
-import { OPEN_SPACE_STATUSES } from "@/lib/campaigns/types";
+import { OPEN_SPACE_STATUSES, withTaxes } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { formatDay, formatTnd } from "./format";
 
@@ -39,9 +39,11 @@ export function SpaceItem({ campaignId, space: s, readOnly }: { campaignId: stri
     startTransition(() => router.refresh());
   }
 
-  const price = s.agreedPrice !== null
-    ? t("spaces.agreed", { price: formatTnd(s.agreedPrice) })
-    : s.estimatedPrice !== null ? t("spaces.estimated", { price: formatTnd(s.estimatedPrice) }) : t("spaces.noPrice");
+  // Stored prices are the marketplace's HT; the campaign counts the TTC, so it is shown first.
+  const ht = s.agreedPrice ?? s.estimatedPrice;
+  const priceArgs = ht === null ? null : { price: formatTnd(withTaxes(ht)), ht: formatTnd(ht) };
+  const price = priceArgs === null ? t("spaces.noPrice") : t(s.agreedPrice !== null ? "spaces.agreed" : "spaces.estimated", priceArgs);
+  const agreedArgs = { price: formatTnd(withTaxes(s.agreedPrice ?? 0)), ht: formatTnd(s.agreedPrice ?? 0) };
 
   return (
     <li className="grid gap-2 py-3">
@@ -65,7 +67,7 @@ export function SpaceItem({ campaignId, space: s, readOnly }: { campaignId: stri
       {needsConfirmation && (
         <div className="grid gap-2 rounded-md border border-warning/40 bg-warning/10 p-3">
           <p className="text-sm font-medium">
-            {t("spaces.priceConfirmationNotice", { price: formatTnd(s.agreedPrice ?? 0) })}
+            {t("spaces.priceConfirmationNotice", agreedArgs)}
           </p>
           {!readOnly && (
             <div className="flex flex-wrap items-center gap-2">
@@ -77,7 +79,7 @@ export function SpaceItem({ campaignId, space: s, readOnly }: { campaignId: stri
                 aria-busy={busy}
               >
                 <CircleCheck className="size-4" aria-hidden="true" />
-                {t("spaces.confirmPrice", { price: formatTnd(s.agreedPrice ?? 0) })}
+                {t("spaces.confirmPrice", agreedArgs)}
               </Button>
               <Button
                 variant="outline"

@@ -15,9 +15,10 @@ import { bookingById, bookings, standDirectory } from './marketplace';
 import type { CampaignStandsView, CreateCampaignBody, CreateCampaignView, RequestSpaceBody, SpaceView, StandDetailView, StandQuery } from './schemas';
 import { createCampaign, findOwn, scopeFor } from './service';
 import { statusOf } from './status';
+import { restateStandCosts } from './ttc-restate';
 import { listPresets } from './presets';
 import { PROMOTER_RATES_IS_SAMPLE, promoterRates } from './providers';
-import { estimatePrice, isDeadContract, normalizeTnd, OPEN_SPACE_STATUSES, PROMOTER_LEVELS, type PromoterLevel } from './types';
+import { estimatePrice, estimateWithTaxes, isDeadContract, OPEN_SPACE_STATUSES, PROMOTER_LEVELS, type PromoterLevel, withTaxes } from './types';
 
 function toSpace(s: CampaignSpaceDoc): SpaceView {
   return {
@@ -51,7 +52,7 @@ export async function standsForCampaign(company: Principal, id: string, q: Stand
   const found = await standDirectory.search(search);
   return {
     period,
-    stands: found.map((s) => ({ ...s, estimate: period ? estimatePrice(s.prices, period.from, period.to) : null })),
+    stands: found.map((s) => ({ ...s, estimate: period ? estimateWithTaxes(s.prices, period.from, period.to) : null })),
   };
 }
 
@@ -66,7 +67,7 @@ export async function standForCampaign(company: Principal, id: string, standId: 
     period,
     typeAllowed: stand.allowedTypes.includes(c.type),
     available: period ? await standDirectory.isAvailable(standId, period.from, period.to) : false,
-    estimate: period ? estimatePrice(stand.prices, period.from, period.to) : null,
+    estimate: period ? estimateWithTaxes(stand.prices, period.from, period.to) : null,
   };
 }
 
@@ -83,6 +84,7 @@ export async function syncSpaces(company: Principal, campaignId?: string): Promi
     const b = await bookings.get(company, space.bookingId);
     if (b) await applyBooking(space, b); // null: not in the marketplace (e.g. made with the former sample data)
   }
+  await restateStandCosts(company.id, campaignId); // stand costs recorded HT, from before budgets were TTC
 }
 
 /**
@@ -201,7 +203,7 @@ async function engageSpace(space: CampaignSpaceDoc): Promise<CampaignSpaceDoc> {
     companyId: space.companyId,
     category: 'espaces',
     label: `${space.stand.name}, ${space.stand.storeName}`.slice(0, 120),
-    amount: normalizeTnd(price),
+    amount: withTaxes(price), // budgets are TTC: the stand costs what its invoice will ask
     spentOn: today(),
     reference: `RES-${space.bookingId.slice(-8)}`,
     source: 'stand',

@@ -16,7 +16,7 @@ import type { CampaignView, CreateCampaignView, PresetListView, PresetView } fro
 import {
   CAMPAIGN_TYPES,
   dayCount,
-  estimatePrice,
+  estimateWithTaxes,
   needsCost,
   percentOf,
   PRODUCT_CATEGORIES,
@@ -141,7 +141,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, rate
   const needCosts = needsCost({ promoters: { count: promoterCount, level: level || null }, logistics: [] }, days, rates[level || "any"]);
   const standsCost = sumTnd(standRows.flatMap((r) => {
     const s = byId.get(r.standId);
-    const p = s && r.from && r.to && r.to >= r.from ? estimatePrice(s.prices, r.from, r.to) : null;
+    const p = s && r.from && r.to && r.to >= r.from ? estimateWithTaxes(s.prices, r.from, r.to) : null;
     return p === null ? [] : [p];
   }));
   const total = sumTnd([standsCost, needCosts.promoters]);
@@ -407,7 +407,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, rate
                 <ul className="grid gap-3">
                   {standRows.map((r, i) => {
                     const s = byId.get(r.standId);
-                    const estimate = s && r.from && r.to && r.to >= r.from ? estimatePrice(s.prices, r.from, r.to) : null;
+                    const estimate = s && r.from && r.to && r.to >= r.from ? estimateWithTaxes(s.prices, r.from, r.to) : null;
                     const rowError = i === 0 ? errorOf(`st-${r.key}`) : undefined;
                     return (
                       <li key={r.key} className={cn("grid gap-3 rounded-md border p-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)] sm:items-end", rowError ? "border-danger" : "border-border")}>

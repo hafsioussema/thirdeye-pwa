@@ -46,6 +46,11 @@ export function computeTunisianTaxes(priceHt: number) {
   return { ht, tva, timbre, ttc, fiscalId: PLATFORM_FISCAL_ID };
 }
 
+/**
+ * THE budget rule: campaign budgets are after tax (TTC). A marketplace price is before tax (HT); what it costs the
+ * campaign is its TTC, the same total its contract and invoice carry.
+ */
+export const withTaxes = (priceHt: number): number => computeTunisianTaxes(priceHt).ttc;
 
 /** Money is summed in millimes (integers) and rounded back, so 0.1 + 0.2 never shows as 0.30000000000000004. */
 export const sumTnd = (amounts: number[]) => amounts.reduce((s, a) => s + Math.round(a * 1000), 0) / 1000;
@@ -74,6 +79,12 @@ export function estimatePrice(prices: { perDay: number | null; perWeek: number |
     prices.perCampaign,
   ].filter((p): p is number => p !== null);
   return options.length ? Math.min(...options) : null;
+}
+
+/** estimatePrice as the campaign's budget counts it: after tax (TTC). null when the stand proposes no price. */
+export function estimateWithTaxes(prices: Parameters<typeof estimatePrice>[0], from: string, to: string): number | null {
+  const ht = estimatePrice(prices, from, to);
+  return ht === null ? null : withTaxes(ht);
 }
 
 /** Where a campaign is in its calendar (days as "YYYY-MM-DD", inclusive): day 0 before it starts, `total` once over. */

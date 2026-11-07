@@ -13,9 +13,10 @@ import { forecastBudget } from './forecast';
 import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from './receipt-store';
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign } from './service';
-import { alertFor, dayCount, estimateByCategory, EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd } from './types';
+import { alertFor, dayCount, estimateByCategory, EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd, withTaxes } from './types';
 import { logisticsCosts, promoterRates } from './providers';
 import { syncReportedCosts } from './reported-costs';
+import { restateStandCosts } from './ttc-restate';
 
 function toExpense(e: CampaignExpenseDoc): ExpenseView {
   return {
@@ -77,7 +78,8 @@ async function plannedOf(company: Principal, campaign: CampaignDoc) {
     promoterRates.dailyRate(campaign.needs?.promoters.level ?? null),
   ]);
   return estimateByCategory({
-    standPrices: spaces.flatMap((s) => { const p = s.agreedPrice ?? s.estimatedPrice; return p === null || p === undefined ? [] : [p]; }),
+    // Stored marketplace prices are HT; the budget is TTC.
+    standPrices: spaces.flatMap((s) => { const p = s.agreedPrice ?? s.estimatedPrice; return p === null || p === undefined ? [] : [withTaxes(p)]; }),
     needs: campaign.needs ?? null,
     days: dayCount(dayString(campaign.startsAt), dayString(campaign.endsAt)),
     dailyRate,
@@ -105,6 +107,7 @@ async function pullLogisticsCosts(company: Principal, campaign: CampaignDoc) {
 export async function getBudget(company: Principal, id: string): Promise<BudgetView> {
   const campaign = await findOwn(company, id);
   await expireStaleContracts(company, id);
+  await restateStandCosts(company.id, campaign._id); // stand costs recorded HT, from before budgets were TTC
   await pullLogisticsCosts(company, campaign);
   const [rows, estimates] = await Promise.all([expensesOf(company, campaign._id), plannedOf(company, campaign)]);
   return summarize(campaign, rows, estimates);

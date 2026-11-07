@@ -13,6 +13,7 @@ import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
+import { restateStandCosts } from "@/lib/campaigns/ttc-restate";
 import { syncCampaignFinance } from "@/lib/finance/campaign-sync";
 import { getFinanceSummary, listAllocations, listCategories, listTransactions } from "@/lib/finance/service";
 import type { BudgetAllocationView, TransactionView } from "@/lib/finance/types";
@@ -37,6 +38,7 @@ export default async function Page() {
   const user = await requireRole([Role.COMPANY], { next: "/app/finance" });
   const t = await getTranslations("Finance");
   await connectDb();
+  await restateStandCosts(user.id); // stand costs recorded HT, from before budgets were TTC (resyncs what it changes)
   await syncCampaignFinance(user.id); // every campaign's budget and expenses, before reading the totals
 
   const [summary, allocations, transactions, categories] = await Promise.all([
