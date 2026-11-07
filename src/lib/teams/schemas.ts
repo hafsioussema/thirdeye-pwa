@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ABSENCE_REASONS, PRESENCES } from './attendance';
+import { ABSENCE_REASONS, isWorkDay, PRESENCES, WEEK_DAYS } from './attendance';
 import { isRealDay } from './days';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
@@ -28,6 +28,14 @@ export const goals = z
   .describe('Daily goals: units sold, shoppers spoken to');
 const goalsShape = z.object({ sales: z.number().nullable(), contacts: z.number().nullable() });
 
+/** Week days worked, as in a job offer ("monday"...), each once; the other days between the dates are days off. */
+const workDays = z
+  .array(z.enum(WEEK_DAYS))
+  .min(1)
+  .max(7)
+  .refine((d) => new Set(d).size === d.length, 'each day once')
+  .describe('Week days worked ("monday"...); every day when left out');
+
 /** About 1 km: an outline belongs to the pinned store, not to a building across town. */
 const NEAR = 0.01;
 
@@ -43,8 +51,13 @@ export const createAssignmentBody = z
     place: z.string().trim().min(1).max(120).optional().describe('Where in the store, e.g. aisle 7'),
     shift: shift.optional(),
     goals: goals.optional(),
+    workDays: workDays.optional(),
+    offerId: objectId.optional().describe("One of the caller's open job offers for promoters: the mission takes its campaign, and its pay prices the hours"),
+    campaignSpaceId: objectId.optional().describe("A stand booked for that offer's campaign (accepted): the mission's days must be within the booking; needs offerId"),
   })
   .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
+  .refine((b) => !b.campaignSpaceId || b.offerId, { path: ['offerId'], message: 'is required with a campaignSpaceId' })
+  .refine((b) => !b.workDays || (isWorkDay(b, b.startsAt) && isWorkDay(b, b.endsAt)), { path: ['workDays'], message: 'the first and last days must be work days' })
   .refine((b) => !b.location || b.storeName, { path: ['storeName'], message: 'is required with a location' })
   .refine((b) => !b.footprint || b.location, { path: ['location'], message: 'is required with a footprint' })
   .refine(
@@ -63,6 +76,7 @@ export const updateAssignmentBody = z
     place: z.string().trim().min(1).max(120).nullable().optional().describe('The stand in the store (null: no place given)'),
     shift: shift.optional(),
     goals: goals.optional(),
+    workDays: workDays.nullable().optional().describe('Week days worked; null: every day again'),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' })
   .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' });
@@ -132,6 +146,7 @@ export const teamMemberResponse = z.object({
   shift: z.object({ from: z.string(), to: z.string() }).optional().describe('Working hours each day, store time (always set in responses)'),
   absentDays: z.array(z.string()).optional().describe('Days the promoter reported they cannot come (always set in responses)'),
   goals: goalsShape.nullable().optional().describe('Daily goals set by the PM'),
+  workDays: z.array(z.string()).optional().describe('Week days worked (only when not every day)'),
   today: z
     .object({ presence, time: z.string().nullable().describe('Check-in time, store time'), lateMin: z.number() })
     .optional()
@@ -144,6 +159,8 @@ export const teamMemberResponse = z.object({
     phone: z.string().nullable().describe('Only while the assignment is planned or active'),
   }),
   evaluation: z.object({ rating: z.number(), attended: z.boolean() }).nullable().describe('Set once the PM evaluated this finished assignment'),
+  campaign: z.object({ id: z.string(), name: z.string() }).optional().describe("The campaign of the job offer the mission comes from (only when there is one)"),
+  bookedStand: z.boolean().optional().describe("true when the mission is on a stand booked for that campaign"),
 });
 
 export const replaceResponse = z.object({
@@ -225,6 +242,28 @@ export const briefReplyBody = z.strictObject({ text: z.string().trim().min(1).ma
 export const dayQuery = z.strictObject({ day: day.optional().describe('Today (store time) if left out') });
 export const weekQuery = z.strictObject({ start: day.optional().describe('Any day of the week; this week if left out') });
 
+/** The project manager sets the time worked on one day (a forgotten check-out...), always with the reason; null removes it. */
+export const hoursFixBody = z.strictObject({
+  assignmentId: objectId,
+  day,
+  workedMin: z.number().int().min(0).max(24 * 60).nullable().describe('Minutes worked that day; null takes the check-in and check-out again'),
+  note: z.string().trim().min(3).max(200).optional().describe('Why (required to set a time)'),
+}).refine((b) => b.workedMin === null || b.note, { path: ['note'], message: 'is required to set a time' });
+
+/** Approve one promoter's week (Monday). */
+export const hoursApprovalBody = z.strictObject({ promoterId: objectId, week: day.describe('The Monday of the week') });
+
+/** Days a promoter cannot work, said ahead of time. */
+export const unavailabilityBody = z
+  .strictObject({ startsAt: day, endsAt: day.describe('Last day, inclusive'), note: z.string().trim().min(1).max(120).optional().describe('For themselves; never shown to managers') })
+  .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' });
+
+/** A promoter asks a colleague of the same team to take one day of their mission. */
+export const swapBody = z.strictObject({ assignmentId: objectId, day, toId: objectId.describe('The colleague'), note: z.string().trim().min(1).max(200).optional() });
+export const swapColleaguesQuery = z.strictObject({ assignmentId: objectId, day });
+export const swapAnswerBody = z.strictObject({ accept: z.boolean() });
+export const swapDecisionBody = z.strictObject({ approve: z.boolean() });
+
 /** A report period: at most 92 days. */
 export const periodQuery = z
   .strictObject({ from: day.optional(), to: day.optional() })
@@ -261,6 +300,7 @@ export const missionResponse = z.object({
   place: z.string().nullable(),
   location: z.object({ lat: z.number(), lng: z.number() }).nullable(),
   shift: z.object({ from: z.string(), to: z.string() }),
+  workDays: z.array(z.string()).nullable().describe('Week days worked; null: every day'),
   projectManager: z.object({ name: z.string(), phone: z.string().nullable() }),
   goals: goalsShape.nullable().describe('Daily goals set by the project manager'),
   photos: z.array(z.object({ id: z.string(), at: z.string() })).describe("Today's stand photos"),
@@ -418,16 +458,114 @@ export const busyPromoterResponse = z.object({
   name: z.string(),
   skills: z.array(z.string()),
   busy: z.array(z.object({ startsAt: z.string(), endsAt: z.string() })).describe('Their assignments overlapping the period (any team; no store or manager given)'),
+  unavailable: z.array(z.object({ startsAt: z.string(), endsAt: z.string() })).optional().describe('Days they said they cannot work (dates only); left out when none'),
 });
+
+export const swapResponse = z.object({
+  id: z.string(),
+  day: z.string(),
+  status: z.enum(['asked', 'accepted', 'declined', 'refused', 'cancelled', 'approved', 'expired']),
+  note: z.string().nullable(),
+  from: z.object({ id: z.string(), name: z.string() }),
+  to: z.object({ id: z.string(), name: z.string() }),
+  storeName: z.string().nullable(),
+  place: z.string().nullable(),
+  shift: z.object({ from: z.string(), to: z.string() }),
+  askedAt: z.string(),
+});
+export const mySwapsResponse = z.object({ sent: z.array(swapResponse), received: z.array(swapResponse) });
+export const teamSwapsResponse = z.object({ waiting: z.array(swapResponse).describe('Accepted by the colleague, waiting for the caller'), decided: z.array(swapResponse) });
+export const colleagueResponse = z.object({ id: z.string(), name: z.string() });
+
+const countsShape = z.object({ present: z.number(), late: z.number(), absent: z.number(), reported: z.number(), missing: z.number(), rate: z.number().nullable(), punctuality: z.number().nullable() });
+export const missionSummaryResponse = z.object({
+  id: z.string(),
+  status: z.enum(['planned', 'active', 'finished', 'ended', 'cancelled']),
+  promoter: z.object({ id: z.string(), name: z.string() }),
+  storeName: z.string().nullable(),
+  place: z.string().nullable(),
+  startsAt: z.string(),
+  endsAt: z.string(),
+  shift: z.object({ from: z.string(), to: z.string() }),
+  goals: goalsShape.nullable(),
+  over: z.boolean().describe('The mission is over (its last day passed or it was ended)'),
+  attendance: countsShape,
+  plannedDays: z.number().describe('Days so far whose attendance is decided'),
+  workedMin: z.number().describe('Hours that count, corrections included'),
+  totals: z.object({ reports: z.number(), sales: z.number(), contacts: z.number(), samples: z.number(), stockAlerts: z.number() }),
+  goalDays: z.object({ withGoal: z.number(), reached: z.number() }),
+  salesVsGoal: z.number().nullable().describe('Sales on days with a goal, as a % of those goals'),
+  days: z.array(z.object({
+    day: z.string(),
+    presence: z.enum(PRESENCES),
+    arrival: z.string().nullable(),
+    departure: z.string().nullable(),
+    paidMin: z.number(),
+    report: z.object({ sales: z.number(), contacts: z.number(), samples: z.number(), stock: z.string(), goal: z.number().nullable() }).nullable(),
+    photos: z.number(),
+  })),
+  photos: z.array(z.object({ id: z.string(), day: z.string() })).describe('The last 6 stand photos'),
+  photoCount: z.number(),
+  checks: z.object({ visits: z.number(), issues: z.number(), notes: z.array(z.object({ day: z.string(), note: z.string() })) }),
+  evaluation: z.object({ rating: z.number(), attended: z.boolean(), comment: z.string().nullable() }).nullable(),
+});
+
+export const myUnavailabilityResponse = z.object({ id: z.string(), startsAt: z.string(), endsAt: z.string(), note: z.string().nullable() });
 
 export const planningResponse = z.object({
   id: z.string().describe('Job offer id'),
   title: z.string(),
   campaign: z.string().nullable(),
+  campaignId: z.string().nullable(),
+  workDays: z.array(z.string()).nullable().describe("The offer's week days worked; null: every day"),
+  stands: z
+    .array(z.object({ id: z.string().describe('CampaignSpace id'), name: z.string(), storeName: z.string(), city: z.string(), from: z.string(), to: z.string() }))
+    .describe("The campaign's stands booked and accepted by the hypermarket, still running"),
   startsAt: z.string(),
   endsAt: z.string(),
   shift: z.object({ from: z.string(), to: z.string() }),
 });
+
+const hoursDayShape = z.object({
+  day: z.string(),
+  assignmentId: z.string(),
+  storeName: z.string().nullable(),
+  place: z.string().nullable(),
+  shift: z.object({ from: z.string(), to: z.string() }),
+  presence: z.enum(PRESENCES),
+  arrival: z.string().nullable().describe('Store time, HH:MM'),
+  departure: z.string().nullable(),
+  checkedMin: z.number().nullable().describe('From the check-in and check-out'),
+  fix: z.object({ workedMin: z.number(), note: z.string(), at: z.string() }).nullable(),
+  paidMin: z.number().describe('What counts: the correction, else the checked time'),
+  state: z.enum(['done', 'pending', 'no-departure']),
+});
+const approvalShape = z.object({ id: z.string(), approvedAt: z.string(), totalMin: z.number() });
+
+export const weekHoursResponse = z.object({
+  start: z.string(),
+  end: z.string(),
+  totalMin: z.number(),
+  promoters: z.array(z.object({
+    promoter: z.object({ id: z.string(), name: z.string() }),
+    days: z.array(hoursDayShape),
+    totalMin: z.number(),
+    state: z.enum(['approved', 'open', 'to-fix', 'ready']),
+    toFix: z.number(),
+    approval: approvalShape.nullable(),
+  })),
+});
+
+export const hoursFixResponse = z.object({ assignmentId: z.string(), day: z.string(), fix: z.object({ workedMin: z.number(), note: z.string(), at: z.string() }).nullable() });
+export const hoursApprovalResponse = approvalShape.extend({ promoterId: z.string(), week: z.string() });
+
+export const myHoursResponse = z.array(z.object({
+  start: z.string(),
+  end: z.string(),
+  totalMin: z.number(),
+  approval: z.object({ approvedAt: z.string(), totalMin: z.number() }).nullable(),
+  days: z.array(z.object({ day: z.string(), storeName: z.string().nullable(), paidMin: z.number(), arrival: z.string().nullable(), departure: z.string().nullable(), fixNote: z.string().nullable() })),
+})).describe('The last weeks, latest first');
 
 // Shared with client components (this file has no server-only imports).
 export type TeamMember = z.infer<typeof teamMemberResponse>;
@@ -452,3 +590,12 @@ export type Indicators = z.infer<typeof indicatorsResponse>;
 export type AttendanceReport = z.infer<typeof attendanceReportResponse>;
 export type BusyPromoter = z.infer<typeof busyPromoterResponse>;
 export type Planning = z.infer<typeof planningResponse>;
+export type MissionSummary = z.infer<typeof missionSummaryResponse>;
+export type SwapBody = z.infer<typeof swapBody>;
+export type Swap = z.infer<typeof swapResponse>;
+export type UnavailabilityBody = z.infer<typeof unavailabilityBody>;
+export type MyUnavailability = z.infer<typeof myUnavailabilityResponse>;
+export type HoursFixBody = z.infer<typeof hoursFixBody>;
+export type WeekHours = z.infer<typeof weekHoursResponse>;
+export type HoursDay = WeekHours['promoters'][number]['days'][number];
+export type MyHours = z.infer<typeof myHoursResponse>;

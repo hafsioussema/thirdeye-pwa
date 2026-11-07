@@ -71,6 +71,12 @@ function load() {
     // Vercel Blob read-write token for 3D store scans (added by Vercel when a Blob store is linked to the project).
     // Without it, development keeps scans on the local disk (.data/scans) and production can't take uploads.
     blobToken: process.env.BLOB_READ_WRITE_TOKEN || undefined,
+    // Google Calendar access of the account that hosts HR interviews: each interview gets a real Google Meet link and the
+    // candidate an e-mail invitation. Set up with `npm run google:auth`. Without them, a Jitsi Meet room is used.
+    googleClientId: process.env.GOOGLE_CLIENT_ID || undefined,
+    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || undefined,
+    googleRefreshToken: process.env.GOOGLE_REFRESH_TOKEN || undefined,
+    googleCalendarId: process.env.GOOGLE_CALENDAR_ID || 'primary',
     // Optional OpenAI-compatible key (Groq by default) to write the CV bio; without it a rule-based bio is used.
     aiApiKey: process.env.GROQ_API_KEY || process.env.OPENAI_API_KEY || process.env.OPENROUTER_API_KEY || undefined,
     aiBaseUrl: process.env.GROQ_BASE_URL || process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',

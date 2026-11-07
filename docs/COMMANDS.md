@@ -19,7 +19,7 @@ npm run dev                # http://localhost:$PORT  (API docs: /api/docs)
 |---|---|
 | `npm run dev` | Dev server with hot reload |
 | `npm run build` | Production build (`output: standalone`) |
-| `npm start` | Run the production build (copies `public/` and `.next/static` next to `.next/standalone/server.js`, as the Dockerfile does, then starts it); run `build` first. Needs the same env vars as dev; over plain `http://localhost` also set `COOKIE_SECURE=false`. Port 3000 is taken while the Docker app runs: `PORT=3002 COOKIE_SECURE=false npm start` |
+| `npm start` | Run the production build (copies `public/` and `.next/static` next to `.next/standalone/server.js`, as the Dockerfile does, then starts it with `.env.local`, which the standalone build does not copy); run `build` first. Needs the same env vars as dev; over plain `http://localhost` also set `COOKIE_SECURE=false`. Port 3000 is taken while the Docker app runs: `PORT=3002 COOKIE_SECURE=false npm start` |
 | `docker compose up -d --build` | MongoDB + the production build in containers. App on `http://localhost:$PORT` |
 | `docker compose up -d mongo` | Only MongoDB (use with `npm run dev` or the tests) |
 | `npm run dev:phone` | Dev server on the fixed port 3001, reachable from a phone on the same Wi-Fi (see below) |
@@ -88,6 +88,18 @@ Reset the dev database (**destroys all dev data**): `docker compose down -v` and
 
 The production image sets Secure cookies, which browsers only keep over HTTPS (Chrome also accepts `http://localhost`).
 To click around the container over plain http in another browser, set `COOKIE_SECURE=false` in `.env`.
+
+## Deploy (Vercel)
+
+Every push is deployed by GitHub Actions (`.github/workflows/vercel-deploy.yml`), whoever wrote the commit:
+`main` goes to production, any other branch to a preview whose link is the **Vercel preview** check on the commit or PR.
+Vercel's own Git deploys are off (`vercel.json`): on the Hobby plan they block every commit the project owner did not write.
+
+| Where | What |
+|---|---|
+| GitHub > Actions > Vercel deploy | Logs of each deploy; "Run workflow" redeploys a branch by hand |
+| Repository secret `VERCEL_TOKEN` | The owner's token (vercel.com > Account Settings > Tokens). Without it every deploy fails at the first step |
+| Vercel > Project > Settings > Environment Variables | Production and Preview variables, pulled by each deploy |
 
 ## API docs (Swagger / OpenAPI)
 

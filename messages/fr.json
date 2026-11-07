@@ -1604,7 +1604,8 @@
       "applicants": "Candidats",
       "myApplications": "Candidatures",
       "profile": "Profil",
-      "available": "Offres"
+      "offers": "Offres d'emploi",
+      "available": "Offres d'emploi"
     },
     "spaces": {
       "title": "Gestion des espaces",
@@ -2807,6 +2808,48 @@
       "wrongNetwork": "Passez MetaMask sur le réseau Sepolia, puis réessayez.",
       "linkFailed": "La liaison du portefeuille a échoué. Réessayez."
     },
+      "interviews": {
+      "schedule": "Planifier un entretien",
+      "planned": "Entretien en ligne prévu",
+      "customLink": "Lien personnalisé",
+      "minutes": "{count} min",
+      "join": "Rejoindre",
+      "copy": "Copier le lien",
+      "copied": "Lien copié",
+      "move": "Déplacer",
+      "markDone": "Marquer comme fait",
+      "cancelInterview": "Annuler l'entretien",
+      "confirmCancel": "Annuler l'entretien avec {name} ? Le candidat sera prévenu.",
+      "title": "Entretien en ligne avec {name}",
+      "moveTitle": "Déplacer l'entretien avec {name}",
+      "lead": "Le candidat reçoit une notification et retrouve le lien de la visioconférence sur sa page.",
+      "close": "Fermer",
+      "when": "Date et heure",
+      "duration": "Durée",
+      "link": "Lien de la visioconférence (facultatif)",
+      "linkHint": "Collez un lien Google Meet, Teams ou Zoom. Laissé vide, l'application crée une salle Jitsi Meet.",
+      "linkHintGoogle": "Laissé vide, l'application crée un lien Google Meet et Google envoie l'invitation par e-mail au candidat. Vous pouvez aussi coller un lien Teams ou Zoom.",
+      "note": "Message au candidat (facultatif)",
+      "notePlaceholder": "Préparez une présentation de votre parcours de 5 minutes.",
+      "saving": "Enregistrement…",
+      "saveMove": "Enregistrer",
+      "send": "Planifier et prévenir le candidat",
+      "errors": {
+        "save": "L'entretien n'a pas pu être enregistré. Réessayez.",
+        "date": "Choisissez une date et une heure.",
+        "past": "Choisissez une date à venir.",
+        "link": "Le lien doit commencer par https://",
+        "hired": "Ce candidat est déjà embauché, ou l'entretien est déjà clôturé."
+      },
+      "mine": {
+        "title": "Votre entretien en ligne",
+        "lead": "L'équipe RH vous attend en visioconférence. Le lien s'ouvre dans votre navigateur, sur ordinateur ou téléphone.",
+        "minutes": "{count} min",
+        "with": "Avec {name}, équipe RH",
+        "join": "Rejoindre l'entretien",
+        "linkLabel": "Lien :"
+      }
+    },
     "dayReport": {
       "title": "Mes rapports",
       "lead": "Le bilan de chaque journée sur votre stand, lu par votre chef de projet.",
@@ -2871,19 +2914,19 @@
   },
   "recruitment": {
     "offers": {
-      "title": "Mes offres",
-      "titleAvailable": "Offres disponibles",
-      "create": "Créer une offre",
-      "edit": "Modifier l'offre",
-      "empty": "Aucune offre pour le moment.",
-      "emptyHint": "Créez votre première offre pour commencer à recruter.",
-      "emptyAvailable": "Aucune offre disponible pour le moment.",
+      "title": "Mes offres d'emploi",
+      "titleAvailable": "Offres d'emploi disponibles",
+      "create": "Créer une offre d'emploi",
+      "edit": "Modifier l'offre d'emploi",
+      "empty": "Aucune offre d'emploi pour le moment.",
+      "emptyHint": "Créez votre première offre d'emploi pour commencer à recruter.",
+      "emptyAvailable": "Aucune offre d'emploi disponible pour le moment.",
       "targetRole": {
         "SALES_PROMOTER": "Offre pour les agents terrain",
         "PROJECT_MANAGER": "Offre pour les chefs de projet"
       },
       "form": {
-        "title": "Titre de l'offre",
+        "title": "Titre de l'offre d'emploi",
         "description": "Description",
         "headcount": "Nombre de postes",
         "city": "Ville",
@@ -2919,9 +2962,9 @@
         "FILLED": "Pourvue"
       },
       "actions": {
-        "publish": "Publier l'offre",
+        "publish": "Publier l'offre d'emploi",
         "publishing": "Publication…",
-        "close": "Fermer l'offre",
+        "close": "Fermer l'offre d'emploi",
         "closing": "Fermeture…",
         "edit": "Modifier",
         "view": "Voir le détail",
@@ -3026,7 +3069,7 @@
         "title": "Mes candidatures",
         "lead": "Toutes vos candidatures aux offres de missions.",
         "empty": "Vous n'avez postulé à aucune offre.",
-        "emptyHint": "Consultez les offres disponibles pour postuler.",
+        "emptyHint": "Consultez les offres d'emploi disponibles pour postuler.",
         "period": "Période",
         "pay": "Rémunération",
         "score": "Score de correspondance",
@@ -3047,7 +3090,7 @@
         "offline": "Hors ligne : voici vos candidatures telles qu'elles étaient à votre dernière connexion."
       },
       "offerApplications": {
-        "title": "Candidatures de l'offre",
+        "title": "Candidatures de l'offre d'emploi",
         "lead": "Liste des candidats classés par score de correspondance.",
         "empty": "Aucune candidature pour cette offre.",
         "emptyHint": "Les candidatures apparaîtront ici dès qu'un candidat postule.",
@@ -3085,7 +3128,7 @@
           "acceptedPartly": "Candidat accepté et ajouté à votre équipe ({periods}). Jours sautés, déjà réservé : {busy}.",
           "acceptedNoDays": "Candidat accepté. Il est déjà réservé sur tous les jours restants ({busy}) : ajoutez-le à votre équipe quand il sera libre."
         },
-        "back": "Retour à mes offres",
+        "back": "Retour à mes offres d'emploi",
         "ok": "OK",
         "cancel": "Annuler"
       },
@@ -3335,5 +3378,115 @@
     "signStore": "Pour l'hypermarché",
     "signHint": "Signature électronique par portefeuille",
     "footer": "Contrat {reference} · Document généré par ThirdEye"
+    
+  },
+  "aiInterview": {
+    "room": {
+      "title": "Entretien vidéo",
+      "lead": "Répondez aux questions de l'IA. Votre réponse est ensuite lue par le chef de projet.",
+      "preview": "Aperçu de votre caméra",
+      "recording": "Enregistrement",
+      "alreadyDone": "Vous avez déjà passé cet entretien. Le chef de projet a reçu vos réponses.",
+      "expired": "La date limite de cet entretien est passée.",
+      "backToApplications": "Retour à mes candidatures",
+      "introTitle": "Entretien vidéo pour « {title} »",
+      "rule1": "{count, plural, one {# question} other {# questions}}, lue à voix haute et affichée à l'écran.",
+      "rule2": "{prep} secondes pour réfléchir, puis {answer} minutes au plus pour répondre. Vous pouvez commencer plus tôt.",
+      "rule3": "Une seule tentative par question, comme dans un vrai entretien.",
+      "rule4": "Installez-vous au calme, dans un endroit bien éclairé, et parlez naturellement.",
+      "deadline": "À passer avant le {date}.",
+      "consent": "J'accepte que mes réponses soient enregistrées en vidéo et analysées par une IA. Le chef de projet regarde mes vidéos et décide. L'IA évalue seulement le contenu de mes réponses, jamais mon visage ni ma voix.",
+      "checkDevices": "Tester ma caméra et mon micro",
+      "checkTitle": "Vérification de la caméra et du micro",
+      "audioOnly": "Caméra indisponible : vos réponses seront enregistrées en audio seulement.",
+      "checkHint": "Vous vous voyez ? Votre micro est prêt. Vos réponses seront enregistrées en vidéo.",
+      "start": "Commencer l'entretien",
+      "progress": "Question {n} sur {total}",
+      "thinkLeft": "Temps de réflexion restant : {time}",
+      "thinkHint": "Réfléchissez à votre réponse. L'enregistrement commence à la fin du compte à rebours.",
+      "listenAgain": "Réécouter la question",
+      "answerNow": "Répondre maintenant",
+      "answerLeft": "Temps de réponse restant : {time}",
+      "finish": "Terminer ma réponse",
+      "sending": "Envoi de votre réponse…",
+      "doneTitle": "Merci, vos réponses sont envoyées",
+      "doneHint": "Le chef de projet va regarder vos réponses. Vous serez prévenu de sa décision dans vos notifications.",
+      "errors": {
+        "microphone": "Impossible d'utiliser votre micro. Autorisez l'accès au micro dans votre navigateur, puis réessayez.",
+        "closed": "Cet entretien n'est plus disponible (date limite passée ou déjà terminé).",
+        "network": "Connexion impossible. Vérifiez votre réseau et réessayez.",
+        "timeUp": "Le temps de cette question est écoulé : passons à la suivante.",
+        "send": "Votre réponse n'a pas pu être envoyée. Passons à la question suivante."
+      },
+      "reading": "L'IA lit la question…",
+      "recordHint": "Répondez en regardant la caméra. La question reste affichée.",
+      "rule5": "L'entretien se déroule en français : les questions sont en français, répondez en français."
+    },
+    "mine": {
+      "title": "Entretiens vidéo",
+      "mission": "Mission",
+      "before": "{count, plural, one {# question} other {# questions}}, à passer avant le {date}.",
+      "resume": "Reprendre l'entretien",
+      "take": "Passer l'entretien",
+      "status": {
+        "INVITED": "À passer",
+        "IN_PROGRESS": "En cours",
+        "ANALYZED": "Réponses envoyées",
+        "EXPIRED": "Date limite passée"
+      }
+    },
+    "panel": {
+      "invite": "Préparer un entretien vidéo IA",
+      "inviting": "L'IA écrit les questions…",
+      "inviteHint": "L'IA prépare 3 questions à partir de l'offre. L'agent répond en vidéo quand il veut, puis vous lisez l'analyse et regardez ses réponses.",
+      "expired": "Le dernier entretien vidéo a expiré sans être terminé.",
+      "errors": {
+        "already": "Un entretien vidéo est déjà en cours pour cette candidature.",
+        "invite": "L'invitation n'a pas pu être envoyée. Réessayez.",
+        "tooShort": "Chaque question doit faire au moins 10 caractères.",
+        "rerun": "L'analyse n'a pas pu être relancée. Réessayez."
+      },
+      "status": {
+        "INVITED": "Entretien vidéo envoyé",
+        "IN_PROGRESS": "Entretien vidéo en cours"
+      },
+      "progress": "{answered} sur {total} réponses, à terminer avant le {date}.",
+      "resultsTitle": "Entretien vidéo IA",
+      "rulesOnly": "Notes sans IA",
+      "criteria": {
+        "relevance": "Pertinence",
+        "skills": "Compétences",
+        "examples": "Exemples",
+        "clarity": "Clarté",
+        "motivation": "Motivation"
+      },
+      "strengths": "Points forts",
+      "concerns": "Points à vérifier",
+      "followUps": "Questions pour l'entretien humain",
+      "question": "Question {n}",
+      "noAnswer": "Aucune réponse entendue.",
+      "disclaimer": "Analyse générée par IA à partir de la transcription des réponses. Regardez les vidéos : la décision vous appartient.",
+      "reviewTitle": "Questions de l'entretien",
+      "reviewHint": "Relisez les questions écrites par l'IA. Vous pouvez les modifier, en ajouter ou en retirer (6 au plus) avant de les envoyer à l'agent.",
+      "bankQuestions": "Questions sans IA",
+      "removeQuestion": "Retirer la question {n}",
+      "addQuestion": "Ajouter une question",
+      "rewrite": "Réécrire avec l'IA",
+      "cancel": "Annuler",
+      "sending": "Envoi…",
+      "send": "Envoyer à l'agent",
+      "incomplete": "Transcription incomplète",
+      "rerun": "Relancer l'analyse",
+      "rerunning": "Analyse en cours…",
+      "transcriptFailed": "Transcription indisponible : regardez la vidéo, puis relancez l'analyse.",
+      "noSpeech": "Aucune parole trouvée dans la transcription : regardez la vidéo.",
+      "badge": {
+        "INVITED": "Entretien IA envoyé",
+        "IN_PROGRESS": "Entretien IA en cours",
+        "EXPIRED": "Entretien IA expiré",
+        "done": "Entretien IA : {score}/100",
+        "incomplete": "Entretien IA à relancer"
+      }
+    }
   }
 }

@@ -90,16 +90,21 @@ export const countViewResponse = z.object({
   lastCount: z.object({ at: z.string(), by: z.string() }).nullable(),
 });
 
-/** `?site=<id>&supply=<id>:<qty>` (repeatable): a new order to open filled in, or undefined. */
-export function orderPreset(site: unknown, supply: unknown) {
+/**
+ * A new order to open filled in, from the URL, or undefined: `?site=<id>&supply=<id>:<qty>` (repeatable, a product
+ * running out on a site) and/or `?campaign=<id>` (the campaign page of module 2: the order serves that campaign).
+ */
+export function orderPreset(site: unknown, supply: unknown, campaign?: unknown) {
   const id = /^[a-f\d]{24}$/i;
-  if (typeof site !== 'string' || !id.test(site)) return undefined;
-  const supplies = (Array.isArray(supply) ? supply : [supply]).flatMap((s) => {
+  const siteId = typeof site === 'string' && id.test(site) ? site : undefined;
+  const campaignId = typeof campaign === 'string' && id.test(campaign) ? campaign : undefined;
+  const supplies = siteId ? (Array.isArray(supply) ? supply : [supply]).flatMap((s) => {
     const [supplyId, n] = typeof s === 'string' ? s.split(':') : [];
     const quantity = Math.min(100_000, Math.round(Number(n)));
     return supplyId && id.test(supplyId) && quantity >= 1 ? [{ supplyId, quantity }] : [];
-  });
-  return supplies.length ? { siteId: site, supplies } : undefined;
+  }) : [];
+  if (!supplies.length && !campaignId) return undefined;
+  return { ...(supplies.length && { siteId }), supplies, ...(campaignId && { campaignId }) };
 }
 
 export type Supply = z.infer<typeof supplyResponse>;

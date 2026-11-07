@@ -10,6 +10,14 @@ export const NotificationType = {
   EVALUATION_RECEIVED: 'EVALUATION_RECEIVED',
   /** Budget threshold alert (80%, 90%, 100%). */
   BUDGET_ALERT: 'BUDGET_ALERT',
+  /** To a project manager applicant, when HR schedules (or moves) an online interview. */
+  INTERVIEW_SCHEDULED: 'INTERVIEW_SCHEDULED',
+  /** To a project manager applicant, when HR cancels their interview. */
+  INTERVIEW_CANCELLED: 'INTERVIEW_CANCELLED',
+  /** To an agent, when a project manager invites them to a recorded interview with AI questions. */
+  AI_INTERVIEW_INVITED: 'AI_INTERVIEW_INVITED',
+  /** To the project manager, once the agent's recorded interview is analysed. */
+  AI_INTERVIEW_COMPLETED: 'AI_INTERVIEW_COMPLETED',
   /** To a project manager, when a promoter of their team has not checked in after the start of the shift. */
   CHECK_IN_MISSING: 'CHECK_IN_MISSING',
   /** To a project manager, when a promoter of their team reports they cannot come on a day. */
@@ -24,6 +32,10 @@ export const NotificationType = {
   MISSION_UPDATE: 'MISSION_UPDATE',
   /** To a promoter, when their project manager's store check found issues on their stand. */
   INSPECTION_FEEDBACK: 'INSPECTION_FEEDBACK',
+  /** To a promoter, when their project manager approves or corrects their hours. */
+  HOURS_UPDATE: 'HOURS_UPDATE',
+  /** A day swap between two promoters: asked to the colleague, accepted (to the PM), decided (to both). */
+  SWAP_REQUEST: 'SWAP_REQUEST',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, MapPin, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { SwapRequests } from "@/components/teams/swap-requests";
 import { TeamTabs } from "@/components/teams/team-tabs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -11,6 +12,7 @@ import { connectDb } from "@/lib/db";
 import { storeToday } from "@/lib/teams/attendance";
 import { isRealDay } from "@/lib/teams/days";
 import { weekPlan } from "@/lib/teams/service";
+import { teamSwaps } from "@/lib/teams/swaps";
 import { shiftWeek, weekRows, weekStartOf } from "@/lib/teams/week";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +35,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   await connectDb();
   const today = storeToday();
   const { start: asked } = await searchParams;
-  const { start, days } = await weekPlan(user, asked && isRealDay(asked) ? asked : today);
+  const [{ start, days }, swaps] = await Promise.all([weekPlan(user, asked && isRealDay(asked) ? asked : today), teamSwaps(user)]);
   const rows = weekRows(days);
   const thisWeek = weekStartOf(today) === start;
   const gaps = days.reduce((n, x) => n + x.needsCover.length, 0);
@@ -45,8 +47,10 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
           <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight">{t("week.title")}</h1>
           <p className="max-w-[56ch] text-muted-foreground">{t("week.lead")}</p>
         </div>
-        <TeamTabs current="week" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week"), briefs: t("tabs.briefs") }} />
+        <TeamTabs current="week" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week"), briefs: t("tabs.briefs"), hours: t("tabs.hours") }} />
       </div>
+
+      <SwapRequests waiting={swaps.waiting} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <nav aria-label={t("week.nav")} className="flex items-center gap-1">

@@ -56,8 +56,8 @@ Le recrutement est volontairement séparé en deux étapes :
 | T2 / T2b | [ProfessionalProfile, CV public, profil UI et référentiel de compétences](T2-profil-professionnel.md) | 2026-10-16, **terminée** |
 | T3 / T3b | [JobOffer, publication, consultation et écrans des offres](T3-offres.md) | 2026-10-16, **terminée** |
 | T4 | [Candidatures et matching](T4-candidatures-matching.md) | **terminée** |
-| T5 | Qualification et traitement des candidatures agents | À faire |
-| T6 | Recrutement des chefs de projet par les RH | En partie : [offres RH pour chefs de projet](#offres-rh-pour-chefs-de-projet), accès bloqué avant embauche ([session](README-session-2026-10-22.md#2-accès-des-agents-terrain-et-des-chefs-de-projet)) |
+| T5 | Qualification et traitement des candidatures agents | En partie : [entretien vidéo avec l'IA](entretien-video-ia.md) |
+| T6 | Recrutement des chefs de projet par les RH | En partie : [offres RH pour chefs de projet](#offres-rh-pour-chefs-de-projet), accès bloqué avant embauche ([session](README-session-2026-10-22.md#2-accès-des-agents-terrain-et-des-chefs-de-projet)), [entretien en ligne avec Google Meet](README-session-2026-10-25.md#6-entretien-en-ligne-rh-et-chef-de-projet) |
 | T7 | Embauche, équipes et affectations | En partie : accès direct des agents, profil d'un promoteur avant ajout ([session](README-session-2026-10-22.md)) |
 | T8 | Suivi des missions et signaux terrain | À faire |
 | T9 | Présence, ponctualité et incidents | En partie : saisis dans les évaluations ([session](README-session-2026-10-22.md#9-évaluations-et-progression-de-niveau-des-agents)) |
@@ -65,14 +65,17 @@ Le recrutement est volontairement séparé en deux étapes :
 | T11 | Calcul et historique de la réputation | À faire |
 | T12 | Progression `careerLevel` et promotion Chef de projet | En partie : progression automatique Débutant, Confirmé, Senior ([session](README-session-2026-10-22.md#9-évaluations-et-progression-de-niveau-des-agents)) ; promotion Chef de projet à faire |
 | T13 | Vues et tableaux de suivi RH | À faire |
-| T14 | Notifications et événements métier persistés | En partie : rappel la veille d'une mission, notification d'évaluation |
+| T14 | Notifications et événements métier persistés | En partie : rappel la veille d'une mission, notification d'évaluation, entretien planifié ou annulé |
 | T15 | Durcissement, documentation API et validation complète du module | À faire |
 
 Les intitulés des tâches futures servent de feuille de route du module. Une tâche n'est considérée terminée qu'après son code, ses tests et sa documentation associés.
 
 ## Références
 
+- ⚠️ **[IMPORTANT : configuration, clés et lancement](IMPORTANT-configuration.md)** : `.env` et `.env.local`, clés Groq et Google, expiration Google Meet tous les 7 jours, ports 3000 / 3001 / 3002
 - [Journal de la session du 22 au 25 octobre 2026](README-session-2026-10-22.md)
+- [Journal de la session du 25 octobre au 3 novembre 2026](README-session-2026-10-25.md) : hors ligne, candidatures, intégration, entretien en ligne
+- [Entretien vidéo avec l'IA](entretien-video-ia.md) : parcours, langue, vidéo et limites de Vercel, IA gratuite (Groq), API, règles et tests
 - [Authentification et autorisation](../AUTH.md)
 - [Commandes du dépôt](../COMMANDS.md)
 

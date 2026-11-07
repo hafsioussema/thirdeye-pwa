@@ -33,6 +33,21 @@ import * as teamsPhoto from '@/app/api/teams/photos/[id]/route';
 import * as teamsBriefsMine from '@/app/api/teams/briefs/mine/route';
 import * as teamsBriefRead from '@/app/api/teams/briefs/[id]/read/route';
 import * as teamsBriefReply from '@/app/api/teams/briefs/[id]/reply/route';
+import * as teamsHours from '@/app/api/teams/hours/route';
+import * as teamsHoursFixes from '@/app/api/teams/hours/fixes/route';
+import * as teamsHoursApprovals from '@/app/api/teams/hours/approvals/route';
+import * as teamsHoursApproval from '@/app/api/teams/hours/approvals/[id]/route';
+import * as teamsHoursMine from '@/app/api/teams/hours/mine/route';
+import * as teamsUnavailability from '@/app/api/teams/unavailability/route';
+import * as teamsUnavailabilityOne from '@/app/api/teams/unavailability/[id]/route';
+import * as teamsSwaps from '@/app/api/teams/swaps/route';
+import * as teamsSwapsMine from '@/app/api/teams/swaps/mine/route';
+import * as teamsSwapColleagues from '@/app/api/teams/swaps/colleagues/route';
+import * as teamsSwap from '@/app/api/teams/swaps/[id]/route';
+import * as teamsSwapAnswer from '@/app/api/teams/swaps/[id]/answer/route';
+import * as teamsSwapDecision from '@/app/api/teams/swaps/[id]/decision/route';
+import * as teamsSummary from '@/app/api/teams/assignments/[id]/summary/route';
+import * as teamsSummaryPdf from '@/app/api/teams/assignments/[id]/summary/pdf/route';
 import * as teamsDayReportsMine from '@/app/api/teams/day-reports/mine/route';
 import * as teamsAbsences from '@/app/api/teams/absences/route';
 import * as teamsMissionsHistory from '@/app/api/teams/missions/history/route';
@@ -130,6 +145,18 @@ import * as applicationStatus from '@/app/api/applications/[id]/status/route';
 import * as skills from '@/app/api/skills/route';
 import * as notifications from '@/app/api/notifications/route';
 import * as notificationRead from '@/app/api/notifications/[id]/read/route';
+import * as interviews from '@/app/api/interviews/route';
+import * as interviewById from '@/app/api/interviews/[id]/route';
+import * as interviewsMe from '@/app/api/interviews/me/route';
+import * as aiInterviews from '@/app/api/ai-interviews/route';
+import * as aiInterviewsMe from '@/app/api/ai-interviews/me/route';
+import * as aiInterviewQuestions from '@/app/api/ai-interviews/questions/route';
+import * as aiInterviewById from '@/app/api/ai-interviews/[id]/route';
+import * as aiInterviewStart from '@/app/api/ai-interviews/[id]/start/route';
+import * as aiInterviewNext from '@/app/api/ai-interviews/[id]/next/route';
+import * as aiInterviewReanalyze from '@/app/api/ai-interviews/[id]/reanalyze/route';
+import * as aiInterviewAnswer from '@/app/api/ai-interviews/[id]/answers/[index]/route';
+import * as aiInterviewMedia from '@/app/api/ai-interviews/[id]/answers/[index]/media/route';
 import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
 import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/route';
 import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
@@ -217,6 +244,21 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/briefs/mine', module: teamsBriefsMine },
   { path: '/api/teams/briefs/[id]/read', module: teamsBriefRead },
   { path: '/api/teams/briefs/[id]/reply', module: teamsBriefReply },
+  { path: '/api/teams/hours', module: teamsHours },
+  { path: '/api/teams/hours/fixes', module: teamsHoursFixes },
+  { path: '/api/teams/hours/approvals', module: teamsHoursApprovals },
+  { path: '/api/teams/hours/approvals/[id]', module: teamsHoursApproval },
+  { path: '/api/teams/hours/mine', module: teamsHoursMine },
+  { path: '/api/teams/unavailability', module: teamsUnavailability },
+  { path: '/api/teams/unavailability/[id]', module: teamsUnavailabilityOne },
+  { path: '/api/teams/swaps', module: teamsSwaps },
+  { path: '/api/teams/swaps/mine', module: teamsSwapsMine },
+  { path: '/api/teams/swaps/colleagues', module: teamsSwapColleagues },
+  { path: '/api/teams/swaps/[id]', module: teamsSwap },
+  { path: '/api/teams/swaps/[id]/answer', module: teamsSwapAnswer },
+  { path: '/api/teams/swaps/[id]/decision', module: teamsSwapDecision },
+  { path: '/api/teams/assignments/[id]/summary', module: teamsSummary },
+  { path: '/api/teams/assignments/[id]/summary/pdf', module: teamsSummaryPdf },
   { path: '/api/teams/day-reports/mine', module: teamsDayReportsMine },
   { path: '/api/teams/absences', module: teamsAbsences },
   { path: '/api/teams/missions/history', module: teamsMissionsHistory },
@@ -306,6 +348,18 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/applications/[id]/status', module: applicationStatus },
   { path: '/api/notifications', module: notifications },
   { path: '/api/notifications/[id]/read', module: notificationRead },
+  { path: '/api/interviews', module: interviews },
+  { path: '/api/interviews/[id]', module: interviewById },
+  { path: '/api/interviews/me', module: interviewsMe },
+  { path: '/api/ai-interviews', module: aiInterviews },
+  { path: '/api/ai-interviews/me', module: aiInterviewsMe },
+  { path: '/api/ai-interviews/questions', module: aiInterviewQuestions },
+  { path: '/api/ai-interviews/[id]', module: aiInterviewById },
+  { path: '/api/ai-interviews/[id]/start', module: aiInterviewStart },
+  { path: '/api/ai-interviews/[id]/next', module: aiInterviewNext },
+  { path: '/api/ai-interviews/[id]/reanalyze', module: aiInterviewReanalyze },
+  { path: '/api/ai-interviews/[id]/answers/[index]', module: aiInterviewAnswer },
+  { path: '/api/ai-interviews/[id]/answers/[index]/media', module: aiInterviewMedia },
   { path: '/api/skills', module: skills },
   { path: '/api/logistics/assets/[code]/retire', module: logisticsAssetRetire },
   { path: '/api/logistics/assets/moves/[batchId]/undo', module: logisticsMovesUndo },

@@ -16,7 +16,9 @@ import { PATCH as editTourRoute } from '@/app/api/logistics/tours/[id]/route';
 import { POST as createTourRoute } from '@/app/api/logistics/tours/route';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
+import { listOrders } from '@/lib/logistics/orders';
 import { costsForCampaign } from '@/lib/logistics/public';
+import { asCompany } from '@/lib/logistics/tours';
 import { Asset } from '@/models/Asset';
 import { AssetEvent } from '@/models/AssetEvent';
 import { AssetRepair } from '@/models/AssetRepair';
@@ -70,6 +72,10 @@ describe('logistics costs of a campaign (for module 2)', () => {
     // Set, corrected or removed afterwards.
     const free = (await post(c, createOrderRoute, '/api/logistics/orders', base)).body;
     expect((await patch(c, editOrderRoute, `/api/logistics/orders/${free.id}`, free.id, { campaignId: mine })).body.campaignId).toBe(mine);
+    // Module 2 lists a campaign's orders with listOrders(..., { campaignId }); another brand's call gets none.
+    expect((await listOrders(asCompany(id), { campaignId: mine })).map((o) => o.id).sort()).toEqual([made.body.id, free.id].sort());
+    expect(await listOrders(asCompany(other.id), { campaignId: mine })).toEqual([]);
+    expect(await listOrders(asCompany(id), { campaignId: 'nope' })).toEqual([]);
     expect((await patch(c, editOrderRoute, `/api/logistics/orders/${free.id}`, free.id, { campaignId: null })).body.campaignId).toBeNull();
     await Campaign.updateOne({ _id: mine }, { $set: { archivedAt: new Date() } });
     expect((await patch(c, editOrderRoute, `/api/logistics/orders/${free.id}`, free.id, { campaignId: mine })).status).toBe(400);

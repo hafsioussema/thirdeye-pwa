@@ -53,7 +53,8 @@
       "offers": "Offers",
       "available": "Available offers",
       "myApplications": "My applications",
-      "finance": "Finance"
+      "finance": "Finance",
+      "money": "Money"
     },
     "dash": {
       "title": "Dashboard",
@@ -253,6 +254,101 @@
         "waiting": "Photo kept on the phone, waiting to be sent",
         "waitingShort": "Waiting",
         "storageFull": "The phone is full: the photo could not be kept. Free some space or try again with a network."
+      },
+      "hours": {
+        "title": "My hours",
+        "lead": "The time that counts each week, as your project manager approves it.",
+        "empty": "No hours yet.",
+        "week": "Week of {day}",
+        "approved": "Approved",
+        "waiting": "Waiting for approval",
+        "approvedOn": "Approved on {day}",
+        "details": "See the days",
+        "noTime": "No time",
+        "note": "Your project manager's note: \"{note}\""
+      },
+      "unavailable": {
+        "title": "Days I can't work",
+        "lead": "Say ahead of time when you can't work (exams, a trip). Managers won't plan you on those days. Only the dates are shown to them.",
+        "empty": "You can work every day.",
+        "from": "From",
+        "to": "To",
+        "note": "Note for yourself (optional)",
+        "add": "Add these days",
+        "adding": "Adding…",
+        "remove": "Remove",
+        "removeFor": "Remove {period}",
+        "period": "{from} to {to}",
+        "added": "Saved. Managers won't plan you on these days.",
+        "errors": {
+          "HAS_MISSION": "You have a mission on some of these days. Use \"I can't come\" on that mission instead.",
+          "OVERLAP": "You already said you can't work on some of these days.",
+          "TOO_MANY": "You have too many periods. Remove one first.",
+          "invalid": "Check the dates: today or later, the end on or after the start, 92 days at most.",
+          "error": "Could not save. Try again.",
+          "HAS_SWAP": "You agreed to take a colleague's day in this period. Withdraw from that swap first."
+        }
+      },
+      "swaps": {
+        "title": "Swap a day",
+        "lead": "Can't work one day of your mission? Ask a colleague of your team to take it. Your project manager approves the swap.",
+        "received": "Asked to you",
+        "sent": "Your requests",
+        "askedBy": "{name} asks you to take {day}",
+        "askedTo": "{day}: asked to {name}",
+        "where": "{where}, {from} to {to}",
+        "accept": "Take this day",
+        "decline": "Decline",
+        "acceptFor": "Take {name}'s day on {day}",
+        "declineFor": "Decline {name}'s day on {day}",
+        "cancel": "Take back",
+        "cancelFor": "Take back the request for {day}",
+        "status": {
+          "asked": "Waiting for your colleague",
+          "accepted": "Waiting for your manager",
+          "declined": "Declined",
+          "refused": "Refused by your manager",
+          "cancelled": "Taken back",
+          "approved": "Approved",
+          "expired": "No longer possible"
+        },
+        "receivedStatus": {
+          "asked": "Waiting for you",
+          "accepted": "Waiting for the manager",
+          "declined": "You declined",
+          "refused": "Refused by the manager",
+          "cancelled": "Taken back",
+          "approved": "Approved: this day is yours",
+          "expired": "No longer possible"
+        },
+        "form": "Ask a colleague",
+        "day": "Day to hand over",
+        "noDays": "No day to hand over in your coming missions.",
+        "colleague": "Colleague",
+        "loading": "Looking for free colleagues…",
+        "nobody": "Nobody in your team is free that day.",
+        "pick": "Choose a colleague",
+        "note": "Message (optional)",
+        "send": "Ask",
+        "sending": "Sending…",
+        "sentOk": "Asked. You will be told when they answer.",
+        "errors": {
+          "NOT_FREE": "This colleague is no longer free that day.",
+          "ALREADY_ASKED": "You already asked someone for that day.",
+          "ALREADY_CHECKED_IN": "You already checked in that day.",
+          "ALREADY_ANSWERED": "This request was already answered.",
+          "ALREADY_DECIDED": "Your manager already decided.",
+          "error": "Could not send. Try again.",
+          "EXPIRED": "This request is no longer possible: the day is over or no longer in the mission.",
+          "DAY_OVER": "That day's shift is over.",
+          "BUSY": "You already have a mission or another day swap that day, or said you can't work then."
+        },
+        "withdraw": "Withdraw",
+        "withdrawFor": "Withdraw from taking {name}'s day on {day}"
+      },
+      "workDays": {
+        "line": "You work {days}",
+        "range": "{from} to {to}"
       }
     },
     "pendingRoute": "Access blocked: your profile is being reviewed.",
@@ -312,7 +408,8 @@
       "map": "Map",
       "myApplications": "Applications",
       "profile": "Profile",
-      "available": "Offers"
+      "offers": "Job offers",
+      "available": "Job offers"
     },
     "teams": {
       "title": "My team",
@@ -415,7 +512,13 @@
         "goals": "Daily goals (optional)",
         "goalSales": "Units sold",
         "goalContacts": "Shoppers spoken to",
-        "goalsHint": "Shown to the promoter on their mission and in their end-of-day report."
+        "goalsHint": "Shown to the promoter on their mission and in their end-of-day report.",
+        "unavailableWhen": "Said they can't work: {periods}. Change the days to add them.",
+        "bookedStand": "Booked stand",
+        "noBookedStand": "No booked stand (choose the store below)",
+        "bookedStandOption": "{name}, {store} ({from} to {to})",
+        "bookedStandHint": "The stands of this campaign the hypermarket accepted. The promoters work there, inside the booked days.",
+        "bookedWhere": "{name} at {store}, the booked stand of this campaign."
       },
       "errors": {
         "summary": "Please check the form",
@@ -428,7 +531,8 @@
         "end": "The assignment could not be changed. Refresh the page and try again.",
         "storeForPin": "Add the store name for this pin.",
         "someFailed": "{count, plural, one {# promoter could not be added} other {# promoters could not be added}}: busy on some of these days, or no longer available. The others were added.",
-        "shift": "The shift must end after it starts."
+        "shift": "The shift must end after it starts.",
+        "workDays": "The first and last days must be days worked."
       },
       "map": {
         "title": "Team map",
@@ -973,7 +1077,8 @@
         "noShow": "No show",
         "pickRating": "Choose a rating from 1 to 5.",
         "error": "The evaluation could not be saved. Try again.",
-        "already": "This assignment is already evaluated."
+        "already": "This assignment is already evaluated.",
+        "hoursKnown": "Filled in from the check-ins and your corrections. Change it if needed."
       },
       "today": {
         "title": "Today's missions",
@@ -1039,7 +1144,8 @@
         "label": "Team views",
         "team": "My team",
         "week": "Week planner",
-        "briefs": "Briefs"
+        "briefs": "Briefs",
+        "hours": "Hours"
       },
       "week": {
         "title": "Week planner",
@@ -1139,6 +1245,12 @@
           "reported": "Absence reported",
           "absent": "Absent",
           "summary": "Last 30 days: {present} days on time, {late} late, {reported} absences reported, {absent} absent."
+        },
+        "todo": {
+          "swaps": "{count, plural, one {# day swap to approve} other {# day swaps to approve}}",
+          "swapsAction": "See the swaps",
+          "hours": "{count, plural, one {# day without a departure to set} other {# days without a departure to set}}",
+          "hoursAction": "Set the hours"
         }
       },
       "storeCheck": {
@@ -1192,10 +1304,12 @@
           "shift": "The shift must end after it starts.",
           "conflict": "The promoter has another assignment on these days: {detail}",
           "network": "No connection. Try again once online.",
-          "generic": "The change did not go through."
+          "generic": "The change did not go through.",
+          "workDays": "The first and last days must be days worked."
         },
         "goalSales": "Goal: units sold a day",
-        "goalContacts": "Goal: shoppers a day"
+        "goalContacts": "Goal: shoppers a day",
+        "workDaysStarted": "The days worked can change only before the mission starts."
       },
       "briefs": {
         "title": "Briefs",
@@ -1224,6 +1338,218 @@
       },
       "goals": {
         "line": "Goal: {sales} sold, {contacts} shoppers a day"
+      },
+      "hours": {
+        "title": "Hours",
+        "lead": "Check each promoter's week, set the time of a day they forgot to check out, then approve. Approved hours are the ones to pay.",
+        "nav": "Week",
+        "previous": "Previous week",
+        "next": "Next week",
+        "thisWeek": "This week",
+        "range": "{from} to {to}",
+        "total": "Team total: {hours}",
+        "summary": "{count, plural, =0 {Nothing to approve} one {# week ready to approve} other {# weeks ready to approve}}",
+        "toFixSummary": "{count, plural, =0 {} one {# day to fix} other {# days to fix}}",
+        "empty": "Nobody in your team worked this week.",
+        "export": "Export the hours (CSV)",
+        "state": {
+          "approved": "Approved",
+          "open": "Week not over",
+          "to-fix": "{count, plural, one {# day to fix} other {# days to fix}}",
+          "ready": "Ready to approve"
+        },
+        "approvedOn": "Approved on {day}: {hours}",
+        "cols": {
+          "day": "Day",
+          "where": "Store",
+          "arrival": "Arrival",
+          "departure": "Departure",
+          "checked": "Checked",
+          "counted": "Counts"
+        },
+        "noDeparture": "No departure",
+        "notThere": "Not there",
+        "reported": "Absence reported",
+        "pending": "Not over",
+        "fixedNote": "Set by you: \"{note}\"",
+        "approve": "Approve {hours}",
+        "approveFor": "Approve the hours of {name}: {hours}",
+        "approving": "Approving…",
+        "reopen": "Reopen",
+        "reopenFor": "Reopen the week of {name}",
+        "approveErrors": {
+          "HOURS_TO_FIX": "Set the time of the days without a departure first.",
+          "NOT_FINISHED": "Some days of this week are not over yet.",
+          "ALREADY_APPROVED": "This week is already approved.",
+          "error": "Could not approve. Try again."
+        },
+        "fix": {
+          "open": "Set time",
+          "openFor": "Set the time of {name} on {day}",
+          "title": "Time worked on {day}",
+          "lead": "{name}, {where}. Their check-in is kept as it is; this time counts for the hours instead.",
+          "checked": "From the check-in: {value}",
+          "noCheck": "No check-in that day.",
+          "hours": "Hours",
+          "minutes": "Minutes",
+          "note": "Reason",
+          "noteHint": "Shown to the promoter and in the export, e.g. \"Forgot to check out, left at 17:00\".",
+          "noteRequired": "Write the reason (3 characters at least).",
+          "invalid": "Enter a time between 0 h 00 and 24 h 00.",
+          "save": "Save the time",
+          "saving": "Saving…",
+          "remove": "Use the check-in again",
+          "cancel": "Cancel",
+          "locked": "This week is approved: reopen it first.",
+          "error": "Could not save. Try again."
+        }
+      },
+      "swaps": {
+        "title": "Day swaps to approve",
+        "lead": "A promoter asked a colleague to take one of their days, and the colleague agreed.",
+        "line": "{from} hands over {day} to {to}",
+        "where": "{where}, {from} to {to}",
+        "approve": "Approve",
+        "refuse": "Refuse",
+        "approveFor": "Approve the swap of {day}: {from} to {to}",
+        "refuseFor": "Refuse the swap of {day}: {from} to {to}",
+        "errors": {
+          "ASSIGNMENT_CONFLICT": "The colleague now has another mission that day.",
+          "PROMOTER_UNAVAILABLE": "The colleague said they can't work that day.",
+          "ALREADY_CHECKED_IN": "The promoter already checked in that day.",
+          "DAY_OVER": "That day is over.",
+          "MISSION_CHANGED": "That day is no longer in the mission.",
+          "NOT_WAITING": "Already decided.",
+          "error": "Could not save. Try again.",
+          "EXPIRED": "This request is no longer possible: the day is over or no longer in the mission."
+        }
+      },
+      "missionSummary": {
+        "title": "Mission summary",
+        "lead": "{name}, {where}",
+        "period": "{from} to {to}, {shiftFrom} to {shiftTo}",
+        "final": "Final summary: the mission is over.",
+        "soFar": "So far: the mission is not over yet.",
+        "back": "Back to {name}",
+        "pdf": "Download the PDF",
+        "open": "Summary",
+        "openFor": "Summary of the mission {from} to {to}",
+        "attendance": "Attendance and hours",
+        "results": "Results reported by the promoter",
+        "tiles": {
+          "days": "Days worked",
+          "hours": "Hours that count",
+          "onTime": "On time",
+          "absences": "Absences",
+          "sales": "Units sold",
+          "contacts": "Shoppers spoken to",
+          "samples": "Samples given",
+          "goal": "Daily sales goal"
+        },
+        "goalValue": "Reached {reached} of {days} days ({pct})",
+        "noGoal": "No goal set",
+        "stockAlerts": "{count, plural, one {# stock alert} other {# stock alerts}} during the mission.",
+        "photosTitle": "Stand photos",
+        "photosCount": "{count, plural, =0 {No photo} one {# photo} other {# photos}}",
+        "photoAlt": "Stand photo of {day}",
+        "checks": "Store checks",
+        "checksValue": "{visits, plural, one {# visit} other {# visits}} of this stand, {issues, plural, =0 {nothing to fix} one {# thing to fix} other {# things to fix}}.",
+        "noChecks": "No store check of this stand during the mission.",
+        "evaluation": "Evaluation",
+        "noEvaluation": "Not evaluated yet.",
+        "rating": "Rated {rating} / 5",
+        "noShow": "Did not come",
+        "days": "Day by day",
+        "cols": {
+          "day": "Day",
+          "attendance": "Attendance",
+          "arrival": "Arrival",
+          "departure": "Departure",
+          "hours": "Hours",
+          "sales": "Sold / goal",
+          "contacts": "Contacts"
+        },
+        "nothing": "No working day yet.",
+        "pdfText": {
+          "title": "Mission summary: {name}",
+          "noStore": "No store",
+          "period": "{from} to {to}, {shiftFrom} to {shiftTo}",
+          "final": "Final summary: the mission is over.",
+          "soFar": "So far: the mission is not over yet.",
+          "generatedOn": "Made on {date} with ThirdEye",
+          "attendance": "Attendance and hours",
+          "daysWorked": "Days worked",
+          "hours": "Hours that count",
+          "onTime": "On time",
+          "absences": "Absences",
+          "results": "Results reported by the promoter",
+          "sales": "Units sold",
+          "contacts": "Shoppers spoken to",
+          "samples": "Samples given",
+          "goal": "Daily sales goal",
+          "goalValue": "{reached} of {days} days ({pct})",
+          "noGoal": "No goal set",
+          "stockAlerts": "{count, plural, one {# stock alert} other {# stock alerts}} during the mission.",
+          "photos": "{count, plural, =0 {No stand photo} one {# stand photo} other {# stand photos}} taken.",
+          "checks": "Store checks",
+          "checksValue": "{visits, plural, one {# visit} other {# visits}} of this stand, {issues, plural, =0 {nothing to fix} one {# thing to fix} other {# things to fix}}.",
+          "noChecks": "No store check of this stand during the mission.",
+          "evaluation": "Evaluation",
+          "noEvaluation": "Not evaluated yet.",
+          "rating": "Rated {rating} / 5",
+          "noShow": "Did not come",
+          "days": "Day by day",
+          "cols": {
+            "day": "Day",
+            "attendance": "Attendance",
+            "arrival": "Arrival",
+            "departure": "Departure",
+            "hours": "Hours",
+            "sales": "Sold / goal",
+            "contacts": "Contacts"
+          },
+          "presence": {
+            "present": "On time",
+            "late": "Late",
+            "missing": "Not checked in",
+            "reported": "Absence reported",
+            "absent": "Absent",
+            "due": "Not started",
+            "upcoming": "Upcoming"
+          }
+        }
+      },
+      "offlineCopy": {
+        "banner": "Offline: the copy kept on this phone",
+        "saved": "Saved {when}. It updates by itself the next time you open your dashboard or Today's missions online.",
+        "nothing": "Nothing is kept on this phone yet. Open your dashboard or Today's missions once with a network.",
+        "retry": "Try again online",
+        "today": "Today, {day}",
+        "nobody": "Nobody of your team works today.",
+        "noStore": "No store given",
+        "call": "Call {name}",
+        "team": "My team",
+        "period": "{from} to {to}",
+        "late": "{min} min",
+        "presence": {
+          "present": "Checked in",
+          "late": "Late",
+          "missing": "Not checked in",
+          "reported": "Absence reported",
+          "absent": "Absent",
+          "due": "Not started",
+          "upcoming": "Upcoming"
+        }
+      },
+      "campaign": {
+        "line": "Campaign: {name}",
+        "booked": "Campaign: {name}, on its booked stand"
+      },
+      "workDays": {
+        "legend": "Days worked",
+        "hint": "The other days between the dates are days off: no check-in, no alert, no hours.",
+        "range": "{from} to {to}",
+        "line": "Works {days}"
       }
     },
     "spaces": {
@@ -2427,6 +2753,48 @@
       "wrongNetwork": "Switch MetaMask to the Sepolia network and try again.",
       "linkFailed": "Wallet linking failed. Try again."
     },
+    "interviews": {
+      "schedule": "Schedule an interview",
+      "planned": "Online interview planned",
+      "customLink": "Custom link",
+      "minutes": "{count} min",
+      "join": "Join",
+      "copy": "Copy link",
+      "copied": "Link copied",
+      "move": "Move",
+      "markDone": "Mark as done",
+      "cancelInterview": "Cancel interview",
+      "confirmCancel": "Cancel the interview with {name}? The candidate will be told.",
+      "title": "Online interview with {name}",
+      "moveTitle": "Move the interview with {name}",
+      "lead": "The candidate gets a notification and finds the video call link on their page.",
+      "close": "Close",
+      "when": "Date and time",
+      "duration": "Duration",
+      "link": "Video call link (optional)",
+      "linkHint": "Paste a Google Meet, Teams or Zoom link. Left empty, the app creates a Jitsi Meet room.",
+      "linkHintGoogle": "Left empty, the app creates a Google Meet link and Google e-mails the invitation to the candidate. You can also paste a Teams or Zoom link.",
+      "note": "Message to the candidate (optional)",
+      "notePlaceholder": "Prepare a 5-minute overview of your background.",
+      "saving": "Saving…",
+      "saveMove": "Save",
+      "send": "Schedule and notify the candidate",
+      "errors": {
+        "save": "The interview could not be saved. Try again.",
+        "date": "Pick a date and a time.",
+        "past": "Pick a date in the future.",
+        "link": "The link must start with https://",
+        "hired": "This candidate is already hired, or the interview is already closed."
+      },
+      "mine": {
+        "title": "Your online interview",
+        "lead": "The HR team will meet you by video call. The link opens in your browser, on a computer or a phone.",
+        "minutes": "{count} min",
+        "with": "With {name}, HR team",
+        "join": "Join the interview",
+        "linkLabel": "Link:"
+      }
+    },
     "dayReport": {
       "title": "My reports",
       "lead": "The summary of each day on your stand, read by your project manager.",
@@ -2491,19 +2859,19 @@
   },
   "recruitment": {
     "offers": {
-      "title": "My offers",
-      "titleAvailable": "Available offers",
-      "create": "New offer",
-      "edit": "Edit offer",
-      "empty": "No offers created yet.",
-      "emptyHint": "Create your first offer to start recruiting promoters.",
-      "emptyAvailable": "No offers available at the moment.",
+      "title": "My job offers",
+      "titleAvailable": "Available job offers",
+      "create": "New job offer",
+      "edit": "Edit job offer",
+      "empty": "No job offers created yet.",
+      "emptyHint": "Create your first job offer to start recruiting promoters.",
+      "emptyAvailable": "No job offers available at the moment.",
       "targetRole": {
         "SALES_PROMOTER": "Offer for promoters",
         "PROJECT_MANAGER": "Offer for project managers"
       },
       "form": {
-        "title": "Offer title",
+        "title": "Job offer title",
         "description": "Description",
         "headcount": "Number of positions",
         "city": "City",
@@ -2539,9 +2907,9 @@
         "FILLED": "Filled"
       },
       "actions": {
-        "publish": "Publish offer",
+        "publish": "Publish job offer",
         "publishing": "Publishing…",
-        "close": "Close offer",
+        "close": "Close job offer",
         "closing": "Closing…",
         "edit": "Edit",
         "view": "View details",
@@ -2646,7 +3014,7 @@
         "title": "My applications",
         "lead": "All your applications for mission offers.",
         "empty": "You have not applied for any offers yet.",
-        "emptyHint": "Browse available offers to apply.",
+        "emptyHint": "Browse available job offers to apply.",
         "period": "Period",
         "pay": "Pay",
         "score": "Match score",
@@ -2667,7 +3035,7 @@
         "offline": "Offline: these are your applications as they were when you were last online."
       },
       "offerApplications": {
-        "title": "Offer applications",
+        "title": "Job offer applications",
         "lead": "List of applicants ranked by match score.",
         "empty": "No applications for this offer yet.",
         "emptyHint": "Applications will appear here as soon as candidates apply.",
@@ -2705,7 +3073,7 @@
           "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, already booked: {busy}.",
           "acceptedNoDays": "Applicant accepted. They are already booked on every remaining day ({busy}): add them to your team when they are free."
         },
-        "back": "Back to my offers",
+        "back": "Back to my job offers",
         "ok": "OK",
         "cancel": "Cancel"
       },
@@ -2920,6 +3288,115 @@
       "loadServer": "Load server version",
       "tools": "Tools and objects",
       "properties": "Properties and layers"
+    }
+  },
+  "aiInterview": {
+    "room": {
+      "title": "Video interview",
+      "lead": "Answer the AI's questions. The project manager then reviews your answers.",
+      "preview": "Your camera preview",
+      "recording": "Recording",
+      "alreadyDone": "You already took this interview. The project manager has your answers.",
+      "expired": "The deadline of this interview has passed.",
+      "backToApplications": "Back to my applications",
+      "introTitle": "Video interview for “{title}”",
+      "rule1": "{count, plural, one {# question} other {# questions}}, read aloud and shown on screen.",
+      "rule2": "{prep} seconds to think, then {answer} minutes at most to answer. You can start earlier.",
+      "rule3": "One attempt per question, as in a real interview.",
+      "rule4": "Sit somewhere quiet and well lit, and speak naturally.",
+      "deadline": "To take before {date}.",
+      "consent": "I agree that my answers are recorded on video and analysed by AI. The project manager watches my videos and decides. The AI only assesses what I say, never my face or my voice.",
+      "checkDevices": "Test my camera and microphone",
+      "checkTitle": "Camera and microphone check",
+      "audioOnly": "No camera: your answers will be recorded as audio only.",
+      "checkHint": "Can you see yourself? Your microphone is ready. Your answers will be recorded on video.",
+      "start": "Start the interview",
+      "progress": "Question {n} of {total}",
+      "thinkLeft": "Thinking time left: {time}",
+      "thinkHint": "Think about your answer. Recording starts when the countdown ends.",
+      "listenAgain": "Listen again",
+      "answerNow": "Answer now",
+      "answerLeft": "Answering time left: {time}",
+      "finish": "Finish my answer",
+      "sending": "Sending your answer…",
+      "doneTitle": "Thank you, your answers are sent",
+      "doneHint": "The project manager will watch your answers. You will find their decision in your notifications.",
+      "errors": {
+        "microphone": "Your microphone can't be used. Allow microphone access in your browser, then try again.",
+        "closed": "This interview is no longer available (deadline passed or already finished).",
+        "network": "Can't connect. Check your network and try again.",
+        "timeUp": "Time is up for this question: on to the next one.",
+        "send": "Your answer couldn't be sent. On to the next question."
+      },
+      "reading": "The AI is reading the question…",
+      "recordHint": "Answer looking at the camera. The question stays on screen.",
+      "rule5": "The interview is in French: the questions are in French, please answer in French."
+    },
+    "mine": {
+      "title": "Video interviews",
+      "mission": "Mission",
+      "before": "{count, plural, one {# question} other {# questions}}, to take before {date}.",
+      "resume": "Resume the interview",
+      "take": "Take the interview",
+      "status": {
+        "INVITED": "To take",
+        "IN_PROGRESS": "In progress",
+        "ANALYZED": "Answers sent",
+        "EXPIRED": "Deadline passed"
+      }
+    },
+    "panel": {
+      "invite": "Prepare an AI video interview",
+      "inviting": "The AI is writing the questions…",
+      "inviteHint": "The AI writes 3 questions from the job offer. The agent answers on video when it suits them, then you read the analysis and watch the answers.",
+      "expired": "The last video interview expired before it was finished.",
+      "errors": {
+        "already": "A video interview is already open for this application.",
+        "invite": "The invitation couldn't be sent. Try again.",
+        "tooShort": "Each question needs at least 10 characters.",
+        "rerun": "The analysis could not be run again. Try again."
+      },
+      "status": {
+        "INVITED": "Video interview sent",
+        "IN_PROGRESS": "Video interview in progress"
+      },
+      "progress": "{answered} of {total} answers, to finish before {date}.",
+      "resultsTitle": "AI video interview",
+      "rulesOnly": "Scores without AI",
+      "criteria": {
+        "relevance": "Relevance",
+        "skills": "Skills",
+        "examples": "Examples",
+        "clarity": "Clarity",
+        "motivation": "Motivation"
+      },
+      "strengths": "Strengths",
+      "concerns": "To check",
+      "followUps": "Questions for the human interview",
+      "question": "Question {n}",
+      "noAnswer": "No answer heard.",
+      "disclaimer": "AI analysis of the answers' transcript. Watch the videos: the decision is yours.",
+      "reviewTitle": "Interview questions",
+      "reviewHint": "Read the questions the AI wrote. You can edit, add or remove them (6 at most) before sending them to the agent.",
+      "bankQuestions": "Questions without AI",
+      "removeQuestion": "Remove question {n}",
+      "addQuestion": "Add a question",
+      "rewrite": "Rewrite with AI",
+      "cancel": "Cancel",
+      "sending": "Sending…",
+      "send": "Send to the agent",
+      "incomplete": "Transcription incomplete",
+      "rerun": "Re-run the analysis",
+      "rerunning": "Analysing…",
+      "transcriptFailed": "Transcription unavailable: watch the video, then run the analysis again.",
+      "noSpeech": "No speech found in the transcript: watch the video.",
+      "badge": {
+        "INVITED": "AI interview sent",
+        "IN_PROGRESS": "AI interview in progress",
+        "EXPIRED": "AI interview expired",
+        "done": "AI interview: {score}/100",
+        "incomplete": "AI interview to re-run"
+      }
     }
   }
 }

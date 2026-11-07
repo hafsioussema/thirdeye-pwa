@@ -24,10 +24,23 @@ export interface TeamAssignmentDoc {
    * the shop front to the back, both 0 to 1. Without it, the plan places the stand from its name.
    */
   floorSpot?: { x: number; y: number } | null;
+  /**
+   * Week days worked ("monday"...), as in the job offer's schedule: the other days between the two dates are days off
+   * (no check-in, no alert, no hours, no stand to cover). Without it, every day. The first and last days are work days.
+   */
+  workDays?: string[] | null;
   /** Working hours each day, store time ("09:00" to "17:00"). Without it, DEFAULT_SHIFT (src/lib/teams/attendance.ts). */
   shift?: { from: string; to: string } | null;
   /** Daily goals set by the PM for this mission (units sold, shoppers spoken to); compared with the day reports. */
   goals?: { sales?: number | null; contacts?: number | null } | null;
+  /**
+   * What the mission is for: the PM's job offer it comes from (its pay prices the hours), that offer's campaign, and
+   * the campaign's booked stand (a CampaignSpace accepted by the hypermarket). All optional: a PM can staff a stand
+   * without an offer. Read by the campaign module through src/lib/teams/public.ts, never directly.
+   */
+  offerId?: Types.ObjectId | null;
+  campaignId?: Types.ObjectId | null;
+  campaignSpaceId?: Types.ObjectId | null;
   /** Set when the PM ends an active assignment early (endsAt is moved to that day). */
   endedAt?: Date | null;
   /** Set when the PM cancels an assignment before it starts. Cancelled rows never block other assignments. */
@@ -48,8 +61,12 @@ const schema = new Schema<TeamAssignmentDoc>(
     footprint: { type: [[Number]], default: undefined },
     place: { type: String, trim: true, maxlength: 120 },
     floorSpot: { type: { _id: false, x: { type: Number, min: 0, max: 1 }, y: { type: Number, min: 0, max: 1 } }, default: undefined },
+    workDays: { type: [{ type: String, enum: ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'] }], default: undefined },
     shift: { type: { _id: false, from: { type: String, match: /^\d{2}:\d{2}$/ }, to: { type: String, match: /^\d{2}:\d{2}$/ } }, default: undefined },
     goals: { type: { _id: false, sales: { type: Number, min: 0, max: 10000 }, contacts: { type: Number, min: 0, max: 10000 } }, default: undefined },
+    offerId: { type: Schema.Types.ObjectId, ref: 'JobOffer' },
+    campaignId: { type: Schema.Types.ObjectId, ref: 'Campaign' },
+    campaignSpaceId: { type: Schema.Types.ObjectId, ref: 'CampaignSpace' },
     endedAt: { type: Date },
     cancelledAt: { type: Date },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -58,6 +75,7 @@ const schema = new Schema<TeamAssignmentDoc>(
 );
 
 schema.index({ projectManagerId: 1, startsAt: -1 }); // a PM's team
+schema.index({ campaignId: 1, startsAt: 1 }, { partialFilterExpression: { campaignId: { $exists: true } } }); // a campaign's promoters
 schema.index({ promoterId: 1, startsAt: 1 }); // conflict checks
 
 // Re-register on every evaluation: with `next dev` hot reload, reusing a cached model would keep the old schema and

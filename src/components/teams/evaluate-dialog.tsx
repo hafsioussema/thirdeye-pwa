@@ -7,7 +7,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
-import type { TeamMember } from "@/lib/teams/schemas";
+import type { MissionSummary, TeamMember } from "@/lib/teams/schemas";
 import { cn } from "@/lib/utils";
 
 /** Days of an assignment, both ends included ("2026-10-20" to "2026-10-22" is 3 days). */
@@ -33,6 +33,21 @@ export function EvaluateDialog({ member: m }: { member: TeamMember }) {
   const [pending, setPending] = React.useState(false);
   const [, startTransition] = React.useTransition();
   const titleId = `evaluate-${m.id}`;
+  const [known, setKnown] = React.useState(false);
+
+  // Start from what the app knows (check-ins, the PM's corrections): came at least once, never late, the hours that
+  // count. The PM can still change each answer.
+  async function open() {
+    dialog.current?.showModal();
+    if (known) return;
+    const r = await api<MissionSummary>(`/api/teams/assignments/${m.id}/summary`);
+    if (!r.ok) return;
+    const s = r.data;
+    setAttended(s.attendance.present + s.attendance.late > 0);
+    setOnTime(s.attendance.late === 0);
+    setHours(String(Math.round(s.workedMin / 15) / 4)); // quarter hours: 15 h 45 is 15.75, as in Hours
+    setKnown(true);
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -58,7 +73,7 @@ export function EvaluateDialog({ member: m }: { member: TeamMember }) {
 
   return (
     <>
-      <Button size="sm" onClick={() => dialog.current?.showModal()} aria-label={t("openFor", { name: m.promoter.name })}>
+      <Button size="sm" onClick={() => void open()} aria-label={t("openFor", { name: m.promoter.name })}>
         <Star />
         {t("open")}
       </Button>
@@ -110,7 +125,7 @@ export function EvaluateDialog({ member: m }: { member: TeamMember }) {
                   <input type="checkbox" checked={onTime} onChange={(e) => setOnTime(e.target.checked)} className="size-5 accent-primary" />
                   {t("onTime")}
                 </label>
-                <Field id={`hours-${m.id}`} type="number" min={0} max={2000} step="0.5" inputMode="decimal" label={t("hours")} hint={t("hoursHint")} value={hours} onChange={(e) => setHours(e.target.value)} />
+                <Field id={`hours-${m.id}`} type="number" min={0} max={2000} step="0.25" inputMode="decimal" label={t("hours")} hint={known ? t("hoursKnown") : t("hoursHint")} value={hours} onChange={(e) => setHours(e.target.value)} />
               </>
             )}
 

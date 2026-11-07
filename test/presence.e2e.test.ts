@@ -30,7 +30,7 @@ import { GET as reportRoute } from '@/app/api/teams/reports/attendance/route';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
 import { hhmm, storeClock } from '@/lib/teams/attendance';
-import { addDays, dayString, today } from '@/lib/teams/days';
+import { addDays, dayString, toDay, today } from '@/lib/teams/days';
 import { JobOffer } from '@/models/JobOffer';
 import { Notification } from '@/models/Notification';
 import { RateLimit } from '@/models/RateLimit';
@@ -344,7 +344,7 @@ describe('add promoter helpers', () => {
     await JobOffer.create({ ...offer, ownerId: other._id, title: 'Not mine' });
     const r = await plannings(pm);
     expect(r.status).toBe(200);
-    expect(r.body).toEqual([{ id: expect.any(String), title: 'Tasting week', campaign: null, startsAt: day(1), endsAt: day(5), shift: { from: '10:00', to: '18:00' } }]);
+    expect(r.body).toEqual([{ id: expect.any(String), title: 'Tasting week', campaign: null, campaignId: null, workDays: null, stands: [], startsAt: day(1), endsAt: day(5), shift: { from: '10:00', to: '18:00' } }]);
   });
 });
 
@@ -409,6 +409,10 @@ describe('the mission between the project manager and the promoter', () => {
     expect((await checkIn(sp1, { assignmentId: a.body.id, position: near })).status).toBe(201);
     expect((await attendance(pm)).body.rows[0].presence).toMatch(/present|late/);
     expect((await absence(sp1, { assignmentId: a.body.id, day: day(0), reason: 'sick' })).body.code).toBe('ALREADY_CHECKED_IN');
+
+    // The PM settles day 2 (the mission now ends tomorrow): that absence no longer asks for cover.
+    await TeamAssignment.updateOne({ _id: a.body.id }, { $set: { endsAt: toDay(day(1)) } });
+    expect((await indicators(pm)).body.upcomingAbsences).toEqual([]);
   });
 
   it("sends the store check's issues to the promoters of that stand", async () => {
@@ -670,5 +674,16 @@ describe('hours export', () => {
     expect(String((await other.call(exportRoute, 'GET', '/api/teams/reports/attendance/export')).body).trim().split('\r\n')).toHaveLength(1);
     expect((await sp1.call(exportRoute, 'GET', '/api/teams/reports/attendance/export')).status).toBe(403);
     expect((await pm.call(exportRoute, 'GET', `/api/teams/reports/attendance/export?from=${day(-100)}&to=${day(0)}`)).status).toBe(400);
+  });
+});
+
+describe("the promoter's end-of-day report", () => {
+  it('is asked for today only once the day is done: checked out, or the shift is over', async () => {
+    const { pmId, sp1, sp1Id } = await team();
+    const a = await TeamAssignment.create({ projectManagerId: pmId, promoterId: sp1Id, createdBy: pmId, startsAt: toDay(day(0)), endsAt: toDay(day(0)), storeName: 'Monoprix', shift: shiftStarted(60) });
+    const c = await TeamCheckIn.create({ assignmentId: a._id, projectManagerId: pmId, promoterId: sp1Id, day: toDay(day(0)), at: new Date(), onSite: true });
+    expect((await myReports(sp1)).body.days).toEqual([]); // still on duty
+    await TeamCheckIn.updateOne({ _id: c._id }, { $set: { leftAt: new Date() } });
+    expect((await myReports(sp1)).body.days).toMatchObject([{ day: day(0), report: null }]);
   });
 });

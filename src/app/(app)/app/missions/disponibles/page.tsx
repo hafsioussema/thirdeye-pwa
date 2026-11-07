@@ -10,7 +10,7 @@ import { localeFor } from "@/i18n/locale";
 
 export const instant = false;
 
-export const generateMetadata = titleIn("Offres disponibles", "Available offers");
+export const generateMetadata = titleIn("Offres d'emploi disponibles", "Available job offers");
 
 export default async function Page() {
   const user = await requireRole([Role.SALES_PROMOTER, Role.PROJECT_MANAGER], { allowRestricted: true, next: "/app/missions/disponibles" });

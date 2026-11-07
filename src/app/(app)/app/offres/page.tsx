@@ -8,7 +8,7 @@ import { localeFor } from "@/i18n/locale";
 
 export const instant = false;
 
-export const generateMetadata = titleIn("Mes offres", "My offers");
+export const generateMetadata = titleIn("Mes offres d'emploi", "My job offers");
 
 export default async function Page() {
   const user = await requireRole([Role.PROJECT_MANAGER], { next: "/app/offres" }); // HR managers have no offers section

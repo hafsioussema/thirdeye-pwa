@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CalendarClock, Target, CircleCheck, History, MapIcon, MapPin, Phone, Star, UserX } from "lucide-react";
+import { Ban, CalendarClock, Megaphone, Target, CircleCheck, History, MapIcon, MapPin, Phone, Star, UserX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -13,7 +13,7 @@ import type { TeamMember } from "@/lib/teams/schemas";
 import { EvaluateDialog } from "./evaluate-dialog";
 import { EditAssignmentDialog } from "./edit-assignment-dialog";
 import { ReplaceDialog } from "./replace-dialog";
-import { formatDay, initials } from "./format";
+import { formatDay, formatWorkDays, initials } from "./format";
 
 const tone = { planned: "info", active: "success", finished: "neutral", ended: "neutral", cancelled: "neutral" } as const;
 const icon = { planned: <CalendarClock />, active: <CircleCheck />, finished: <History />, ended: <History />, cancelled: <Ban /> };
@@ -54,7 +54,9 @@ export function MemberCard({ member: m, today }: { member: TeamMember; today?: s
           </h3>
           <p className="text-sm text-muted-foreground">{t("period", { from: formatDay(m.startsAt), to: formatDay(m.endsAt) })}</p>
           {m.shift && <p className="tabular text-sm text-muted-foreground">{t("today.shift", { from: m.shift.from, to: m.shift.to })}</p>}
+          {m.workDays && <p className="text-sm text-muted-foreground">{t("workDays.line", { days: formatWorkDays(m.workDays, (from, to) => t("workDays.range", { from, to })) })}</p>}
           {m.goals && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Target className="size-4 shrink-0 text-primary" aria-hidden="true" />{t("goals.line", { sales: m.goals.sales ?? "-", contacts: m.goals.contacts ?? "-" })}</p>}
+          {m.campaign && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Megaphone className="size-4 shrink-0 text-primary" aria-hidden="true" />{t(m.bookedStand ? "campaign.booked" : "campaign.line", { name: m.campaign.name })}</p>}
         </div>
       </div>
 

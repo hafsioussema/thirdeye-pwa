@@ -2,19 +2,27 @@
 // so /app/teams is never empty in a demo. Run: npm run seed:team  (reads SEED_TEAM_PM_EMAIL / SEED_TEAM_PM_PASSWORD from .env)
 // The PM account is created (hired) if it does not exist yet and a password is given; an existing applicant PM is hired.
 // Safe to re-run: demo promoters are created once, and their assignments are rebuilt around today's date.
-// It never touches any other account.
+// Also a demo brand (demo.brand@thirdeye.local, nobody can sign in) with a campaign, two booked stands and the PM's job
+// offer for it, a day swap waiting for the PM and days a promoter cannot work. It never touches any other account.
 import { randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import { hashPassword } from '../src/lib/auth/password';
 import { Role } from '../src/lib/auth/roles';
-import { minutesOf } from '../src/lib/teams/attendance';
-import { addDays, today } from '../src/lib/teams/days';
+import { minutesOf, weekDayOf } from '../src/lib/teams/attendance';
+import { addDays, dayString, today } from '../src/lib/teams/days';
+import { Campaign } from '../src/models/Campaign';
+import { CampaignSpace } from '../src/models/CampaignSpace';
+import { JobOffer } from '../src/models/JobOffer';
 import { ProfessionalProfile } from '../src/models/ProfessionalProfile';
 import { Skill, SkillCategory, normalizeSkillName } from '../src/models/Skill';
 import { TeamAbsence } from '../src/models/TeamAbsence';
 import { TeamAssignment } from '../src/models/TeamAssignment';
 import { TeamBrief } from '../src/models/TeamBrief';
 import { TeamCheckIn } from '../src/models/TeamCheckIn';
+import { TeamHoursFix } from '../src/models/TeamHoursFix';
+import { TeamSwap } from '../src/models/TeamSwap';
+import { TeamTimesheet } from '../src/models/TeamTimesheet';
+import { TeamUnavailability } from '../src/models/TeamUnavailability';
 import { TeamDayReport } from '../src/models/TeamDayReport';
 import { User } from '../src/models/User';
 
@@ -61,13 +69,17 @@ const stores = {
   mgProxi: { storeName: "MG Proxi", location: { lat: 36.767878, lng: 10.269885 }, footprint: [[10.269644, 36.768183], [10.269682, 36.76768], [10.270239, 36.767712], [10.270216, 36.767914], [10.269984, 36.767906], [10.269982, 36.76793], [10.269926, 36.767932], [10.269918, 36.767989], [10.26989, 36.768007], [10.269885, 36.768046], [10.269832, 36.76805], [10.269804, 36.768191], [10.269644, 36.768183]] as [number, number][] },
 };
 
+// Mehdi (index 3) works Monday to Friday for two weeks from the next Monday, as the campaign's job offer says.
+const nextMonday = [1, 2, 3, 4, 5, 6, 7].find((n) => weekDayOf(dayString(addDays(today(), n))) === 'monday')!;
+const MON_TO_FRI = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+
 // [promoter index, first day, last day, store, where in the store, shift], days relative to today.
 // Spread over the week so every day of the Team map's day selector looks different.
 const plan: [number, number, number, keyof typeof stores, string, { from: string; to: string }][] = [
   [0, -6, 3, 'monoprixMarsa', 'Aisle 7', { from: '09:00', to: '17:00' }],
   [1, -5, 4, 'tunisCity', 'Telecom corner', { from: '10:00', to: '19:00' }],
   [2, 2, 6, 'monoprixTunis', 'Entrance', { from: '09:00', to: '15:00' }],
-  [3, 5, 11, 'monoprixMarsa', 'Aisle 2', { from: '09:00', to: '17:00' }],
+  [3, nextMonday, nextMonday + 11, 'monoprixMarsa', 'Aisle 2', { from: '09:00', to: '17:00' }],
   [4, -12, -6, 'azizaBenArous', 'Front stand', { from: '08:30', to: '16:30' }],
   [6, -3, 2, 'mgMaxi', 'Fresh food aisle', { from: '08:00', to: '14:00' }],
   [7, 3, 8, 'tunisCity', 'Telecom corner', { from: '10:00', to: '19:00' }],
@@ -140,7 +152,40 @@ await TeamCheckIn.deleteMany({ promoterId: { $in: ids } });
 await TeamAbsence.deleteMany({ promoterId: { $in: ids } });
 await TeamDayReport.deleteMany({ promoterId: { $in: ids } });
 await TeamBrief.deleteMany({ projectManagerId: pm._id });
+await TeamHoursFix.deleteMany({ projectManagerId: pm._id });
+await TeamTimesheet.deleteMany({ projectManagerId: pm._id });
+await TeamSwap.deleteMany({ $or: [{ fromId: { $in: ids } }, { toId: { $in: ids } }] });
+await TeamUnavailability.deleteMany({ promoterId: { $in: ids } });
 const day0 = today();
+
+// The campaign side: a demo brand's campaign with two stands booked and accepted at Monoprix Express La Marsa, and the
+// PM's job offer for it (Monday to Friday, 6 TND an hour). Sarah's mission belongs to it (its cost and sales reach the
+// campaign module), and Mehdi's follows the offer: Monday to Friday, on a booked stand. Rebuilt on every run.
+const brandEmail = 'demo.brand@thirdeye.local';
+const brand = (await User.findOne({ email: brandEmail })) ?? (await User.create({ email: brandEmail, name: 'Délice (demo brand)', role: Role.COMPANY, passwordHash: await hashPassword(randomBytes(24).toString('base64url')) }));
+const oldCampaigns = await Campaign.find({ companyId: brand._id }, { _id: 1 }).lean();
+await CampaignSpace.deleteMany({ campaignId: { $in: oldCampaigns.map((c) => c._id) } });
+await Campaign.deleteMany({ companyId: brand._id });
+await JobOffer.deleteMany({ ownerId: pm._id, title: 'Tasting promoters, Délice week' });
+const campaign = await Campaign.create({
+  companyId: brand._id, name: 'Délice tasting week', client: 'Délice', type: 'degustation', budget: 6000,
+  startsAt: addDays(day0, -7), endsAt: addDays(day0, nextMonday + 14), needs: { promoters: { count: 3 } }, createdBy: brand._id,
+});
+const booked = (name: string) =>
+  CampaignSpace.create({
+    campaignId: campaign._id, companyId: brand._id, bookingId: `demo-${name}`, status: 'accepted', from: addDays(day0, -7), to: addDays(day0, nextMonday + 14),
+    stand: { id: `demo-${name}`, name, storeName: stores.monoprixMarsa.storeName, city: 'La Marsa', hypermarketId: 'demo-hypermarket' },
+  });
+const [aisle7, aisle2] = [await booked('Aisle 7'), await booked('Aisle 2')];
+const offer = await JobOffer.create({
+  ownerId: pm._id, targetRole: Role.SALES_PROMOTER, title: 'Tasting promoters, Délice week', description: 'Tasting of the new Délice range on two stands at Monoprix Express La Marsa.',
+  headcount: 3, city: 'La Marsa', startDate: addDays(day0, -7), endDate: addDays(day0, nextMonday + 14),
+  schedule: { days: MON_TO_FRI, from: '09:00', to: '17:00' }, payCents: 6000, payUnit: 'HOUR', campaignId: campaign._id, status: 'OPEN',
+});
+const linkOf = (i: number) =>
+  i === 0 ? { offerId: offer._id, campaignId: campaign._id, campaignSpaceId: aisle7._id }
+  : i === 3 ? { offerId: offer._id, campaignId: campaign._id, campaignSpaceId: aisle2._id, workDays: MON_TO_FRI }
+  : {};
 const rows = await TeamAssignment.insertMany(
   plan.map(([i, from, to, store, place, shift]) => ({
     projectManagerId: pm._id,
@@ -152,6 +197,7 @@ const rows = await TeamAssignment.insertMany(
     shift,
     // Daily goals on the stands that sell (telecom and tastings): shown to the promoter, compared with their reports.
     ...(store === 'tunisCity' || place === 'Aisle 7' ? { goals: { sales: 15, contacts: 40 } } : {}),
+    ...linkOf(i),
     createdBy: pm._id,
   })),
 );
@@ -172,10 +218,16 @@ const checkIns = rows.flatMap((row, n) => {
     const distanceM = 40 + (seed % 9) * 25;
     // They leave at the end of the shift, give or take a few minutes; today only once the shift is over.
     const leftAt = new Date(day.getTime() + (minutesOf(shift.to) + (seed % 11) - 5 - 60) * 60_000);
+    // Hours: Youssef (index 1) forgot to check out two days ago, so his week has a day to fix.
+    if (i === 1 && d === -2) return [{ assignmentId: row._id, projectManagerId: pm._id, promoterId: row.promoterId, day, at, distanceM, accuracyM: 15, onSite: true }];
     return [{ assignmentId: row._id, projectManagerId: pm._id, promoterId: row.promoterId, day, at, distanceM, accuracyM: 15, onSite: true, ...(leftAt.getTime() <= now && { leftAt }) }];
   });
 });
 await TeamCheckIn.insertMany(checkIns);
+
+// Hours: three days ago the PM set Sarah's (index 0) time by hand, with the reason the promoter sees.
+const fixed = checkIns.find((c) => String(c.promoterId) === String(ids[0]) && c.day.getTime() === addDays(day0, -3).getTime());
+if (fixed) await TeamHoursFix.create({ assignmentId: fixed.assignmentId, projectManagerId: pm._id, promoterId: fixed.promoterId, day: fixed.day, workedMin: 7 * 60 + 30, note: 'Phone without battery, left at 17:00 (checked with the store)' });
 
 // End-of-day reports for the past days worked; Sarah (index 0) has not written yesterday's yet, so her Rapports page
 // shows a day to write. Youssef (index 1) ran low on stock two days ago: a stock alert in the PM's field reports.
@@ -217,5 +269,11 @@ await TeamBrief.create({
 // Yasmine (index 8) told the PM in advance she cannot come in two days: the dashboard shows it, with time to find cover.
 const yasmine = rows[plan.findIndex(([i]) => i === 8)];
 await TeamAbsence.create({ assignmentId: yasmine._id, projectManagerId: pm._id, promoterId: yasmine.promoterId, day: addDays(day0, 2), reason: 'family', note: 'Family wedding, sorry' });
-console.log(`Demo team ready for ${pmEmail}: ${plan.length} assignments, ${checkIns.length} check-ins, ${reports.length} day reports, ${promoters.length} demo promoters`);
+
+// Karim (index 5, free) said he cannot work in 8 and 9 days: "Add promoter" names him with those dates.
+await TeamUnavailability.create({ promoterId: ids[5], startsAt: addDays(day0, 8), endsAt: addDays(day0, 9), note: 'Exams' });
+// Amira (index 2) asked Karim to take her day in 4 days and he agreed: the PM approves it on the Week planner.
+const amira = rows[plan.findIndex(([i]) => i === 2)];
+await TeamSwap.create({ assignmentId: amira._id, projectManagerId: pm._id, fromId: ids[2], toId: ids[5], day: addDays(day0, 4), note: 'Medical appointment that morning', status: 'accepted', answeredAt: new Date() });
+console.log(`Demo team ready for ${pmEmail}: ${plan.length} assignments, ${checkIns.length} check-ins, ${reports.length} day reports, ${promoters.length} demo promoters, campaign "${campaign.name}" with 2 booked stands, 1 day swap to approve`);
 await mongoose.disconnect();

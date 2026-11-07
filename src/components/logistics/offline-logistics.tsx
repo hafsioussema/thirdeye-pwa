@@ -126,7 +126,7 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   if (path === "/app/logistique/commandes") {
     const parsed = listOrdersQuery.safeParse({ status: sp.get("status") || undefined });
     const status = parsed.success ? parsed.data.status : undefined;
-    return <OrdersView orders={data.orders} places={options} status={status} supplies={supplyOptions(data.supplies)} preset={orderPreset(sp.get("site"), sp.getAll("supply"))} />;
+    return <OrdersView orders={data.orders} places={options} status={status} supplies={supplyOptions(data.supplies)} preset={orderPreset(sp.get("site"), sp.getAll("supply"), sp.get("campaign"))} />;
   }
   const order = path.match(/^\/app\/logistique\/commandes\/([a-f\d]{24})(\/preparer)?$/i);
   if (order) {
