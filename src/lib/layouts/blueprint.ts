@@ -45,3 +45,20 @@ export async function renderPdf(data: Uint8Array, pageNumber = 1) {
     return result;
   } finally { await task.destroy(); }
 }
+
+const STORE_MIN = 10, STORE_MAX = 200;
+
+/**
+ * Store size for a newly placed plan: the plan image is drawn over the whole store, so the store takes the image's
+ * proportions (otherwise a portrait plan is squashed into a landscape store and every detection is distorted).
+ * Keeps the current width when it can, within the 10 to 200 m limits of the layout schema.
+ */
+export function fitToPlan(store: { width: number; depth: number }, plan: { pixelWidth: number; pixelHeight: number }): { width: number; depth: number } {
+  const ratio = plan.pixelHeight / plan.pixelWidth;
+  if (!Number.isFinite(ratio) || ratio <= 0) return { width: store.width, depth: store.depth };
+  let width = store.width, depth = width * ratio;
+  if (depth > STORE_MAX) { depth = STORE_MAX; width = depth / ratio; }
+  if (depth < STORE_MIN) { depth = STORE_MIN; width = depth / ratio; }
+  const clamp = (v: number) => Math.round(Math.min(STORE_MAX, Math.max(STORE_MIN, v)) * 100) / 100;
+  return { width: clamp(width), depth: clamp(depth) };
+}

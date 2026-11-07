@@ -271,6 +271,62 @@ test('editing dimensions keeps partial values out of the canvas and handles rema
   await page.screenshot({ path: 'test-results/studio-dimensions.png', fullPage: true });
 });
 
+test('elements rotate with the handle, the degrees field, the button and R', async ({ page }) => {
+  await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } });
+  await page.goto('/app/espaces');
+  await expect(page.locator('.twin-plan')).toBeVisible();
+  await drawObject(page, 'Rayonnage');
+  const shape = page.locator('.twin-plan [data-object]').last();
+  const angle = async () => -Number(/rotate\((-?[\d.e-]+)\)/.exec((await shape.getAttribute('transform'))!)![1]);
+  const field = page.locator('#object-rotation');
+  const summary = page.locator('.studio-position > summary');
+  if (!(await page.locator('.studio-position').getAttribute('open'))) await summary.click();
+  await expect(field).toHaveValue('0');
+
+  await page.locator('.twin-plan').focus();
+  await page.keyboard.press('r');
+  await expect(field).toHaveValue('90');
+  await expect.poll(angle).toBeCloseTo(90);
+  await page.keyboard.press('Shift+R');
+  await expect(field).toHaveValue('0');
+  await page.getByRole('button', { name: 'Pivoter de 90°' }).click();
+  await expect(field).toHaveValue('90');
+  await field.fill('270');
+  await field.press('Enter');
+  await expect(field).toHaveValue('-90');
+  await expect.poll(angle).toBeCloseTo(-90);
+  await field.fill('0');
+  await field.press('Enter');
+
+  // Drag the handle to the right of the element: the handle side now faces right (-90°, counter-clockwise positive).
+  const rotate = page.getByRole('button', { name: 'Faire pivoter la sélection' });
+  const hit = (await rotate.boundingBox())!;
+  expect(hit.width).toBeGreaterThanOrEqual(43);
+  const body = (await shape.locator('rect').first().boundingBox())!;
+  const cx = body.x + body.width / 2, cy = body.y + body.height / 2;
+  await page.mouse.move(hit.x + hit.width / 2, hit.y + hit.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(cx + 60, cy + 3, { steps: 4 });
+  await page.mouse.up();
+  await expect(field).toHaveValue('-90');
+  await expect.poll(async () => { const b = (await rotate.boundingBox())!; return b.x + b.width / 2 > cx + 20; }).toBe(true);
+  await page.keyboard.press('Control+z');
+  await expect(field).toHaveValue('0');
+
+  await rotate.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(field).toHaveValue('15');
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect(field).toHaveValue('14');
+
+  await page.getByLabel('Objet verrouillé').check();
+  await expect(page.getByRole('button', { name: 'Pivoter de 90°' })).toBeDisabled();
+  await expect(rotate).toHaveCount(0);
+  await page.locator('.twin-plan').focus();
+  await page.keyboard.press('r');
+  await expect(field).toHaveValue('14');
+});
+
 test('leaving the studio restores the app shell on desktop and mobile', async ({ page }) => {
   await page.request.post('/api/auth/login', { data: { email: 'owner@browser.test', password } });
   await page.goto('/app');
@@ -361,6 +417,9 @@ test('import library stages files, supports canvas drops, and survives reloads',
   const imageCard = page.locator('.studio-import-card').filter({ hasText: 'library-image.png' });
   await imageCard.getByRole('button', { name: 'Placer sur le plan', exact: true }).press('Enter');
   await expect(page.locator('.twin-plan image')).toHaveAttribute('href', png);
+  // The store takes the plan's proportions (200 x 120 px), so the image is not stretched.
+  const placed = page.locator('.twin-plan image');
+  expect(Number(await placed.getAttribute('height')) / Number(await placed.getAttribute('width'))).toBeCloseTo(0.6, 2);
   await page.locator('#twin-upload').setInputFiles(svg('library-second.svg'));
   await expect(page.locator('.studio-import-card').filter({ hasText: 'library-second.svg' })).toBeVisible();
   await expect(page.locator('.studio-footer')).toContainText('Modifications enregistrées sur cet appareil.');

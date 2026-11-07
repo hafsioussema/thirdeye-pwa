@@ -2,7 +2,7 @@
 import { sessionFetch } from '@/lib/client/api';
 import Link from 'next/link';
 import NextImage from 'next/image';
-import { Building2, CloudCheck, CloudUpload, Undo2, Redo2, Upload, SquareDashed, Store, Eye, Grid2X2, Magnet, Ruler, Tags, Plus, Minus, Maximize, RotateCcw, X, MousePointer2, Hand, Settings2, Copy, Trash2, ChevronDown, FolderOpen, SlidersHorizontal } from 'lucide-react';
+import { Building2, CloudCheck, CloudUpload, Undo2, Redo2, Upload, SquareDashed, Store, Eye, Grid2X2, Magnet, Ruler, Tags, Plus, Minus, Maximize, RotateCcw, RotateCw, X, MousePointer2, Hand, Settings2, Copy, Trash2, ChevronDown, FolderOpen, SlidersHorizontal } from 'lucide-react';
 import { Logo } from '@/components/brand/logo';
 import { ObjectLibrary, ObjectPreview } from './object-library';
 import { StudioToggle } from './studio-controls';
@@ -25,13 +25,13 @@ import { usePlanAccount, useConnection } from './offline-account';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
-import { extractSvg, renderPdf } from '@/lib/layouts/blueprint';
+import { extractSvg, fitToPlan, renderPdf } from '@/lib/layouts/blueprint';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card } from '@/components/ui/card';
 import { objectTypes, emptyLayout, blueprintSchema, layoutSchema, makeObject, type LayoutObject, type LayoutEnvelope, type StoreLayout } from '@/lib/layouts/schema';
-import { alignToWall, calibrateDistance, editHistory, redo, toFloorPlan, undo, type History } from '@/lib/layouts/geometry';
+import { alignToWall, calibrateDistance, editHistory, fromDegrees, normalizeRotation, redo, rotationDegrees, rotationToward, toFloorPlan, undo, type History } from '@/lib/layouts/geometry';
 const Canvas = dynamic(() => import('@/components/spaces/three/store-3d-canvas'), { ssr: false });
 export interface LinkedSpace { photos?: string[]; zoneId?: string; id: string; name: string; surfaceArea: number; agentCapacity: number; allowedActivities: string[]; equipmentProvided: string[]; status: string }
 
@@ -75,6 +75,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
   const [inspectorTab, setInspectorTab] = useState<'properties' | 'style'>('properties');
   const uploadRef = useRef<HTMLInputElement>(null);
   const resize = useRef<{ id: string; sx: number; sz: number } | null>(null);
+  const rotating = useRef<string | null>(null);
   const [preview, setPreview] = useState(false);
   const [recovery, setRecovery] = useState<PlanSnapshot | null>(null);
   const [polygonMode, setPolygonMode] = useState(false);
@@ -102,6 +103,8 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
   const localVersion = JSON.stringify({ layout, revision, saved, imports: importedPlans });
   const edit = (next: StoreLayout) => { setLocalSaved(''); setHistory(h => editHistory(h, next)); setMessage(''); };
   const patch = (patches: Partial<LayoutObject>) => edit({ ...layout, objects: layout.objects.map(o => selection.includes(o.id) && !o.locked ? { ...o, ...patches } : o) });
+  /** Turns every unlocked selected element about its own centre, counter-clockwise on the plan for a positive angle. */
+  const turnSelection = (deg: number) => edit({ ...layout, objects: layout.objects.map(o => selection.includes(o.id) && !o.locked ? { ...o, rotation: normalizeRotation(o.rotation + deg * Math.PI / 180) } : o) });
   const select = (id: string, multiple = false) => { setSelection(ids => multiple ? ids.includes(id) ? ids.filter(i => i !== id) : [...ids, id] : [id]); setPropertiesOpen(true); setToolsOpen(false); };
   async function analyse() {
     const current = liveLayout.current;
@@ -286,15 +289,16 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
     else if (modifier && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicate(); }
     else if (modifier && e.key.toLowerCase() === 's') { e.preventDefault(); void save(); }
     else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); void remove(); }
+    else if (object && !modifier && !e.altKey && e.key.toLowerCase() === 'r') { e.preventDefault(); turnSelection(e.shiftKey ? -90 : 90); }
     else if (object && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
       e.preventDefault(); const step = e.shiftKey ? 1 : 0.25;
       edit({ ...layout, objects: layout.objects.map(o => selection.includes(o.id) && !o.locked ? { ...o, x: o.x + (e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0), z: o.z + (e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0) } : o) });
     }
   }
-  function coords(e: React.PointerEvent<SVGSVGElement> | React.DragEvent<SVGSVGElement>) {
+  function coords(e: React.PointerEvent<SVGSVGElement> | React.DragEvent<SVGSVGElement>, raw = false) {
     const svg = svgRef.current!; const matrix = svg.getScreenCTM();
     const point = new DOMPoint(e.clientX, e.clientY).matrixTransform(matrix!.inverse());
-    return { x: snap ? Math.round(point.x * 4) / 4 : point.x, z: snap ? Math.round(point.y * 4) / 4 : point.y };
+    return { x: snap && !raw ? Math.round(point.x * 4) / 4 : point.x, z: snap && !raw ? Math.round(point.y * 4) / 4 : point.y };
   }
   function finishPolygon() {
     if (points.length < 3 || !['zone', 'aisle', 'restricted'].includes(tool)) return;
@@ -313,7 +317,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
   function placeImported(plan: ImportedPlan) {
     try {
       if (preview) return;
-      const current = liveLayout.current;
+      const current = { ...liveLayout.current, ...fitToPlan(liveLayout.current, plan.blueprint) };
       const additions = plan.blueprint.sourceSvg ? extractSvg(plan.blueprint.sourceSvg, current.width, current.depth).objects.map((item, index) => ({ ...item, id: `${plan.id}:${index}` })) : [];
       const next = layoutSchema.parse({ ...current, calibrated: false, blueprint: plan.blueprint, objects: [...current.objects, ...additions.filter(item => !current.objects.some(existing => existing.id === item.id))] });
       edit(next); setMode('2d'); setToolsOpen(false); setSelection([]); resetView();
@@ -481,10 +485,18 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
               const ids = e.shiftKey ? [...new Set([...selection, id])] : selection.includes(id) ? selection : [id]; setSelection(ids); setPropertiesOpen(true); setToolsOpen(false);
               const handle = (e.target as Element).closest('[data-resize]');
               resize.current = handle ? { id, sx: Number(handle.getAttribute('data-sx')), sz: Number(handle.getAttribute('data-sz')) } : null;
+              rotating.current = (e.target as Element).closest('[data-rotate]') ? id : null;
               drag.current = { startX: p.x, startZ: p.z, original: layout, ids }; e.currentTarget.setPointerCapture(e.pointerId);
             }} onPointerMove={e => {
               if (panning.current) { const p = panning.current; const rect = e.currentTarget.getBoundingClientRect(); const units = Math.max((layout.width + 4) / zoom / rect.width, (layout.depth + 4) / zoom / rect.height); setPan({ x: p.x - (e.clientX - p.clientX) * units, z: p.z - (e.clientY - p.clientY) * units }); return; }
               const d = drag.current; if (!d) return; const p = coords(e);
+              if (rotating.current) {
+                const original = d.original.objects.find(o => o.id === rotating.current)!;
+                // Snap to 15° steps; Shift turns freely.
+                const rotation = rotationToward(original, coords(e, true), e.shiftKey ? 0 : 15);
+                if (rotation !== null) setHistory(h => ({ ...h, present: { ...d.original, objects: d.original.objects.map(o => o.id === original.id ? { ...o, rotation } : o) } }));
+                return;
+              }
               if (resize.current) {
                 const handle = resize.current, original = d.original.objects.find(o => o.id === handle.id)!;
                 const dx = p.x - d.startX, dz = p.z - d.startZ, c = Math.cos(original.rotation), sn = Math.sin(original.rotation);
@@ -495,9 +507,9 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
               }
               if (!d.ids.length) { setPoints([{ x: d.startX, z: d.startZ }, p]); return; }
               setHistory(h => ({ ...h, present: { ...d.original, objects: d.original.objects.map(o => d.ids.includes(o.id) && !o.locked ? { ...o, x: o.x + p.x - d.startX, z: o.z + p.z - d.startZ } : o) } }));
-            }} onPointerCancel={() => { const d = drag.current; if (d) setHistory(h => ({ ...h, present: d.original })); drag.current = null; resize.current = null; panning.current = null; setPoints([]); }} onPointerUp={e => {
+            }} onPointerCancel={() => { const d = drag.current; if (d) setHistory(h => ({ ...h, present: d.original })); drag.current = null; resize.current = null; rotating.current = null; panning.current = null; setPoints([]); }} onPointerUp={e => {
               if (panning.current) { panning.current = null; return; }
-              const d = drag.current; drag.current = null; resize.current = null; if (!d) return;
+              const d = drag.current; drag.current = null; resize.current = null; rotating.current = null; if (!d) return;
               if (d.ids.length) { setHistory(h => ({ past: [...h.past.slice(-49), d.original], present: h.present, future: [] })); return; }
               const p = coords(e); const dx = p.x - d.startX, dz = p.z - d.startZ;
               if (tool !== 'select' && tool !== 'measure') {
@@ -523,6 +535,12 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
                 <text y={13 * canvasScale} fontSize={9 * canvasScale} textAnchor="middle" className={selection.includes(o.id) ? 'fill-primary-foreground' : 'fill-muted-foreground'}>{formatArea(o.width * o.depth)} {layout.displayUnits}²</text>
               </g>}
 
+              {selection.includes(o.id) && !o.locked && !o.polygon && !preview && <g data-rotate="true" className="studio-rotate-handle" role="button" tabIndex={0} aria-label={t('studio.rotate')} aria-keyshortcuts="R" onKeyDown={e => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault(); e.stopPropagation();
+                const step = e.shiftKey ? 1 : 15;
+                edit({ ...layout, objects: layout.objects.map(item => item.id === o.id ? { ...item, rotation: normalizeRotation(item.rotation + (e.key === 'ArrowLeft' ? step : -step) * Math.PI / 180) } : item) });
+              }}><line x1={0} y1={-o.depth / 2} x2={0} y2={-o.depth / 2 - 28 * canvasScale} stroke="var(--primary)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" pointerEvents="none" /><circle cx={0} cy={-o.depth / 2 - 28 * canvasScale} r={22 * canvasScale} fill="transparent" fillOpacity={0} stroke="none" pointerEvents="all" /><circle cx={0} cy={-o.depth / 2 - 28 * canvasScale} r={6 * canvasScale} fill="var(--primary)" stroke="var(--surface)" strokeWidth={2} vectorEffect="non-scaling-stroke" pointerEvents="none" /><circle className="studio-handle-focus-ring" cx={0} cy={-o.depth / 2 - 28 * canvasScale} r={10 * canvasScale} fill="none" stroke="var(--ring)" strokeWidth={2} vectorEffect="non-scaling-stroke" pointerEvents="none" /></g>}
               {selection.includes(o.id) && !o.locked && !o.polygon && !preview && ([-1, 1] as const).flatMap(sx => ([-1, 1] as const).map(sz => <g key={`${sx}:${sz}`} data-resize="true" data-sx={sx} data-sz={sz} className="studio-resize-handle" role="button" tabIndex={0} aria-label={t('studio.resize')} onKeyDown={e => {
                 if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
                 e.preventDefault(); e.stopPropagation();
@@ -565,7 +583,9 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
           {linkedSpace && <dl className="studio-linked-info"><div><dt>{t('studio.state')}</dt><dd><span className={linkedSpace.status === 'ACTIVE' ? 'text-success' : 'text-muted-foreground'}>●</span>{t(`studio.states.${linkedSpace.status === 'ACTIVE' ? 'active' : linkedSpace.status === 'MAINTENANCE' ? 'maintenance' : 'inactive'}`)}</dd></div>{linkedSpace.zoneId && <div><dt>{t('zone')}</dt><dd><FolderOpen />{zones.find(zone => zone.id === linkedSpace.zoneId)?.name ?? t('unlinked')}</dd></div>}</dl>}
           {object.type === 'stand' && <details className="studio-disclosure studio-configure" open={!object.linkedSpaceId}><summary onClick={e => { if (window.matchMedia('(max-width: 1023px)').matches && !sheetExpanded) { e.preventDefault(); setSheetExpanded(true); e.currentTarget.parentElement?.setAttribute('open', ''); } }}><Settings2 />{t('studio.configure')}{standState && <span className="studio-commercial-badge" data-stand-status={standState}><span aria-hidden="true" className={standState === 'published' ? 'text-success' : 'text-muted-foreground'}>●</span><span className="sr-only">{t('commercial.label')} : </span>{t(`commercial.${standState}`)}</span>}<ChevronDown /></summary><div>{standState && <div className="studio-commercial" data-stand-status={standState}><p className="text-xs text-muted-foreground">{t(`commercial.${standState}Hint`)}</p>{linkedSpace && <div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link href={`/app/espaces?view=inventory&space=${linkedSpace.id}`}>{t('commercial.viewSpace')}</Link></Button><Button asChild variant="outline"><Link href={`/app/espaces?view=inventory&offer=${linkedSpace.id}`}>{t(standState === 'noOffer' ? 'commercial.createOffer' : 'commercial.editOffer')}</Link></Button></div>}</div>}<Label htmlFor="linked-space">{t('linkedSpace')}</Label><select id="linked-space" disabled={object.locked} className="min-h-11 w-full border border-input rounded-sm bg-card" value={object.linkedSpaceId ?? ''} onChange={e => { const space = spaces.find(s => s.id === e.target.value); patch({ linkedSpaceId: e.target.value || undefined, ...(space ? { width: Math.sqrt(space.surfaceArea), depth: Math.sqrt(space.surfaceArea), name: space.name } : {}) }); }}><option value="">{t('unlinked')}</option>{spaces.filter(s => !layout.objects.some(o => o.id !== object.id && o.linkedSpaceId === s.id)).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select><p className="text-xs text-muted-foreground">{t('linkHint')}</p>{!object.linkedSpaceId && <><Label htmlFor="new-space-zone">{t('zone')}</Label><select id="new-space-zone" className="min-h-11 w-full border border-input bg-card rounded-sm" value={newZone} onChange={e => setNewZone(e.target.value)}><option value="">{t('select')}</option>{zones.map(z => <option key={z.id} value={z.id}>{z.name}</option>)}</select><Button disabled={!online || busy || !newZone || object.locked || object.width * object.depth > 500 || object.width < 0.5 || object.depth < 0.5} onClick={() => void createCommercialSpace()}>{t('createSpace')}</Button><p className="text-xs text-muted-foreground">{t('createSpaceHint')}</p></>}</div></details>}
           <details className="studio-disclosure studio-position"><summary>{t('studio.position')}<ChevronDown /></summary><div className="studio-object-fields">
-          {(['x', 'z', 'height', 'rotation'] as const).map(field => <div key={field}><Label htmlFor={`object-${field}`}>{field === 'rotation' ? t(field) : t('metricLabel', { label: t(field), unit: layout.displayUnits })}</Label><DimensionInput id={`object-${field}`} step="0.25" min={field === 'rotation' ? -Math.PI * 2 : (field === 'height' ? 0.05 : -200) / unitFactor} max={field === 'rotation' ? Math.PI * 2 : (field === 'height' ? 30 : 200) / unitFactor} disabled={object.locked} value={field === 'rotation' ? object[field] : shown(object[field])} onValueChange={value => { const n = value * (field === 'rotation' ? 1 : unitFactor); if (Number.isFinite(n)) patch({ [field]: n }); }} /></div>)}</div></details>
+          {(['x', 'z', 'height'] as const).map(field => <div key={field}><Label htmlFor={`object-${field}`}>{t('metricLabel', { label: t(field), unit: layout.displayUnits })}</Label><DimensionInput id={`object-${field}`} step="0.25" min={(field === 'height' ? 0.05 : -200) / unitFactor} max={(field === 'height' ? 30 : 200) / unitFactor} disabled={object.locked} value={shown(object[field])} onValueChange={value => { const n = value * unitFactor; if (Number.isFinite(n)) patch({ [field]: n }); }} /></div>)}
+          <div><Label htmlFor="object-rotation">{t('rotation')}</Label><DimensionInput id="object-rotation" step="15" min={-360} max={360} disabled={object.locked} value={rotationDegrees(object.rotation)} onValueChange={value => patch({ rotation: fromDegrees(value) })} /></div>
+          <Button id="object-rotate" variant="outline" className="studio-rotate-button" disabled={object.locked} aria-keyshortcuts="R" onClick={() => turnSelection(90)}><RotateCw />{t('studio.rotate90')}</Button></div></details>
           <label className="flex items-center gap-2 min-h-11"><input type="checkbox" checked={object.locked} onChange={e => edit({ ...layout, objects: layout.objects.map(o => o.id === object.id ? { ...o, locked: e.target.checked } : o) })} />{t('locked')}</label>
           <label className="flex items-center gap-2 min-h-11"><input type="checkbox" checked={object.visibility === 'company'} disabled={object.locked || object.type === 'restricted'} onChange={e => patch({ visibility: e.target.checked ? 'company' : 'owner' })} />{t('companyVisible')}</label>
           {object.provenance === 'detected' && <Button id="object-confirm" onClick={() => patch({ provenance: 'confirmed' })}>{t('confirmDetection')}</Button>}
