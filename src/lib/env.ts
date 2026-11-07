@@ -58,6 +58,9 @@ function load() {
     walletConnectProjectId: process.env.WALLETCONNECT_PROJECT_ID || undefined,
     // Optional: online payment of stand invoices through Konnect (konnect.network). Both the key and the wallet are
     // needed, else the "Payer en ligne" button is hidden and invoices are paid by transfer as before.
+    // PSP_MODE=mock: a simulated payment page inside the app, no Konnect account needed (demo, tests). Never in
+    // production: there it is ignored, so no one can mark an invoice paid without real money.
+    pspMock: process.env.PSP_MODE === 'mock' && !isProd,
     konnect: {
       apiKey: process.env.KONNECT_API_KEY || undefined,
       // The wallet that receives the money (the platform's for now; one per hypermarket later).

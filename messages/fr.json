@@ -700,8 +700,9 @@
       "disputeSend": "Envoyer la contestation",
       "online": {
         "pay": "Payer {amount} en ligne",
+        "payTest": "Payer {amount} en ligne (test)",
         "redirecting": "Ouverture de la page de paiement…",
-        "confirmed": "Payé en ligne (confirmé par Konnect)",
+        "confirmed": "Payé en ligne, confirmé automatiquement",
         "checking": "Vérification de votre paiement auprès de Konnect…",
         "checkError": "Impossible de vérifier le paiement pour le moment. S'il a abouti, il apparaîtra sur la facture d'ici quelques minutes.",
         "paid": "Paiement de {amount} reçu. La facture est à jour.",
@@ -709,6 +710,20 @@
         "failed": "Le paiement n'a pas abouti. Aucun montant n'a été enregistré : vous pouvez réessayer.",
         "expired": "La page de paiement a expiré sans paiement. Vous pouvez relancer un paiement en ligne.",
         "close": "Fermer"
+      },
+      "simulation": {
+        "banner": "Mode test : paiement simulé, aucun argent réel n'est échangé.",
+        "title": "Paiement en ligne",
+        "lead": "Cette page remplace la page de paiement Konnect tant que le compte n'est pas activé.",
+        "invoice": "Facture",
+        "stand": "Stand",
+        "amount": "Montant à payer",
+        "succeed": "Simuler un paiement réussi",
+        "fail": "Simuler un échec",
+        "alreadyPaid": "Ce paiement est déjà enregistré sur la facture.",
+        "expired": "Cette page de paiement a expiré. Relancez un paiement en ligne depuis la facture.",
+        "closed": "Ce paiement est déjà réglé ou a expiré.",
+        "back": "Retour aux paiements"
       }
     },
     "payments": {

@@ -23,7 +23,7 @@ import { chainConfigured } from "@/lib/campaigns/chain";
 import { listContracts } from "@/lib/campaigns/contracts";
 import { getBudget } from "@/lib/campaigns/expenses";
 import { listInvoices } from "@/lib/campaigns/invoices";
-import { pspConfigured } from "@/lib/campaigns/psp";
+import { pspProvider } from "@/lib/campaigns/psp";
 import { logisticsOrders } from "@/lib/campaigns/providers";
 import { listSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
@@ -74,7 +74,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const tApp = await getTranslations("App");
   const todayStr = dayString(today());
   const aiEnabled = Boolean(env().groqApiKey);
-  const onlinePay = pspConfigured();
+  const onlinePay = pspProvider();
   const walletConnectProjectId = env().walletConnectProjectId ?? null;
   const counts: Record<Tab, number | null> = { overview: null, stands: spaces.length, expenses: budget.expenses.length, invoices: invoices.length };
 

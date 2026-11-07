@@ -6,8 +6,20 @@ import type { Principal } from '../auth/principal';
 import { HttpError } from '../http/errors';
 import { today } from '../teams/days';
 import { findOwnInvoice, leftToDeclare } from './invoices';
-import { CHECKOUT_LIFESPAN_MIN, createKonnectPayment, getKonnectPayment, pspConfigured } from './psp';
+import { env } from '../env';
+import { CHECKOUT_LIFESPAN_MIN, createKonnectPayment, getKonnectPayment, mockPayUrl, pspConfigured, pspProvider, type PspPayment } from './psp';
 import { normalizeTnd } from './types';
+
+/**
+ * Mock mode: the "PSP" is the simulated page, whose answer is stored on the checkout. Never completed once mock mode
+ * is off (production), so a simulated checkout can't be cashed in there.
+ */
+export const mockPayment = (c: Pick<PspCheckoutDoc, '_id' | 'paymentRef' | 'amount' | 'mockResult'>, mockOn = env().pspMock): PspPayment => ({
+  ref: c.paymentRef,
+  completed: mockOn && c.mockResult === 'completed',
+  amount: c.amount,
+  orderId: String(c._id),
+});
 
 /** An open checkout is reused (same link) while it asks for the same amount and has at least this long left. */
 const REUSE_MARGIN_MS = 2 * 60_000;
@@ -39,20 +51,24 @@ export async function startOnlinePayment(company: Principal, campaignId: string,
 
   const id = new Types.ObjectId();
   const back = `${origin}/app/paiements?checkout=${id}`;
-  const { payUrl, ref } = await createKonnectPayment({
-    amount,
-    orderId: String(id),
-    description: `Facture ${invoice.number} · ${invoice.terms.standName} · ${invoice.terms.storeName}`,
-    webhook: `${origin}/api/campaigns/psp-webhook`,
-    successUrl: back,
-    failUrl: `${back}&failed=1`,
-  });
+  const provider = pspProvider()!;
+  const { payUrl, ref } =
+    provider === 'mock'
+      ? { payUrl: mockPayUrl(origin, String(id)), ref: `mock_${id}` }
+      : await createKonnectPayment({
+          amount,
+          orderId: String(id),
+          description: `Facture ${invoice.number} · ${invoice.terms.standName} · ${invoice.terms.storeName}`,
+          webhook: `${origin}/api/campaigns/psp-webhook`,
+          successUrl: back,
+          failUrl: `${back}&failed=1`,
+        });
   await PspCheckout.create({
     _id: id,
     invoiceId: invoice._id,
     campaignId: invoice.campaignId,
     companyId: invoice.companyId,
-    provider: 'konnect',
+    provider,
     paymentRef: ref,
     payUrl,
     amount,
@@ -71,7 +87,7 @@ export async function startOnlinePayment(company: Principal, campaignId: string,
  */
 export async function settleCheckout(checkout: PspCheckoutDoc): Promise<CheckoutStatus> {
   if (checkout.status === 'paid') return 'paid';
-  const p = await getKonnectPayment(checkout.paymentRef);
+  const p = checkout.provider === 'mock' ? mockPayment(checkout) : await getKonnectPayment(checkout.paymentRef);
   if (!p || !p.completed) {
     if (checkout.expiresAt.getTime() < Date.now() && checkout.status === 'open') {
       await PspCheckout.updateOne({ _id: checkout._id, status: 'open' }, { $set: { status: 'expired' } });
@@ -130,4 +146,42 @@ export async function checkoutStatus(company: Principal, checkoutId: string): Pr
   if (!checkout) throw new HttpError(404, 'Not Found');
   const status = await settleCheckout(checkout);
   return { status, amount: checkout.amount, campaignId: String(checkout.campaignId), invoiceId: String(checkout.invoiceId) };
+}
+
+/** The brand's own mock checkout, for the simulated page. 404 outside mock mode or when it isn't the brand's. */
+async function ownMockCheckout(company: Principal, checkoutId: string) {
+  const checkout = env().pspMock && Types.ObjectId.isValid(checkoutId)
+    ? await PspCheckout.findOne({ _id: checkoutId, companyId: new Types.ObjectId(company.id), provider: 'mock' }).lean()
+    : null;
+  if (!checkout) throw new HttpError(404, 'Not Found');
+  return checkout;
+}
+
+/** What the simulated payment page shows: the invoice paid and the amount. */
+export async function mockCheckoutView(company: Principal, checkoutId: string) {
+  const checkout = await ownMockCheckout(company, checkoutId);
+  const invoice = await CampaignInvoice.findById(checkout.invoiceId, { number: 1, terms: 1 }).lean();
+  return {
+    id: String(checkout._id),
+    amount: checkout.amount,
+    status: checkout.status,
+    number: invoice?.number ?? '',
+    standName: invoice?.terms.standName ?? '',
+    storeName: invoice?.terms.storeName ?? '',
+    expired: checkout.expiresAt.getTime() < Date.now(),
+  };
+}
+
+/**
+ * Mock mode: the simulated page answers "paid" or "failed", like a card payment on Konnect. Only while the checkout is
+ * open; the payment is then recorded by the same path as a real one (settleCheckout, from the return page).
+ * Returns where to send the brand back.
+ */
+export async function simulatePayment(company: Principal, checkoutId: string, result: 'completed' | 'failed') {
+  const checkout = await ownMockCheckout(company, checkoutId);
+  if (checkout.expiresAt.getTime() < Date.now()) throw new HttpError(409, 'This payment page expired', 'CHECKOUT_EXPIRED');
+  const row = await PspCheckout.updateOne({ _id: checkout._id, status: 'open' }, { $set: { mockResult: result } });
+  if (!row.matchedCount) throw new HttpError(409, 'This payment is already settled', 'CHECKOUT_CLOSED');
+  audit('campaign.payment_simulated', { actorId: company.id, checkoutId, result });
+  return { returnUrl: `/app/paiements?checkout=${checkout._id}${result === 'failed' ? '&failed=1' : ''}` };
 }

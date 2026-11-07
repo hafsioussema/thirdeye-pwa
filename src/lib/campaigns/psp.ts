@@ -10,7 +10,18 @@ import { HttpError } from '../http/errors';
 /** How long the payment page accepts a payment, in minutes. */
 export const CHECKOUT_LIFESPAN_MIN = 30;
 
-export const pspConfigured = () => Boolean(env().konnect.apiKey && env().konnect.walletId);
+/**
+ * Who takes the payments: 'mock' (PSP_MODE=mock, outside production: a simulated page in the app), 'konnect' (both
+ * keys set), or null (online payment hidden).
+ */
+export function pspProvider(): 'konnect' | 'mock' | null {
+  if (env().pspMock) return 'mock';
+  return env().konnect.apiKey && env().konnect.walletId ? 'konnect' : null;
+}
+export const pspConfigured = () => pspProvider() !== null;
+
+/** The simulated payment page of a checkout (mock mode). */
+export const mockPayUrl = (origin: string, checkoutId: string) => `${origin}/app/paiements/simulation?checkout=${checkoutId}`;
 
 /** Konnect counts TND in millimes (integers). */
 export const toMillimes = (tnd: number) => Math.round(tnd * 1000);

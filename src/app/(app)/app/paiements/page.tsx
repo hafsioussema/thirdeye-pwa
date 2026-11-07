@@ -10,7 +10,7 @@ import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { financeSummary, hypermarketSummary, listInvoices, listInvoicesForHypermarket, paymentHistory } from "@/lib/campaigns/invoices";
 import type { InvoiceView } from "@/lib/campaigns/schemas";
-import { pspConfigured } from "@/lib/campaigns/psp";
+import { pspProvider } from "@/lib/campaigns/psp";
 import { syncSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { dayString, today } from "@/lib/teams/days";
@@ -62,7 +62,7 @@ export default async function Page({ searchParams }: PageProps<"/app/paiements">
   const shown = all.filter(matches[filter]);
   const history = paymentHistory(all);
   const todayStr = dayString(today());
-  const onlinePay = side === "brand" && pspConfigured();
+  const onlinePay = side === "brand" ? pspProvider() : null;
   // Back from Konnect's payment page. The id is only a pointer: the server checks it belongs to this brand.
   const checkoutId = side === "brand" && typeof sp.checkout === "string" && /^[a-f0-9]{24}$/i.test(sp.checkout) ? sp.checkout : null;
 

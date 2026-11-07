@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isReusable } from './online-payment';
+import { Types } from 'mongoose';
+import { isReusable, mockPayment } from './online-payment';
 import { fromMillimes, parseKonnectPayment, toMillimes } from './psp';
 import { recordPaymentBody } from './schemas';
 
@@ -44,5 +45,19 @@ describe('declared payments', () => {
     const base = { amount: 100, paidOn: '2026-11-07' };
     expect(recordPaymentBody.safeParse({ ...base, method: 'virement' }).success).toBe(true);
     expect(recordPaymentBody.safeParse({ ...base, method: 'en_ligne' }).success).toBe(false);
+  });
+});
+
+describe('test mode (PSP_MODE=mock)', () => {
+  const checkout = { _id: new Types.ObjectId(), paymentRef: 'mock_1', amount: 1190, mockResult: null as 'completed' | 'failed' | null };
+
+  it('is paid only once the simulated page answered "paid"', () => {
+    expect(mockPayment(checkout, true).completed).toBe(false);
+    expect(mockPayment({ ...checkout, mockResult: 'failed' }, true).completed).toBe(false);
+    expect(mockPayment({ ...checkout, mockResult: 'completed' }, true)).toEqual({ ref: 'mock_1', completed: true, amount: 1190, orderId: String(checkout._id) });
+  });
+
+  it('can never be cashed in once test mode is off (production)', () => {
+    expect(mockPayment({ ...checkout, mockResult: 'completed' }, false).completed).toBe(false);
   });
 });

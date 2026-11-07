@@ -13,7 +13,8 @@ export interface PspCheckoutDoc {
   invoiceId: Types.ObjectId;
   campaignId: Types.ObjectId;
   companyId: Types.ObjectId;
-  provider: 'konnect';
+  /** 'mock' = PSP_MODE=mock: paid on the simulated page, nothing real. */
+  provider: 'konnect' | 'mock';
   /** The PSP's payment id. */
   paymentRef: string;
   payUrl: string;
@@ -23,6 +24,8 @@ export interface PspCheckoutDoc {
   /** The PSP's payment page stops accepting payments after this. */
   expiresAt: Date;
   paidAt?: Date | null;
+  /** Mock only: what the simulated page answered. */
+  mockResult?: 'completed' | 'failed' | null;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -33,13 +36,14 @@ const schema = new Schema<PspCheckoutDoc>(
     invoiceId: { type: Schema.Types.ObjectId, ref: 'CampaignInvoice', required: true },
     campaignId: { type: Schema.Types.ObjectId, ref: 'Campaign', required: true },
     companyId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    provider: { type: String, enum: ['konnect'], required: true },
+    provider: { type: String, enum: ['konnect', 'mock'], required: true },
     paymentRef: { type: String, required: true },
     payUrl: { type: String, required: true },
     amount: { type: Number, required: true, min: 0 },
     status: { type: String, enum: CHECKOUT_STATUSES, default: 'open' },
     expiresAt: { type: Date, required: true },
     paidAt: { type: Date, default: null },
+    mockResult: { type: String, enum: ['completed', 'failed'], default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

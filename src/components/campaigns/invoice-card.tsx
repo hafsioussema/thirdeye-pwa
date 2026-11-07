@@ -123,7 +123,7 @@ function PaymentDialog({ invoice: inv, today, secondary = false }: { invoice: In
  * Online payment of what is left: the server starts it with Konnect and the brand is sent to Konnect's page. It comes
  * back to /app/paiements?checkout=..., where CheckoutReturn records the payment once Konnect confirms it.
  */
-function OnlinePayButton({ invoice: inv, onError }: { invoice: InvoiceView; onError: (m: string | null) => void }) {
+function OnlinePayButton({ invoice: inv, test, onError }: { invoice: InvoiceView; test: boolean; onError: (m: string | null) => void }) {
   const t = useTranslations("Campaigns.invoices");
   const tc = useTranslations("Campaigns");
   const router = useRouter();
@@ -143,7 +143,7 @@ function OnlinePayButton({ invoice: inv, onError }: { invoice: InvoiceView; onEr
 
   return (
     <Button size="sm" onClick={pay} disabled={pending} aria-busy={pending}>
-      <Globe />{pending ? t("online.redirecting") : t("online.pay", { amount: formatTnd(inv.remaining) })}<span className="sr-only">: {inv.number}</span>
+      <Globe />{pending ? t("online.redirecting") : t(test ? "online.payTest" : "online.pay", { amount: formatTnd(inv.remaining) })}<span className="sr-only">: {inv.number}</span>
     </Button>
   );
 }
@@ -210,13 +210,13 @@ function PaymentAnswer({ invoice: inv, payment: p, onError }: { invoice: Invoice
  * One invoice: number, status, what is paid and left, due day, payments with their status. The brand records and
  * removes its payments (a confirmed one stays); the hypermarket confirms or disputes the declared ones.
  */
-export function InvoiceCard({ invoice: inv, today, showCampaign = false, side = "brand", onlinePay = false }: {
+export function InvoiceCard({ invoice: inv, today, showCampaign = false, side = "brand", onlinePay = null }: {
   invoice: InvoiceView;
   today: string;
   showCampaign?: boolean;
   side?: InvoiceSide;
-  /** Konnect is configured: the brand can pay what is left online. */
-  onlinePay?: boolean;
+  /** Who takes online payments (src/lib/campaigns/psp.ts): the brand can pay what is left online. null = hidden. */
+  onlinePay?: "konnect" | "mock" | null;
 }) {
   const t = useTranslations("Campaigns.invoices");
   const tc = useTranslations("Campaigns");
@@ -308,8 +308,8 @@ export function InvoiceCard({ invoice: inv, today, showCampaign = false, side = 
       {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
       {brand && (
         <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-          {inv.remaining > 0 && onlinePay && <OnlinePayButton invoice={inv} onError={setError} />}
-          {inv.remaining > 0 && <PaymentDialog invoice={inv} today={today} secondary={onlinePay} />}
+          {inv.remaining > 0 && onlinePay && <OnlinePayButton invoice={inv} test={onlinePay === "mock"} onError={setError} />}
+          {inv.remaining > 0 && <PaymentDialog invoice={inv} today={today} secondary={Boolean(onlinePay)} />}
           {showCampaign && <Button asChild variant="ghost" size="sm" className="ms-auto"><Link href={`/app/campagnes/${inv.campaignId}`}>{t("seeCampaign")}</Link></Button>}
         </div>
       )}

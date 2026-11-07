@@ -473,6 +473,8 @@ export const checkoutStatusResponse = z.object({
   invoiceId: z.string(),
 });
 export type CheckoutStatusView = z.infer<typeof checkoutStatusResponse>;
+export const simulatePaymentBody = z.strictObject({ result: z.enum(['completed', 'failed']) });
+export const simulatePaymentResponse = z.object({ returnUrl: z.string() });
 // Not strict: Konnect may add parameters of its own.
 export const pspWebhookQuery = z.object({ payment_ref: z.string().trim().min(1).max(100) });
 

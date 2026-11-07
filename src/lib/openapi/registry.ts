@@ -75,6 +75,7 @@ import * as campaignInsight from '@/app/api/campaigns/[id]/forecast/insight/rout
 import * as campaignInvoiceCheckout from '@/app/api/campaigns/[id]/invoices/[invoiceId]/checkout/route';
 import * as campaignCheckout from '@/app/api/campaigns/checkouts/[checkoutId]/route';
 import * as campaignPspWebhook from '@/app/api/campaigns/psp-webhook/route';
+import * as campaignCheckoutSimulate from '@/app/api/campaigns/checkouts/[checkoutId]/simulate/route';
 import * as teamsAssignmentEvaluation from '@/app/api/teams/assignments/[id]/evaluation/route';
 import * as storesMine from '@/app/api/stores/mine/route';
 import * as storesMineFloorPlan from '@/app/api/stores/mine/floor-plan/route';
@@ -245,6 +246,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/campaigns/[id]/invoices/[invoiceId]/checkout', module: campaignInvoiceCheckout },
   { path: '/api/campaigns/checkouts/[checkoutId]', module: campaignCheckout },
   { path: '/api/campaigns/psp-webhook', module: campaignPspWebhook },
+  { path: '/api/campaigns/checkouts/[checkoutId]/simulate', module: campaignCheckoutSimulate },
   { path: '/api/campaigns/[id]/forecast/insight', module: campaignInsight },
   { path: '/api/teams/assignments/[id]/evaluation', module: teamsAssignmentEvaluation },
   { path: '/api/stores/mine', module: storesMine },
