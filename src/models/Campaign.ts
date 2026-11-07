@@ -39,6 +39,8 @@ export interface CampaignDoc {
   budget: number;
   /** Optional split of the budget per category (TND); the total never exceeds `budget`. */
   allocations?: { category: ExpenseCategory; amount: number }[];
+  /** ROI: what one unit sold brings the brand, TND (its margin, or its price to follow revenue). null = not given. */
+  unitValue?: number | null;
   startsAt: Date;
   endsAt: Date;
   /** Set when the brand launches the campaign; null while it is a draft. */
@@ -92,6 +94,7 @@ const schema = new Schema<CampaignDoc>(
     endsAt: { type: Date, required: true },
     launchedAt: { type: Date },
     archivedAt: { type: Date },
+    unitValue: { type: Number, min: 0, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },

@@ -3,7 +3,9 @@ import { listOrders } from '../logistics/orders';
 import { costsForCampaign } from '../logistics/public';
 import { samplePromoterRates } from '../sample';
 import { promoterCount } from '../teams/public';
-import type { LogisticsCatalog, LogisticsCosts, LogisticsOrders, PromoterPool, PromoterRates } from './emna-integrations';
+import type { LogisticsCatalog, LogisticsCosts, LogisticsOrders, PromoterPool, PromoterRates, SalesReports } from './emna-integrations';
+import { sampleFieldResults } from './roi';
+import { findOwn } from './service';
 
 // Where Campaigns binds the other modules, through their functions only (never their models): the logistics module
 // (module 5, Saif) for the brand's equipment and the real costs of its campaigns, the team module for promoters (the
@@ -79,3 +81,17 @@ export const logisticsOrders: LogisticsOrders = {
 
 /** Show the "exemple" notice on the team while the rates are sample data. */
 export const PROMOTER_RATES_IS_SAMPLE = true;
+
+/**
+ * BF-29: the field results of a campaign (units sold, contacts, samples). Sample data until the team module ties its
+ * missions to campaigns and ships fieldResultsForCampaign (spec in roi.ts): then bind it here, set
+ * SALES_REPORTS_IS_SAMPLE to false and delete sampleFieldResults.
+ */
+export const salesReports: SalesReports = {
+  async forCampaign(company, campaignId) {
+    return sampleFieldResults(await findOwn(company, campaignId));
+  },
+};
+
+/** Show the "exemple" notice on the ROI card while the results are sample data. */
+export const SALES_REPORTS_IS_SAMPLE = true;

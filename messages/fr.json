@@ -637,6 +637,34 @@
       "emptyHypermarket": "Aucun contrat ici. Dès qu'une marque confirme le prix d'une réservation que vous avez acceptée, son contrat apparaîtra ici pour signature."
     },
     "listBudget": "{spent} sur {budget} · {percent} %",
+    "roi": {
+      "title": "Retour sur investissement",
+      "lead": "Ce que la campagne rapporte pour ce qu'elle a coûté, d'après les rapports des promoteurs.",
+      "sample": "Exemple : ces résultats sont simulés en attendant que les rapports des promoteurs soient reliés aux campagnes.",
+      "noResults": "Pas encore de résultats. Ils arrivent après la première journée de la campagne.",
+      "profitable": "Rentable : {amount} gagnés en plus de ce qui a été dépensé.",
+      "notProfitable": "Pas encore rentable : il manque {amount} pour couvrir les dépenses.",
+      "perSaleHeadline": "dépensés par article vendu",
+      "perContactHeadline": "dépensés par client rencontré",
+      "needUnitValue": "Indiquez ce que rapporte un article vendu pour obtenir le retour sur investissement.",
+      "spent": "Dépensé",
+      "returns": "Rapporté",
+      "units": "Articles vendus",
+      "contacts": "Clients rencontrés",
+      "samples": "Échantillons donnés",
+      "costPerSale": "Coût par vente",
+      "costPerContact": "Coût par contact",
+      "costPerSample": "Coût par échantillon",
+      "none": "Aucun",
+      "reportedUntil": "Rapports jusqu'au {date} · {days, plural, one {# journée de promoteur} other {# journées de promoteur}}",
+      "unitValue": "Gain par article vendu (TND)",
+      "unitValueHint": "Votre marge sur un article, ou son prix de vente pour suivre le chiffre d'affaires. Laissez vide pour l'effacer.",
+      "save": "Enregistrer",
+      "saved": "Enregistré. Le retour sur investissement est à jour.",
+      "errors": {
+        "unitValue": "Indiquez un montant supérieur à 0, avec 3 décimales au plus."
+      }
+    },
     "invoices": {
       "title": "Factures",
       "lead": "Une facture par contrat signé par les deux parties, à payer sous 15 jours.",

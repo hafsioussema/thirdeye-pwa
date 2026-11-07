@@ -13,6 +13,7 @@ import { ForecastCard } from "@/components/campaigns/forecast-card";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
 import { InsightPanel } from "@/components/campaigns/insight-panel";
 import { InvoiceCard } from "@/components/campaigns/invoice-card";
+import { RoiCard } from "@/components/campaigns/roi-card";
 import { SpaceItem } from "@/components/campaigns/space-item";
 import { SplitDialog } from "@/components/campaigns/split-dialog";
 import { Button } from "@/components/ui/button";
@@ -24,7 +25,8 @@ import { listContracts } from "@/lib/campaigns/contracts";
 import { getBudget } from "@/lib/campaigns/expenses";
 import { listInvoices } from "@/lib/campaigns/invoices";
 import { pspProvider } from "@/lib/campaigns/psp";
-import { logisticsOrders } from "@/lib/campaigns/providers";
+import { logisticsOrders, SALES_REPORTS_IS_SAMPLE, salesReports } from "@/lib/campaigns/providers";
+import { campaignRoi } from "@/lib/campaigns/roi";
 import { listSpaces } from "@/lib/campaigns/spaces";
 import { connectDb } from "@/lib/db";
 import { env } from "@/lib/env";
@@ -71,6 +73,10 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
       return null;
     }),
   ]);
+  // BF-29: computed on the overview tab only; if the field results cannot be read, the card says there are none yet.
+  const roi = tab === "overview"
+    ? await campaignRoi(user, id, budget.spent, await salesReports.forCampaign(user, id).catch(() => null))
+    : null;
   const tApp = await getTranslations("App");
   const todayStr = dayString(today());
   const aiEnabled = Boolean(env().groqApiKey);
@@ -206,6 +212,8 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
               </div>
             </Card>
           </div>
+
+          {roi && <RoiCard campaignId={c.id} roi={roi} sample={SALES_REPORTS_IS_SAMPLE} />}
 
           <Card className="grid gap-4 p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">

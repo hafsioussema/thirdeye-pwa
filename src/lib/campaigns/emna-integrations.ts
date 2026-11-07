@@ -137,9 +137,16 @@ export interface PromoterCosts {
   forCampaign(company: Principal, campaignId: string): Promise<PromoterCost[]>;
 }
 
+/**
+ * BF-29: what the promoters of a campaign reported from the field so far, added up over their day reports
+ * (TeamDayReport: units sold, shoppers spoken to, samples given). `days` = day reports counted; `reportedUntil` = the
+ * last reported day. Needs the missions (TeamAssignment) to know their campaign: see the spec in roi.ts.
+ */
+export type FieldResults = { units: number; contacts: number; samples: number; days: number; reportedUntil: string };
+
 export interface SalesReports {
-  /** BF-29: sales reported for the campaign so far; null when nothing is reported yet. */
-  totalForCampaign(company: Principal, campaignId: string): Promise<{ amount: number; reportedUntil: string } | null>;
+  /** null when nothing is reported for the campaign yet. */
+  forCampaign(company: Principal, campaignId: string): Promise<FieldResults | null>;
 }
 
 /* ---------- étudiant 5: logistics ---------- */

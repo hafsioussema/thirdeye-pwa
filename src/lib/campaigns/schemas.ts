@@ -463,6 +463,10 @@ export type InvoiceView = z.infer<typeof invoiceResponse>;
 export type PaymentHistoryEntry = z.infer<typeof paymentHistoryEntry>;
 export type RecordPaymentBody = z.infer<typeof recordPaymentBody>;
 
+/** BF-29: what one unit sold brings the brand (ROI); null clears it. */
+export const unitValueBody = z.strictObject({ unitValue: dinars.nullable().describe('TND per unit sold: margin or price') });
+export const unitValueResponse = z.object({ unitValue: z.number().nullable() });
+
 /** Online payment (Konnect). */
 export const checkoutParams = z.strictObject({ checkoutId: objectId });
 export const checkoutStartResponse = z.object({ payUrl: z.string().describe("Konnect's payment page"), checkoutId: z.string() });
