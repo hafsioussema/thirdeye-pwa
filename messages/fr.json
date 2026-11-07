@@ -41,6 +41,11 @@
       "title": "Aucune campagne ne correspond",
       "text": "Essayez un autre statut ou une autre recherche."
     },
+    "report": {
+      "download": "Bilan PDF",
+      "downloading": "Préparation du bilan…",
+      "error": "Le bilan n'a pas pu être généré. Réessayez."
+    },
     "actions": {
       "edit": "Modifier",
       "duplicate": "Dupliquer",
