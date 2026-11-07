@@ -105,6 +105,8 @@ jamais leurs modèles.</p>
     campagne une fois finie. Si le module équipe ne répond pas, le budget s'ouvre quand même.</li>
   <li><span class="tag done">fait</span> <strong>Effectif (3.3)</strong> : « 3 promoteurs affectés sur 4 prévus » dans la
     carte « Besoins » de la page campagne, avec <code>staffingForCampaign</code> (en orange s'il en manque).</li>
+  <li><span class="tag done">fait</span> <strong>Promoteurs actifs (3.6)</strong> : <code>promoterCount</code> ne compte plus
+    les comptes désactivés (<code>isActive: true</code>), donc l'IA ne propose pas plus de promoteurs que ceux réellement disponibles.</li>
   <li><span class="tag done">fait</span> <strong>Nettoyage</strong> : les ventes d'exemple (<code>sampleFieldResults</code>) sont
     supprimées.</li>
   <li><span class="tag done">fait</span> <strong>Point 4 d'Oussema</strong> : <code>jsonIn</code> ajouté dans
@@ -117,8 +119,6 @@ jamais leurs modèles.</p>
 <div class="table-wrap"><table>
   <thead><tr><th>#</th><th>Quoi</th><th>Pourquoi</th><th>Priorité</th></tr></thead>
   <tbody>
-    <tr><td>2.1</td><td>Option 3.6 : ne compter que les comptes actifs dans <code>promoterCount</code> (<code>isActive: true</code>)</td>
-      <td>Un compte désactivé ne rejoint plus aucune équipe</td><td><span class="tag mid">moyenne</span></td></tr>
     <tr><td>2.2</td><td>Ajouter <code>location: { lat, lng }</code> dans <code>CampaignSpace.stand</code> dès que Rayen l'envoie (3.7)</td>
       <td>La mission sur un stand réservé a son épingle sur la carte du PM</td><td><span class="tag mid">moyenne</span></td></tr>
     <tr><td>2.3</td><td><code>src/lib/campaigns/agreement.test.ts</code> cherche un fichier de déploiement blockchain absent
