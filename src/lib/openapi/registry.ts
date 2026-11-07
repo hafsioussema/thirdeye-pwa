@@ -23,6 +23,27 @@ import * as teamsAssignmentById from '@/app/api/teams/assignments/[id]/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
+import * as teamsCheckIns from '@/app/api/teams/check-ins/route';
+import * as teamsCheckOuts from '@/app/api/teams/check-outs/route';
+import * as teamsDayReports from '@/app/api/teams/day-reports/route';
+import * as teamsBriefs from '@/app/api/teams/briefs/route';
+import * as teamsPhotos from '@/app/api/teams/photos/route';
+import * as teamsHoursExport from '@/app/api/teams/reports/attendance/export/route';
+import * as teamsPhoto from '@/app/api/teams/photos/[id]/route';
+import * as teamsBriefsMine from '@/app/api/teams/briefs/mine/route';
+import * as teamsBriefRead from '@/app/api/teams/briefs/[id]/read/route';
+import * as teamsBriefReply from '@/app/api/teams/briefs/[id]/reply/route';
+import * as teamsDayReportsMine from '@/app/api/teams/day-reports/mine/route';
+import * as teamsAbsences from '@/app/api/teams/absences/route';
+import * as teamsMissionsHistory from '@/app/api/teams/missions/history/route';
+import * as teamsMissions from '@/app/api/teams/missions/route';
+import * as teamsAttendance from '@/app/api/teams/me/attendance/route';
+import * as teamsWeek from '@/app/api/teams/me/week/route';
+import * as teamsIndicators from '@/app/api/teams/me/indicators/route';
+import * as teamsMember from '@/app/api/teams/members/[id]/route';
+import * as teamsAttendanceReport from '@/app/api/teams/reports/attendance/route';
+import * as teamsBusy from '@/app/api/teams/busy-promoters/route';
+import * as teamsPlannings from '@/app/api/teams/plannings/route';
 import * as campaigns from '@/app/api/campaigns/route';
 import * as campaignIdeas from '@/app/api/campaigns/ideas/route';
 import * as campaignPresets from '@/app/api/campaigns/presets/route';
@@ -170,6 +191,27 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
+  { path: '/api/teams/me/attendance', module: teamsAttendance },
+  { path: '/api/teams/me/week', module: teamsWeek },
+  { path: '/api/teams/me/indicators', module: teamsIndicators },
+  { path: '/api/teams/members/[id]', module: teamsMember },
+  { path: '/api/teams/reports/attendance', module: teamsAttendanceReport },
+  { path: '/api/teams/busy-promoters', module: teamsBusy },
+  { path: '/api/teams/plannings', module: teamsPlannings },
+  { path: '/api/teams/missions', module: teamsMissions },
+  { path: '/api/teams/check-ins', module: teamsCheckIns },
+  { path: '/api/teams/check-outs', module: teamsCheckOuts },
+  { path: '/api/teams/day-reports', module: teamsDayReports },
+  { path: '/api/teams/briefs', module: teamsBriefs },
+  { path: '/api/teams/photos', module: teamsPhotos },
+  { path: '/api/teams/reports/attendance/export', module: teamsHoursExport },
+  { path: '/api/teams/photos/[id]', module: teamsPhoto },
+  { path: '/api/teams/briefs/mine', module: teamsBriefsMine },
+  { path: '/api/teams/briefs/[id]/read', module: teamsBriefRead },
+  { path: '/api/teams/briefs/[id]/reply', module: teamsBriefReply },
+  { path: '/api/teams/day-reports/mine', module: teamsDayReportsMine },
+  { path: '/api/teams/absences', module: teamsAbsences },
+  { path: '/api/teams/missions/history', module: teamsMissionsHistory },
   { path: '/api/campaigns', module: campaigns },
   { path: '/api/campaigns/ideas', module: campaignIdeas },
   { path: '/api/campaigns/presets', module: campaignPresets },

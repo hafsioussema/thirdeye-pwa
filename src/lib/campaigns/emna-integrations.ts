@@ -144,16 +144,16 @@ export interface SalesReports {
 
 /* ---------- étudiant 5: logistics ---------- */
 
-/**
- * One real cost of the logistics module for a campaign. `ref` is its stable id in that module ("order:<id>",
- * "repair:<id>"): the same ref reported again updates the expense, a ref no longer reported removes it.
- * `amount` in TND (up to 3 decimals), `spentOn` as YYYY-MM-DD.
- */
-export type LogisticsCost = { ref: string; category: 'materiel' | 'logistique'; label: string; amount: number; spentOn: string };
+/** One real cost of the logistics module for a campaign: `amount` in TND (up to 3 decimals), `spentOn` as YYYY-MM-DD. */
+export type LogisticsCost = { category: 'materiel' | 'logistique'; label: string; amount: number; spentOn: string };
 
 export interface LogisticsCosts {
-  /** BF-09, "matériel" and "logistique" categories: only costs actually spent (finished tours, repairs). */
-  forCampaign(company: Principal, campaignId: string): Promise<LogisticsCost[]>;
+  /**
+   * BF-09, "matériel" and "logistique" categories: only costs actually spent (finished tours, repairs, losses). `id` is
+   * stable in the logistics module ("order:<id>", "repair:<id>", "loss:<id>"): the same id again updates the expense
+   * (an amount can be corrected), an id no longer returned removes it.
+   */
+  forCampaign(company: Principal, campaignId: string): Promise<(LogisticsCost & { id: string })[]>;
 }
 
 /**

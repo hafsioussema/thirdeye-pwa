@@ -1,6 +1,7 @@
 import { OrdersView } from "@/components/logistics/views/orders-views";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
+import { listCampaigns } from "@/lib/campaigns/service";
 import { connectDb } from "@/lib/db";
 import { listPlaces } from "@/lib/logistics/assets";
 import { listOrdersQuery } from "@/lib/logistics/delivery-schemas";
@@ -22,9 +23,10 @@ export default async function Page({ searchParams }: PageProps<"/app/logistique/
   const parsed = listOrdersQuery.safeParse({ status: sp.status || undefined });
   const status = parsed.success ? parsed.data.status : undefined;
   await connectDb();
-  const [orders, places, { supplies }] = await Promise.all([listOrders(user, {}), listPlaces(user), listSupplies(user)]);
+  const [orders, places, { supplies }, campaigns] = await Promise.all([listOrders(user, {}), listPlaces(user), listSupplies(user), listCampaigns(user, {})]);
   return (
     <OrdersView orders={orders} places={places.map((p) => ({ id: p.id, name: p.name, kind: p.kind }))} status={status}
-      supplies={supplyOptions(supplies)} preset={orderPreset(sp.site, sp.supply)} />
+      supplies={supplyOptions(supplies)} preset={orderPreset(sp.site, sp.supply)}
+      campaigns={campaigns.filter((c) => c.status !== "archived").map((c) => ({ id: c.id, name: c.name, startsAt: c.startsAt, endsAt: c.endsAt }))} />
   );
 }

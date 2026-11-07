@@ -9,6 +9,8 @@ import * as React from "react";
 import { EyeMark, Logo } from "@/components/brand/logo";
 import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
 import { clearOfflineCopy } from "@/components/logistics/use-offline";
+import { clearMissionsQueue } from "@/components/app/use-mission-queue";
+import { clearTeamOfflineCopy } from "@/components/teams/team-offline-copy";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
@@ -36,6 +38,13 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
   const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null; link: string | null }>>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
   const [notificationsOpen, setNotificationsOpen] = React.useState(false);
+  // Phones: with more than 5 destinations, the bottom nav shows 4 and a "More" menu with the rest.
+  // The menu belongs to the page it was opened on: it closes by itself once a link is followed.
+  const [moreOpenOn, setMoreOpenOn] = React.useState<string | null>(null);
+  const moreOpen = moreOpenOn === pathname;
+  const setMoreOpen = (open: boolean | ((was: boolean) => boolean)) => setMoreOpenOn((typeof open === "function" ? open(moreOpen) : open) ? pathname : null);
+  const bottom = items.length > 5 ? items.slice(0, 4) : items;
+  const more = items.length > 5 ? items.slice(4) : [];
 
   const loadNotifications = React.useCallback(async () => {
     const result = await api<{ items: typeof notifications; unreadCount: number }>("/api/notifications");
@@ -73,6 +82,8 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
     await clearPlanStorage().catch(() => {});
     clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
     clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
+    clearMissionsQueue(); // nor the check-ins taken offline
+    clearTeamOfflineCopy(); // nor the Project Manager's copy of their team
     router.replace("/connexion");
   }
 
@@ -174,8 +185,25 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
       </div>
 
       <nav aria-label={t("bottomLabel")} className="fixed inset-x-0 bottom-0 z-20 flex print:hidden gap-1 border-t border-border bg-card px-2 pb-[env(safe-area-inset-bottom)] pt-1 lg:hidden">
-        {items.slice(0, 5).map((i) => link(i, "bottom"))}
-        {items.length > 5 && <span className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><MoreHorizontal className="size-5" aria-hidden="true" />{t("menuMore")}</span>}
+        {bottom.map((i) => link(i, "bottom"))}
+        {more.length > 0 && (
+          <div className="relative flex flex-1" onKeyDown={(e) => { if (e.key === "Escape") setMoreOpen(false); }}>
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              aria-controls="nav-more"
+              onClick={() => setMoreOpen((open) => !open)}
+              className={cn("flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs font-medium", more.some((i) => isActive(i.href)) ? "text-primary" : "text-muted-foreground")}
+            >
+              <MoreHorizontal className="size-5" aria-hidden="true" />{t("menuMore")}
+            </button>
+            {moreOpen && (
+              <div id="nav-more" className="absolute bottom-full end-0 mb-2 grid min-w-48 gap-1 rounded-lg border border-border bg-card p-2 shadow-lg">
+                {more.map((i) => link(i, "side"))}
+              </div>
+            )}
+          </div>
+        )}
       </nav>
     </div>
   );

@@ -14,7 +14,8 @@ import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from '
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
 import { findOwn, scopeFor, toCampaign } from './service';
 import { alertFor, dayCount, estimateByCategory, EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd } from './types';
-import { promoterRates } from './providers';
+import { logisticsCosts, promoterRates } from './providers';
+import { syncReportedCosts } from './reported-costs';
 
 function toExpense(e: CampaignExpenseDoc): ExpenseView {
   return {
@@ -87,9 +88,24 @@ async function plannedOf(company: Principal, campaign: CampaignDoc) {
 const expensesOf = (company: Principal, campaignId: Types.ObjectId) =>
   CampaignExpense.find({ $and: [scopeFor(company), { campaignId }] }).sort({ spentOn: -1, _id: -1 }).lean();
 
+/**
+ * Brings in the logistics module's real costs for the campaign (finished tours, repairs, losses) as read-only
+ * expenses, before the budget is read. A logistics failure never breaks the budget: it is logged and the expenses
+ * already recorded are shown.
+ */
+async function pullLogisticsCosts(company: Principal, campaign: CampaignDoc) {
+  if (campaign.archivedAt) return;
+  try {
+    await syncReportedCosts(campaign._id, 'logistics', await logisticsCosts.forCampaign(company, String(campaign._id)));
+  } catch (e) {
+    console.error('Logistics costs could not be brought in', e instanceof Error ? e.name : 'unknown');
+  }
+}
+
 export async function getBudget(company: Principal, id: string): Promise<BudgetView> {
   const campaign = await findOwn(company, id);
   await expireStaleContracts(company, id);
+  await pullLogisticsCosts(company, campaign);
   const [rows, estimates] = await Promise.all([expensesOf(company, campaign._id), plannedOf(company, campaign)]);
   return summarize(campaign, rows, estimates);
 }

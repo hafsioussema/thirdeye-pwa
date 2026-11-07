@@ -11,6 +11,7 @@ import { moveAssets, NOT_FOUND, scopeFor, toAssets } from './assets';
 import { newCode } from './codes';
 import { ACTIVE_ORDER, PICK_REFUSALS, type Order, type OrderStatus } from './delivery-schemas';
 import type { AssetCategory, AssetStatus, PlaceKind } from './schemas';
+import { getCampaign } from '../campaigns/service';
 import { stockAt } from './supplies';
 import { linkToken } from './tokens';
 
@@ -60,6 +61,7 @@ export async function toOrders(rows: LogisticsOrderDoc[]): Promise<Order[]> {
       id: String(o._id),
       kind: o.kind ?? 'delivery',
       returnOf: o.returnOf ? String(o.returnOf) : null,
+      campaignId: o.campaignId ? String(o.campaignId) : null,
       number: o.number,
       status: o.status,
       site: place.get(String(o.siteId)) ?? missingPlace,
@@ -128,6 +130,16 @@ function progressOf(lines: LogisticsOrderDoc['lines'], pickedCategories: AssetCa
   return full ? 'ready' : 'preparing';
 }
 
+/**
+ * One of the caller's campaigns (module 2), through its public service, never its models; a 400 otherwise. An archived
+ * campaign takes no new order.
+ */
+async function ownCampaign(company: Principal, id: string) {
+  const c = await getCampaign(company, id).catch((e) => { if (e instanceof HttpError && e.status === 404) return null; throw e; });
+  if (!c || c.status === 'archived') throw new HttpError(400, 'campaignId: must be one of your campaigns, not archived');
+  return new Types.ObjectId(id);
+}
+
 /** The caller's products in use, or a 400 naming the field. */
 async function ownSupplies(company: Principal, list: { supplyId: string; quantity: number }[], field: string) {
   const ids = list.map((s) => s.supplyId);
@@ -158,11 +170,14 @@ const toSupplyDocs = (list: SupplyLine[], before: Supplies = []): Supplies => li
 
 export async function createOrder(
   company: Principal,
-  b: { siteId: string; depotId: string; from: string; to: string; lines: { category: AssetCategory; quantity: number }[]; supplies?: SupplyLine[]; note?: string },
+  b: { siteId: string; depotId: string; from: string; to: string; lines: { category: AssetCategory; quantity: number }[]; supplies?: SupplyLine[]; campaignId?: string; note?: string },
 ) {
-  await Promise.all([placeOf(company, b.siteId, 'site', 'siteId'), placeOf(company, b.depotId, 'depot', 'depotId'), b.supplies?.length && ownSupplies(company, b.supplies, 'supplies')]);
+  const [, , , campaignId] = await Promise.all([
+    placeOf(company, b.siteId, 'site', 'siteId'), placeOf(company, b.depotId, 'depot', 'depotId'), b.supplies?.length && ownSupplies(company, b.supplies, 'supplies'),
+    b.campaignId ? ownCampaign(company, b.campaignId) : null,
+  ]);
   return insertOrder(company, {
-    siteId: new Types.ObjectId(b.siteId), depotId: new Types.ObjectId(b.depotId), from: fromDay(b.from), to: fromDay(b.to), lines: b.lines, supplies: toSupplyDocs(b.supplies ?? []), note: b.note ?? '',
+    siteId: new Types.ObjectId(b.siteId), depotId: new Types.ObjectId(b.depotId), from: fromDay(b.from), to: fromDay(b.to), lines: b.lines, supplies: toSupplyDocs(b.supplies ?? []), campaignId, note: b.note ?? '',
   });
 }
 
@@ -206,7 +221,7 @@ export async function createReturn(company: Principal, id: string, b: { date: st
   if (!pieces.length && !supplies.length) throw new HttpError(409, 'Nothing left to bring back from this order', 'NOTHING_TO_RETURN');
   const lines = [...new Set(pieces.map((a) => a.category))].map((category) => ({ category, quantity: pieces.filter((a) => a.category === category).length }));
   return insertOrder(company, {
-    kind: 'return', returnOf: order._id, siteId: order.siteId, depotId, from: fromDay(b.date), to: fromDay(b.date), lines, supplies, picked: pieces.map((a) => a._id), status: 'ready', note: '',
+    kind: 'return', returnOf: order._id, campaignId: order.campaignId ?? null, siteId: order.siteId, depotId, from: fromDay(b.date), to: fromDay(b.date), lines, supplies, picked: pieces.map((a) => a._id), status: 'ready', note: '',
   });
 }
 
@@ -215,11 +230,18 @@ const EDITABLE: readonly OrderStatus[] = ['draft', 'confirmed', 'preparing', 're
 export async function updateOrder(
   company: Principal,
   id: string,
-  b: { siteId?: string; depotId?: string; from?: string; to?: string; lines?: { category: AssetCategory; quantity: number }[]; supplies?: SupplyLine[]; note?: string; status?: 'confirmed' | 'cancelled' },
+  b: { siteId?: string; depotId?: string; from?: string; to?: string; lines?: { category: AssetCategory; quantity: number }[]; supplies?: SupplyLine[]; campaignId?: string | null; note?: string; status?: 'confirmed' | 'cancelled' },
 ) {
   const order = await findOrder(company, id);
   const $set: Record<string, unknown> = {};
-  if (order.kind === 'return' && b.status !== 'cancelled') throw new HttpError(409, 'A return can only be cancelled', 'ORDER_IS_RETURN');
+  // The campaign is accounting, not preparation: it can be set or corrected at any time, a return included.
+  if (b.campaignId !== undefined) {
+    const campaignId = b.campaignId ? await ownCampaign(company, b.campaignId) : null;
+    await LogisticsOrder.updateOne({ _id: order._id }, { $set: { campaignId } });
+    audit('logistics.order_campaign', { actorId: company.id, orderId: id, campaignId: b.campaignId });
+    if (!Object.entries(b).some(([k, v]) => k !== 'campaignId' && v !== undefined)) return getOrder(company, id);
+  }
+  if (order.kind === 'return' && b.status !== 'cancelled') throw new HttpError(409, 'A return can only be cancelled (or tied to a campaign)', 'ORDER_IS_RETURN');
 
   if (b.status === 'cancelled') {
     if (!EDITABLE.includes(order.status)) throw new HttpError(409, 'This order has left the depot', 'ORDER_LEFT');

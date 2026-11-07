@@ -35,6 +35,9 @@ const doneOf = (o: Order) => o.lines.reduce((n, l) => n + Math.min(l.picked, l.q
 const num = new Intl.NumberFormat("fr-FR");
 
 export type { SupplyOption } from "@/lib/logistics/supply-schemas";
+/** A campaign of the brand an order can serve (module 2): its costs go to that campaign's budget. */
+export type CampaignOption = { id: string; name: string; startsAt: string; endsAt: string };
+
 /** A new order to open filled in (from "Order" on a product running out): its site and consumables. */
 export type OrderPreset = { siteId: string; supplies: { supplyId: string; quantity: number }[] };
 
@@ -50,8 +53,8 @@ const ORDER_SORT: Record<OrderSort, (a: Order, b: Order) => number> = {
   status: (a, b) => ORDER_STATUSES.indexOf(a.status) - ORDER_STATUSES.indexOf(b.status) || a.from.localeCompare(b.from),
 };
 
-export function OrdersView({ orders: every, places, status: initialStatus, supplies = [], preset }: {
-  orders: Order[]; places: PlaceOption[]; status?: OrderStatus; supplies?: SupplyOption[]; preset?: OrderPreset;
+export function OrdersView({ orders: every, places, status: initialStatus, supplies = [], preset, campaigns = [] }: {
+  orders: Order[]; places: PlaceOption[]; status?: OrderStatus; supplies?: SupplyOption[]; preset?: OrderPreset; campaigns?: CampaignOption[];
 }) {
   const t = useTranslations("App.logistics");
   const [status, setStatus] = React.useState(initialStatus);
@@ -64,7 +67,7 @@ export function OrdersView({ orders: every, places, status: initialStatus, suppl
   return (
     <div className="grid max-w-5xl gap-6">
       <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href="/app/logistique"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("title")}</LLink></Button>
-      <PageHeader className="mb-0" title={t("orders.title")} lead={t("orders.lead")} action={<NewOrderDialog places={places} supplies={supplies} preset={preset} />} />
+      <PageHeader className="mb-0" title={t("orders.title")} lead={t("orders.lead")} action={<NewOrderDialog places={places} supplies={supplies} preset={preset} campaigns={campaigns} />} />
 
       <ListTools id="orders" query={query} onQuery={setQuery} searchLabel={t("orders.search")} sort={sort} onSort={setSort} sortLabel={t("orders.sortLabel")}
         sorts={(["period", "recent", "site", "status"] as const).map((v) => ({ value: v, label: t(`orders.sorts.${v}`) }))}>
@@ -128,7 +131,7 @@ export function OrdersView({ orders: every, places, status: initialStatus, suppl
  * "New order": a site, the depot it leaves from, the period, a quantity per category and per consumable (lot 5). With
  * `preset` it opens at once, filled in (a product running out on a site).
  */
-function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; supplies: SupplyOption[]; preset?: OrderPreset }) {
+function NewOrderDialog({ places, supplies, preset, campaigns }: { places: PlaceOption[]; supplies: SupplyOption[]; preset?: OrderPreset; campaigns: CampaignOption[] }) {
   const t = useTranslations("App.logistics");
   const go = useLogisticsNav();
   const ifOnline = useOnlineOnly();
@@ -164,8 +167,9 @@ function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; s
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     const note = String(f.get("note") ?? "").trim();
+    const campaignId = String(f.get("campaignId") ?? "");
     setError(null);
-    const body = v.check(createOrderBody, { siteId, depotId, from: String(f.get("from") ?? ""), to: String(f.get("to") ?? ""), lines, ...(wanted.length && { supplies: wanted }), ...(note && { note }) }, e.currentTarget);
+    const body = v.check(createOrderBody, { siteId, depotId, from: String(f.get("from") ?? ""), to: String(f.get("to") ?? ""), lines, ...(wanted.length && { supplies: wanted }), ...(campaignId && { campaignId }), ...(note && { note }) }, e.currentTarget);
     if (!body) return;
     setPending(true);
     const r = await api<Order>("/api/logistics/orders", { method: "POST", body });
@@ -261,6 +265,16 @@ function NewOrderDialog({ places, supplies, preset }: { places: PlaceOption[]; s
                   )}
                 </fieldset>
               )}
+              {campaigns.length > 0 && (
+                <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.campaign")}
+                  <select name="campaignId" defaultValue="" aria-describedby="order-campaign-hint order-campaign-error" aria-invalid={v.has("campaignId") || undefined} className={selectClass}>
+                    <option value="">{t("orders.form.noCampaign")}</option>
+                    {campaigns.map((c) => <option key={c.id} value={c.id}>{t("orders.form.campaignOption", { name: c.name, from: shortDay(c.startsAt.slice(0, 10)), to: shortDay(c.endsAt.slice(0, 10)) })}</option>)}
+                  </select>
+                  <span id="order-campaign-hint" className="font-normal text-muted-foreground">{t("orders.form.campaignHint")}</span>
+                  <FieldError id="order-campaign-error" message={v.error("campaignId")} />
+                </label>
+              )}
               <label className="grid gap-1.5 text-sm font-medium">{t("orders.form.note")}<input name="note" maxLength={280} aria-invalid={v.has("note") || undefined} aria-describedby="order-note-error" className={inputClass} /><FieldError id="order-note-error" message={v.error("note")} /></label>
               {error && <p role="alert" className="text-sm font-medium text-danger">{error}</p>}
               <div className="flex justify-end gap-2">
@@ -291,7 +305,7 @@ function ReceptionQr({ path, className }: { path: string; className?: string }) 
  * One order: what is asked and what is prepared, the delivery note with its reception QR (printable), and once received,
  * what arrived, the photos and the incidents.
  */
-export function OrderView({ order }: { order: Order }) {
+export function OrderView({ order, campaigns }: { order: Order; campaigns?: CampaignOption[] }) {
   const t = useTranslations("App.logistics");
   const router = useRouter();
   const toast = useToast();
@@ -338,6 +352,15 @@ export function OrderView({ order }: { order: Order }) {
           <span className="inline-flex items-center gap-1.5 text-muted-foreground"><CalendarDays className="size-4" aria-hidden="true" />{isReturn ? t("returns.pickup", { date: shortDay(order.from), depot: order.depot.name }) : t("orders.period", { from: shortDay(order.from), to: shortDay(order.to) })}</span>
         </div>
         {order.note && <p className="text-muted-foreground">{order.note}</p>}
+        {campaigns && (campaigns.length > 0 || order.campaignId) && (
+          <label className="grid max-w-md gap-1.5 text-sm font-medium">{t("orders.form.campaign")}
+            <select value={order.campaignId ?? ""} disabled={busy} onChange={(e) => { const id = e.target.value || null; ifOnline(() => void patch({ campaignId: id }, t("orders.detail.campaignSaved"))); }} aria-describedby="order-campaign-hint" className={selectClass}>
+              <option value="">{t("orders.form.noCampaign")}</option>
+              {campaigns.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+            <span id="order-campaign-hint" className="font-normal text-muted-foreground">{t("orders.form.campaignHint")}</span>
+          </label>
+        )}
         <div className="flex flex-wrap gap-2">
           {order.status === "draft" && <Button disabled={busy} onClick={() => ifOnline(() => patch({ status: "confirmed" }, t("orders.detail.confirmed")))}><ClipboardCheck aria-hidden="true" />{t("orders.detail.confirm")}</Button>}
           {preparing && <Button asChild><LLink href={`/app/logistique/commandes/${order.id}/preparer`}><ScanLine aria-hidden="true" />{t("orders.detail.prepare")}</LLink></Button>}

@@ -10,6 +10,20 @@ export const NotificationType = {
   EVALUATION_RECEIVED: 'EVALUATION_RECEIVED',
   /** Budget threshold alert (80%, 90%, 100%). */
   BUDGET_ALERT: 'BUDGET_ALERT',
+  /** To a project manager, when a promoter of their team has not checked in after the start of the shift. */
+  CHECK_IN_MISSING: 'CHECK_IN_MISSING',
+  /** To a project manager, when a promoter of their team reports they cannot come on a day. */
+  ABSENCE_REPORTED: 'ABSENCE_REPORTED',
+  /** To a project manager, when a promoter checks in far from their stand. */
+  CHECK_IN_OFF_SITE: 'CHECK_IN_OFF_SITE',
+  /** To a project manager, when a promoter's end-of-day report says the stock is low or out. */
+  STOCK_ALERT: 'STOCK_ALERT',
+  /** To a promoter: a brief from their project manager. To a project manager: a promoter's reply to one. */
+  TEAM_BRIEF: 'TEAM_BRIEF',
+  /** To a promoter, when their project manager adds, changes, cancels, ends or hands over one of their missions. */
+  MISSION_UPDATE: 'MISSION_UPDATE',
+  /** To a promoter, when their project manager's store check found issues on their stand. */
+  INSPECTION_FEEDBACK: 'INSPECTION_FEEDBACK',
 } as const;
 export type NotificationType = (typeof NotificationType)[keyof typeof NotificationType];
 

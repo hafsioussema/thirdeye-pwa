@@ -24,7 +24,7 @@ export const GET = route(
 export const POST = route(
   {
     summary: 'Add a real store to the catalog',
-    description: 'A store found on the map (name, pin, optional building outline and OpenStreetMap reference). 409 `STORE_EXISTS` if the same store (name and pin) is already there.',
+    description: 'A store found on the map (name, pin, optional building outline and OpenStreetMap reference). 409 `STORE_EXISTS` if the same place is already there under any name (pin inside its building, or within 30 m); `details.store` gives its `key` and `name`.',
     access: [Role.PROJECT_MANAGER],
     body: createStoreBody,
     response: catalogStoreResponse,

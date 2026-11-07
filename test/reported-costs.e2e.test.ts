@@ -4,7 +4,7 @@ import { POST as login } from '@/app/api/auth/login/route';
 import { DELETE as deleteExpenseRoute, PATCH as updateExpenseRoute } from '@/app/api/campaigns/[id]/expenses/[expenseId]/route';
 import { GET as budgetRoute } from '@/app/api/campaigns/[id]/budget/route';
 import { Role } from '@/lib/auth/roles';
-import { recordReportedCost, removeReportedCost } from '@/lib/campaigns/reported-costs';
+import { recordReportedCost, removeReportedCost, syncReportedCosts } from '@/lib/campaigns/reported-costs';
 import { connectDb } from '@/lib/db';
 import { addDays, today } from '@/lib/teams/days';
 import { Campaign } from '@/models/Campaign';
@@ -61,5 +61,31 @@ describe('reported costs', () => {
     expect(patched.body.code).toBe('EXPENSE_REPORTED');
     expect((await c.call(deleteExpenseRoute, 'DELETE', path, { params: { id, expenseId } })).status).toBe(409);
     expect(await CampaignExpense.countDocuments({ campaignId: id })).toBe(1);
+  });
+});
+
+describe('logistics costs, as the module lists them', () => {
+  const tour = { id: 'order:a1', category: 'logistique' as const, label: 'Transport, Carrefour La Marsa', amount: 60, spentOn: '2026-11-03' };
+  const loss = { id: 'loss:p9', category: 'materiel' as const, label: 'Perte, Kakémono (AB12CD)', amount: 120, spentOn: '2026-11-04' };
+  const labels = async (id: string) => (await CampaignExpense.find({ campaignId: id, source: 'logistics' }).sort({ sourceRef: 1 }).lean()).map((e) => `${e.sourceRef} ${e.amount}`);
+
+  it('adds new ids, updates corrected amounts, removes ids no longer listed, and writes nothing when unchanged', async () => {
+    const { id } = await brandWithCampaign();
+    expect(await syncReportedCosts(id, 'logistics', [tour, loss])).toBe(true);
+    expect(await labels(id)).toEqual(['loss:p9 120', 'order:a1 60']);
+
+    expect(await syncReportedCosts(id, 'logistics', [tour, loss])).toBe(false); // same list: no write
+
+    expect(await syncReportedCosts(id, 'logistics', [{ ...tour, amount: 75.5 }])).toBe(true); // corrected, and the piece found again
+    expect(await labels(id)).toEqual(['order:a1 75.5']);
+  });
+
+  it("never touches the brand's own expenses nor other sources", async () => {
+    const { id } = await brandWithCampaign();
+    await recordReportedCost(id, { source: 'stand', sourceRef: 'booking-1', category: 'espaces', label: 'Stand A1', amount: 540, spentOn: today() });
+    await syncReportedCosts(id, 'logistics', [tour]);
+    await syncReportedCosts(id, 'logistics', []);
+    expect(await CampaignExpense.countDocuments({ campaignId: id, source: 'stand' })).toBe(1);
+    expect(await CampaignExpense.countDocuments({ campaignId: id, source: 'logistics' })).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, Search, Store, X } from "lucide-react";
+import { CircleCheck, MapPin, Search, Store, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import type { Place } from "@/lib/stores/schemas";
-import { storeKeyOf } from "@/lib/teams/map";
+import { type KnownStore, samePlace } from "@/lib/teams/map";
 import { cn } from "@/lib/utils";
 import type { Pin } from "./pin-map";
 
@@ -22,9 +22,10 @@ const PinMap = dynamic(() => import("./pin-map").then((m) => m.PinMap), {
 /**
  * "Add a store": search a real store by name (OpenStreetMap), pick it, check its building on the map (tap another
  * building to change it), and it joins the shared catalog: every PM sees it on their Team map and can walk in it.
+ * A place already on the map under any name (samePlace) is not added twice: the dialog names it and shows it instead.
  * A full-screen sheet on phones, a centred dialog from 640px (native <dialog>: focus trap and Esc for free).
  */
-export function AddStoreDialog({ near, onAdded }: { near: { lat: number; lng: number } | null; onAdded: (key: string) => void }) {
+export function AddStoreDialog({ near, known, onAdded }: { near: { lat: number; lng: number } | null; known: KnownStore[]; onAdded: (key: string) => void }) {
   const t = useTranslations("App.teams.map.addStore");
   const router = useRouter();
   const dialog = React.useRef<HTMLDialogElement>(null);
@@ -38,6 +39,17 @@ export function AddStoreDialog({ near, onAdded }: { near: { lat: number; lng: nu
   const [error, setError] = React.useState<string | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [, startTransition] = React.useTransition();
+  const onMap = (place: { location: { lat: number; lng: number }; footprint?: [number, number][] | null }) => known.find((k) => samePlace(k, place)) ?? null;
+  // Follows the building picked on the map, not only the search result.
+  const already = pin ? onMap({ location: { lat: pin.lat, lng: pin.lng }, footprint: pin.footprint }) : null;
+
+  function show(key: string) {
+    startTransition(() => {
+      dialog.current?.close();
+      router.refresh();
+      onAdded(key);
+    });
+  }
 
   function reset() {
     setQ("");
@@ -73,6 +85,7 @@ export function AddStoreDialog({ near, onAdded }: { near: { lat: number; lng: nu
   }
 
   async function add() {
+    if (already) return show(already.key);
     if (!picked || !pin || !name.trim()) return;
     setSaving(true);
     setError(null);
@@ -83,18 +96,11 @@ export function AddStoreDialog({ near, onAdded }: { near: { lat: number; lng: nu
       ...(picked.address && { address: picked.address }),
       osm: picked.osm,
     };
-    const r = await api("/api/stores", { method: "POST", body });
+    const r = await api<{ key?: string; details?: { store?: { key: string } } }>("/api/stores", { method: "POST", body });
     setSaving(false);
-    const key = storeKeyOf(body.name, body.location);
-    if (r.ok || r.status === 409) {
-      // Already in the catalog (someone added it): same result, the store is on the map.
-      startTransition(() => {
-        dialog.current?.close();
-        router.refresh();
-        onAdded(key);
-      });
-      return;
-    }
+    // Added, or already in the catalog under any name (another PM was quicker): either way, show that store.
+    const key = r.ok ? r.data.key : r.status === 409 ? r.data?.details?.store?.key : undefined;
+    if (key) return show(key);
     setError(r.network ? t("errors.network") : r.status === 400 ? t("errors.invalid") : t("errors.generic"));
   }
 
@@ -133,6 +139,7 @@ export function AddStoreDialog({ near, onAdded }: { near: { lat: number; lng: nu
               <legend className="mb-1 text-sm font-medium">{places.length ? t("results", { count: places.length }) : t("none")}</legend>
               {places.map((p) => {
                 const active = picked?.osm.id === p.osm.id && picked.osm.type === p.osm.type;
+                const there = onMap(p);
                 return (
                   <label
                     key={`${p.osm.type}${p.osm.id}`}
@@ -147,6 +154,11 @@ export function AddStoreDialog({ near, onAdded }: { near: { lat: number; lng: nu
                       <span className="font-semibold">{p.name}</span>
                       {p.address && <span className="truncate text-sm text-muted-foreground">{p.address}</span>}
                       <span className="text-xs text-muted-foreground">{p.shop ? t("kind", { kind: p.kind.replaceAll("_", " ") }) : t("notShop", { kind: p.kind.replaceAll("_", " ") })}</span>
+                      {there && (
+                        <span className="mt-1 flex items-center gap-1.5 text-sm font-medium text-primary">
+                          <MapPin className="size-4 shrink-0" aria-hidden="true" />{t("alreadyAs", { name: there.name })}
+                        </span>
+                      )}
                     </span>
                     {active && <CircleCheck className="size-5 shrink-0 text-primary" aria-hidden="true" />}
                   </label>
@@ -163,6 +175,12 @@ export function AddStoreDialog({ near, onAdded }: { near: { lat: number; lng: nu
                 <CircleCheck className="size-4 shrink-0 text-success" aria-hidden="true" />
                 {pin?.footprint ? t("building") : t("pinOnly")}
               </p>
+              {already && (
+                <p role="status" className="flex items-start gap-2 rounded-md border border-input bg-muted px-3 py-2 text-sm">
+                  <MapPin className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
+                  <span><span className="font-semibold">{t("alreadyAs", { name: already.name })}</span> {t("alreadyHint")}</span>
+                </p>
+              )}
               {!pinBroken && (
                 <div className="relative h-60 overflow-hidden rounded-md border border-input bg-muted">
                   <PinMap value={pin} onChange={setPin} focus={picked.location} label={t("map")} onUnavailable={() => setPinBroken(true)} />
@@ -173,8 +191,8 @@ export function AddStoreDialog({ near, onAdded }: { near: { lat: number; lng: nu
         </div>
 
         <footer className="border-t border-border px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 sm:pb-5">
-          <Button className="w-full" disabled={!picked || !name.trim() || saving} aria-busy={saving} onClick={add}>
-            <Store />{saving ? t("adding") : t("add")}
+          <Button className="w-full" disabled={!picked || (!already && !name.trim()) || saving} aria-busy={saving} onClick={add}>
+            {already ? <><MapPin />{t("showExisting", { name: already.name })}</> : <><Store />{saving ? t("adding") : t("add")}</>}
           </Button>
         </footer>
       </dialog>

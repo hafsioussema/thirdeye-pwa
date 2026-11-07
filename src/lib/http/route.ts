@@ -123,7 +123,9 @@ export function route<A extends Access, B = undefined, Q = undefined, P = undefi
 }
 
 function toErrorResponse(e: unknown): NextResponse {
-  if (e instanceof HttpError) return NextResponse.json({ message: e.message, ...(e.code && { code: e.code }) }, { status: e.status });
+  if (e instanceof HttpError) {
+    return NextResponse.json({ message: e.message, ...(e.code && { code: e.code }), ...(e.details && { details: e.details }) }, { status: e.status });
+  }
   if (e instanceof ZodError) {
     return NextResponse.json(
       {

@@ -25,7 +25,7 @@ En attendant, nos lieux portent des références vides (`refs.bookingId`, `store
 | **5. Consommables & inventaire** | Produits, échantillons, flyers et goodies comptés en quantité, stock par lieu, dans les commandes et les tournées, comptage sur site par QR sans compte (code-barres, hors ligne), prévision de rupture | 🎯 scan des codes-barres · prévision par calcul | **Fait** |
 | **6. Retours, casse & maintenance** | Matériel à récupérer, retour en tournée avec chauffeur, contrôle au dépôt par scan, dossiers de réparation, pièce perdue | 🎯 scan, carte 3D, plan de chargement · 🤖 détection de dégâts sur photo | **Fait** |
 | 7. Prestataires | Rôle `SUPPLIER` (transport, impression, montage), devis, commande, note | 🤖 score et résumé des devis | À faire |
-| 8. Tableau de bord & intégrations | **Fait :** tableau de bord du module (utilisation, pièces immobilisées, coûts, qualité, alertes). **À faire :** coût par campagne et branchements avec les modules 1, 2 et 4 | 🤖 alertes | En cours |
+| 8. Tableau de bord & intégrations | **Fait :** tableau de bord du module (utilisation, pièces immobilisées, coûts, qualité, alertes) et coûts logistiques par campagne pour le module 2 (`costsForCampaign`). **À faire :** branchements avec les modules 1 et 4 | 🤖 alertes | En cours |
 
 **Principes IA :**
 * Gemini en offre gratuite, via le Vercel AI SDK (`ai` + `@ai-sdk/google`) comme le reste de l'application, dans un adaptateur unique (`src/lib/ai/`) : changer de fournisseur (Claude, OpenAI, Groq) ne touche que ce fichier.
@@ -148,6 +148,17 @@ Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tu
 | POST | `/api/logistics/supplies/{id}/stock` | COMPANY | Entrée au dépôt (`in`) ou comptage dans un lieu (`count`) |
 | POST | `/api/logistics/orders/{id}/supplies` | COMPANY | Consommables mis de côté pour une commande |
 | GET, POST | `/api/logistics/count/{token}` | lien sans compte | La page de comptage d'un site ; envoyer un comptage |
+
+### Lot 8, étape 2 : coûts dans le budget des campagnes (module 2)
+
+| Sujet | Comment |
+|---|---|
+| **Lien** | Une commande peut servir une campagne de la marque (`campaignId`, facultatif) : choisie à la création, ou corrigée sur la page de la commande, à tout moment. Un retour reprend la campagne de sa livraison. La campagne est vérifiée par le service public d'Emna (`getCampaign`), jamais par ses modèles ; une campagne archivée n'en prend pas de nouvelle. |
+| **Fonction offerte** | `costsForCampaign(companyId, campaignId)` dans `src/lib/logistics/public.ts`. Emna n'appelle que cette fonction. Chaque coût : `id` fixe, `category` (`logistique` ou `materiel`), `label`, `amount` en TND, `spentOn` (AAAA-MM-JJ). Le même `id` peut changer de montant : mise à jour par `id`. |
+| **Transport** (`order:<id>`, logistique) | La part de la commande dans le coût de sa tournée, une fois la tournée terminée et son coût supérieur à 0, à la date de la tournée. Le coût est partagé à parts égales entre les arrêts, au centime près (les centimes restants vont aux premiers arrêts). Les tournées de retour comptent aussi. |
+| **Réparation** (`repair:<id>`, materiel) | Un dossier ouvert depuis le retour d'une commande de la campagne, une fois son coût supérieur à 0, à sa date de clôture (d'ouverture tant qu'il est ouvert). Une réparation ouverte depuis la fiche d'une pièce n'est liée à aucune campagne. |
+| **Perte** (`loss:<idPièce>`, materiel) | La valeur de remplacement d'une pièce manquante à une réception d'une commande de la campagne puis déclarée perdue, à la date de la déclaration. La ligne disparaît si la pièce est retrouvée. |
+| **Tests** | `test/campaign-costs.e2e.test.ts`. |
 
 ### Lot 8, étape 1 : tableau de bord
 
