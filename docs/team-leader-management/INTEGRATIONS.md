@@ -1,12 +1,25 @@
 # Liens avec les autres modules : ce qu'il reste à faire
 
-Module PM et promoteurs (Oussema). Liste faite le 7 novembre 2026 en lisant `main` et les branches pas encore fusionnées
+Module PM et promoteurs (Oussema). Mise à jour le 7 novembre 2026, après la fusion de la pull request #28 dans `main`
+(commit `cde6ec1`) : tout ce qui est dans la partie 1 est dans `main`. Lu aussi : les branches pas encore fusionnées
 (`emna`, `rayen`, `feat/engagement-module`). Le recrutement (Oumayma) et la logistique (Saif) sont déjà dans `main`.
 
 Priorités : **haute** = un scénario ne marche pas ou donne un chiffre faux ; **moyenne** = l'app marche mais le lien
 manque ; **idée** = un plus, à décider ensemble.
 
-## 1. Déjà fait de mon côté
+## 0. Où en est chacun (7 novembre 2026)
+
+| Collègue | Branche | Dernier commit | Retard sur `main` | Conflits avec `main` | Points ouverts avec moi |
+|---|---|---|---|---|---|
+| Oumayma | `oumayma-rh`, déjà dans `main` | `28b0923` | aucun travail en attente | aucun | 3.1 et 3.2 pas faits : la boucle qui crée les missions est toujours dans `main` |
+| Emna | `emna`, pas fusionnée | `845d1f6` | 20 commits | 4 fichiers (partie 4) | 3.3 à 3.7 pas faits : ses coûts de promoteurs viennent encore des données d'exemple |
+| Rayen | `rayen`, pas fusionnée | `1812f18` | 119 commits | 5 fichiers (partie 4) | 3.8 et 3.9 |
+| Jizel | `feat/engagement-module`, pas fusionnée | `fe2f8ac` | 46 commits | 6 fichiers (partie 4) | 3.10 pas fait |
+| Saif | `saif`, déjà dans `main` | `a6e3574` | aucun travail en attente | aucun | rien d'obligatoire |
+
+Pour refaire ce tableau : voir la partie 5.
+
+## 1. Déjà fait de mon côté (dans `main`)
 
 - Une mission peut venir d'une **offre d'emploi** du PM : elle prend la **campagne** de l'offre et peut être placée sur un
   **stand réservé** accepté par l'hypermarché (`TeamAssignment.offerId`, `campaignId`, `campaignSpaceId`). Dans
@@ -14,7 +27,8 @@ manque ; **idée** = un plus, à décider ensemble.
   coupure d'une mission.
 - Pour Emna : `src/lib/teams/campaign-figures.ts` donne le coût des promoteurs d'une campagne
   (`promoterCostsForCampaign`) et leurs ventes (`salesForCampaign`). Mode d'emploi en commentaire dans le fichier.
-- `src/lib/teams/public.ts` est laissé exactement comme Emna l'a écrit : sa branche se fusionne sans conflit.
+- `src/lib/teams/public.ts` est laissé exactement comme Emna l'a écrit : ce fichier ne crée pas de conflit quand sa
+  branche est fusionnée.
 - **Jours de travail** : une mission peut ne travailler que certains jours (`TeamAssignment.workDays`, par exemple lundi
   à vendredi, comme `schedule.days` d'une offre). Les autres jours entre ses dates sont des jours de repos : pas de
   pointage, pas d'alerte, pas d'heures, pas d'absence à déclarer, pas de "stand à couvrir", pas sur le Week planner.
@@ -52,7 +66,7 @@ Il reste deux idées, qui dépendent du code des collègues :
 |---|---|---|---|
 | 3.3 | Dans `src/lib/campaigns/providers.ts`, brancher `PromoterCosts` sur `promoterCostsForCampaign` et `SalesReports` sur `salesForCampaign` (`src/lib/teams/campaign-figures.ts`), à la place des données d'exemple ; si elle veut, afficher `staffingForCampaign` sur sa page campagne | Le budget "promoteurs" et le retour sur investissement deviennent réels | haute |
 | 3.4 | Donner un prix aux ventes : `salesForCampaign` donne des **unités**, pas des dinars | Les rapports du jour comptent des unités | haute |
-| 3.5 | Au moment de la fusion, garder `src/lib/teams/public.ts` tel quel (c'est son fichier) | Il n'y a plus de conflit | rappel |
+| 3.5 | Au moment de la fusion, garder `src/lib/teams/public.ts` tel quel (c'est son fichier) | Ce fichier ne crée pas de conflit ; ses autres conflits avec `main` sont dans la partie 4 | rappel |
 | 3.6 | Option : dans `promoterCount`, ne compter que les comptes actifs (`isActive: true`) | Un compte désactivé ne rejoint plus aucune équipe | moyenne |
 | 3.7 | Ajouter la position (lat, lng) du stand dans `CampaignSpace.stand`, avec Rayen qui la connaît (`PromotionSpace`) | La mission sur un stand réservé aurait son épingle sur la carte du PM même si le magasin n'y est pas encore | moyenne |
 
@@ -80,11 +94,17 @@ Rien d'obligatoire. Voir l'idée 2.2.
 - **Tests en échec dans `main`** : `src/lib/campaigns/agreement.test.ts` cherche un fichier de déploiement blockchain
   absent (`blockchain/ignition/deployments/chain-11155111/...`) ; `test/receipts.e2e.test.ts` reçoit 400 au lieu de 201
   à l'envoi d'un justificatif (7 tests).
-- **Rayen** (117 commits de retard sur `main`) et **Jizel** (44) ont déjà des conflits avec `main` : `messages/fr.json`,
-  `package.json`, `src/components/app/app-shell.tsx`, `src/app/api/notifications/route.ts` pour Rayen ;
-  `messages/en.json`, `messages/fr.json`, `public/sw.js`, `src/lib/nav.ts`, `src/lib/openapi/registry.ts`,
-  `src/components/logistics/qr-camera.tsx` pour Jizel. Il faut fusionner `main` dans leur branche avant leur pull
-  request. Mon travail n'en ajoute aucun.
+- **Conflits avec `main`** : il faut fusionner `main` dans ces branches avant leur pull request. Ils existaient déjà
+  avant mes pull requests #26 et #28 (vérifié avec `git merge-tree` sur le `main` d'avant).
+  - **Emna** (20 commits de retard) : `messages/en.json`, `messages/fr.json`, `package.json`,
+    `src/models/Notification.ts`. Pour `Notification.ts`, garder les deux côtés : les types d'entretien d'Oumayma
+    (`INTERVIEW_SCHEDULED`, `INTERVIEW_CANCELLED`, `AI_INTERVIEW_INVITED`, `AI_INTERVIEW_COMPLETED`) et son
+    `BUDGET_ALERT`. Mes types (`HOURS_UPDATE`, `SWAP_REQUEST`) se fusionnent sans conflit.
+  - **Rayen** (119 commits de retard) : `messages/fr.json`, `package.json`, `package-lock.json`,
+    `src/components/app/app-shell.tsx`, `src/app/api/notifications/route.ts`.
+  - **Jizel** (46 commits de retard) : `messages/en.json`, `messages/fr.json`, `public/sw.js`, `src/lib/nav.ts`,
+    `src/lib/openapi/registry.ts`, `src/components/logistics/qr-camera.tsx`.
+  - Dans `messages/*.json`, garder les clés des deux côtés : chaque module a ajouté les siennes.
 - **Next.js 16.4.0** : le serveur signale une faille connue. La mise à jour concerne tout le projet : à décider en équipe.
 
 ## 5. Vérifier une fusion sans rien toucher
@@ -95,3 +115,9 @@ git merge-tree --write-tree --name-only origin/main origin/emna
 ```
 
 La commande affiche les fichiers en conflit (lignes `CONFLICT`) sans modifier la copie de travail.
+
+Le retard d'une branche sur `main` (nombre de commits de `main` qu'elle n'a pas) :
+
+```bash
+git rev-list --count origin/emna..origin/main
+```
