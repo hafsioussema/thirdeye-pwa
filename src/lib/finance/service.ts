@@ -2,7 +2,7 @@ import { Types } from 'mongoose';
 import type { Principal } from '@/lib/auth/principal';
 import { HttpError } from '@/lib/http/errors';
 import { audit } from '@/lib/auth/audit';
-import { ExpenseCategory, DEFAULT_EXPENSE_CATEGORIES, type ExpenseCategoryDoc } from '@/models/ExpenseCategory';
+import { ExpenseCategory, DEFAULT_EXPENSE_CATEGORIES, MERGED_EXPENSE_CATEGORIES, type ExpenseCategoryDoc } from '@/models/ExpenseCategory';
 import { BudgetAllocation, type BudgetAllocationDoc } from '@/models/BudgetAllocation';
 import { Transaction, type TransactionDoc } from '@/models/Transaction';
 import { checkAllocationThresholds, normalizeThresholds } from './alerts';
@@ -111,12 +111,13 @@ let defaultsSeeded: Promise<void> | null = null;
 
 async function seedDefaultCategories(): Promise<void> {
   await Promise.all(
-    DEFAULT_EXPENSE_CATEGORIES.map(async (cat) => {
+    DEFAULT_EXPENSE_CATEGORIES.map(async ({ code, ...display }) => {
       try {
-        // Keyed on the unique index (companyId, code) so concurrent callers never double-insert.
+        // Keyed on the unique index (companyId, code) so concurrent callers never double-insert. System rows are ours:
+        // their name, description, colour and icon follow the code.
         await ExpenseCategory.updateOne(
-          { companyId: null, code: cat.code },
-          { $setOnInsert: { ...cat, companyId: null, isDefault: true, isActive: true } },
+          { companyId: null, code },
+          { $set: { ...display, isDefault: true, isActive: true }, $setOnInsert: { code, companyId: null } },
           { upsert: true },
         );
       } catch (err) {
@@ -125,6 +126,28 @@ async function seedDefaultCategories(): Promise<void> {
       }
     }),
   );
+  await mergeDuplicateCategories();
+}
+
+/**
+ * Moves what used the former duplicate system categories (MERGED_EXPENSE_CATEGORIES) to the category they became:
+ * transactions (code and category id) and envelopes, then removes the old system rows. Idempotent: once done, every
+ * query matches nothing. A company's own categories are never touched.
+ */
+async function mergeDuplicateCategories(): Promise<void> {
+  const merged = Object.entries(MERGED_EXPENSE_CATEGORIES);
+  const targets = await ExpenseCategory.find({ companyId: null, code: { $in: merged.map(([, to]) => to) } }, { code: 1 }).lean();
+  const idOf = new Map(targets.map((c) => [c.code, c._id]));
+  let moved = 0;
+  for (const [from, to] of merged) {
+    const [trx, alloc] = await Promise.all([
+      Transaction.updateMany({ category: from }, { $set: { category: to, categoryId: idOf.get(to) ?? null } }),
+      BudgetAllocation.updateMany({ categoryCode: from }, { $set: { categoryCode: to } }),
+    ]);
+    moved += trx.modifiedCount + alloc.modifiedCount;
+  }
+  const { deletedCount } = await ExpenseCategory.deleteMany({ companyId: null, isDefault: true, code: { $in: merged.map(([from]) => from) } });
+  if (moved || deletedCount) audit('finance.categories_merged', { moved, removed: deletedCount });
 }
 
 export function ensureDefaultCategories(): Promise<void> {

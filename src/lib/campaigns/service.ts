@@ -5,6 +5,8 @@ import { HttpError } from '../http/errors';
 import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense } from '@/models/CampaignExpense';
+import { BudgetAllocation } from '@/models/BudgetAllocation';
+import { DEFAULT_ALERT_THRESHOLDS, normalizeThresholds } from '@/lib/finance/alerts';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { configuredChains } from './chain';
 import { chainOf, DEFAULT_CHAIN } from './chains';
@@ -25,7 +27,21 @@ const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Rounds a MongoDB sum back to millimes. */
 const toMillimes = (v: number) => Math.round(v * 1000) / 1000;
 
-export function toCampaign(c: CampaignDoc, spent = 0): CampaignView {
+const DEFAULT_WARN_AT = DEFAULT_ALERT_THRESHOLDS[0];
+
+/**
+ * Each campaign's alert threshold, in %: the lowest threshold of its Finance envelope, where the brand sets them, so the
+ * campaign page, the dashboard and Finance warn at the same point. 80 when the envelope doesn't exist yet. One query.
+ */
+export async function warnAtByCampaign(company: Principal, ids: Types.ObjectId[]): Promise<Map<string, number>> {
+  if (!ids.length) return new Map();
+  const envelopes = await BudgetAllocation.find({ $and: [scopeFor(company), { type: 'campaign' }, { campaignId: { $in: ids } }] }, { campaignId: 1, alertThresholds: 1 }).lean();
+  return new Map(envelopes.map((a) => [String(a.campaignId), normalizeThresholds(a.alertThresholds)[0] ?? DEFAULT_WARN_AT]));
+}
+
+const warnAtOf = async (company: Principal, id: Types.ObjectId) => (await warnAtByCampaign(company, [id])).get(String(id)) ?? DEFAULT_WARN_AT;
+
+export function toCampaign(c: CampaignDoc, spent = 0, warnAt: number = DEFAULT_WARN_AT): CampaignView {
   return {
     id: String(c._id),
     name: c.name,
@@ -40,6 +56,7 @@ export function toCampaign(c: CampaignDoc, spent = 0): CampaignView {
     budget: c.budget,
     allocations: (c.allocations ?? []).map(({ category, amount }) => ({ category, amount })),
     spent,
+    warnAt,
     startsAt: dayString(c.startsAt),
     endsAt: dayString(c.endsAt),
     status: statusOf(c),
@@ -84,13 +101,14 @@ export async function listCampaigns(company: Principal, q: ListCampaignsQuery): 
     filters.push({ $or: [{ name: re }, { client: re }] });
   }
   const rows = await Campaign.find({ $and: filters }).sort({ startsAt: -1, _id: -1 }).limit(500).lean();
-  const spent = await spentByCampaign(company, rows.map((r) => r._id));
-  return rows.map((r) => toCampaign(r, spent.get(String(r._id)) ?? 0));
+  const ids = rows.map((r) => r._id);
+  const [spent, warnAt] = await Promise.all([spentByCampaign(company, ids), warnAtByCampaign(company, ids)]);
+  return rows.map((r) => toCampaign(r, spent.get(String(r._id)) ?? 0, warnAt.get(String(r._id))));
 }
 
 export async function getCampaign(company: Principal, id: string): Promise<CampaignView> {
   const row = await findOwn(company, id);
-  return toCampaign(row, await spentOn(company, row._id));
+  return toCampaign(row, await spentOn(company, row._id), await warnAtOf(company, row._id));
 }
 
 /**
@@ -191,7 +209,7 @@ export async function updateCampaign(company: Principal, id: string, b: UpdateCa
   if (!row) return conflictOr404(company, id, 'Campaign is archived or over and can no longer be edited', 'CAMPAIGN_LOCKED');
   audit('campaign.updated', { actorId: company.id, campaignId: id, fields: Object.keys(b) });
   await syncCampaignFinance(company.id, row._id); // name, budget or dates of its envelope
-  return toCampaign(row, spent);
+  return toCampaign(row, spent, await warnAtOf(company, row._id));
 }
 
 /** Draft -> launched. A campaign whose last day has passed can't be launched. */
@@ -203,7 +221,7 @@ export async function launchCampaign(company: Principal, id: string): Promise<Ca
   ).lean();
   if (!row) return conflictOr404(company, id, 'Only a draft that is not over can be launched', 'CAMPAIGN_NOT_LAUNCHABLE');
   audit('campaign.launched', { actorId: company.id, campaignId: id });
-  return toCampaign(row, await spentOn(company, row._id));
+  return toCampaign(row, await spentOn(company, row._id), await warnAtOf(company, row._id));
 }
 
 export async function archiveCampaign(company: Principal, id: string): Promise<CampaignView> {
@@ -215,7 +233,7 @@ export async function archiveCampaign(company: Principal, id: string): Promise<C
   if (!row) return conflictOr404(company, id, 'Campaign is already archived', 'CAMPAIGN_ARCHIVED');
   audit('campaign.archived', { actorId: company.id, campaignId: id });
   await syncCampaignFinance(company.id, row._id); // closes its envelope
-  return toCampaign(row, await spentOn(company, row._id));
+  return toCampaign(row, await spentOn(company, row._id), await warnAtOf(company, row._id));
 }
 
 /** Only drafts can be deleted, together with their expenses; a launched campaign is archived instead, so its history is kept. */

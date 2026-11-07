@@ -12,7 +12,7 @@ import { type SpendingView, spendByCategory, weeklyCumulative } from './charts';
 import { forecastBudget } from './forecast';
 import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from './receipt-store';
 import type { BudgetView, CreateExpenseBody, ExpenseView, UpdateExpenseBody } from './schemas';
-import { findOwn, scopeFor, toCampaign } from './service';
+import { findOwn, scopeFor, toCampaign, warnAtByCampaign } from './service';
 import { alertFor, dayCount, estimateByCategory, EXPENSE_CATEGORIES, type ExpenseCategory, normalizeTnd, percentOf, RECEIPT_MAX_BYTES, sumTnd, withTaxes } from './types';
 import { logisticsCosts, promoterRates } from './providers';
 import { syncReportedCosts } from './reported-costs';
@@ -46,16 +46,16 @@ async function assertManual(company: Principal, campaignId: Types.ObjectId, expe
  * The budget picture of one campaign, from its expenses (passed newest first) and, when given, what it planned per
  * category (estimateByCategory).
  */
-export function summarize(campaign: CampaignDoc, rows: CampaignExpenseDoc[], estimates?: Record<ExpenseCategory, number | null>): BudgetView {
+export function summarize(campaign: CampaignDoc, rows: CampaignExpenseDoc[], estimates?: Record<ExpenseCategory, number | null>, warnAt?: number): BudgetView {
   const spent = sumTnd(rows.map((r) => r.amount));
   const split = new Map((campaign.allocations ?? []).map((a) => [a.category, a.amount]));
   return {
-    campaign: toCampaign(campaign, spent),
+    campaign: toCampaign(campaign, spent, warnAt),
     planned: campaign.budget,
     spent,
     remaining: sumTnd([campaign.budget, -spent]),
     percent: percentOf(spent, campaign.budget),
-    alert: alertFor(spent, campaign.budget),
+    alert: alertFor(spent, campaign.budget, warnAt),
     categories: EXPENSE_CATEGORIES.map((category) => {
       const inCategory = rows.filter((r) => r.category === category);
       const catSpent = sumTnd(inCategory.map((r) => r.amount));
@@ -109,8 +109,8 @@ export async function getBudget(company: Principal, id: string): Promise<BudgetV
   await expireStaleContracts(company, id);
   await restateStandCosts(company.id, campaign._id); // stand costs recorded HT, from before budgets were TTC
   await pullLogisticsCosts(company, campaign);
-  const [rows, estimates] = await Promise.all([expensesOf(company, campaign._id), plannedOf(company, campaign)]);
-  return summarize(campaign, rows, estimates);
+  const [rows, estimates, warnAt] = await Promise.all([expensesOf(company, campaign._id), plannedOf(company, campaign), warnAtByCampaign(company, [campaign._id])]);
+  return summarize(campaign, rows, estimates, warnAt.get(String(campaign._id)));
 }
 
 /** Expenses can't be added to, changed on or removed from an archived campaign. */

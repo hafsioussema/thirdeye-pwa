@@ -22,7 +22,7 @@ export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number];
 export const EXPENSE_SOURCES = ['manual', 'stand', 'promoters', 'logistics'] as const;
 export type ExpenseSource = (typeof EXPENSE_SOURCES)[number];
 
-/** ok below 80 % of the budget, warning from 80 % up to the budget, over past it. */
+/** ok, warning (from the campaign's alert threshold), over (past the budget): see alertFor. */
 export const BUDGET_ALERTS = ['ok', 'warning', 'over'] as const;
 export type BudgetAlert = (typeof BUDGET_ALERTS)[number];
 export const WARNING_RATIO = 0.8;
@@ -97,10 +97,14 @@ export function timeProgress(startsAt: string, endsAt: string, today: string) {
 /** Spending runs ahead of the calendar when the budget used is more than 10 points past the time elapsed. */
 export const isAheadOfPace = (budgetPercent: number, timePercent: number) => budgetPercent > timePercent + 10;
 
-/** ok below 80 % of the budget, warning from 80 % up to the budget, over past it. */
-export function alertFor(spent: number, budget: number): BudgetAlert {
+/**
+ * ok below `warnAt` % of the budget, warning from it up to the budget, over past it. `warnAt` is the campaign's own
+ * alert threshold: the lowest threshold of its Finance envelope (CampaignView.warnAt), 80 % unless changed there. One
+ * rule for the campaign page, the dashboard and Finance.
+ */
+export function alertFor(spent: number, budget: number, warnAt = WARNING_RATIO * 100): BudgetAlert {
   if (spent > budget) return 'over';
-  return spent >= budget * WARNING_RATIO ? 'warning' : 'ok';
+  return spent >= (budget * warnAt) / 100 ? 'warning' : 'ok';
 }
 
 /** Receipts (justificatifs) attached to an expense: a photo or a PDF, checked from the file's own bytes. */

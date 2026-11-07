@@ -16,49 +16,30 @@ export interface ExpenseCategoryDoc {
   updatedAt: Date;
 }
 
+/**
+ * The system categories: the five of campaign expenses (EXPENSE_CATEGORIES in src/lib/campaigns/types.ts), so a cost
+ * lands under the same name whether it is entered on a campaign or in Finance, plus "digital", which campaigns don't
+ * have. A company adds its own on top.
+ */
 export const DEFAULT_EXPENSE_CATEGORIES = [
-  {
-    code: 'transport',
-    name: 'Transport',
-    description: 'Déplacement, carburant, indemnités kilométriques et logistique locale',
-    color: '#3B82F6',
-    icon: 'Car',
-  },
-  {
-    code: 'impression',
-    name: 'Impression',
-    description: 'PLV, affiches, flyers, kakemonos et supports visuels',
-    color: '#8B5CF6',
-    icon: 'Printer',
-  },
-  {
-    code: 'evenements',
-    name: 'Événements',
-    description: 'Location stands, matériel événementiel et animations magasins',
-    color: '#EC4899',
-    icon: 'Calendar',
-  },
-  {
-    code: 'digital',
-    name: 'Digital',
-    description: 'Campagnes réseaux sociaux, publicité digitale et marketing SMS',
-    color: '#10B981',
-    icon: 'Globe',
-  },
-  {
-    code: 'salaires_equipe',
-    name: 'Salaires équipe',
-    description: 'Rémunération des promoteurs, animateurs et primes de mission',
-    color: '#F59E0B',
-    icon: 'Users',
-  },
-  // The categories of campaign expenses (EXPENSE_CATEGORIES in src/lib/campaigns/types.ts), mirrored into Finance.
-  { code: 'espaces', name: 'Espaces', description: 'Stands et espaces promotionnels en magasin', color: '#0EA5E9', icon: 'Store' },
-  { code: 'promoteurs', name: 'Promoteurs', description: 'Promoteurs et animateurs des campagnes', color: '#8B5CF6', icon: 'Users' },
-  { code: 'materiel', name: 'Matériel', description: 'Matériel de campagne', color: '#14B8A6', icon: 'Package' },
-  { code: 'logistique', name: 'Logistique', description: 'Logistique des campagnes', color: '#64748B', icon: 'Truck' },
-  { code: 'autre', name: 'Autre', description: 'Autres dépenses de campagne', color: '#94A3B8', icon: 'Tag' },
+  { code: 'espaces', name: 'Espaces', description: 'Stands, espaces promotionnels et animations en magasin', color: '#0EA5E9', icon: 'Store' },
+  { code: 'promoteurs', name: 'Promoteurs', description: 'Rémunération des promoteurs et animateurs, primes de mission', color: '#8B5CF6', icon: 'Users' },
+  { code: 'materiel', name: 'Matériel', description: 'Matériel de campagne, PLV, affiches, flyers et kakémonos', color: '#14B8A6', icon: 'Package' },
+  { code: 'logistique', name: 'Logistique', description: 'Transport, livraisons, carburant et indemnités kilométriques', color: '#64748B', icon: 'Truck' },
+  { code: 'digital', name: 'Digital', description: 'Réseaux sociaux, publicité digitale et marketing SMS', color: '#10B981', icon: 'Globe' },
+  { code: 'autre', name: 'Autre', description: 'Autres dépenses', color: '#94A3B8', icon: 'Tag' },
 ] as const;
+
+/**
+ * Former system categories that duplicated a campaign one, and the code they became. Their transactions and envelopes
+ * are moved over once (ensureDefaultCategories in src/lib/finance/service.ts), then the old rows are removed.
+ */
+export const MERGED_EXPENSE_CATEGORIES: Readonly<Record<string, (typeof DEFAULT_EXPENSE_CATEGORIES)[number]['code']>> = {
+  transport: 'logistique',
+  impression: 'materiel',
+  evenements: 'espaces',
+  salaires_equipe: 'promoteurs',
+};
 
 const schema = new Schema<ExpenseCategoryDoc>(
   {

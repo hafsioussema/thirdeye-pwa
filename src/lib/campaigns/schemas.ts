@@ -213,6 +213,7 @@ export const campaignResponse = z.object({
   budget: z.number().describe('Planned budget in TND'),
   allocations: z.array(z.object({ category, amount: z.number() })).describe('Budget split per category; empty when not split'),
   spent: z.number().describe('Total of the expenses in TND'),
+  warnAt: z.number().describe('Alert threshold in % of the budget: the lowest threshold of its Finance envelope (80 by default)'),
   startsAt: z.string(),
   endsAt: z.string(),
   status: z.enum(CAMPAIGN_STATUSES),
@@ -245,7 +246,7 @@ export const budgetResponse = z.object({
   spent: z.number(),
   remaining: z.number().describe('Negative when the budget is exceeded'),
   percent: z.number().describe('Spent / planned, in %, rounded to one decimal'),
-  alert: z.enum(BUDGET_ALERTS).describe('warning from 80 % of the budget, over past it'),
+  alert: z.enum(BUDGET_ALERTS).describe('warning from campaign.warnAt % of the budget, over past it'),
   categories: z.array(
     z.object({
       category,

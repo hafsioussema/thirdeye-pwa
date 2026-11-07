@@ -27,7 +27,7 @@ function Meter({ c }: { c: OfflineCampaign }) {
     <div className="grid gap-1.5">
       <span className="tabular-nums text-sm text-muted-foreground">{t("listBudget", { spent: formatTnd(c.spent), budget: formatTnd(c.budget), percent: percent.toLocaleString("fr-FR") })}</span>
       <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-pill bg-muted">
-        <div className={cn("h-full rounded-pill", fill[alertFor(c.spent, c.budget)])} style={{ width: `${Math.min(percent, 100)}%` }} />
+        <div className={cn("h-full rounded-pill", fill[alertFor(c.spent, c.budget, c.warnAt)])} style={{ width: `${Math.min(percent, 100)}%` }} />
       </div>
     </div>
   );

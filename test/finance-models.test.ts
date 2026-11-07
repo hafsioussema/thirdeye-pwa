@@ -15,7 +15,7 @@ describe('Finance Mongoose Models', () => {
     });
 
     it('contains all required business categories in default seed definition', () => {
-      const required = ['transport', 'impression', 'evenements', 'digital', 'salaires_equipe'];
+      const required = ['espaces', 'promoteurs', 'materiel', 'logistique', 'digital', 'autre'];
       const defaultCodes = DEFAULT_EXPENSE_CATEGORIES.map((c) => c.code);
       for (const r of required) {
         expect(defaultCodes).toContain(r);

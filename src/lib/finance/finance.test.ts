@@ -3,7 +3,8 @@ import { sumTnd, percentOf, normalizeTnd } from './types';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { buildFinancialReportPdf, fitText, makeWinAnsiSafe } from './report-pdf';
 import { evaluateThresholds, nextStatus, normalizeThresholds } from './alerts';
-import { DEFAULT_EXPENSE_CATEGORIES } from '@/models/ExpenseCategory';
+import { DEFAULT_EXPENSE_CATEGORIES, MERGED_EXPENSE_CATEGORIES } from '@/models/ExpenseCategory';
+import { EXPENSE_CATEGORIES } from '@/lib/campaigns/types';
 
 describe('Finance Module Core Logic', () => {
   it('correctly normalizes and sums amounts in TND (Tunisian Dinars)', () => {
@@ -20,13 +21,19 @@ describe('Finance Module Core Logic', () => {
     expect(percentOf(50, 0)).toBe(0); // avoids division by zero
   });
 
-  it('includes all 5 required default expense categories', () => {
+  it('has one system category per campaign expense category, plus digital, and no duplicates', () => {
     const codes = DEFAULT_EXPENSE_CATEGORIES.map((c) => c.code);
-    expect(codes).toContain('transport');
-    expect(codes).toContain('impression');
-    expect(codes).toContain('evenements');
+    for (const c of EXPENSE_CATEGORIES) expect(codes).toContain(c);
     expect(codes).toContain('digital');
-    expect(codes).toContain('salaires_equipe');
+    expect(new Set(codes).size).toBe(codes.length);
+  });
+
+  it('merges every former duplicate into an existing system category', () => {
+    const codes = new Set<string>(DEFAULT_EXPENSE_CATEGORIES.map((c) => c.code));
+    for (const [from, to] of Object.entries(MERGED_EXPENSE_CATEGORIES)) {
+      expect(codes.has(from)).toBe(false);
+      expect(codes.has(to)).toBe(true);
+    }
   });
 
   it('generates a valid, readable PDF financial report document', async () => {

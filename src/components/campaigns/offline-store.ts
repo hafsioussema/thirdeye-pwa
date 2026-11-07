@@ -19,6 +19,8 @@ export type OfflineCampaign = {
   endsAt: string;
   budget: number;
   spent: number;
+  /** Alert threshold in % (CampaignView.warnAt); absent in snapshots saved before it existed (80 then). */
+  warnAt?: number;
   expenses: OfflineExpense[];
 };
 export type CampaignsSnapshot = { at: string; user: { name: string }; campaigns: OfflineCampaign[] };

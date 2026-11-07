@@ -13,7 +13,7 @@ const fill = { ok: "bg-primary", warning: "bg-warning", over: "bg-danger" } as c
 export function CampaignItem({ campaign: c }: { campaign: CampaignView }) {
   const t = useTranslations("Campaigns");
   const percent = percentOf(c.spent, c.budget);
-  const alert = alertFor(c.spent, c.budget);
+  const alert = alertFor(c.spent, c.budget, c.warnAt);
   const budget = t("listBudget", { spent: formatTnd(c.spent), budget: formatTnd(c.budget), percent: percent.toLocaleString("fr-FR") });
 
   return (

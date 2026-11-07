@@ -33,6 +33,7 @@ export async function offlineSnapshot(company: Principal, userName: string): Pro
       endsAt: c.endsAt,
       budget: c.budget,
       spent: c.spent,
+      warnAt: c.warnAt,
       expenses: rows
         .filter((e) => String(e.campaignId) === c.id)
         .slice(0, EXPENSES_PER_CAMPAIGN)
