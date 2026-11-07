@@ -150,3 +150,19 @@ describe('reported absences', () => {
     expect(storesOnDay(only, '2026-10-18').stores[0]).toMatchObject({ uncovered: false });
   });
 });
+
+describe('storesOnDay: days off of a mission', () => {
+  const mf = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+  it('a weekend all missions take off is not a gap; a work day with nobody is', () => {
+    // Monday 12 to Friday 16 October, then Monday 19 to Friday 23, both Monday to Friday.
+    const team = [member('1', { startsAt: '2026-10-12', endsAt: '2026-10-16', workDays: mf }), member('2', { startsAt: '2026-10-19', endsAt: '2026-10-23', workDays: mf, status: 'planned' })];
+    expect(storesOnDay(team, '2026-10-17').stores).toEqual([]); // Saturday
+    // A mission spanning the weekend does not work on it either.
+    const long = [member('3', { startsAt: '2026-10-12', endsAt: '2026-10-23', workDays: mf })];
+    expect(storesOnDay(long, '2026-10-17').stores).toEqual([]);
+    expect(storesOnDay(long, '2026-10-16').stores[0].members.map((m) => m.id)).toEqual(['3']);
+    // Someone else works Saturdays there: the store opens that day, so nobody on it is a gap.
+    const withSaturday = [...team, member('4', { startsAt: '2026-10-10', endsAt: '2026-10-10', workDays: ['saturday'], status: 'finished' })];
+    expect(storesOnDay(withSaturday, '2026-10-17').stores.map((s) => s.uncovered)).toEqual([true]);
+  });
+});

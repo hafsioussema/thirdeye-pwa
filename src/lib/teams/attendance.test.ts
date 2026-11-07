@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkInWindow, countPresence, daysWithin, formatWorked, onSiteOf, presenceOf, storeClock, workedMin } from './attendance';
+import { checkInWindow, countPresence, daysWithin, formatWorked, isWorkDay, onSiteOf, presenceOf, storeClock, trimToWorkDays, weekDayOf, workedMin } from './attendance';
 
 // Tunisia is UTC+1 all year: 08:00Z is 09:00 at the store.
 const at = (iso: string) => new Date(iso);
@@ -76,5 +76,21 @@ describe('workedMin', () => {
     expect(workedMin({ at: '2026-11-03T08:00:00Z', leftAt: '2026-11-03T15:50:00Z' })).toBe(470);
     expect(workedMin({ at: '2026-11-03T08:00:00Z', leftAt: null })).toBeNull();
     expect(formatWorked(470)).toBe('7 h 50');
+  });
+});
+
+describe('work days', () => {
+  const mf = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+  it('names the week day and keeps only the days worked', () => {
+    expect(weekDayOf('2026-11-09')).toBe('monday');
+    expect(weekDayOf('2026-11-15')).toBe('sunday');
+    expect(isWorkDay({ workDays: mf }, '2026-11-14')).toBe(false); // Saturday
+    expect(isWorkDay({}, '2026-11-14')).toBe(true); // no work days: every day
+    expect(daysWithin({ startsAt: '2026-11-13', endsAt: '2026-11-17', workDays: mf }, '2026-11-01', '2026-11-30')).toEqual(['2026-11-13', '2026-11-16', '2026-11-17']);
+  });
+  it('narrows a period to its first and last work days, or none', () => {
+    expect(trimToWorkDays({ workDays: mf }, '2026-11-14', '2026-11-21')).toEqual({ startsAt: '2026-11-16', endsAt: '2026-11-20' });
+    expect(trimToWorkDays({ workDays: mf }, '2026-11-14', '2026-11-15')).toBeNull();
+    expect(trimToWorkDays({}, '2026-11-14', '2026-11-15')).toEqual({ startsAt: '2026-11-14', endsAt: '2026-11-15' });
   });
 });

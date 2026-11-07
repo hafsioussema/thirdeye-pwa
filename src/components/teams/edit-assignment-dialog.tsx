@@ -7,7 +7,9 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
+import { isWorkDay, WEEK_DAYS } from "@/lib/teams/attendance";
 import type { TeamMember } from "@/lib/teams/schemas";
+import { WorkDaysPicker } from "./work-days-picker";
 
 /**
  * "Edit" an assignment without the map: its days (the first one only before it starts), its daily hours and its stand
@@ -16,6 +18,7 @@ import type { TeamMember } from "@/lib/teams/schemas";
  */
 export function EditAssignmentDialog({ member: m, today }: { member: TeamMember; today: string }) {
   const t = useTranslations("App.teams.edit");
+  const tw = useTranslations("App.teams.workDays");
   const router = useRouter();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const started = m.status === "active";
@@ -24,6 +27,7 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
   const [shiftFrom, setShiftFrom] = React.useState(m.shift?.from ?? "09:00");
   const [shiftTo, setShiftTo] = React.useState(m.shift?.to ?? "17:00");
   const [place, setPlace] = React.useState(m.place ?? "");
+  const [workDays, setWorkDays] = React.useState<string[]>(m.workDays ?? [...WEEK_DAYS]);
   const [goalSales, setGoalSales] = React.useState(m.goals?.sales != null ? String(m.goals.sales) : "");
   const [goalContacts, setGoalContacts] = React.useState(m.goals?.contacts != null ? String(m.goals.contacts) : "");
   const [error, setError] = React.useState<string | null>(null);
@@ -36,6 +40,7 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
     setShiftFrom(m.shift?.from ?? "09:00");
     setShiftTo(m.shift?.to ?? "17:00");
     setPlace(m.place ?? "");
+    setWorkDays(m.workDays ?? [...WEEK_DAYS]);
     setGoalSales(m.goals?.sales != null ? String(m.goals.sales) : "");
     setGoalContacts(m.goals?.contacts != null ? String(m.goals.contacts) : "");
     setError(null);
@@ -46,7 +51,11 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
     e.preventDefault();
     if (to < from) return setError(t("errors.dates"));
     if (shiftTo <= shiftFrom) return setError(t("errors.shift"));
+    if (!isWorkDay({ workDays }, from) || !isWorkDay({ workDays }, to)) return setError(t("errors.workDays"));
     const body: Record<string, unknown> = {};
+    // Days worked change only before the mission starts (the server says so too).
+    const before = m.workDays ?? [...WEEK_DAYS];
+    if (!started && workDays.join() !== before.join()) body.workDays = workDays.length < 7 ? workDays : null;
     if (!started && from !== m.startsAt) body.startsAt = from;
     if (to !== m.endsAt) body.endsAt = to;
     if (shiftFrom !== m.shift?.from || shiftTo !== m.shift?.to) body.shift = { from: shiftFrom, to: shiftTo };
@@ -84,7 +93,7 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
             </div>
             <Button variant="ghost" size="icon" onClick={() => dialog.current?.close()} aria-label={t("close")}><X /></Button>
           </header>
-          <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4 sm:px-6">
+          <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-4 overflow-y-auto px-4 py-4 sm:px-6">
             <div className="grid grid-cols-2 gap-3">
               <Field id={`edit-from-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="date" label={t("from")} value={from} min={today} disabled={started}
                 hint={started ? t("started") : undefined} onChange={(e) => setFrom(e.target.value)} />
@@ -94,6 +103,7 @@ export function EditAssignmentDialog({ member: m, today }: { member: TeamMember;
               <Field id={`edit-sf-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="time" label={t("shiftFrom")} value={shiftFrom} onChange={(e) => setShiftFrom(e.target.value)} />
               <Field id={`edit-st-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="time" label={t("shiftTo")} value={shiftTo} onChange={(e) => setShiftTo(e.target.value)} />
             </div>
+            <WorkDaysPicker value={workDays} onChange={setWorkDays} legend={tw("legend")} hint={started ? t("workDaysStarted") : tw("hint")} disabled={started} />
             <div className="grid grid-cols-2 gap-3">
               <Field id={`edit-gs-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="number" inputMode="numeric" min={0} max={10000} label={t("goalSales")} value={goalSales} onChange={(e) => setGoalSales(e.target.value)} />
               <Field id={`edit-gc-${m.id}`} className="min-w-0 grid-cols-[minmax(0,1fr)]" type="number" inputMode="numeric" min={0} max={10000} label={t("goalContacts")} value={goalContacts} onChange={(e) => setGoalContacts(e.target.value)} />

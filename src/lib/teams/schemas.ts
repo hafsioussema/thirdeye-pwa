@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { ABSENCE_REASONS, PRESENCES } from './attendance';
+import { ABSENCE_REASONS, isWorkDay, PRESENCES, WEEK_DAYS } from './attendance';
 import { isRealDay } from './days';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'must be a 24-character hex id');
@@ -28,6 +28,14 @@ export const goals = z
   .describe('Daily goals: units sold, shoppers spoken to');
 const goalsShape = z.object({ sales: z.number().nullable(), contacts: z.number().nullable() });
 
+/** Week days worked, as in a job offer ("monday"...), each once; the other days between the dates are days off. */
+const workDays = z
+  .array(z.enum(WEEK_DAYS))
+  .min(1)
+  .max(7)
+  .refine((d) => new Set(d).size === d.length, 'each day once')
+  .describe('Week days worked ("monday"...); every day when left out');
+
 /** About 1 km: an outline belongs to the pinned store, not to a building across town. */
 const NEAR = 0.01;
 
@@ -43,8 +51,13 @@ export const createAssignmentBody = z
     place: z.string().trim().min(1).max(120).optional().describe('Where in the store, e.g. aisle 7'),
     shift: shift.optional(),
     goals: goals.optional(),
+    workDays: workDays.optional(),
+    offerId: objectId.optional().describe("One of the caller's open job offers for promoters: the mission takes its campaign, and its pay prices the hours"),
+    campaignSpaceId: objectId.optional().describe("A stand booked for that offer's campaign (accepted): the mission's days must be within the booking; needs offerId"),
   })
   .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' })
+  .refine((b) => !b.campaignSpaceId || b.offerId, { path: ['offerId'], message: 'is required with a campaignSpaceId' })
+  .refine((b) => !b.workDays || (isWorkDay(b, b.startsAt) && isWorkDay(b, b.endsAt)), { path: ['workDays'], message: 'the first and last days must be work days' })
   .refine((b) => !b.location || b.storeName, { path: ['storeName'], message: 'is required with a location' })
   .refine((b) => !b.footprint || b.location, { path: ['location'], message: 'is required with a footprint' })
   .refine(
@@ -63,6 +76,7 @@ export const updateAssignmentBody = z
     place: z.string().trim().min(1).max(120).nullable().optional().describe('The stand in the store (null: no place given)'),
     shift: shift.optional(),
     goals: goals.optional(),
+    workDays: workDays.nullable().optional().describe('Week days worked; null: every day again'),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'nothing to change' })
   .refine((b) => !b.startsAt || !b.endsAt || b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'must be on or after startsAt' });
@@ -132,6 +146,7 @@ export const teamMemberResponse = z.object({
   shift: z.object({ from: z.string(), to: z.string() }).optional().describe('Working hours each day, store time (always set in responses)'),
   absentDays: z.array(z.string()).optional().describe('Days the promoter reported they cannot come (always set in responses)'),
   goals: goalsShape.nullable().optional().describe('Daily goals set by the PM'),
+  workDays: z.array(z.string()).optional().describe('Week days worked (only when not every day)'),
   today: z
     .object({ presence, time: z.string().nullable().describe('Check-in time, store time'), lateMin: z.number() })
     .optional()
@@ -144,6 +159,8 @@ export const teamMemberResponse = z.object({
     phone: z.string().nullable().describe('Only while the assignment is planned or active'),
   }),
   evaluation: z.object({ rating: z.number(), attended: z.boolean() }).nullable().describe('Set once the PM evaluated this finished assignment'),
+  campaign: z.object({ id: z.string(), name: z.string() }).optional().describe("The campaign of the job offer the mission comes from (only when there is one)"),
+  bookedStand: z.boolean().optional().describe("true when the mission is on a stand booked for that campaign"),
 });
 
 export const replaceResponse = z.object({
@@ -283,6 +300,7 @@ export const missionResponse = z.object({
   place: z.string().nullable(),
   location: z.object({ lat: z.number(), lng: z.number() }).nullable(),
   shift: z.object({ from: z.string(), to: z.string() }),
+  workDays: z.array(z.string()).nullable().describe('Week days worked; null: every day'),
   projectManager: z.object({ name: z.string(), phone: z.string().nullable() }),
   goals: goalsShape.nullable().describe('Daily goals set by the project manager'),
   photos: z.array(z.object({ id: z.string(), at: z.string() })).describe("Today's stand photos"),
@@ -498,6 +516,11 @@ export const planningResponse = z.object({
   id: z.string().describe('Job offer id'),
   title: z.string(),
   campaign: z.string().nullable(),
+  campaignId: z.string().nullable(),
+  workDays: z.array(z.string()).nullable().describe("The offer's week days worked; null: every day"),
+  stands: z
+    .array(z.object({ id: z.string().describe('CampaignSpace id'), name: z.string(), storeName: z.string(), city: z.string(), from: z.string(), to: z.string() }))
+    .describe("The campaign's stands booked and accepted by the hypermarket, still running"),
   startsAt: z.string(),
   endsAt: z.string(),
   shift: z.object({ from: z.string(), to: z.string() }),
