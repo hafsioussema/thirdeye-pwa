@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Trash2, X } from "lucide-react";
+import { Check, Plus, Trash2, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
@@ -12,10 +12,9 @@ import { cn } from "@/lib/utils";
 
 // The objective and the mission of a campaign: the standard ones, or the brand's own, saved in its list
 // (/api/campaigns/presets) for its next campaigns. A mission of its own keeps the closest standard type, which stands
-// and bookings use. Choosing "+ ..." opens a small inline form; a chosen entry of the brand's list can be removed.
+// and bookings use. The "+" button under each list opens a small inline form; a chosen entry of the brand's list can be removed.
 
 const select = "min-h-12 w-full rounded-sm border border-input bg-card px-3 text-base";
-const NEW = "__new";
 
 /** The objective: a standard one, or the brand's own wording. */
 export type ObjectiveChoice = { standard: CampaignObjective } | { own: string } | null;
@@ -125,11 +124,10 @@ export function ObjectiveField({ value, onChange, own, setOwn, error }: {
   const current = value && "own" in value ? value.own : null;
   // The campaign's own wording stays offered even once removed from the list (it is the campaign's copy).
   const ownLabels = [...own.map((p) => p.label), ...(current && !own.some((p) => p.label === current) ? [current] : [])];
-  const selected = adding ? NEW : value === null ? "" : "standard" in value ? `std:${value.standard}` : `own:${value.own}`;
+  const selected = value === null ? "" : "standard" in value ? `std:${value.standard}` : `own:${value.own}`;
   const chosenPreset = current ? own.find((p) => p.label === current) : undefined;
 
   function pick(v: string) {
-    if (v === NEW) return setAdding(true);
     setAdding(false);
     onChange(v.startsWith("std:") ? { standard: v.slice(4) as CampaignObjective } : { own: v.slice(4) });
   }
@@ -148,14 +146,17 @@ export function ObjectiveField({ value, onChange, own, setOwn, error }: {
             {ownLabels.map((l) => <option key={l} value={`own:${l}`}>{l}</option>)}
           </optgroup>
         )}
-        <option value={NEW}>{t("form.objectiveNew")}</option>
       </select>
       {error ? <p id="c-objective-error" className="text-sm font-medium text-danger">{error}</p> : <p id="c-objective-hint" className="text-sm text-muted-foreground">{t("form.objectiveHint")}</p>}
-      {adding && (
+      {adding ? (
         <AddOwn kind="objective" onCancel={() => setAdding(false)}
           onAdded={(p) => { setOwn((all) => (all.some((x) => x.id === p.id) ? all : [...all, p])); setAdding(false); onChange({ own: p.label }); }} />
+      ) : (
+        <div className="flex flex-wrap items-center gap-x-4">
+          <Button type="button" variant="link" size="sm" className="px-0" onClick={() => setAdding(true)}><Plus />{t("form.objectiveNew")}</Button>
+          {chosenPreset && <RemoveOwn preset={chosenPreset} onRemoved={(id) => setOwn((all) => all.filter((x) => x.id !== id))} />}
+        </div>
       )}
-      {!adding && chosenPreset && <RemoveOwn preset={chosenPreset} onRemoved={(id) => setOwn((all) => all.filter((x) => x.id !== id))} />}
     </div>
   );
 }
@@ -167,11 +168,10 @@ export function MissionField({ value, onChange, own, setOwn, locked }: {
   const t = useTranslations("Campaigns");
   const [adding, setAdding] = React.useState(false);
   const missions = [...own, ...(value.label && !own.some((p) => p.label === value.label) ? [{ id: "", kind: "mission" as const, label: value.label, baseType: value.type }] : [])];
-  const selected = adding ? NEW : value.label ? `own:${value.label}` : `std:${value.type}`;
+  const selected = value.label ? `own:${value.label}` : `std:${value.type}`;
   const chosenPreset = value.label ? own.find((p) => p.label === value.label) : undefined;
 
   function pick(v: string) {
-    if (v === NEW) return setAdding(true);
     setAdding(false);
     if (v.startsWith("std:")) return onChange({ type: v.slice(4) as CampaignType, label: null });
     const m = missions.find((p) => p.label === v.slice(4));
@@ -191,20 +191,23 @@ export function MissionField({ value, onChange, own, setOwn, locked }: {
             {missions.map((m) => <option key={m.label} value={`own:${m.label}`}>{m.label}</option>)}
           </optgroup>
         )}
-        <option value={NEW}>{t("form.missionNew")}</option>
       </select>
       <p id="c-type-hint" className="text-sm text-muted-foreground">
         {value.label ? t("form.missionOwnHint", { type: t(`types.${value.type}`) }) : t("form.typeHint")}
       </p>
-      {adding && (
+      {adding ? (
         <AddOwn kind="mission" onCancel={() => setAdding(false)}
           onAdded={(p) => {
             setOwn((all) => [...all.filter((x) => x.id !== p.id), p]);
             setAdding(false);
             if (p.baseType) onChange({ type: p.baseType, label: p.label });
           }} />
+      ) : !locked && (
+        <div className="flex flex-wrap items-center gap-x-4">
+          <Button type="button" variant="link" size="sm" className="px-0" onClick={() => setAdding(true)}><Plus />{t("form.missionNew")}</Button>
+          {chosenPreset && <RemoveOwn preset={chosenPreset} onRemoved={(id) => setOwn((all) => all.filter((x) => x.id !== id))} />}
+        </div>
       )}
-      {!adding && !locked && chosenPreset && <RemoveOwn preset={chosenPreset} onRemoved={(id) => setOwn((all) => all.filter((x) => x.id !== id))} />}
     </div>
   );
 }

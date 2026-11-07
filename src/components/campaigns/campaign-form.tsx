@@ -1,6 +1,6 @@
 "use client";
 
-import { Circle, CircleCheck, CircleDashed, Plus, Rocket, Save, Trash2, TriangleAlert, X } from "lucide-react";
+import { Check, Circle, CircleCheck, CircleDashed, Plus, Rocket, Save, Trash2, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -42,6 +42,8 @@ const select = "min-h-12 w-full rounded-sm border border-input bg-card px-3 text
 /** Same limits as the API (src/lib/campaigns/schemas.ts, `products`). */
 const MAX_PRODUCT_CATEGORIES = 5;
 const MAX_PRODUCT_NAMES = 10;
+/** The first categories of PRODUCT_CATEGORIES, shown right away; the others behind "Voir les autres". */
+const FEATURED_CATEGORIES = 6;
 
 /** One numbered step of the form; the number is decorative, the heading carries the meaning. */
 function Section({ id, step, title, lead, sample, children }: {
@@ -113,6 +115,7 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, rate
   const [productCategories, setProductCategories] = React.useState<ProductCategory[]>(campaign?.products?.categories ?? []);
   const [productNames, setProductNames] = React.useState<string[]>(campaign?.products?.names ?? []);
   const [productDraft, setProductDraft] = React.useState("");
+  const [allCategories, setAllCategories] = React.useState(false);
   const [chain, setChain] = React.useState<ChainKey | undefined>(campaign?.chain ?? chains[0]);
   const [startsAt, setStartsAt] = React.useState(campaign?.startsAt ?? today);
   const [endsAt, setEndsAt] = React.useState(campaign?.endsAt ?? today);
@@ -305,52 +308,81 @@ export function CampaignForm({ today, campaign, defaultClient = "", stands, rate
         </Section>
 
         <Section id="s-mission" step={2} title={t("form.sectionMission")} lead={t("form.missionLead")}>
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <ObjectiveField value={objective} onChange={setObjective} own={ownObjectives} setOwn={setOwnObjectives} error={errorOf("c-objective")} />
-            <MissionField value={mission} onChange={changeMission} own={ownMissions} setOwn={setOwnMissions} locked={isLaunched} />
-          </div>
-          <fieldset className="grid gap-2" aria-describedby={errorOf("c-product-0") ? "c-products-error" : "c-products-hint"}>
-            <legend className="mb-1.5 text-sm font-medium">{t("form.products")}</legend>
-            {errorOf("c-product-0")
-              ? <p id="c-products-error" className="-mt-1 text-sm font-medium text-danger">{errorOf("c-product-0")}</p>
-              : <p id="c-products-hint" className="-mt-1 text-sm text-muted-foreground">{t("form.productsHint", { max: MAX_PRODUCT_CATEGORIES })}</p>}
-            <div className="flex flex-wrap gap-2">
-              {PRODUCT_CATEGORIES.map((c, i) => {
-                const checked = productCategories.includes(c);
-                const full = !checked && productCategories.length >= MAX_PRODUCT_CATEGORIES;
-                return (
-                  <label key={c} className={cn("inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-pill border border-input bg-card px-3 text-sm", checked && "border-primary font-medium", full && "cursor-not-allowed opacity-60")}>
-                    <input id={`c-product-${i}`} type="checkbox" checked={checked} disabled={full} onChange={() => toggleCategory(c)} className="size-5 accent-[var(--primary)]" />
-                    {t(`productCategories.${c}`)}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-          <div className="grid gap-2">
-            <Label htmlFor="c-product-name">{t("form.productNames")}</Label>
-            <div className="flex flex-wrap gap-2">
-              <input id="c-product-name" value={productDraft} maxLength={80} autoComplete="off" disabled={productNames.length >= MAX_PRODUCT_NAMES}
-                onChange={(e) => setProductDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addProductName(); } }}
-                aria-describedby="c-product-name-hint" placeholder={t("form.productNamePlaceholder")}
-                className="min-h-12 min-w-0 flex-1 rounded-sm border border-input bg-card px-3 text-base" />
-              <Button type="button" variant="outline" onClick={addProductName} disabled={productDraft.trim().length < 2 || productNames.length >= MAX_PRODUCT_NAMES}>
-                <Plus />{t("form.productAdd")}
+          {/* What → why → how: the products first, then the objective, then the mission. */}
+          <div className="grid gap-4">
+            <h3 className="text-base font-semibold">{t("form.whatTitle")}</h3>
+            <fieldset className="grid gap-2" aria-describedby={errorOf("c-product-0") ? "c-products-error" : "c-products-hint"}>
+              <legend className="mb-1.5 flex w-full flex-wrap items-center justify-between gap-2 text-sm font-medium">
+                <span>{t("form.products")}</span>
+                <span className="tabular rounded-pill bg-muted px-2.5 py-0.5 text-xs font-medium" aria-live="polite">
+                  {t("form.productsCount", { count: productCategories.length, max: MAX_PRODUCT_CATEGORIES })}
+                </span>
+              </legend>
+              {errorOf("c-product-0")
+                ? <p id="c-products-error" className="-mt-1 text-sm font-medium text-danger">{errorOf("c-product-0")}</p>
+                : <p id="c-products-hint" className="-mt-1 text-sm text-muted-foreground">{t("form.productsHint", { max: MAX_PRODUCT_CATEGORIES })}</p>}
+              <div id="c-products-list" className="flex flex-wrap gap-2">
+                {PRODUCT_CATEGORIES.map((c, i) => {
+                  const checked = productCategories.includes(c);
+                  // The common ones first; the others on demand, a picked one always stays in view.
+                  if (!allCategories && i >= FEATURED_CATEGORIES && !checked) return null;
+                  const full = !checked && productCategories.length >= MAX_PRODUCT_CATEGORIES;
+                  return (
+                    <label key={c} className={cn(
+                      "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-pill border px-3.5 text-sm transition-colors motion-reduce:transition-none",
+                      "has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2",
+                      checked ? "border-primary bg-primary font-medium text-primary-foreground" : "border-input bg-card hover:bg-muted",
+                      full && "cursor-not-allowed opacity-60 hover:bg-card",
+                    )}>
+                      <input id={`c-product-${i}`} type="checkbox" checked={checked} disabled={full} onChange={() => toggleCategory(c)} className="sr-only" />
+                      {checked ? <Check className="size-4 shrink-0" aria-hidden="true" /> : <Plus className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                      {t(`productCategories.${c}`)}
+                    </label>
+                  );
+                })}
+              </div>
+              <Button type="button" variant="link" size="sm" className="justify-self-start px-0" aria-expanded={allCategories} aria-controls="c-products-list"
+                onClick={() => setAllCategories((v) => !v)}>
+                {allCategories ? t("form.productsFewer") : t("form.productsMore", { count: PRODUCT_CATEGORIES.length - FEATURED_CATEGORIES })}
               </Button>
+            </fieldset>
+
+            <div className="grid gap-2">
+              <Label htmlFor="c-product-name">{t("form.productNames")}</Label>
+              <div className="flex flex-wrap gap-2">
+                <input id="c-product-name" value={productDraft} maxLength={80} autoComplete="off" disabled={productNames.length >= MAX_PRODUCT_NAMES}
+                  onChange={(e) => setProductDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addProductName(); } }}
+                  aria-describedby="c-product-name-hint" placeholder={t("form.productNamePlaceholder")}
+                  className="min-h-12 min-w-0 flex-1 rounded-sm border border-input bg-card px-3 text-base" />
+                <Button type="button" variant="outline" onClick={addProductName} disabled={productDraft.trim().length < 2 || productNames.length >= MAX_PRODUCT_NAMES}>
+                  <Plus />{t("form.productAdd")}
+                </Button>
+              </div>
+              <p id="c-product-name-hint" className="text-sm text-muted-foreground">{t("form.productNamesHint", { max: MAX_PRODUCT_NAMES })}</p>
+              {productNames.length > 0 && (
+                <ul className="flex flex-wrap gap-2">
+                  {productNames.map((n) => (
+                    <li key={n} className="inline-flex items-center gap-1 rounded-pill border border-border bg-muted/60 ps-3 text-sm">
+                      {n}
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setProductNames((all) => all.filter((x) => x !== n))} className="min-h-11 min-w-11 rounded-pill">
+                        <X /><span className="sr-only">{t("form.productRemove", { name: n })}</span>
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
-            <p id="c-product-name-hint" className="text-sm text-muted-foreground">{t("form.productNamesHint", { max: MAX_PRODUCT_NAMES })}</p>
-            {productNames.length > 0 && (
-              <ul className="flex flex-wrap gap-2">
-                {productNames.map((n) => (
-                  <li key={n} className="inline-flex items-center gap-1 rounded-pill border border-border bg-muted/60 ps-3 text-sm">
-                    {n}
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setProductNames((all) => all.filter((x) => x !== n))} className="min-h-11 min-w-11 rounded-pill">
-                      <X /><span className="sr-only">{t("form.productRemove", { name: n })}</span>
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
+          </div>
+
+          <div className="grid items-start gap-4 border-t border-border pt-5 sm:grid-cols-2">
+            <div className="grid gap-2">
+              <h3 className="text-base font-semibold">{t("form.whyTitle")}</h3>
+              <ObjectiveField value={objective} onChange={setObjective} own={ownObjectives} setOwn={setOwnObjectives} error={errorOf("c-objective")} />
+            </div>
+            <div className="grid gap-2">
+              <h3 className="text-base font-semibold">{t("form.howTitle")}</h3>
+              <MissionField value={mission} onChange={changeMission} own={ownMissions} setOwn={setOwnMissions} locked={isLaunched} />
+            </div>
           </div>
         </Section>
 
