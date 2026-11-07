@@ -3,7 +3,8 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
-import { AllocationFormDialog } from "@/components/finance/allocation-form-dialog";
+import { AnnualBudgetDialog } from "@/components/finance/annual-budget-dialog";
+import { MoneyTabs } from "@/components/finance/money-tabs";
 import { ReportDownload } from "@/components/finance/report-download";
 import { AllocationActions, TransactionActions } from "@/components/finance/row-actions";
 import { TransactionFormDialog } from "@/components/finance/transaction-form-dialog";
@@ -15,25 +16,27 @@ import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
 import { restateStandCosts } from "@/lib/campaigns/ttc-restate";
 import { syncCampaignFinance } from "@/lib/finance/campaign-sync";
-import { getFinanceSummary, listAllocations, listCategories, listTransactions } from "@/lib/finance/service";
+import { getFinanceSummary, listCategories, listTransactions } from "@/lib/finance/service";
 import type { BudgetAllocationView, TransactionView } from "@/lib/finance/types";
 import { dayString, today } from "@/lib/teams/days";
 import { cn } from "@/lib/utils";
 
 export const instant = false; // per-user page, see layout.tsx
 
-export const metadata = { title: "Finance" };
+export const metadata = { title: "Budget" };
 
 const day = (iso: string) => formatDay(iso.slice(0, 10));
 const percentText = (n: number) => `${n.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`;
 /** Bar colour from the lowest configured threshold (warning) and 100 % (over). */
-const level = (percent: number, thresholds: number[]) =>
-  percent >= 100 ? "over" : percent >= (thresholds[0] ?? 80) ? "warning" : "ok";
+const level = (percent: number, thresholds: number[]) => (percent >= 100 ? "over" : percent >= (thresholds[0] ?? 80) ? "warning" : "ok");
 const fill = { ok: "bg-primary", warning: "bg-warning", over: "bg-danger" } as const;
-const allocationTone = { active: "success", closed: "neutral", exceeded: "danger" } as const;
-const trxTone = { pending: "warning", validated: "success", rejected: "danger" } as const;
 
-/** Module finance: KPIs, budget envelopes with their alerts, breakdowns, transactions with receipts, PDF export. */
+type T = Awaited<ReturnType<typeof getTranslations>>;
+
+/**
+ * The brand's budget for the year: one annual budget, what its campaigns hold of it, what was spent outside them and
+ * what is left. Then where the money went (region, team, category), the latest entries and the PDF report.
+ */
 export default async function Page() {
   const user = await requireRole([Role.COMPANY], { next: "/app/finance" });
   const t = await getTranslations("Finance");
@@ -41,72 +44,102 @@ export default async function Page() {
   await restateStandCosts(user.id); // stand costs recorded HT, from before budgets were TTC (resyncs what it changes)
   await syncCampaignFinance(user.id); // every campaign's budget and expenses, before reading the totals
 
-  const [summary, allocations, transactions, categories] = await Promise.all([
-    getFinanceSummary(user),
-    listAllocations(user),
-    listTransactions(user, { limit: 50 }),
-    listCategories(user),
-  ]);
+  const [summary, transactions, categories] = await Promise.all([getFinanceSummary(user), listTransactions(user, { limit: 50 }), listCategories(user)]);
+  const o = summary.overview!;
+  const annual = o.annual;
   const todayStr = dayString(today());
   const categoryOptions = categories.map((c) => ({ code: c.code, name: c.name }));
   const categoryName = new Map(categories.map((c) => [c.code, c.name]));
-  // Campaign envelopes take their spend from the campaign, not from this form.
-  const openAllocations = allocations.filter((a) => a.status !== "closed" && a.type !== "campaign").map((a) => ({ id: a.id, name: a.name }));
 
   const kpis = [
-    { label: t("kpis.allocated"), value: formatTnd(summary.totalAllocated) },
-    { label: t("kpis.spent"), value: formatTnd(summary.totalExpenses) },
+    { label: t("kpis.annual", { year: o.year }), value: annual ? formatTnd(annual.allocatedAmount) : t("kpis.notSet") },
+    { label: t("kpis.committed"), value: formatTnd(o.committed), note: t("kpis.campaignsCount", { count: o.campaigns.length }) },
+    { label: t("kpis.offCampaign"), value: formatTnd(o.offCampaignSpent) },
     {
-      label: t("kpis.remaining"),
-      value: formatTnd(summary.remainingBalance),
-      note: summary.totalIncome > 0 ? t("kpis.income", { amount: formatTnd(summary.totalIncome) }) : undefined,
-      danger: summary.remainingBalance < 0,
+      label: t("kpis.available"),
+      value: o.available === null ? t("kpis.notSet") : formatTnd(o.available),
+      danger: o.available !== null && o.available < 0,
+      note: o.available !== null && o.available < 0 ? t("kpis.overCommitted") : undefined,
     },
     {
-      label: t("kpis.consumption"),
-      value: percentText(summary.globalConsumptionPercent),
-      danger: summary.globalConsumptionPercent >= 100,
+      label: t("kpis.spent"),
+      value: formatTnd(summary.totalExpenses),
+      note: annual ? t("kpis.ofAnnual", { percent: percentText(summary.globalConsumptionPercent) }) : undefined,
+      danger: Boolean(annual) && summary.globalConsumptionPercent >= 100,
     },
-    { label: t("kpis.alerts"), value: String(summary.alertCount), danger: summary.alertCount > 0 },
   ];
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-8">
-      <PageHeader
-        className="mb-0"
-        title={t("title")}
-        lead={t("lead")}
-        action={
-          <div className="flex flex-wrap gap-2">
-            <TransactionFormDialog allocations={openAllocations} categories={categoryOptions} today={todayStr} />
-            <AllocationFormDialog categories={categoryOptions} today={todayStr} />
-          </div>
-        }
-      />
+      <div className="grid gap-4">
+        <PageHeader
+          className="mb-0"
+          title={t("title")}
+          lead={t("lead")}
+          action={
+            <div className="flex flex-wrap gap-2">
+              <TransactionFormDialog categories={categoryOptions} today={todayStr} />
+              <AnnualBudgetDialog year={o.year} current={annual ? { amount: annual.allocatedAmount, thresholds: annual.alertThresholds } : null} />
+            </div>
+          }
+        />
+        <MoneyTabs current="budget" />
+      </div>
 
-      <section aria-label={t("kpis.label")}>
+      {!annual && (
+        <div className="grid justify-items-start gap-3 rounded-lg border border-dashed border-input bg-card p-6 sm:p-8">
+          <span className="grid size-12 place-items-center rounded-pill bg-muted"><PiggyBank className="size-6" aria-hidden="true" /></span>
+          <h2 className="text-lg font-semibold">{t("annual.emptyTitle", { year: o.year })}</h2>
+          <p className="max-w-[60ch] text-muted-foreground">{t("annual.emptyText")}</p>
+        </div>
+      )}
+
+      <section aria-label={t("kpis.label")} className="grid gap-3">
         <dl className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-5">
           {kpis.map((k) => (
             <Card key={k.label} className="grid content-start gap-1 p-3 sm:p-5">
               <dt className="text-sm text-muted-foreground">{k.label}</dt>
               <dd className={cn("text-xl font-bold tabular-nums sm:text-2xl", k.danger && "text-danger")}>{k.value}</dd>
-              {k.note && <dd className="text-xs text-muted-foreground">{k.note}</dd>}
+              {k.note && <dd className={cn("text-xs", k.danger ? "font-medium text-danger" : "text-muted-foreground")}>{k.note}</dd>}
             </Card>
           ))}
         </dl>
+        {annual && <AnnualMeter a={annual} t={t} />}
       </section>
 
-      <section aria-labelledby="fin-allocations" className="grid gap-3">
-        <h2 id="fin-allocations" className="text-xl font-bold">{t("sections.allocations")}</h2>
-        {allocations.length === 0 ? (
-          <div className="grid justify-items-start gap-3 rounded-lg border border-dashed border-input bg-card p-6 sm:p-8">
-            <span className="grid size-12 place-items-center rounded-pill bg-muted"><PiggyBank className="size-6" aria-hidden="true" /></span>
-            <p className="max-w-[52ch] text-muted-foreground">{t("empty.allocations")}</p>
-          </div>
+      <section aria-labelledby="fin-campaigns" className="grid gap-3">
+        <div className="grid gap-0.5">
+          <h2 id="fin-campaigns" className="text-xl font-bold">{t("sections.campaigns", { year: o.year })}</h2>
+          <p className="text-sm text-muted-foreground">{t("campaigns.lead")}</p>
+        </div>
+        {o.campaigns.length === 0 ? (
+          <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("empty.campaigns")}</p>
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
-            {allocations.map((a) => <li key={a.id} className="grid"><AllocationCard a={a} t={t} /></li>)}
-          </ul>
+          <Card className="p-0">
+            <ul className="divide-y divide-border">
+              {o.campaigns.map((c) => (
+                <li key={c.allocationId} className="grid gap-2 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-4">
+                  <div className="grid min-w-0 gap-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link href={`/app/campagnes/${c.campaignId}`} className="inline-flex min-h-11 items-center font-semibold underline-offset-4 hover:underline [overflow-wrap:anywhere]">{c.name}</Link>
+                      {c.closed && <Badge tone="neutral">{t("campaigns.closed")}</Badge>}
+                      {c.region && <span className="text-sm text-muted-foreground">{c.region}</span>}
+                    </div>
+                    <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-pill bg-muted">
+                      <div className={cn("h-full rounded-pill", fill[level(c.percent, [80])])} style={{ width: `${Math.min(c.percent, 100)}%` }} />
+                    </div>
+                    <p className="text-sm tabular-nums text-muted-foreground">
+                      {t("campaigns.spentOf", { spent: formatTnd(c.spent), budget: formatTnd(c.allocated), percent: percentText(c.percent) })}
+                    </p>
+                  </div>
+                  <p className="grid text-sm sm:text-end">
+                    <span className="text-muted-foreground">{t(c.closed ? "campaigns.tookFinal" : "campaigns.holds")}</span>
+                    <span className="font-semibold tabular-nums">{formatTnd(c.committed)}</span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </Card>
         )}
       </section>
 
@@ -116,18 +149,20 @@ export default async function Page() {
           <BreakdownCard
             title={t("sections.regions")}
             empty={t("empty.breakdown")}
-            rows={summary.regions.map((r) => ({ key: r.region, name: r.region, value: `${formatTnd(r.spent)} / ${formatTnd(r.allocated)}`, percent: r.percent }))}
+            rows={summary.regions.map((r) => ({ key: r.region, name: r.region, amount: r.spent, note: r.allocated > 0 ? t("breakdown.committed", { amount: formatTnd(r.allocated) }) : null }))}
+            total={summary.totalExpenses}
           />
           <BreakdownCard
             title={t("sections.teams")}
-            empty={t("empty.breakdown")}
-            rows={summary.teams.map((r) => ({ key: r.teamName, name: r.teamName, value: `${formatTnd(r.spent)} / ${formatTnd(r.allocated)}`, percent: r.percent }))}
+            empty={t("empty.teams")}
+            rows={summary.teams.map((r) => ({ key: r.teamName, name: r.teamName, amount: r.spent, note: r.allocated > 0 ? t("breakdown.committed", { amount: formatTnd(r.allocated) }) : null }))}
+            total={summary.totalExpenses}
           />
           <BreakdownCard
             title={t("sections.categories")}
             empty={t("empty.breakdown")}
-            share
-            rows={summary.categories.map((c) => ({ key: c.category, name: c.categoryName, value: formatTnd(c.totalSpent), percent: c.percentageOfTotal }))}
+            rows={summary.categories.map((c) => ({ key: c.category, name: c.categoryName, amount: c.totalSpent, note: null }))}
+            total={summary.totalExpenses}
           />
         </div>
       </section>
@@ -144,7 +179,6 @@ export default async function Page() {
                 <tr>
                   {[t("cols.date"), t("cols.label"), t("cols.category")].map((h) => <th key={h} scope="col" className="px-4 py-3 text-start font-medium">{h}</th>)}
                   <th scope="col" className="px-4 py-3 text-end font-medium">{t("cols.amount")}</th>
-                  <th scope="col" className="px-4 py-3 text-start font-medium">{t("cols.status")}</th>
                   <th scope="col" className="px-4 py-3 text-start font-medium"><span className="sr-only">{t("cols.actions")}</span></th>
                 </tr>
               </thead>
@@ -154,11 +188,10 @@ export default async function Page() {
                     <td className="whitespace-nowrap px-4 py-3">{day(x.date)}</td>
                     <th scope="row" className="px-4 py-3 text-start font-medium">
                       <span className="[overflow-wrap:anywhere]">{x.label}</span>
-                      <TrxMeta x={x} />
+                      <TrxMeta x={x} t={t} />
                     </th>
                     <td className="px-4 py-3">{categoryName.get(x.category) ?? x.category}</td>
                     <td className="whitespace-nowrap px-4 py-3 text-end"><Amount x={x} t={t} /></td>
-                    <td className="px-4 py-3"><Badge tone={trxTone[x.status]}>{t(`trxStatuses.${x.status}`)}</Badge></td>
                     <td className="px-2 py-1.5"><TrxActions x={x} t={t} /></td>
                   </tr>
                 ))}
@@ -172,10 +205,7 @@ export default async function Page() {
                     <Amount x={x} t={t} />
                   </div>
                   <span className="text-muted-foreground">{day(x.date)} · {categoryName.get(x.category) ?? x.category}</span>
-                  <TrxMeta x={x} />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone={trxTone[x.status]}>{t(`trxStatuses.${x.status}`)}</Badge>
-                  </div>
+                  <TrxMeta x={x} t={t} />
                   <TrxActions x={x} t={t} />
                 </li>
               ))}
@@ -183,6 +213,26 @@ export default async function Page() {
           </Card>
         )}
       </section>
+
+      {o.legacyEnvelopes.length > 0 && (
+        <section aria-labelledby="fin-legacy">
+          <details className="rounded-lg border border-border bg-card p-4 sm:p-5">
+            <summary id="fin-legacy" className="inline-flex min-h-11 cursor-pointer items-center font-semibold">{t("legacy.title", { count: o.legacyEnvelopes.length })}</summary>
+            <p className="mt-1 max-w-[65ch] text-sm text-muted-foreground">{t("legacy.lead")}</p>
+            <ul className="mt-3 grid gap-2">
+              {o.legacyEnvelopes.map((a) => (
+                <li key={a.id} className="grid gap-1 border-t border-border pt-2 text-sm">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <span className="font-medium [overflow-wrap:anywhere]">{a.name}</span>
+                    <span className="tabular-nums">{t("allocation.meter", { spent: formatTnd(a.spentAmount), allocated: formatTnd(a.allocatedAmount) })}</span>
+                  </div>
+                  <AllocationActions id={a.id} name={a.name} status={a.status} />
+                </li>
+              ))}
+            </ul>
+          </details>
+        </section>
+      )}
 
       <section aria-labelledby="fin-report">
         <Card className="grid gap-3 p-4 sm:p-6">
@@ -195,88 +245,51 @@ export default async function Page() {
   );
 }
 
-type T = Awaited<ReturnType<typeof getTranslations>>;
-
-function AllocationCard({ a, t }: { a: BudgetAllocationView; t: T }) {
-  const target = a.region ?? a.teamName ?? a.categoryCode;
+/** The annual budget's consumption: every expense of the year against it, with its alert thresholds. */
+function AnnualMeter({ a, t }: { a: BudgetAllocationView; t: T }) {
   const lvl = level(a.consumptionPercent, a.alertThresholds);
   const shown = Math.min(a.consumptionPercent, 100);
   const meterText = t("allocation.meter", { spent: formatTnd(a.spentAmount), allocated: formatTnd(a.allocatedAmount) });
   const highest = a.triggeredThresholds.length > 0 ? Math.max(...a.triggeredThresholds) : null;
-
   return (
-    <Card className="grid content-start gap-3 p-4 sm:p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="grid min-w-0 gap-0.5">
-          <h3 className="font-semibold [overflow-wrap:anywhere]">{a.name}</h3>
-          <p className="text-sm text-muted-foreground">
-            {t(`types.${a.type}`)}{target ? ` · ${target}` : ""} · {t("allocation.period", { start: day(a.startDate), end: day(a.endDate) })}
-          </p>
-        </div>
-        <Badge tone={allocationTone[a.status]}>{t(`statuses.${a.status}`)}</Badge>
+    <Card className="grid gap-1.5 p-4 sm:p-5">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+        <span className="font-medium">{a.name}</span>
+        <span className="tabular-nums">{meterText} · <span className="font-semibold">{percentText(a.consumptionPercent)}</span></span>
       </div>
-
-      <div className="grid gap-1.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-          <span className="tabular-nums">{meterText}</span>
-          <span className="font-semibold tabular-nums">{percentText(a.consumptionPercent)}</span>
-        </div>
-        <div
-          role="meter"
-          aria-label={a.name}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={shown}
-          aria-valuetext={`${meterText}, ${percentText(a.consumptionPercent)}`}
-          className="h-2.5 overflow-hidden rounded-pill bg-muted"
-        >
-          <div className={cn("h-full rounded-pill", fill[lvl])} style={{ width: `${shown}%` }} />
-        </div>
-        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
-          <span>{t("allocation.thresholds", { list: a.alertThresholds.map((n) => `${n} %`).join(", ") })}</span>
-          {highest !== null && (
-            <span className={cn("font-medium", highest >= 100 ? "text-danger" : "text-warning")}>
-              {t("allocation.reached", { threshold: highest })}
-            </span>
-          )}
-        </p>
+      <div
+        role="meter"
+        aria-label={a.name}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={shown}
+        aria-valuetext={`${meterText}, ${percentText(a.consumptionPercent)}`}
+        className="h-2.5 overflow-hidden rounded-pill bg-muted"
+      >
+        <div className={cn("h-full rounded-pill", fill[lvl])} style={{ width: `${shown}%` }} />
       </div>
-
-      {a.type === "campaign" && a.campaignId ? (
-        <div className="grid justify-items-start gap-1">
-          <p className="text-xs text-muted-foreground">{t("allocation.fromCampaign")}</p>
-          <CampaignLink href={`/app/campagnes/${a.campaignId}`} label={t("actions.openCampaign")} name={a.name} />
-        </div>
-      ) : (
-        <AllocationActions id={a.id} name={a.name} status={a.status} />
-      )}
+      <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+        <span>{t("allocation.thresholds", { list: a.alertThresholds.map((n) => `${n} %`).join(", ") })}</span>
+        {highest !== null && <span className={cn("font-medium", highest >= 100 ? "text-danger" : "text-warning")}>{t("allocation.reached", { threshold: highest })}</span>}
+      </p>
     </Card>
   );
 }
 
-/** Campaign envelopes and expenses are changed on the campaign: Finance links there instead of offering edits. */
-function CampaignLink({ href, label, name }: { href: string; label: string; name: string }) {
-  return (
-    <Button asChild variant="ghost" size="sm">
-      <Link href={href}><Megaphone />{label}<span className="sr-only">: {name}</span></Link>
-    </Button>
-  );
-}
-
+/** Campaign expenses are changed on the campaign: Finance links there instead of offering edits. */
 function TrxActions({ x, t }: { x: TransactionView; t: T }) {
   if (x.fromCampaign && x.campaignId) {
-    return <CampaignLink href={`/app/campagnes/${x.campaignId}?tab=expenses`} label={t("actions.openCampaign")} name={x.label} />;
+    return (
+      <Button asChild variant="ghost" size="sm">
+        <Link href={`/app/campagnes/${x.campaignId}?tab=expenses`}><Megaphone />{t("actions.openCampaign")}<span className="sr-only">: {x.label}</span></Link>
+      </Button>
+    );
   }
   return <TransactionActions id={x.id} label={x.label} status={x.status} hasReceipt={!!x.receipt} />;
 }
 
-function BreakdownCard({ title, empty, rows, share = false }: {
-  title: string;
-  empty: string;
-  rows: { key: string; name: string; value: string; percent: number }[];
-  /** Percent is a share of total spend, not a consumption rate: no warning colour. */
-  share?: boolean;
-}) {
+/** Where the money went: amount and share of all spending, plus what the campaigns there hold. */
+function BreakdownCard({ title, empty, rows, total }: { title: string; empty: string; rows: { key: string; name: string; amount: number; note: string | null }[]; total: number }) {
   return (
     <Card className="grid content-start gap-3 p-4 sm:p-5">
       <h3 className="font-semibold">{title}</h3>
@@ -288,11 +301,11 @@ function BreakdownCard({ title, empty, rows, share = false }: {
             <li key={r.key} className="grid gap-0.5">
               <div className="flex justify-between gap-3">
                 <span className="min-w-0 truncate font-medium">{r.name}</span>
-                <span className={cn("shrink-0 font-semibold tabular-nums", !share && r.percent >= 100 && "text-danger", !share && r.percent >= 80 && r.percent < 100 && "text-warning")}>
-                  {percentText(r.percent)}
-                </span>
+                <span className="shrink-0 font-semibold tabular-nums">{formatTnd(r.amount)}</span>
               </div>
-              <span className="tabular-nums text-muted-foreground">{r.value}</span>
+              <span className="tabular-nums text-muted-foreground">
+                {percentText(total > 0 ? Math.round((r.amount / total) * 1000) / 10 : 0)}{r.note ? ` · ${r.note}` : ""}
+              </span>
             </li>
           ))}
         </ul>
@@ -311,7 +324,13 @@ function Amount({ x, t }: { x: TransactionView; t: T }) {
   );
 }
 
-function TrxMeta({ x }: { x: TransactionView }) {
-  const parts = [x.allocationName, x.region, x.teamName, x.reference].filter(Boolean);
-  return parts.length > 0 ? <span className="block text-xs font-normal text-muted-foreground">{parts.join(" · ")}</span> : null;
+/** Where an entry comes from and, for an entry left from before, that it doesn't count yet. */
+function TrxMeta({ x, t }: { x: TransactionView; t: T }) {
+  const parts = [x.fromCampaign ? t("trx.fromCampaign") : t("trx.offCampaign"), x.region, x.teamName, x.reference].filter(Boolean);
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-normal text-muted-foreground">
+      <span>{parts.join(" · ")}</span>
+      {x.status !== "validated" && <Badge tone={x.status === "pending" ? "warning" : "danger"}>{t(`trxStatuses.${x.status}`)}</Badge>}
+    </span>
+  );
 }

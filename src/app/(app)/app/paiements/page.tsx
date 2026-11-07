@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/app/page-header";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
 import { CheckoutReturn } from "@/components/campaigns/checkout-return";
 import { InvoiceCard } from "@/components/campaigns/invoice-card";
+import { MoneyTabs } from "@/components/finance/money-tabs";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
@@ -89,7 +90,11 @@ export default async function Page({ searchParams }: PageProps<"/app/paiements">
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={side === "brand" ? t("title") : t("hypermarket.title")} lead={side === "brand" ? t("lead") : t("hypermarket.lead")} />
+      <div className="grid gap-4">
+        <PageHeader className="mb-0" title={side === "brand" ? t("title") : t("hypermarket.title")} lead={side === "brand" ? t("lead") : t("hypermarket.lead")} />
+        {/* The brand reaches its budget and its invoices from one menu entry ("Argent"). */}
+        {side === "brand" && <MoneyTabs current="invoices" />}
+      </div>
 
       {checkoutId && <CheckoutReturn key={checkoutId} checkoutId={checkoutId} failed={sp.failed === "1"} />}
 

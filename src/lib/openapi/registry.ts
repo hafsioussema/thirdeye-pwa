@@ -153,6 +153,7 @@ import * as logisticsTourPath from '@/app/api/logistics/tours/[id]/path/route';
 import * as financeCategories from '@/app/api/finance/categories/route';
 import * as financeCategory from '@/app/api/finance/categories/[id]/route';
 import * as financeAllocations from '@/app/api/finance/allocations/route';
+import * as financeAnnualBudget from '@/app/api/finance/annual-budget/route';
 import * as financeAllocation from '@/app/api/finance/allocations/[id]/route';
 import * as financeTransactions from '@/app/api/finance/transactions/route';
 import * as financeTransaction from '@/app/api/finance/transactions/[id]/route';
@@ -327,6 +328,7 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/finance/categories', module: financeCategories },
   { path: '/api/finance/categories/[id]', module: financeCategory },
   { path: '/api/finance/allocations', module: financeAllocations },
+  { path: '/api/finance/annual-budget', module: financeAnnualBudget },
   { path: '/api/finance/allocations/[id]', module: financeAllocation },
   { path: '/api/finance/transactions', module: financeTransactions },
   { path: '/api/finance/transactions/[id]', module: financeTransaction },

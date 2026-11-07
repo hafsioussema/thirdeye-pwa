@@ -17,13 +17,11 @@ const METHODS = ["virement", "cheque", "especes", "carte"] as const;
 
 type Errors = Partial<Record<"label" | "amount" | "date" | "receipt", string>>;
 
+/** An expense (or income) outside campaigns: campaign spending is entered on its campaign. It counts against the annual budget. */
 export function TransactionFormDialog({
-  allocations,
   categories,
   today,
 }: {
-  /** Open envelopes only: closed ones refuse new transactions. */
-  allocations: { id: string; name: string }[];
   categories: { code: string; name: string }[];
   today: string;
 }) {
@@ -33,7 +31,6 @@ export function TransactionFormDialog({
   const [, startTransition] = React.useTransition();
 
   const [type, setType] = React.useState<(typeof TYPES)[number]>("expense");
-  const [allocationId, setAllocationId] = React.useState("");
   const [category, setCategory] = React.useState(categories[0]?.code ?? "");
   const [label, setLabel] = React.useState("");
   const [amount, setAmount] = React.useState("");
@@ -48,7 +45,7 @@ export function TransactionFormDialog({
   const [createdId, setCreatedId] = React.useState<string | null>(null);
 
   function reset() {
-    setType("expense"); setAllocationId(""); setCategory(categories[0]?.code ?? ""); setLabel(""); setAmount("");
+    setType("expense"); setCategory(categories[0]?.code ?? ""); setLabel(""); setAmount("");
     setDate(today); setReference(""); setMethod(""); setFile(null);
     setErrors({}); setServerError(null); setPending(false); setCreatedId(null);
   }
@@ -95,7 +92,6 @@ export function TransactionFormDialog({
           category,
           label: cleanLabel,
           date: dayToIso(date),
-          ...(allocationId && { allocationId }),
           ...(reference.trim() && { reference: reference.trim() }),
           ...(method && { paymentMethod: method }),
         },
@@ -151,14 +147,6 @@ export function TransactionFormDialog({
                 {categories.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
               </select>
             </div>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="trx-allocation">{t("transactionForm.allocation")}</Label>
-            <select id="trx-allocation" value={allocationId} onChange={(e) => setAllocationId(e.target.value)} className={selectClass}>
-              <option value="">{t("transactionForm.allocationNone")}</option>
-              {allocations.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-            </select>
           </div>
 
           <Field id="trx-label" label={t("transactionForm.label")} value={label} onChange={(e) => setLabel(e.target.value)} error={errors.label} maxLength={150} required />

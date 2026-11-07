@@ -41,6 +41,8 @@ export interface BudgetAllocationView {
   };
   status: AllocationStatus;
   notes: string | null;
+  /** The year of the company's annual budget; null (or absent) on any other allocation. */
+  annualYear?: number | null;
   createdAt: string;
 }
 
@@ -110,4 +112,33 @@ export interface FinanceSummaryView {
   teams: TeamBudgetSummary[];
   categories: CategoryExpenseSummary[];
   recentTransactions: TransactionView[];
+  /** The annual view (budget, committed to campaigns, spent outside them, available). Absent in old callers. */
+  overview?: BudgetOverview;
+}
+
+/** A campaign as Finance shows it: its envelope, what it spent and what it holds of the annual budget. */
+export interface CampaignBudgetLine {
+  allocationId: string;
+  campaignId: string;
+  name: string;
+  region: string | null;
+  allocated: number;
+  spent: number;
+  /** What it takes from the annual budget: its budget while open (or its spend if higher), its spend once closed. */
+  committed: number;
+  closed: boolean;
+  percent: number;
+}
+
+export interface BudgetOverview {
+  year: number;
+  annual: BudgetAllocationView | null;
+  committed: number;
+  campaignSpent: number;
+  offCampaignSpent: number;
+  /** annual - committed - spent outside campaigns: what can still be promised. null without an annual budget. */
+  available: number | null;
+  campaigns: CampaignBudgetLine[];
+  /** Envelopes per region, team or category made before the annual budget. Their spend still counts. */
+  legacyEnvelopes: BudgetAllocationView[];
 }

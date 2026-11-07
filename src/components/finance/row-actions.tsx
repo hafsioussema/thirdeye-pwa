@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Lock, LockOpen, Paperclip, Trash2, X } from "lucide-react";
+import { Check, Lock, LockOpen, Paperclip, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
@@ -75,8 +75,8 @@ export function TransactionActions({
   const t = useTranslations("Finance");
   const { pending, error, setError, run } = useAction();
   const fileInput = React.useRef<HTMLInputElement>(null);
-  const setStatus = (next: "validated" | "rejected") =>
-    run(() => api(`/api/finance/transactions/${id}`, { method: "PUT", body: { status: next } }));
+  // Entries left "pending" from before (there is no approval step any more) can only be validated or deleted.
+  const validate = () => run(() => api(`/api/finance/transactions/${id}`, { method: "PUT", body: { status: "validated" } }));
 
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -108,14 +108,9 @@ export function TransactionActions({
         </>
       )}
       {status === "pending" && (
-        <>
-          <Button variant="ghost" size="sm" disabled={pending} onClick={() => setStatus("validated")}>
-            <Check />{t("actions.validate")}<span className="sr-only">: {label}</span>
-          </Button>
-          <Button variant="ghost" size="sm" disabled={pending} onClick={() => setStatus("rejected")}>
-            <X />{t("actions.reject")}<span className="sr-only">: {label}</span>
-          </Button>
-        </>
+        <Button variant="ghost" size="sm" disabled={pending} onClick={validate}>
+          <Check />{t("actions.validate")}<span className="sr-only">: {label}</span>
+        </Button>
       )}
       <Button
         variant="ghost"

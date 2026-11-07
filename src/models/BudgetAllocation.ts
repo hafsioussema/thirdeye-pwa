@@ -43,6 +43,11 @@ export interface BudgetAllocationDoc {
   };
   status: AllocationStatus;
   notes?: string | null;
+  /**
+   * Set on the company's annual budget (type "general", 1 Jan to 31 Dec of that year): its spend is every validated
+   * expense of the year, campaigns included. One per company and year. null on every other allocation.
+   */
+  annualYear?: number | null;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -78,6 +83,7 @@ const schema = new Schema<BudgetAllocationDoc>(
     },
     status: { type: String, enum: ALLOCATION_STATUSES, default: 'active' },
     notes: { type: String, trim: true, maxlength: 500, default: null },
+    annualYear: { type: Number, min: 2000, max: 2100, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },
@@ -87,6 +93,8 @@ schema.index({ companyId: 1, type: 1, status: 1 });
 schema.index({ companyId: 1, region: 1 });
 schema.index({ companyId: 1, teamName: 1 });
 schema.index({ companyId: 1, startDate: -1 });
+// One annual budget per company and year.
+schema.index({ companyId: 1, annualYear: 1 }, { unique: true, partialFilterExpression: { annualYear: { $type: 'number' } } });
 // Each campaign has exactly one envelope, kept in sync by src/lib/finance/campaign-sync.ts.
 schema.index({ companyId: 1, campaignId: 1 }, { unique: true, partialFilterExpression: { type: 'campaign', campaignId: { $type: 'objectId' } } });
 

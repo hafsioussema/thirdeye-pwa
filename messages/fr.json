@@ -827,30 +827,35 @@
     }
   },
   "Finance": {
-    "title": "Finance",
-    "lead": "Budgets par campagne, région et équipe, dépenses avec justificatifs, alertes de seuil et rapports PDF.",
+    "title": "Budget",
+    "lead": "Votre budget de l'année : ce que les campagnes en prennent, ce qui est dépensé hors campagne et ce qui reste.",
     "kpis": {
-      "label": "Indicateurs financiers",
-      "allocated": "Budget alloué",
-      "spent": "Dépensé",
-      "remaining": "Solde",
-      "consumption": "Consommation",
-      "alerts": "Enveloppes en alerte",
+      "label": "Indicateurs du budget",
+      "annual": "Budget annuel {year}",
+      "notSet": "Non défini",
+      "committed": "Engagé en campagnes",
+      "campaignsCount": "{count, plural, =0 {Aucune campagne} one {# campagne} other {# campagnes}}",
+      "offCampaign": "Dépensé hors campagne",
+      "available": "Reste disponible",
+      "overCommitted": "Plus engagé que le budget annuel",
+      "spent": "Dépensé au total",
+      "ofAnnual": "{percent} du budget annuel",
       "income": "dont {amount} de recettes"
     },
     "sections": {
-      "allocations": "Enveloppes budgétaires",
-      "breakdown": "Répartition",
+      "campaigns": "Campagnes {year}",
+      "breakdown": "Où va l'argent",
       "regions": "Par région",
       "teams": "Par équipe",
       "categories": "Par catégorie",
-      "transactions": "Dernières transactions",
+      "transactions": "Dernières écritures",
       "report": "Rapport PDF"
     },
     "empty": {
-      "allocations": "Aucune enveloppe pour l'instant. Chaque campagne en crée une automatiquement. Vous pouvez aussi suivre un budget par région ou par équipe.",
-      "transactions": "Aucune transaction enregistrée.",
-      "breakdown": "Pas encore de données."
+      "campaigns": "Aucune campagne cette année. Chaque campagne prend sa part du budget annuel dès sa création.",
+      "transactions": "Aucune dépense enregistrée.",
+      "breakdown": "Pas encore de dépenses.",
+      "teams": "Aucune dépense rattachée à une équipe."
     },
     "cols": {
       "name": "Nom",
@@ -921,9 +926,9 @@
       "submit": "Créer l'enveloppe"
     },
     "transactionForm": {
-      "open": "Nouvelle transaction",
-      "title": "Nouvelle transaction",
-      "lead": "Enregistrez une dépense ou une recette, avec sa pièce justificative.",
+      "open": "Dépense hors campagne",
+      "title": "Dépense hors campagne",
+      "lead": "Une dépense qui n'appartient à aucune campagne (une dépense de campagne s'ajoute sur sa page). Elle compte dans le budget annuel.",
       "type": "Type",
       "allocation": "Enveloppe",
       "allocationNone": "Aucune enveloppe",
@@ -971,6 +976,41 @@
       "receiptFailed": "Transaction enregistrée, mais l'envoi du justificatif a échoué. Réessayez depuis la liste.",
       "network": "Pas de connexion. Réessayez.",
       "generic": "Une erreur est survenue. Réessayez."
+    },
+    "money": {
+      "label": "Argent",
+      "budget": "Budget",
+      "invoices": "Factures et paiements"
+    },
+    "annual": {
+      "set": "Définir le budget {year}",
+      "edit": "Modifier le budget annuel",
+      "formTitle": "Budget annuel {year}",
+      "formLead": "Tout ce qui est dépensé dans l'année compte dedans, campagnes comprises. Les campagnes y puisent leur budget.",
+      "amount": "Montant (TND)",
+      "thresholds": "Seuils d'alerte (%)",
+      "thresholdsHint": "Séparés par des virgules, par exemple 80, 90, 100.",
+      "submit": "Enregistrer le budget",
+      "emptyTitle": "Définissez votre budget {year}",
+      "emptyText": "Un seul montant pour l'année. Chaque campagne en prend sa part, les dépenses hors campagne aussi, et vous voyez ce qui reste à engager."
+    },
+    "campaigns": {
+      "lead": "Une campagne garde son budget tant qu'elle est en cours. Une fois archivée, elle ne garde que ce qu'elle a dépensé : le reste revient au budget annuel.",
+      "spentOf": "{spent} dépensés sur {budget} · {percent}",
+      "holds": "Engagé",
+      "tookFinal": "Coût final",
+      "closed": "Archivée"
+    },
+    "breakdown": {
+      "committed": "{amount} engagés en campagnes"
+    },
+    "legacy": {
+      "title": "{count, plural, one {# ancienne enveloppe} other {# anciennes enveloppes}}",
+      "lead": "Les enveloppes par région, équipe ou catégorie sont remplacées par le budget annuel. Leurs dépenses comptent toujours dedans. Vous pouvez les clôturer ou les supprimer."
+    },
+    "trx": {
+      "fromCampaign": "Campagne",
+      "offCampaign": "Hors campagne"
     },
     "close": "Fermer"
   },
@@ -1280,7 +1320,8 @@
       "offers": "Mes offres",
       "available": "Offres disponibles",
       "myApplications": "Mes candidatures",
-      "finance": "Finance"
+      "finance": "Finance",
+      "money": "Argent"
     },
     "dash": {
       "title": "Tableau de bord",

@@ -5,7 +5,7 @@ import { CampaignSpace } from '@/models/CampaignSpace';
 import { OPEN_SPACE_STATUSES } from '@/lib/campaigns/types';
 import { BudgetAllocation, type BudgetAllocationDoc } from '@/models/BudgetAllocation';
 import { Transaction, type TransactionDoc } from '@/models/Transaction';
-import { checkAllocationThresholds } from './alerts';
+import { checkAllocationThresholds, checkAnnualBudgets } from './alerts';
 import { sumTnd } from './types';
 
 /**
@@ -222,6 +222,8 @@ export async function reconcileCampaignFinance(companyId: Types.ObjectId | strin
   for (const id of touched) {
     if (!goneIds.has(id)) await checkAllocationThresholds(id, company);
   }
+  // Campaign spend counts in the annual budget too.
+  if (ops.length || touched.size) await checkAnnualBudgets(company);
 }
 
 /**

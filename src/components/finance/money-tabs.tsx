@@ -1,0 +1,36 @@
+import Link from "next/link";
+import { getTranslations } from "next-intl/server";
+import { cn } from "@/lib/utils";
+
+const TABS = [
+  { key: "budget", href: "/app/finance" },
+  { key: "invoices", href: "/app/paiements" },
+] as const;
+
+/**
+ * The brand's money in one place ("Argent"): the budget (Finance) and the stand invoices with their payments. Two
+ * pages, one entry in the menu; these tabs move between them.
+ */
+export async function MoneyTabs({ current }: { current: (typeof TABS)[number]["key"] }) {
+  const t = await getTranslations("Finance.money");
+  return (
+    <nav aria-label={t("label")} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+      <ul className="flex gap-1 border-b border-border">
+        {TABS.map((tab) => (
+          <li key={tab.key}>
+            <Link
+              href={tab.href}
+              aria-current={tab.key === current ? "page" : undefined}
+              className={cn(
+                "-mb-px inline-flex min-h-11 items-center whitespace-nowrap border-b-2 px-4 text-sm font-medium",
+                tab.key === current ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {t(tab.key)}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}

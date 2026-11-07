@@ -49,7 +49,8 @@ export const updateAllocationSchema = z.strictObject({
 export const createTransactionSchema = z.strictObject({
   allocationId: z.string().regex(/^[a-f\d]{24}$/i, 'ID allocation invalide').optional(),
   campaignId: z.string().regex(/^[a-f\d]{24}$/i, 'ID campagne invalide').optional(),
-  type: z.enum(TRANSACTION_TYPES),
+  // No transfers: Finance tracks spending against the annual budget, not money moved between accounts.
+  type: z.enum(['expense', 'income']),
   amount: z.number().min(0.001),
   category: z.string().min(2).max(50),
   label: z.string().min(2).max(150),
@@ -59,8 +60,7 @@ export const createTransactionSchema = z.strictObject({
   teamName: z.string().max(80).optional(),
   reference: z.string().max(80).optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).optional(),
-  status: z.enum(TRANSACTION_STATUSES).optional(),
-});
+}); // always recorded as validated: there is no approval step
 
 export const updateTransactionSchema = z.strictObject({
   amount: z.number().min(0.001).optional(),
@@ -72,7 +72,15 @@ export const updateTransactionSchema = z.strictObject({
   teamName: z.string().max(80).nullable().optional(),
   reference: z.string().max(80).nullable().optional(),
   paymentMethod: z.enum(PAYMENT_METHODS).nullable().optional(),
-  status: z.enum(TRANSACTION_STATUSES).optional(),
+  // Only to validate an entry left "pending" from before.
+  status: z.literal('validated').optional(),
+});
+
+/** The company's budget for a calendar year; every expense of that year counts against it. */
+export const annualBudgetSchema = z.strictObject({
+  year: z.number().int().min(2000).max(2100),
+  amount: z.number().min(0).max(1_000_000_000),
+  alertThresholds: z.array(z.number().min(1).max(100)).max(5).optional(),
 });
 
 // Response Schemas for Documentation

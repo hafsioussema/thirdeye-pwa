@@ -83,8 +83,10 @@ export async function checkAllocationThresholds(
     const alloc = await BudgetAllocation.findOne({ $and: [{ _id: allocationId }, { companyId }] }).lean();
     if (!alloc) return { triggered: false, consumptionPercent: 0, spentAmount: 0 };
 
+    // The annual budget covers every expense of its year (campaigns included); any other allocation, its own.
+    const scope = alloc.annualYear ? { date: { $gte: alloc.startDate, $lte: alloc.endDate } } : { allocationId: alloc._id };
     const expenses = await Transaction.find({
-      $and: [{ allocationId: alloc._id }, { companyId: alloc.companyId }, { type: 'expense' }, { status: 'validated' }],
+      $and: [scope, { companyId: alloc.companyId }, { type: 'expense' }, { status: 'validated' }],
     })
       .select('amount')
       .lean();
@@ -132,4 +134,15 @@ export async function checkAllocationThresholds(
     return { triggered: notify !== null, threshold: notify ?? undefined, consumptionPercent: percent, spentAmount };
   }
   throw new Error(`Budget allocation ${String(allocationId)} kept changing during threshold check`);
+}
+
+/**
+ * Re-checks the company's annual budgets after its spending changed: those of the given days' years, or of this year
+ * and last year when none are given. Each sends its own threshold alerts (checkAllocationThresholds).
+ */
+export async function checkAnnualBudgets(companyId: Types.ObjectId | string, days: Date[] = []): Promise<void> {
+  const thisYear = new Date().getUTCFullYear();
+  const years = days.length ? [...new Set(days.map((d) => d.getUTCFullYear()))] : [thisYear, thisYear - 1];
+  const annual = await BudgetAllocation.find({ companyId, annualYear: { $in: years } }, { _id: 1 }).lean();
+  for (const a of annual) await checkAllocationThresholds(a._id, companyId);
 }

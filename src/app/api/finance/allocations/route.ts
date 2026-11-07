@@ -28,8 +28,8 @@ export const GET = route(
 
 export const POST = route(
   {
-    summary: 'Create a budget allocation',
-    description: 'Creates a budget envelope for a region, a team or a general campaign objective.',
+    summary: 'Create a budget allocation (removed)',
+    description: 'Removed: 410 `ENVELOPES_REMOVED`. Set the annual budget instead (PUT /api/finance/annual-budget); campaigns draw from it.',
     access: [Role.COMPANY, Role.ADMIN],
     body: createAllocationSchema,
     response: allocationResponse,

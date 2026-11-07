@@ -5,7 +5,7 @@ import { audit } from '@/lib/auth/audit';
 import { ExpenseCategory, DEFAULT_EXPENSE_CATEGORIES, MERGED_EXPENSE_CATEGORIES, type ExpenseCategoryDoc } from '@/models/ExpenseCategory';
 import { BudgetAllocation, type BudgetAllocationDoc } from '@/models/BudgetAllocation';
 import { Transaction, type TransactionDoc } from '@/models/Transaction';
-import { checkAllocationThresholds, normalizeThresholds } from './alerts';
+import { checkAllocationThresholds, checkAnnualBudgets, normalizeThresholds } from './alerts';
 import {
   sumTnd,
   percentOf,
@@ -17,7 +17,9 @@ import {
   type RegionalBudgetSummary,
   type TeamBudgetSummary,
   type CategoryExpenseSummary,
+  type CampaignBudgetLine,
 } from './types';
+import { committedOf, overviewTotals } from './overview';
 import { cleanName, openReceipt, removeReceipts, saveReceipt, sniffType } from '@/lib/campaigns/receipt-store';
 import { RECEIPT_MAX_BYTES } from '@/lib/campaigns/types';
 
@@ -66,6 +68,7 @@ export function toAllocationView(doc: BudgetAllocationDoc): BudgetAllocationView
     },
     status: doc.status,
     notes: doc.notes ?? null,
+    annualYear: doc.annualYear ?? null,
     createdAt: doc.createdAt.toISOString(),
   };
 }
@@ -294,30 +297,48 @@ export async function createAllocation(
     notes?: string;
   },
 ): Promise<BudgetAllocationView> {
+  // Envelopes per region, team or category are gone: one annual budget (setAnnualBudget), campaigns draw from it.
   if (input.type === 'campaign') throw campaignOwned('allocation');
-  const created = await BudgetAllocation.create({
-    companyId: actor.id,
-    name: input.name.trim(),
-    type: input.type,
-    region: input.region?.trim() || null,
-    teamId: input.teamId ? new Types.ObjectId(input.teamId) : null,
-    teamName: input.teamName?.trim() || null,
-    campaignId: input.campaignId ? new Types.ObjectId(input.campaignId) : null,
-    categoryCode: input.categoryCode?.trim().toLowerCase() || null,
-    allocatedAmount: normalizeTnd(input.allocatedAmount),
-    spentAmount: 0,
-    startDate: new Date(input.startDate),
-    endDate: new Date(input.endDate),
-    alertThresholds: normalizeThresholds(input.alertThresholds),
-    triggeredThresholds: [],
-    alertsTriggered: { at80: false, at90: false, at100: false, lastAlertAt: null },
-    status: 'active',
-    notes: input.notes?.trim() || null,
-    createdBy: actor.id,
-  });
+  throw new HttpError(410, "Les enveloppes manuelles n'existent plus : définissez le budget annuel, les campagnes y puisent.", 'ENVELOPES_REMOVED');
+}
 
-  audit('finance.allocation_created', { actorId: actor.id, allocationId: String(created._id), amount: input.allocatedAmount });
-  return toAllocationView(created);
+/** The calendar year as stored on an annual budget: 1 January 00:00 to 31 December 23:59:59.999, UTC. */
+export const yearBounds = (year: number) => ({
+  startDate: new Date(Date.UTC(year, 0, 1)),
+  endDate: new Date(Date.UTC(year, 11, 31, 23, 59, 59, 999)),
+});
+
+/**
+ * Sets the company's budget for a year (created on first use). Every validated expense of that year counts against it,
+ * campaign spending included, with the usual threshold alerts.
+ */
+export async function setAnnualBudget(actor: Principal, input: { year: number; amount: number; alertThresholds?: number[] }): Promise<BudgetAllocationView> {
+  const { startDate, endDate } = yearBounds(input.year);
+  const set: Record<string, unknown> = { allocatedAmount: normalizeTnd(input.amount) };
+  if (input.alertThresholds) set.alertThresholds = normalizeThresholds(input.alertThresholds);
+  const row = await BudgetAllocation.findOneAndUpdate(
+    { companyId: actor.id, annualYear: input.year },
+    {
+      $set: set,
+      $setOnInsert: {
+        companyId: actor.id,
+        annualYear: input.year,
+        name: `Budget annuel ${input.year}`,
+        type: 'general',
+        startDate,
+        endDate,
+        spentAmount: 0,
+        triggeredThresholds: [],
+        status: 'active',
+        createdBy: actor.id,
+        ...(input.alertThresholds ? {} : { alertThresholds: normalizeThresholds() }),
+      },
+    },
+    { upsert: true, returnDocument: 'after' },
+  ).lean();
+  await checkAllocationThresholds(row!._id, actor.id);
+  audit('finance.annual_budget_set', { actorId: actor.id, year: input.year, amount: input.amount });
+  return toAllocationView((await BudgetAllocation.findById(row!._id).lean())!);
 }
 
 export async function updateAllocation(
@@ -344,6 +365,10 @@ export async function updateAllocation(
   // A campaign envelope follows its campaign: only its alert thresholds and notes are Finance's to change.
   const followsCampaign = (['name', 'allocatedAmount', 'region', 'teamName', 'startDate', 'endDate', 'status'] as const).some((k) => input[k] !== undefined);
   if (isCampaignEnvelope(alloc) && followsCampaign) throw campaignOwned('allocation');
+  // The annual budget always covers its whole year: its amount and thresholds go through setAnnualBudget.
+  if (alloc.annualYear && (['name', 'region', 'teamName', 'startDate', 'endDate', 'status'] as const).some((k) => input[k] !== undefined)) {
+    throw new HttpError(409, 'Le budget annuel couvre toute son année : modifiez seulement son montant ou ses seuils.', 'ANNUAL_BUDGET');
+  }
 
   if (input.name !== undefined) alloc.name = input.name.trim();
   if (input.allocatedAmount !== undefined) alloc.allocatedAmount = normalizeTnd(input.allocatedAmount);
@@ -470,7 +495,7 @@ export async function createTransaction(
   input: {
     allocationId?: string;
     campaignId?: string;
-    type: 'expense' | 'income' | 'transfer';
+    type: 'expense' | 'income';
     amount: number;
     category: string;
     label: string;
@@ -480,7 +505,6 @@ export async function createTransaction(
     teamName?: string;
     reference?: string;
     paymentMethod?: 'virement' | 'cheque' | 'especes' | 'carte';
-    status?: 'pending' | 'validated' | 'rejected';
   },
 ): Promise<TransactionView> {
   // Campaign spend is entered on the campaign, which mirrors it here.
@@ -522,9 +546,10 @@ export async function createTransaction(
     teamName: input.teamName?.trim() || (allocationDoc?.teamName ?? null),
     reference: input.reference?.trim() || null,
     paymentMethod: input.paymentMethod || null,
-    status: input.status || 'validated',
+    status: 'validated', // an entry is recorded when it happened: no approval step
     createdBy: actor.id,
   });
+  await checkAnnualBudgets(actor.id, [transaction.date]);
 
   // If tied to an allocation, recalculate spent amount and trigger threshold alerts
   if (allocationDoc) {
@@ -554,7 +579,8 @@ export async function updateTransaction(
     teamName?: string | null;
     reference?: string | null;
     paymentMethod?: 'virement' | 'cheque' | 'especes' | 'carte' | null;
-    status?: 'pending' | 'validated' | 'rejected';
+    /** Only to validate an entry left "pending" from before (there is no approval step any more). */
+    status?: 'validated';
   },
 ): Promise<TransactionView> {
   if (!Types.ObjectId.isValid(id)) throw new HttpError(404, 'Transaction introuvable');
@@ -565,6 +591,7 @@ export async function updateTransaction(
   if (!trx) throw new HttpError(404, 'Transaction introuvable');
   if (trx.campaignExpenseId) throw campaignOwned('transaction');
   await assertAllocationOpen(trx.allocationId, actor.id);
+  const before = trx.date;
 
   if (input.amount !== undefined) trx.amount = normalizeTnd(input.amount);
   if (input.category !== undefined) trx.category = input.category.toLowerCase().trim();
@@ -582,6 +609,7 @@ export async function updateTransaction(
   if (trx.allocationId) {
     await checkAllocationThresholds(trx.allocationId, actor.id);
   }
+  await checkAnnualBudgets(actor.id, [before, trx.date]);
 
   audit('finance.transaction_updated', { actorId: actor.id, transactionId: id });
   return toTransactionView(trx);
@@ -607,6 +635,7 @@ export async function deleteTransaction(actor: Principal, id: string): Promise<v
   if (allocId) {
     await checkAllocationThresholds(allocId, actor.id);
   }
+  await checkAnnualBudgets(actor.id, [trx.date]);
 
   audit('finance.transaction_deleted', { actorId: actor.id, transactionId: id });
 }
@@ -701,108 +730,123 @@ function spentByAllocation(expenses: Pick<TransactionDoc, 'allocationId' | 'amou
   return map;
 }
 
+/**
+ * Finance at a glance for a period (this calendar year by default): the annual budget, what the campaigns hold of it,
+ * what was spent outside them and what is left; then where the money went, by region, team and category.
+ * Regions and teams are read from the expenses (or their campaign), never from envelopes of their own.
+ */
 export async function getFinanceSummary(actor: Principal, period?: FinancePeriod): Promise<FinanceSummaryView> {
   await ensureDefaultCategories();
+  const year = (period?.from ?? period?.to ?? new Date()).getUTCFullYear();
+  const bounds = yearBounds(year);
+  // No period: this calendar year (the Finance page). A period, even empty (the PDF report, all history), as given.
+  const window: FinancePeriod = period ?? { from: bounds.startDate, to: bounds.endDate };
 
   const [allocations, transactions, categories] = await Promise.all([
-    BudgetAllocation.find({ $and: [{ companyId: actor.id }, ...allocationPeriodFilter(period)] }).lean(),
-    Transaction.find({ $and: [{ companyId: actor.id }, ...transactionPeriodFilter(period)] }).sort({ date: -1 }).lean(),
-    ExpenseCategory.find({
-      $or: [{ isDefault: true }, { companyId: actor.id }],
-    }).lean(),
+    BudgetAllocation.find({ $and: [{ companyId: actor.id }, ...allocationPeriodFilter(window)] }).lean(),
+    Transaction.find({ $and: [{ companyId: actor.id }, ...transactionPeriodFilter(window)] }).sort({ date: -1 }).lean(),
+    ExpenseCategory.find({ $or: [{ isDefault: true }, { companyId: actor.id }] }).lean(),
   ]);
-
   const categoryNameMap = new Map<string, string>(categories.map((c) => [c.code, c.name]));
 
-  // Aggregated amounts
-  const totalAllocated = sumTnd(allocations.map((a) => a.allocatedAmount));
-  // Same rule as the allocation alerts: only validated entries count.
+  // Only validated entries count (entries left "pending" from before wait to be validated).
   const expenseTrx = transactions.filter((t) => t.type === 'expense' && t.status === 'validated');
   const incomeTrx = transactions.filter((t) => t.type === 'income' && t.status === 'validated');
-
-  const totalExpenses = sumTnd(expenseTrx.map((t) => t.amount));
-  const totalIncome = sumTnd(incomeTrx.map((t) => t.amount));
-  const remainingBalance = sumTnd([totalAllocated + totalIncome, -totalExpenses]);
-  const globalConsumptionPercent = percentOf(totalExpenses, totalAllocated);
-
-  // Spend per allocation from the (period-filtered) validated expenses; without a period this equals `spentAmount`.
   const spentMap = spentByAllocation(expenseTrx);
   const spentOf = (a: { _id: Types.ObjectId }) => spentMap.get(String(a._id)) ?? 0;
 
-  // Region breakdown
-  const regionMap = new Map<string, { allocated: number; spent: number; count: number }>();
-  for (const a of allocations) {
-    const reg = a.region || 'Non attribué';
-    const current = regionMap.get(reg) || { allocated: 0, spent: 0, count: 0 };
-    current.allocated = sumTnd([current.allocated, a.allocatedAmount]);
-    current.spent = sumTnd([current.spent, spentOf(a)]);
-    current.count += 1;
-    regionMap.set(reg, current);
+  const annuals = allocations.filter((a) => a.annualYear);
+  const envelopes = allocations.filter((a) => isCampaignEnvelope(a));
+  const legacy = allocations.filter((a) => !a.annualYear && !isCampaignEnvelope(a));
+  const annualAmount = annuals.length ? sumTnd(annuals.map((a) => a.allocatedAmount)) : null;
+
+  const campaigns: CampaignBudgetLine[] = envelopes.map((a) => {
+    const line = { allocated: a.allocatedAmount, spent: spentOf(a), closed: a.status === 'closed' };
+    return {
+      allocationId: String(a._id),
+      campaignId: String(a.campaignId),
+      name: a.name,
+      region: a.region ?? null,
+      ...line,
+      committed: committedOf(line),
+      percent: percentOf(line.spent, line.allocated),
+    };
+  }).sort((x, y) => y.committed - x.committed);
+
+  const totals = overviewTotals({
+    annual: annualAmount,
+    campaigns,
+    expenses: expenseTrx.map((t) => ({ amount: t.amount, campaign: Boolean(t.campaignExpenseId || t.campaignId) })),
+  });
+  const totalExpenses = totals.totalSpent;
+  const totalIncome = sumTnd(incomeTrx.map((t) => t.amount));
+  const totalAllocated = annualAmount ?? totals.committed;
+
+  // Breakdowns: "allocated" = what the campaigns of the region (team) hold; spent = every expense found there.
+  const envelopeOf = new Map(allocations.map((a) => [String(a._id), a]));
+  const committedById = new Map(campaigns.map((c) => [c.allocationId, c.committed]));
+  type Row = { allocated: number; spent: number; count: number };
+  const add = (map: Map<string, Row>, key: string, allocated: number, spent: number, count = 0) => {
+    const r = map.get(key) ?? { allocated: 0, spent: 0, count: 0 };
+    map.set(key, { allocated: sumTnd([r.allocated, allocated]), spent: sumTnd([r.spent, spent]), count: r.count + count });
+  };
+  const regionMap = new Map<string, Row>();
+  const teamMap = new Map<string, Row>();
+  for (const a of envelopes) {
+    if (a.region) add(regionMap, a.region, committedById.get(String(a._id)) ?? 0, 0, 1);
+    if (a.teamName) add(teamMap, a.teamName, committedById.get(String(a._id)) ?? 0, 0, 1);
   }
-
-  const regions: RegionalBudgetSummary[] = Array.from(regionMap.entries()).map(([region, data]) => ({
-    region,
-    allocated: data.allocated,
-    spent: data.spent,
-    remaining: sumTnd([data.allocated, -data.spent]),
-    percent: percentOf(data.spent, data.allocated),
-    allocationsCount: data.count,
-  }));
-
-  // Team breakdown
-  const teamMap = new Map<string, { allocated: number; spent: number; count: number }>();
-  for (const a of allocations) {
-    if (a.teamName || a.type === 'team') {
-      const team = a.teamName || 'Équipe Générale';
-      const current = teamMap.get(team) || { allocated: 0, spent: 0, count: 0 };
-      current.allocated = sumTnd([current.allocated, a.allocatedAmount]);
-      current.spent = sumTnd([current.spent, spentOf(a)]);
-      current.count += 1;
-      teamMap.set(team, current);
-    }
-  }
-
-  const teams: TeamBudgetSummary[] = Array.from(teamMap.entries()).map(([teamName, data]) => ({
-    teamName,
-    allocated: data.allocated,
-    spent: data.spent,
-    remaining: sumTnd([data.allocated, -data.spent]),
-    percent: percentOf(data.spent, data.allocated),
-    allocationsCount: data.count,
-  }));
-
-  // Category expense breakdown
-  const catExpenseMap = new Map<string, number>();
   for (const t of expenseTrx) {
-    const current = catExpenseMap.get(t.category) || 0;
-    catExpenseMap.set(t.category, sumTnd([current, t.amount]));
+    const env = t.allocationId ? envelopeOf.get(String(t.allocationId)) : undefined;
+    add(regionMap, t.region || env?.region || 'Non attribué', 0, t.amount);
+    const team = t.teamName || env?.teamName;
+    if (team) add(teamMap, team, 0, t.amount);
   }
+  const rowsOf = (map: Map<string, Row>) =>
+    [...map.entries()]
+      .map(([key, r]) => ({ key, allocated: r.allocated, spent: r.spent, remaining: sumTnd([r.allocated, -r.spent]), percent: percentOf(r.spent, r.allocated), allocationsCount: r.count }))
+      .sort((x, y) => y.spent - x.spent);
+  const regions: RegionalBudgetSummary[] = rowsOf(regionMap).map(({ key, ...r }) => ({ region: key, ...r }));
+  const teams: TeamBudgetSummary[] = rowsOf(teamMap).map(({ key, ...r }) => ({ teamName: key, ...r }));
 
-  const catSummaries: CategoryExpenseSummary[] = Array.from(catExpenseMap.entries()).map(([code, spent]) => ({
-    category: code,
-    categoryName: categoryNameMap.get(code) || code,
-    totalSpent: spent,
-    percentageOfTotal: totalExpenses > 0 ? Math.round((spent / totalExpenses) * 1000) / 10 : 0,
-  }));
+  const catExpenseMap = new Map<string, number>();
+  for (const t of expenseTrx) catExpenseMap.set(t.category, sumTnd([catExpenseMap.get(t.category) ?? 0, t.amount]));
+  const catSummaries: CategoryExpenseSummary[] = [...catExpenseMap.entries()]
+    .map(([code, spent]) => ({
+      category: code,
+      categoryName: categoryNameMap.get(code) || code,
+      totalSpent: spent,
+      percentageOfTotal: totalExpenses > 0 ? Math.round((spent / totalExpenses) * 1000) / 10 : 0,
+    }))
+    .sort((x, y) => y.totalSpent - x.totalSpent);
 
-  // Count active alerts
   const alertCount = allocations.filter(
-    (a) =>
-      (a.triggeredThresholds?.length ?? 0) > 0 ||
-      a.alertsTriggered?.at80 || a.alertsTriggered?.at90 || a.alertsTriggered?.at100,
+    (a) => (a.triggeredThresholds?.length ?? 0) > 0 || a.alertsTriggered?.at80 || a.alertsTriggered?.at90 || a.alertsTriggered?.at100,
   ).length;
 
+  // The annual budget's spend is every expense of its year (what checkAllocationThresholds stores, computed fresh).
+  const annual = annuals.find((a) => a.annualYear === year) ?? null;
   return {
     totalAllocated,
     totalExpenses,
     totalIncome,
-    remainingBalance,
-    globalConsumptionPercent,
+    remainingBalance: sumTnd([totalAllocated, -totalExpenses]),
+    globalConsumptionPercent: percentOf(totalExpenses, totalAllocated),
     alertCount,
     regions,
     teams,
     categories: catSummaries,
     recentTransactions: transactions.slice(0, 10).map((t) => toTransactionView(t, undefined, categoryNameMap.get(t.category))),
+    overview: {
+      year,
+      annual: annual ? toAllocationView({ ...annual, spentAmount: totalExpenses }) : null,
+      committed: totals.committed,
+      campaignSpent: totals.campaignSpent,
+      offCampaignSpent: totals.offCampaignSpent,
+      available: totals.available,
+      campaigns,
+      legacyEnvelopes: legacy.map((a) => toAllocationView({ ...a, spentAmount: spentOf(a) })),
+    },
   };
 }
 
