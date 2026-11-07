@@ -116,6 +116,18 @@ import * as applicationStatus from '@/app/api/applications/[id]/status/route';
 import * as skills from '@/app/api/skills/route';
 import * as notifications from '@/app/api/notifications/route';
 import * as notificationRead from '@/app/api/notifications/[id]/read/route';
+import * as interviews from '@/app/api/interviews/route';
+import * as interviewById from '@/app/api/interviews/[id]/route';
+import * as interviewsMe from '@/app/api/interviews/me/route';
+import * as aiInterviews from '@/app/api/ai-interviews/route';
+import * as aiInterviewsMe from '@/app/api/ai-interviews/me/route';
+import * as aiInterviewQuestions from '@/app/api/ai-interviews/questions/route';
+import * as aiInterviewById from '@/app/api/ai-interviews/[id]/route';
+import * as aiInterviewStart from '@/app/api/ai-interviews/[id]/start/route';
+import * as aiInterviewNext from '@/app/api/ai-interviews/[id]/next/route';
+import * as aiInterviewReanalyze from '@/app/api/ai-interviews/[id]/reanalyze/route';
+import * as aiInterviewAnswer from '@/app/api/ai-interviews/[id]/answers/[index]/route';
+import * as aiInterviewMedia from '@/app/api/ai-interviews/[id]/answers/[index]/media/route';
 import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
 import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/route';
 import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
@@ -268,6 +280,18 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/applications/[id]/status', module: applicationStatus },
   { path: '/api/notifications', module: notifications },
   { path: '/api/notifications/[id]/read', module: notificationRead },
+  { path: '/api/interviews', module: interviews },
+  { path: '/api/interviews/[id]', module: interviewById },
+  { path: '/api/interviews/me', module: interviewsMe },
+  { path: '/api/ai-interviews', module: aiInterviews },
+  { path: '/api/ai-interviews/me', module: aiInterviewsMe },
+  { path: '/api/ai-interviews/questions', module: aiInterviewQuestions },
+  { path: '/api/ai-interviews/[id]', module: aiInterviewById },
+  { path: '/api/ai-interviews/[id]/start', module: aiInterviewStart },
+  { path: '/api/ai-interviews/[id]/next', module: aiInterviewNext },
+  { path: '/api/ai-interviews/[id]/reanalyze', module: aiInterviewReanalyze },
+  { path: '/api/ai-interviews/[id]/answers/[index]', module: aiInterviewAnswer },
+  { path: '/api/ai-interviews/[id]/answers/[index]/media', module: aiInterviewMedia },
   { path: '/api/skills', module: skills },
   { path: '/api/logistics/assets/[code]/retire', module: logisticsAssetRetire },
   { path: '/api/logistics/assets/moves/[batchId]/undo', module: logisticsMovesUndo },

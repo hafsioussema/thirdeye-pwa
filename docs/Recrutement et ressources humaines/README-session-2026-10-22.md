@@ -247,8 +247,8 @@ progression (par exemple « Missions réalisées 1 / 5 ») ou « Atteint ».
 | `a25107e` | Extraction de CV dans Next (`unpdf`), suppression du service Python, bio en « je » |
 | `a13330d` | Chefs de projet bloqués tant que la RH ne les a pas embauchés |
 | `47f9e41` | Contrôle des dates de début et de fin des offres |
-| *à committer* | Badge « Niveau insuffisant » et message de refus précis |
-| *à committer* | Évaluations et progression de niveau des agents, et cette mise à jour du document |
+| `d1ed0f1` | Badge « Niveau insuffisant » et message de refus précis |
+| `a4bc35e` | Évaluations et progression de niveau des agents, et cette mise à jour du document |
 
 ## 12. Tests et points ouverts
 

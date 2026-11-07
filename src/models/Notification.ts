@@ -8,6 +8,14 @@ export const NotificationType = {
   MISSION_REMINDER: 'MISSION_REMINDER',
   /** To a promoter, once a project manager evaluated one of their assignments. */
   EVALUATION_RECEIVED: 'EVALUATION_RECEIVED',
+  /** To a project manager applicant, when HR schedules (or moves) an online interview. */
+  INTERVIEW_SCHEDULED: 'INTERVIEW_SCHEDULED',
+  /** To a project manager applicant, when HR cancels their interview. */
+  INTERVIEW_CANCELLED: 'INTERVIEW_CANCELLED',
+  /** To an agent, when a project manager invites them to a recorded interview with AI questions. */
+  AI_INTERVIEW_INVITED: 'AI_INTERVIEW_INVITED',
+  /** To the project manager, once the agent's recorded interview is analysed. */
+  AI_INTERVIEW_COMPLETED: 'AI_INTERVIEW_COMPLETED',
   /** To a project manager, when a promoter of their team has not checked in after the start of the shift. */
   CHECK_IN_MISSING: 'CHECK_IN_MISSING',
   /** To a project manager, when a promoter of their team reports they cannot come on a day. */
