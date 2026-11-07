@@ -323,9 +323,16 @@ export function AddPromoterDialog({ today, stores }: { today: string; stores: Kn
                         <CalendarX className="size-5 shrink-0 text-warning" aria-hidden="true" />
                         <span className="grid min-w-0">
                           <span className="truncate font-semibold text-foreground">{p.name}</span>
-                          <span className="text-sm">
-                            {t("dialog.busyWhen", { periods: p.busy.map((b) => (b.startsAt === b.endsAt ? formatDay(b.startsAt) : `${formatDay(b.startsAt)} to ${formatDay(b.endsAt)}`)).join(", ") })}
-                          </span>
+                          {p.busy.length > 0 && (
+                            <span className="text-sm">
+                              {t("dialog.busyWhen", { periods: p.busy.map((b) => (b.startsAt === b.endsAt ? formatDay(b.startsAt) : `${formatDay(b.startsAt)} to ${formatDay(b.endsAt)}`)).join(", ") })}
+                            </span>
+                          )}
+                          {p.unavailable && p.unavailable.length > 0 && (
+                            <span className="text-sm">
+                              {t("dialog.unavailableWhen", { periods: p.unavailable.map((b) => (b.startsAt === b.endsAt ? formatDay(b.startsAt) : `${formatDay(b.startsAt)} to ${formatDay(b.endsAt)}`)).join(", ") })}
+                            </span>
+                          )}
                         </span>
                       </li>
                     ))}

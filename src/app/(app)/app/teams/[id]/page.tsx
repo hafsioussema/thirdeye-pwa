@@ -1,4 +1,4 @@
-import { ArrowLeft, Ban, MapIcon, MapPin, Phone, Star } from "lucide-react";
+import { ArrowLeft, Ban, FileText, MapIcon, MapPin, Phone, Star } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
@@ -140,6 +140,9 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
                   <span className="tabular text-muted-foreground">{t("member.days", { present: m.attendance.present + m.attendance.late, total: m.attendance.present + m.attendance.late + m.attendance.absent })}</span>
                 )}
                 {m.evaluation && <span className="text-muted-foreground">{m.evaluation.attended ? t("evaluate.rated", { rating: m.evaluation.rating }) : t("evaluate.noShow")}</span>}
+                {m.status !== "cancelled" && m.status !== "planned" && (
+                  <Button asChild variant="outline" size="sm"><Link href={`/app/teams/summary/${m.id}`} aria-label={t("missionSummary.openFor", { from: formatDay(m.startsAt), to: formatDay(m.endsAt) })}><FileText />{t("missionSummary.open")}</Link></Button>
+                )}
               </div>
             </li>
           ))}

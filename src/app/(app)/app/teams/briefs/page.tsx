@@ -50,7 +50,7 @@ export default async function Page() {
           <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] font-bold leading-tight">{t("briefs.title")}</h1>
           <p className="max-w-[60ch] text-muted-foreground">{t("briefs.lead")}</p>
         </div>
-        <TeamTabs current="briefs" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week"), briefs: t("tabs.briefs") }} />
+        <TeamTabs current="briefs" labels={{ label: t("tabs.label"), team: t("tabs.team"), week: t("tabs.week"), briefs: t("tabs.briefs"), hours: t("tabs.hours") }} />
       </div>
 
       <BriefComposer stores={stores} promoters={promoters} />

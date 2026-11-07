@@ -18,6 +18,8 @@ import { DEFAULT_SHIFT, goalsOf, type Shift, shiftOf } from './attendance';
 import { addDays, dayString, statusOf, toDay, today } from './days';
 import type { EvaluationBody } from './evaluation-schemas';
 import { notifyMission } from './notices';
+import { unavailableDuring } from './unavailability';
+import { TeamTimesheet } from '@/models/TeamTimesheet';
 import type { BusyPromoter, FloorSpot, Planning, TeamMember } from './schemas';
 import { weekDays, weekPlan as planWeek, weekStartOf } from './week';
 
@@ -31,10 +33,20 @@ const RECENT_DAYS = 14;
 export const scopeFor = (pm: Principal) => ({ projectManagerId: new Types.ObjectId(pm.id) });
 
 /** Only hired, active Sales Promoters can join a team. Hiring stays with HR. */
-const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true };
+export const ASSIGNABLE = { role: Role.SALES_PROMOTER, isActive: true };
+
+/**
+ * 409 `WEEK_APPROVED` when [from, to] has a day in a week whose hours this manager already approved for this promoter:
+ * a new working day there would not be in the approved total. Reopen the week first.
+ */
+export async function assertWeeksOpen(projectManagerId: Types.ObjectId | string, promoterId: Types.ObjectId | string, from: Date, to: Date) {
+  if (to < from) return;
+  const sheet = await TeamTimesheet.findOne({ projectManagerId, promoterId, week: { $gte: toDay(weekStartOf(dayString(from))), $lte: to } }, { week: 1 }).lean();
+  if (sheet) throw new HttpError(409, `The hours of the week of ${dayString(sheet.week)} are approved: reopen them first`, 'WEEK_APPROVED');
+}
 
 /** Assignments that keep a promoter busy on at least one day of [from, to]. Cancelled ones never do. */
-const busyDuring = (from: Date, to: Date) => ({ cancelledAt: null, startsAt: { $lte: to }, endsAt: { $gte: from } });
+export const busyDuring = (from: Date, to: Date) => ({ cancelledAt: null, startsAt: { $lte: to }, endsAt: { $gte: from } });
 
 /**
  * Skill names per promoter, from their professional profile (what /profil saves), falling back to the older
@@ -95,17 +107,23 @@ export async function listMyTeam(pm: Principal) {
 
 /** Who can be added. With a period, promoters already busy on one of its days are left out. Minimal fields only. */
 export async function listAvailablePromoters(q: { from?: string; to?: string }) {
-  const busy = q.from && q.to ? await TeamAssignment.distinct('promoterId', busyDuring(toDay(q.from), toDay(q.to))) : [];
+  // Busy on a mission, or said they cannot work then.
+  const busy = q.from && q.to
+    ? [...(await TeamAssignment.distinct('promoterId', busyDuring(toDay(q.from), toDay(q.to)))), ...[...(await unavailableDuring(toDay(q.from), toDay(q.to))).keys()].map((id) => new Types.ObjectId(id))]
+    : [];
   const people = await User.find({ $and: [ASSIGNABLE, { _id: { $nin: busy } }] }, { name: 1, skills: 1 }).sort({ name: 1 }).limit(100).lean();
   const skills = await skillsOf(people);
   return people.map((p) => ({ id: String(p._id), name: p.name, skills: skills.get(String(p._id)) ?? [] }));
 }
 
-async function assertFree(promoterId: string, from: Date, to: Date) {
+/** 409 when the promoter has a mission (any team) or said they cannot work on a day of [from, to]. */
+export async function assertFree(promoterId: string, from: Date, to: Date) {
   const clash = await TeamAssignment.findOne({ $and: [{ promoterId }, busyDuring(from, to)] }, { startsAt: 1, endsAt: 1 }).sort({ startsAt: 1 }).lean();
   if (clash) {
     throw new HttpError(409, `Promoter is already assigned from ${dayString(clash.startsAt)} to ${dayString(clash.endsAt)}`, 'ASSIGNMENT_CONFLICT');
   }
+  const off = (await unavailableDuring(from, to, [promoterId])).get(promoterId)?.[0];
+  if (off) throw new HttpError(409, `Promoter said they cannot work from ${off.startsAt} to ${off.endsAt}`, 'PROMOTER_UNAVAILABLE');
 }
 
 /**
@@ -148,6 +166,7 @@ export async function assign(
   if (startsAt < today()) throw new HttpError(400, 'startsAt: must be today or later');
   if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
   await assertFree(b.promoterId, startsAt, endsAt);
+  await assertWeeksOpen(pm.id, b.promoterId, startsAt, endsAt);
 
   const { storeName, location, footprint, place, shift, goals } = b;
   const floorSpot = await spotOfStand(pm, { storeName, location, place });
@@ -181,6 +200,7 @@ export async function replace(pm: Principal, id: string, b: { promoterId: string
   if (b.promoterId === String(row.promoterId)) throw new HttpError(400, 'promoterId: must be another promoter');
   if (!(await User.exists({ $and: [{ _id: b.promoterId }, ASSIGNABLE] }))) throw new HttpError(404, 'Promoter not found');
   await assertFree(b.promoterId, from, row.endsAt);
+  await assertWeeksOpen(pm.id, b.promoterId, from, row.endsAt);
 
   const { storeName, location, footprint, place, floorSpot, shift, goals } = row;
   const next = await TeamAssignment.create({ ...scopeFor(pm), promoterId: b.promoterId, startsAt: from, endsAt: row.endsAt, storeName, location, footprint, place, floorSpot: floorSpot ?? undefined, shift: shift ?? undefined, goals: goals ?? undefined, createdBy: pm.id });
@@ -245,6 +265,12 @@ export async function updateAssignment(pm: Principal, id: string, b: { startsAt?
   const others = (from: Date, to: Date) => ({ $and: [{ _id: { $ne: row._id }, promoterId: row.promoterId }, busyDuring(from, to)] });
   const clash = await TeamAssignment.findOne(others(startsAt, endsAt), { startsAt: 1, endsAt: 1 }).lean();
   if (clash) throw new HttpError(409, `Promoter is already assigned from ${dayString(clash.startsAt)} to ${dayString(clash.endsAt)}`, 'ASSIGNMENT_CONFLICT');
+  // A period they said they cannot work never covers a day of their mission, so any one met here is on a new day.
+  const off = (await unavailableDuring(startsAt, endsAt, [row.promoterId])).get(String(row.promoterId))?.[0];
+  if (off) throw new HttpError(409, `Promoter said they cannot work from ${off.startsAt} to ${off.endsAt}`, 'PROMOTER_UNAVAILABLE');
+  // Only the days it gains: its own days already in an approved week stay as they are.
+  await assertWeeksOpen(row.projectManagerId, row.promoterId, startsAt, addDays(row.startsAt, -1));
+  await assertWeeksOpen(row.projectManagerId, row.promoterId, addDays(row.endsAt, 1), endsAt);
 
   const set: Record<string, unknown> = { startsAt, endsAt, ...(b.shift && { shift: b.shift }), ...(b.goals && { goals: { sales: b.goals.sales ?? null, contacts: b.goals.contacts ?? null } }) };
   const unset: Record<string, 1> = {};
@@ -285,18 +311,23 @@ export async function weekPlan(pm: Principal, start: string) {
 }
 
 /**
- * Promoters who could join a team but are busy on some day of [from, to], with the periods that clash: the "Add
- * promoter" sheet names the conflict before the PM submits. Only the dates: no store and no manager of another team.
+ * Promoters who could join a team but are busy on some day of [from, to] (on a mission, or they said they cannot work
+ * then), with the periods that clash: the "Add promoter" sheet names the conflict before the PM submits. Only the dates: no store and no manager of another team.
  */
 export async function listBusyPromoters(q: { from: string; to: string }): Promise<BusyPromoter[]> {
-  const clashes = await TeamAssignment.find(busyDuring(toDay(q.from), toDay(q.to)), { promoterId: 1, startsAt: 1, endsAt: 1 }).sort({ startsAt: 1 }).limit(500).lean();
-  const people = await User.find({ $and: [ASSIGNABLE, { _id: { $in: [...new Set(clashes.map((c) => String(c.promoterId)))] } }] }, { name: 1, skills: 1 }).sort({ name: 1 }).lean();
+  const [clashes, off] = await Promise.all([
+    TeamAssignment.find(busyDuring(toDay(q.from), toDay(q.to)), { promoterId: 1, startsAt: 1, endsAt: 1 }).sort({ startsAt: 1 }).limit(500).lean(),
+    unavailableDuring(toDay(q.from), toDay(q.to)),
+  ]);
+  const ids = new Set([...clashes.map((c) => String(c.promoterId)), ...off.keys()]);
+  const people = await User.find({ $and: [ASSIGNABLE, { _id: { $in: [...ids] } }] }, { name: 1, skills: 1 }).sort({ name: 1 }).lean();
   const skills = await skillsOf(people);
   return people.map((p) => ({
     id: String(p._id),
     name: p.name,
     skills: skills.get(String(p._id)) ?? [],
     busy: clashes.filter((c) => String(c.promoterId) === String(p._id)).map((c) => ({ startsAt: dayString(c.startsAt), endsAt: dayString(c.endsAt) })),
+    ...(off.has(String(p._id)) && { unavailable: off.get(String(p._id)) }),
   }));
 }
 

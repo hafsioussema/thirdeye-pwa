@@ -252,6 +252,97 @@
         "waiting": "Photo kept on the phone, waiting to be sent",
         "waitingShort": "Waiting",
         "storageFull": "The phone is full: the photo could not be kept. Free some space or try again with a network."
+      },
+      "hours": {
+        "title": "My hours",
+        "lead": "The time that counts each week, as your project manager approves it.",
+        "empty": "No hours yet.",
+        "week": "Week of {day}",
+        "approved": "Approved",
+        "waiting": "Waiting for approval",
+        "approvedOn": "Approved on {day}",
+        "details": "See the days",
+        "noTime": "No time",
+        "note": "Your project manager's note: \"{note}\""
+      },
+      "unavailable": {
+        "title": "Days I can't work",
+        "lead": "Say ahead of time when you can't work (exams, a trip). Managers won't plan you on those days. Only the dates are shown to them.",
+        "empty": "You can work every day.",
+        "from": "From",
+        "to": "To",
+        "note": "Note for yourself (optional)",
+        "add": "Add these days",
+        "adding": "Adding…",
+        "remove": "Remove",
+        "removeFor": "Remove {period}",
+        "period": "{from} to {to}",
+        "added": "Saved. Managers won't plan you on these days.",
+        "errors": {
+          "HAS_MISSION": "You have a mission on some of these days. Use \"I can't come\" on that mission instead.",
+          "OVERLAP": "You already said you can't work on some of these days.",
+          "TOO_MANY": "You have too many periods. Remove one first.",
+          "invalid": "Check the dates: today or later, the end on or after the start, 92 days at most.",
+          "error": "Could not save. Try again.",
+          "HAS_SWAP": "You agreed to take a colleague's day in this period. Withdraw from that swap first."
+        }
+      },
+      "swaps": {
+        "title": "Swap a day",
+        "lead": "Can't work one day of your mission? Ask a colleague of your team to take it. Your project manager approves the swap.",
+        "received": "Asked to you",
+        "sent": "Your requests",
+        "askedBy": "{name} asks you to take {day}",
+        "askedTo": "{day}: asked to {name}",
+        "where": "{where}, {from} to {to}",
+        "accept": "Take this day",
+        "decline": "Decline",
+        "acceptFor": "Take {name}'s day on {day}",
+        "declineFor": "Decline {name}'s day on {day}",
+        "cancel": "Take back",
+        "cancelFor": "Take back the request for {day}",
+        "status": {
+          "asked": "Waiting for your colleague",
+          "accepted": "Waiting for your manager",
+          "declined": "Declined",
+          "refused": "Refused by your manager",
+          "cancelled": "Taken back",
+          "approved": "Approved",
+          "expired": "No longer possible"
+        },
+        "receivedStatus": {
+          "asked": "Waiting for you",
+          "accepted": "Waiting for the manager",
+          "declined": "You declined",
+          "refused": "Refused by the manager",
+          "cancelled": "Taken back",
+          "approved": "Approved: this day is yours",
+          "expired": "No longer possible"
+        },
+        "form": "Ask a colleague",
+        "day": "Day to hand over",
+        "noDays": "No day to hand over in your coming missions.",
+        "colleague": "Colleague",
+        "loading": "Looking for free colleagues…",
+        "nobody": "Nobody in your team is free that day.",
+        "pick": "Choose a colleague",
+        "note": "Message (optional)",
+        "send": "Ask",
+        "sending": "Sending…",
+        "sentOk": "Asked. You will be told when they answer.",
+        "errors": {
+          "NOT_FREE": "This colleague is no longer free that day.",
+          "ALREADY_ASKED": "You already asked someone for that day.",
+          "ALREADY_CHECKED_IN": "You already checked in that day.",
+          "ALREADY_ANSWERED": "This request was already answered.",
+          "ALREADY_DECIDED": "Your manager already decided.",
+          "error": "Could not send. Try again.",
+          "EXPIRED": "This request is no longer possible: the day is over or no longer in the mission.",
+          "DAY_OVER": "That day's shift is over.",
+          "BUSY": "You already have a mission or another day swap that day, or said you can't work then."
+        },
+        "withdraw": "Withdraw",
+        "withdrawFor": "Withdraw from taking {name}'s day on {day}"
       }
     },
     "pendingRoute": "Access blocked: your profile is being reviewed.",
@@ -414,7 +505,8 @@
         "goals": "Daily goals (optional)",
         "goalSales": "Units sold",
         "goalContacts": "Shoppers spoken to",
-        "goalsHint": "Shown to the promoter on their mission and in their end-of-day report."
+        "goalsHint": "Shown to the promoter on their mission and in their end-of-day report.",
+        "unavailableWhen": "Said they can't work: {periods}. Change the days to add them."
       },
       "errors": {
         "summary": "Please check the form",
@@ -972,7 +1064,8 @@
         "noShow": "No show",
         "pickRating": "Choose a rating from 1 to 5.",
         "error": "The evaluation could not be saved. Try again.",
-        "already": "This assignment is already evaluated."
+        "already": "This assignment is already evaluated.",
+        "hoursKnown": "Filled in from the check-ins and your corrections. Change it if needed."
       },
       "today": {
         "title": "Today's missions",
@@ -1038,7 +1131,8 @@
         "label": "Team views",
         "team": "My team",
         "week": "Week planner",
-        "briefs": "Briefs"
+        "briefs": "Briefs",
+        "hours": "Hours"
       },
       "week": {
         "title": "Week planner",
@@ -1138,6 +1232,12 @@
           "reported": "Absence reported",
           "absent": "Absent",
           "summary": "Last 30 days: {present} days on time, {late} late, {reported} absences reported, {absent} absent."
+        },
+        "todo": {
+          "swaps": "{count, plural, one {# day swap to approve} other {# day swaps to approve}}",
+          "swapsAction": "See the swaps",
+          "hours": "{count, plural, one {# day without a departure to set} other {# days without a departure to set}}",
+          "hoursAction": "Set the hours"
         }
       },
       "storeCheck": {
@@ -1223,6 +1323,208 @@
       },
       "goals": {
         "line": "Goal: {sales} sold, {contacts} shoppers a day"
+      },
+      "hours": {
+        "title": "Hours",
+        "lead": "Check each promoter's week, set the time of a day they forgot to check out, then approve. Approved hours are the ones to pay.",
+        "nav": "Week",
+        "previous": "Previous week",
+        "next": "Next week",
+        "thisWeek": "This week",
+        "range": "{from} to {to}",
+        "total": "Team total: {hours}",
+        "summary": "{count, plural, =0 {Nothing to approve} one {# week ready to approve} other {# weeks ready to approve}}",
+        "toFixSummary": "{count, plural, =0 {} one {# day to fix} other {# days to fix}}",
+        "empty": "Nobody in your team worked this week.",
+        "export": "Export the hours (CSV)",
+        "state": {
+          "approved": "Approved",
+          "open": "Week not over",
+          "to-fix": "{count, plural, one {# day to fix} other {# days to fix}}",
+          "ready": "Ready to approve"
+        },
+        "approvedOn": "Approved on {day}: {hours}",
+        "cols": {
+          "day": "Day",
+          "where": "Store",
+          "arrival": "Arrival",
+          "departure": "Departure",
+          "checked": "Checked",
+          "counted": "Counts"
+        },
+        "noDeparture": "No departure",
+        "notThere": "Not there",
+        "reported": "Absence reported",
+        "pending": "Not over",
+        "fixedNote": "Set by you: \"{note}\"",
+        "approve": "Approve {hours}",
+        "approveFor": "Approve the hours of {name}: {hours}",
+        "approving": "Approving…",
+        "reopen": "Reopen",
+        "reopenFor": "Reopen the week of {name}",
+        "approveErrors": {
+          "HOURS_TO_FIX": "Set the time of the days without a departure first.",
+          "NOT_FINISHED": "Some days of this week are not over yet.",
+          "ALREADY_APPROVED": "This week is already approved.",
+          "error": "Could not approve. Try again."
+        },
+        "fix": {
+          "open": "Set time",
+          "openFor": "Set the time of {name} on {day}",
+          "title": "Time worked on {day}",
+          "lead": "{name}, {where}. Their check-in is kept as it is; this time counts for the hours instead.",
+          "checked": "From the check-in: {value}",
+          "noCheck": "No check-in that day.",
+          "hours": "Hours",
+          "minutes": "Minutes",
+          "note": "Reason",
+          "noteHint": "Shown to the promoter and in the export, e.g. \"Forgot to check out, left at 17:00\".",
+          "noteRequired": "Write the reason (3 characters at least).",
+          "invalid": "Enter a time between 0 h 00 and 24 h 00.",
+          "save": "Save the time",
+          "saving": "Saving…",
+          "remove": "Use the check-in again",
+          "cancel": "Cancel",
+          "locked": "This week is approved: reopen it first.",
+          "error": "Could not save. Try again."
+        }
+      },
+      "swaps": {
+        "title": "Day swaps to approve",
+        "lead": "A promoter asked a colleague to take one of their days, and the colleague agreed.",
+        "line": "{from} hands over {day} to {to}",
+        "where": "{where}, {from} to {to}",
+        "approve": "Approve",
+        "refuse": "Refuse",
+        "approveFor": "Approve the swap of {day}: {from} to {to}",
+        "refuseFor": "Refuse the swap of {day}: {from} to {to}",
+        "errors": {
+          "ASSIGNMENT_CONFLICT": "The colleague now has another mission that day.",
+          "PROMOTER_UNAVAILABLE": "The colleague said they can't work that day.",
+          "ALREADY_CHECKED_IN": "The promoter already checked in that day.",
+          "DAY_OVER": "That day is over.",
+          "MISSION_CHANGED": "That day is no longer in the mission.",
+          "NOT_WAITING": "Already decided.",
+          "error": "Could not save. Try again.",
+          "EXPIRED": "This request is no longer possible: the day is over or no longer in the mission."
+        }
+      },
+      "missionSummary": {
+        "title": "Mission summary",
+        "lead": "{name}, {where}",
+        "period": "{from} to {to}, {shiftFrom} to {shiftTo}",
+        "final": "Final summary: the mission is over.",
+        "soFar": "So far: the mission is not over yet.",
+        "back": "Back to {name}",
+        "pdf": "Download the PDF",
+        "open": "Summary",
+        "openFor": "Summary of the mission {from} to {to}",
+        "attendance": "Attendance and hours",
+        "results": "Results reported by the promoter",
+        "tiles": {
+          "days": "Days worked",
+          "hours": "Hours that count",
+          "onTime": "On time",
+          "absences": "Absences",
+          "sales": "Units sold",
+          "contacts": "Shoppers spoken to",
+          "samples": "Samples given",
+          "goal": "Daily sales goal"
+        },
+        "goalValue": "Reached {reached} of {days} days ({pct})",
+        "noGoal": "No goal set",
+        "stockAlerts": "{count, plural, one {# stock alert} other {# stock alerts}} during the mission.",
+        "photosTitle": "Stand photos",
+        "photosCount": "{count, plural, =0 {No photo} one {# photo} other {# photos}}",
+        "photoAlt": "Stand photo of {day}",
+        "checks": "Store checks",
+        "checksValue": "{visits, plural, one {# visit} other {# visits}} of this stand, {issues, plural, =0 {nothing to fix} one {# thing to fix} other {# things to fix}}.",
+        "noChecks": "No store check of this stand during the mission.",
+        "evaluation": "Evaluation",
+        "noEvaluation": "Not evaluated yet.",
+        "rating": "Rated {rating} / 5",
+        "noShow": "Did not come",
+        "days": "Day by day",
+        "cols": {
+          "day": "Day",
+          "attendance": "Attendance",
+          "arrival": "Arrival",
+          "departure": "Departure",
+          "hours": "Hours",
+          "sales": "Sold / goal",
+          "contacts": "Contacts"
+        },
+        "nothing": "No working day yet.",
+        "pdfText": {
+          "title": "Mission summary: {name}",
+          "noStore": "No store",
+          "period": "{from} to {to}, {shiftFrom} to {shiftTo}",
+          "final": "Final summary: the mission is over.",
+          "soFar": "So far: the mission is not over yet.",
+          "generatedOn": "Made on {date} with ThirdEye",
+          "attendance": "Attendance and hours",
+          "daysWorked": "Days worked",
+          "hours": "Hours that count",
+          "onTime": "On time",
+          "absences": "Absences",
+          "results": "Results reported by the promoter",
+          "sales": "Units sold",
+          "contacts": "Shoppers spoken to",
+          "samples": "Samples given",
+          "goal": "Daily sales goal",
+          "goalValue": "{reached} of {days} days ({pct})",
+          "noGoal": "No goal set",
+          "stockAlerts": "{count, plural, one {# stock alert} other {# stock alerts}} during the mission.",
+          "photos": "{count, plural, =0 {No stand photo} one {# stand photo} other {# stand photos}} taken.",
+          "checks": "Store checks",
+          "checksValue": "{visits, plural, one {# visit} other {# visits}} of this stand, {issues, plural, =0 {nothing to fix} one {# thing to fix} other {# things to fix}}.",
+          "noChecks": "No store check of this stand during the mission.",
+          "evaluation": "Evaluation",
+          "noEvaluation": "Not evaluated yet.",
+          "rating": "Rated {rating} / 5",
+          "noShow": "Did not come",
+          "days": "Day by day",
+          "cols": {
+            "day": "Day",
+            "attendance": "Attendance",
+            "arrival": "Arrival",
+            "departure": "Departure",
+            "hours": "Hours",
+            "sales": "Sold / goal",
+            "contacts": "Contacts"
+          },
+          "presence": {
+            "present": "On time",
+            "late": "Late",
+            "missing": "Not checked in",
+            "reported": "Absence reported",
+            "absent": "Absent",
+            "due": "Not started",
+            "upcoming": "Upcoming"
+          }
+        }
+      },
+      "offlineCopy": {
+        "banner": "Offline: the copy kept on this phone",
+        "saved": "Saved {when}. It updates by itself the next time you open your dashboard or Today's missions online.",
+        "nothing": "Nothing is kept on this phone yet. Open your dashboard or Today's missions once with a network.",
+        "retry": "Try again online",
+        "today": "Today, {day}",
+        "nobody": "Nobody of your team works today.",
+        "noStore": "No store given",
+        "call": "Call {name}",
+        "team": "My team",
+        "period": "{from} to {to}",
+        "late": "{min} min",
+        "presence": {
+          "present": "Checked in",
+          "late": "Late",
+          "missing": "Not checked in",
+          "reported": "Absence reported",
+          "absent": "Absent",
+          "due": "Not started",
+          "upcoming": "Upcoming"
+        }
       }
     },
     "spaces": {

@@ -3,6 +3,10 @@ import { redirect } from "next/navigation";
 import { Dashboard } from "@/components/app/dashboard";
 import { BrandDashboard } from "@/components/campaigns/brand-dashboard";
 import { PmDashboard } from "@/components/teams/pm-dashboard";
+import { storeToday } from "@/lib/teams/attendance";
+import { weekHours } from "@/lib/teams/hours";
+import { teamSwaps } from "@/lib/teams/swaps";
+import { shiftWeek, weekStartOf } from "@/lib/teams/week";
 import { Role } from "@/lib/auth/roles";
 import { getCurrentUser, requireUser } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
@@ -27,11 +31,15 @@ export default async function Page() {
   await connectDb();
   const { name } = await me(user);
   if (user.role === Role.PROJECT_MANAGER && user.isHired) {
-    const [data, copy] = await Promise.all([indicators(user), teamOfflineCopy(user, name)]);
+    // Days without a departure to set, last week and this week (the oldest first: it is the one to approve next).
+    const thisMonday = weekStartOf(storeToday());
+    const [data, copy, swaps, lastWeek, thisWeek] = await Promise.all([indicators(user), teamOfflineCopy(user, name), teamSwaps(user), weekHours(user, shiftWeek(thisMonday, -1)), weekHours(user, thisMonday)]);
+    const toFix = (w: typeof lastWeek) => w.promoters.reduce((n, p) => n + p.toFix, 0);
+    const todo = { swaps: swaps.waiting.length, hoursToFix: toFix(lastWeek) + toFix(thisWeek), hoursWeek: toFix(lastWeek) ? lastWeek.start : thisWeek.start };
     return (
       <>
         <TeamOfflineCopy copy={copy} />
-        <PmDashboard name={name} data={data} />
+        <PmDashboard name={name} data={data} todo={todo} />
       </>
     );
   }

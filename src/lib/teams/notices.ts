@@ -12,7 +12,8 @@ import { dayString } from './days';
 /** A stable ObjectId for "this event": the notification's record. */
 export const noticeId = (...parts: string[]) => new Types.ObjectId(createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 24));
 
-async function send(userId: Types.ObjectId | string, id: Types.ObjectId, type: NotificationType, n: { title: string; message: string; link: string }) {
+/** One notice to one user, never twice for the same id. */
+export async function sendNotice(userId: Types.ObjectId | string, id: Types.ObjectId, type: NotificationType, n: { title: string; message: string; link: string }) {
   await Notification.updateOne({ userId, applicationId: id, type }, { $setOnInsert: { ...n, read: false } }, { upsert: true });
 }
 
@@ -36,7 +37,7 @@ export async function notifyMission(event: MissionEvent, row: TeamAssignmentDoc,
   };
   // Changes can happen several times: the dates and hours are part of what makes the event unique.
   const id = noticeId(event, String(row._id), dayString(row.startsAt), dayString(row.endsAt), shift.from, shift.to, row.place ?? '');
-  await send(row.promoterId, id, NotificationType.MISSION_UPDATE, { ...text[event], link: '/app/missions' });
+  await sendNotice(row.promoterId, id, NotificationType.MISSION_UPDATE, { ...text[event], link: '/app/missions' });
 }
 
 const REASONS: Record<AbsenceReason, string> = { sick: 'sick', transport: 'a transport problem', family: 'a family matter', other: 'another reason' };
@@ -45,7 +46,7 @@ const REASONS: Record<AbsenceReason, string> = { sick: 'sick', transport: 'a tra
 export async function notifyAbsence(row: TeamAssignmentDoc, day: string, reason: AbsenceReason, note?: string) {
   const name = (await User.findById(row.promoterId, { name: 1 }).lean())?.name ?? 'A promoter';
   const date = new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
-  await send(row.projectManagerId, noticeId('absence', String(row._id), day), NotificationType.ABSENCE_REPORTED, {
+  await sendNotice(row.projectManagerId, noticeId('absence', String(row._id), day), NotificationType.ABSENCE_REPORTED, {
     title: `${name} cannot come on ${date}`,
     message: `${where(row) ? `${where(row)}: ` : ''}${name} reported ${REASONS[reason]}${note ? ` ("${note}")` : ''}. Find cover from Today's missions or the map.`,
     link: `/app/missions?day=${day}`,
@@ -56,7 +57,7 @@ export async function notifyAbsence(row: TeamAssignmentDoc, day: string, reason:
 export async function notifyOffSite(row: TeamAssignmentDoc, day: string, distanceM: number, time: string) {
   const name = (await User.findById(row.promoterId, { name: 1 }).lean())?.name ?? 'A promoter';
   const km = distanceM >= 1000 ? `${(distanceM / 1000).toFixed(1)} km` : `${distanceM} m`;
-  await send(row.projectManagerId, noticeId('off-site', String(row._id), day), NotificationType.CHECK_IN_OFF_SITE, {
+  await sendNotice(row.projectManagerId, noticeId('off-site', String(row._id), day), NotificationType.CHECK_IN_OFF_SITE, {
     title: `${name} checked in ${km} from the stand`,
     message: `${where(row) ? `${where(row)}: ` : ''}checked in at ${time}, ${km} away from the stand's pin. Call them to check.`,
     link: `/app/missions?day=${day}`,
@@ -67,7 +68,7 @@ export async function notifyOffSite(row: TeamAssignmentDoc, day: string, distanc
 export async function notifyStock(row: TeamAssignmentDoc, day: string, stock: 'low' | 'out', note?: string) {
   const name = (await User.findById(row.promoterId, { name: 1 }).lean())?.name ?? 'A promoter';
   const place = where(row) || 'their stand';
-  await send(row.projectManagerId, noticeId('stock', String(row._id), day, stock), NotificationType.STOCK_ALERT, {
+  await sendNotice(row.projectManagerId, noticeId('stock', String(row._id), day, stock), NotificationType.STOCK_ALERT, {
     title: stock === 'out' ? `Out of stock at ${place}` : `Stock running low at ${place}`,
     message: `${name}'s report: ${stock === 'out' ? 'no product left' : 'little product left'}${note ? ` ("${note}")` : ''}. Plan a delivery.`,
     link: `/app/rapports?tab=field`,
@@ -96,7 +97,7 @@ export async function notifyInspection(
         const issues = perPerson && own.get(String(p)) === 'issue' ? [...common, ITEMS.promoter] : common;
         if (!issues.length) return [];
         return [
-          send(p, noticeId('inspection', inspectionId, String(p), issues.join(','), s.note ?? ''), NotificationType.INSPECTION_FEEDBACK, {
+          sendNotice(p, noticeId('inspection', inspectionId, String(p), issues.join(','), s.note ?? ''), NotificationType.INSPECTION_FEEDBACK, {
             title: `Your stand was checked: ${issues.length} thing${issues.length > 1 ? 's' : ''} to fix`,
             message: `${storeName}${s.place ? `, ${s.place}` : ''}: ${issues.join(', ')}.${s.note ? ` Your project manager's note: "${s.note}"` : ''}`,
             link: '/app/missions',
