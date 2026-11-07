@@ -15,7 +15,8 @@ export const metadata = { title: "Commandes" };
 
 /**
  * Lot 2: equipment orders; `?status=` is the filter the page opens with (the view filters in place). `?site=&supply=id:qty`
- * opens a new order filled in (lot 5: "Order" on a product running out).
+ * opens a new order filled in (lot 5: "Order" on a product running out), `?campaign=<id>` one serving that campaign (the
+ * campaign page of module 2).
  */
 export default async function Page({ searchParams }: PageProps<"/app/logistique/commandes">) {
   const user = await requireRole([Role.COMPANY], { next: "/app/logistique/commandes" });
@@ -26,7 +27,7 @@ export default async function Page({ searchParams }: PageProps<"/app/logistique/
   const [orders, places, { supplies }, campaigns] = await Promise.all([listOrders(user, {}), listPlaces(user), listSupplies(user), listCampaigns(user, {})]);
   return (
     <OrdersView orders={orders} places={places.map((p) => ({ id: p.id, name: p.name, kind: p.kind }))} status={status}
-      supplies={supplyOptions(supplies)} preset={orderPreset(sp.site, sp.supply)}
+      supplies={supplyOptions(supplies)} preset={orderPreset(sp.site, sp.supply, sp.campaign)}
       campaigns={campaigns.filter((c) => c.status !== "archived").map((c) => ({ id: c.id, name: c.name, startsAt: c.startsAt, endsAt: c.endsAt }))} />
   );
 }

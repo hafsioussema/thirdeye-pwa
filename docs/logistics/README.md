@@ -158,6 +158,7 @@ Les cartes utilisent le même moteur que le reste de l'application (MapLibre, tu
 | **Transport** (`order:<id>`, logistique) | La part de la commande dans le coût de sa tournée, une fois la tournée terminée et son coût supérieur à 0, à la date de la tournée. Le coût est partagé à parts égales entre les arrêts, au centime près (les centimes restants vont aux premiers arrêts). Les tournées de retour comptent aussi. |
 | **Réparation** (`repair:<id>`, materiel) | Un dossier ouvert depuis le retour d'une commande de la campagne, une fois son coût supérieur à 0, à sa date de clôture (d'ouverture tant qu'il est ouvert). Une réparation ouverte depuis la fiche d'une pièce n'est liée à aucune campagne. |
 | **Perte** (`loss:<idPièce>`, materiel) | La valeur de remplacement d'une pièce manquante à une réception d'une commande de la campagne puis déclarée perdue, à la date de la déclaration. La ligne disparaît si la pièce est retrouvée. |
+| **Depuis la page campagne** | `/app/logistique/commandes?campaign=<id>` ouvre « Nouvelle commande » avec cette campagne choisie et ses dates (à partir d'aujourd'hui au plus tôt). Les commandes d'une campagne : `listOrders(principal, { campaignId })`, filtré par la base (pas de limite de 200 à contourner côté client). |
 | **Tests** | `test/campaign-costs.e2e.test.ts`. |
 
 ### Lot 8, étape 1 : tableau de bord
