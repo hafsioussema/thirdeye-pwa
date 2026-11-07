@@ -62,7 +62,8 @@ test('owner can build, publish, reopen and company can reserve', async ({ page }
   await page.getByRole('button', { name: 'Enregistrer le brouillon', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: /^Enregistré$/ })).toBeVisible();
   await page.reload();
-  await expect(page.locator('.twin-plan [data-object] text').first()).toHaveText('Brouillon privé');
+  // Labels are off by default, so read the saved name from the draft.
+  expect((await (await page.request.get('/api/stores/mine/layout')).json()).draft.objects[0].name).toBe('Brouillon privé');
   const publicPlan = await page.request.get(`/api/marketplace/stores/${storeId}/layout`);
   expect((await publicPlan.json()).layout.objects[0].name).toBe('Stand réel');
   await page.screenshot({ path: 'test-results/twin-owner.png', fullPage: true });
@@ -182,6 +183,11 @@ test('studio display switches, resizing and mobile inspector work without page s
   await displayMenu.press('Enter');
   await expect(page.getByRole('switch', { name: 'Grille', exact: true })).not.toBeChecked();
   await page.getByRole('switch', { name: 'Grille', exact: true }).check();
+  // Labels start hidden so dense plans stay readable.
+  await expect(page.getByRole('switch', { name: 'Étiquettes', exact: true })).not.toBeChecked();
+  await expect(canvas.locator('[data-object] text')).toHaveCount(0);
+  await page.getByRole('switch', { name: 'Étiquettes', exact: true }).check();
+  await expect(canvas.locator('[data-object] text').first()).toBeVisible();
   await page.getByRole('switch', { name: 'Étiquettes', exact: true }).uncheck();
   await expect(canvas.locator('[data-object] text')).toHaveCount(0);
   await page.getByRole('switch', { name: 'Étiquettes', exact: true }).check();
@@ -711,6 +717,9 @@ test('Plan analysis places detected elements and suggests stand spots', async ({
   await expect(checklist.getByRole('button', { name: 'Publier le plan', exact: true })).toBeDisabled();
   await checklist.getByRole('button', { name: 'Fermer', exact: true }).click();
 
+  await page.locator('.studio-display > summary').click();
+  await page.getByRole('switch', { name: 'Étiquettes', exact: true }).check();
+  await page.locator('.studio-display > summary').click();
   await page.locator('.twin-plan [data-object^="scan:"]').filter({ hasText: 'Rayonnage 1' }).click();
   await page.locator('#object-type').selectOption('display');
   await expect(page.locator('#object-type')).toHaveValue('display');

@@ -68,7 +68,7 @@ export function LayoutEditor({ focusSpaceId, storeId, storeName, headerRoute, on
   const [cameraRequest, setCameraRequest] = useState(0);
   const [snap, setSnap] = useState(true);
   const [grid, setGrid] = useState(true);
-  const [labels, setLabels] = useState(true);
+  const [labels, setLabels] = useState(false);
   const [measurements, setMeasurements] = useState(false);
   const [handTool, setHandTool] = useState(false);
   const [sheetExpanded, setSheetExpanded] = useState(false);
