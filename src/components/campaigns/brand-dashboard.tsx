@@ -1,6 +1,7 @@
 import { PiggyBank } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
 import type { Principal } from "@/lib/auth/principal";
@@ -22,8 +23,9 @@ import { NewCampaignButton } from "./new-campaign-button";
  * campaigns running or planned. The money in figures lives in one place, Finance ("Argent"), linked from here.
  */
 export async function BrandDashboard({ user, name }: { user: Principal; name: string }) {
-  const t = await getTranslations("Campaigns.dashboard");
-  const hello = (await getTranslations("App.dash"))("hello");
+  const locale = await userLocale(user.role);
+  const t = await getTranslations({ locale, namespace: "Campaigns.dashboard" });
+  const hello = (await getTranslations({ locale, namespace: "App.dash" }))("hello");
   await syncSpaces(user); // marketplace answers since the last visit: expenses and contracts are up to date below
   const engaged = (await listCampaigns(user, {})).filter(isEngaged);
   const [counts, invoices, offline] = await Promise.all([contractCounts(user), listInvoices(user), offlineSnapshot(user, name)]);

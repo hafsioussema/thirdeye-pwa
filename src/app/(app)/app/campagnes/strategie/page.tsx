@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronRight, History } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
 import { StrategyForm } from "@/components/campaigns/strategy-form";
@@ -19,7 +20,7 @@ export const metadata = { title: "Planifier avec l'IA" };
 /** The AI strategy planner: the form, and the brand's saved strategies to come back to. */
 export default async function Page() {
   const user = await requireRole([Role.COMPANY], { next: "/app/campagnes/strategie" });
-  const t = await getTranslations("Campaigns.strategy");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns.strategy" });
   await connectDb();
   const { items } = await listStrategies(user);
   const start = today();

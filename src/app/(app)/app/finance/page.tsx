@@ -1,6 +1,7 @@
 import { Megaphone, PiggyBank } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
 import { AnnualBudgetDialog } from "@/components/finance/annual-budget-dialog";
@@ -41,7 +42,7 @@ const TRX_FILTERS = ["offCampaign", "all"] as const;
  */
 export default async function Page({ searchParams }: PageProps<"/app/finance">) {
   const user = await requireRole([Role.COMPANY], { next: "/app/finance" });
-  const t = await getTranslations("Finance");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Finance" });
   // Latest entries: what was spent outside campaigns by default (campaign expenses are on their campaign page).
   const trx: (typeof TRX_FILTERS)[number] = (await searchParams).trx === "all" ? "all" : "offCampaign";
   await connectDb();

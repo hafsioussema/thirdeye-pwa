@@ -2,6 +2,7 @@ import { ArrowLeft, ExternalLink, MapPin, Ruler, Star } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { BookStandForm } from "@/components/campaigns/book-stand-form";
 import { formatTnd } from "@/components/campaigns/format";
@@ -36,7 +37,7 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]/st
   const standId = decodeURIComponent(rawStandId);
   const user = await requireRole([Role.COMPANY], { next: `/app/campagnes/${id}/stands/${rawStandId}` });
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
-  const t = await getTranslations("Campaigns");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns" });
   await connectDb();
   const [detail, budget] = await Promise.all([standForCampaign(user, id, standId), getBudget(user, id)]).catch((e) => {
     if (e instanceof HttpError && e.status === 404) notFound();

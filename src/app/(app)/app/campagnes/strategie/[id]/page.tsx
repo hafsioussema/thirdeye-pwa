@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { StrategyPlan } from "@/components/campaigns/strategy-plan";
 import { Role } from "@/lib/auth/roles";
@@ -18,7 +19,7 @@ export const metadata = { title: "Plan de campagnes" };
 export default async function Page({ params }: PageProps<"/app/campagnes/strategie/[id]">) {
   const { id } = await params;
   const user = await requireRole([Role.COMPANY], { next: `/app/campagnes/strategie/${id}` });
-  const t = await getTranslations("Campaigns.strategy");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns.strategy" });
   await connectDb();
   const strategy = await getStrategy(user, id).catch(() => null); // 404 for anything that is not the caller's
   if (!strategy) notFound();

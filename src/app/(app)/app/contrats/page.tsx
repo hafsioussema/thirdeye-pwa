@@ -1,6 +1,7 @@
 import { FileSignature } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { ContractCard } from "@/components/campaigns/contract-card";
 import { MoneyTabs } from "@/components/finance/money-tabs";
@@ -26,7 +27,7 @@ const FILTERS: ContractFilter[] = ["open", "signed", "all"];
 export default async function Page({ searchParams }: PageProps<"/app/contrats">) {
   const user = await requireRole([Role.COMPANY, Role.HYPERMARKET], { next: "/app/contrats" });
   const side = user.role === Role.HYPERMARKET ? "hypermarket" : "brand";
-  const t = await getTranslations("Campaigns.contracts");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns.contracts" });
   const raw = (await searchParams).filter;
   const filter = FILTERS.includes(raw as ContractFilter) ? (raw as ContractFilter) : "open";
   await connectDb();

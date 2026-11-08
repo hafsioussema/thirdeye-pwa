@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
+import { Role } from "@/lib/auth/roles";
 import { cn } from "@/lib/utils";
 
 const TABS = [
@@ -13,7 +15,7 @@ const TABS = [
  * contracts they come from. Three pages, one entry in the menu; these tabs move between them.
  */
 export async function MoneyTabs({ current }: { current: (typeof TABS)[number]["key"] }) {
-  const t = await getTranslations("Finance.money");
+  const t = await getTranslations({ locale: await userLocale(Role.COMPANY), namespace: "Finance.money" }); // brand-only tabs
   return (
     <nav aria-label={t("label")} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
       <ul className="flex gap-1 border-b border-border">

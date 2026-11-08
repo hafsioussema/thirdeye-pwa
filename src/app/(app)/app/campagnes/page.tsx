@@ -1,6 +1,7 @@
 import { Megaphone } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { NewCampaignButton } from "@/components/campaigns/new-campaign-button";
 import { StrategyButton } from "@/components/campaigns/strategy-button";
@@ -27,7 +28,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 /** The brand's campaigns. Filters live in the URL, so they survive a reload and work without JavaScript. */
 export default async function Page({ searchParams }: PageProps<"/app/campagnes">) {
   const user = await requireRole([Role.COMPANY], { next: "/app/campagnes" });
-  const t = await getTranslations("Campaigns");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns" });
   const sp = await searchParams;
   const rawStatus = one(sp.status);
   const status = CAMPAIGN_STATUSES.includes(rawStatus as CampaignStatus) ? (rawStatus as CampaignStatus) : undefined;

@@ -5,7 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { PageSkeleton } from "@/components/app/page-skeleton";
 import { AppShell } from "@/components/app/app-shell";
-import { localeFor } from "@/i18n/locale";
+import { userLocale } from "@/i18n/user-locale";
 import { Role } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/server";
 import { navFor } from "@/lib/nav";
@@ -25,7 +25,8 @@ async function Shell({ children }: { children: React.ReactNode }) {
   if (principal.role === Role.SALES_PROMOTER && !(await isProfileComplete(principal.id))) redirect("/profil");
   const profile = await me(principal);
   const items = navFor[principal.role].map(({ key, href, Icon }) => ({ key, href, icon: createElement(Icon) }));
-  const locale = localeFor(principal.role);
+  // By role (Project Manager area: English), or the device's language for the brand and the hypermarket.
+  const locale = await userLocale(principal.role);
   const loading = locale === "fr" ? undefined : (await getTranslations({ locale, namespace: "App" }))("loading");
   const shell = (
     <PlanAccount accountId={principal.id}><AppShell items={items} user={{ id: principal.id, name: profile.name, role: principal.role, walletAddress: profile.walletAddress }} walletConnectProjectId={env().walletConnectProjectId ?? null}>
@@ -33,7 +34,8 @@ async function Shell({ children }: { children: React.ReactNode }) {
     </AppShell></PlanAccount>
   );
   if (locale === "fr") return shell;
-  // English area (Project Manager): its own catalogue for client components, and `lang` so screen readers switch voice.
+  // English area (Project Manager, or a brand/hypermarket on an English device): its own catalogue for client
+  // components, and `lang` so screen readers switch voice.
   // Server pages under it pass the same locale to getTranslations.
   return (
     <NextIntlClientProvider locale={locale} messages={await getMessages({ locale })}>

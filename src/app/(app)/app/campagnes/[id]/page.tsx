@@ -2,6 +2,7 @@ import { ArrowLeft, CircleAlert, PencilLine, Store, TriangleAlert, Truck, Users 
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { BudgetMeter } from "@/components/campaigns/budget-meter";
 import { CampaignActions } from "@/components/campaigns/campaign-actions";
 import { CampaignStatusBadge } from "@/components/campaigns/campaign-status-badge";
@@ -55,7 +56,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const tab: Tab = TABS.includes(sp.tab as Tab) ? (sp.tab as Tab) : "overview";
   const user = await requireRole([Role.COMPANY], { next: `/app/campagnes/${id}` });
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
-  const t = await getTranslations("Campaigns");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns" });
   await connectDb();
   await syncSpaces(user, id); // marketplace answers first (at most every few seconds): the budget below includes them
   const budget = await getBudget(user, id).catch((e) => {
@@ -90,7 +91,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
     countSpaces(user, id),
     countInvoices(user, id),
   ]);
-  const tApp = await getTranslations("App");
+  const tApp = await getTranslations({ locale: await userLocale(user.role), namespace: "App" });
   const todayStr = dayString(today());
   const aiEnabled = campaignAiEnabled();
   const onlinePay = pspProvider();

@@ -2,6 +2,7 @@ import { FlaskConical } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { formatTnd } from "@/components/campaigns/format";
 import { SimulatedPayment } from "@/components/campaigns/simulated-payment";
@@ -31,7 +32,7 @@ export default async function Page({ searchParams }: PageProps<"/app/paiements/s
     if (e instanceof HttpError && e.status === 404) notFound();
     throw e;
   });
-  const t = await getTranslations("Campaigns.invoices.simulation");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns.invoices.simulation" });
 
   return (
     <div className="mx-auto grid w-full max-w-md gap-4">

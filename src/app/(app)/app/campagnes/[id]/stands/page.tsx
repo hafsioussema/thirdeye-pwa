@@ -2,6 +2,7 @@ import { ArrowLeft, Search, X } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { formatDay } from "@/components/campaigns/format";
 import { StandCard } from "@/components/campaigns/stand-card";
@@ -28,7 +29,7 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
   const { id } = await params;
   const user = await requireRole([Role.COMPANY], { next: `/app/campagnes/${id}/stands` });
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
-  const t = await getTranslations("Campaigns");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns" });
   const sp = await searchParams;
   const raw = Object.fromEntries(FILTERS.map((k) => [k, one(sp[k])]).filter(([, v]) => v !== undefined));
   const parsed = standQuery.safeParse(raw);

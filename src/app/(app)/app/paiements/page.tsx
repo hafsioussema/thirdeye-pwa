@@ -1,6 +1,7 @@
 import { Receipt } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { formatDay, formatTnd } from "@/components/campaigns/format";
 import { CheckoutReturn } from "@/components/campaigns/checkout-return";
@@ -46,8 +47,8 @@ const pill = (current: boolean) =>
 export default async function Page({ searchParams }: PageProps<"/app/paiements">) {
   const user = await requireRole([Role.COMPANY, Role.HYPERMARKET], { next: "/app/paiements" });
   const side = user.role === Role.HYPERMARKET ? "hypermarket" : "brand";
-  const t = await getTranslations("Campaigns.payments");
-  const ti = await getTranslations("Campaigns.invoices");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns.payments" });
+  const ti = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns.invoices" });
   const sp = await searchParams;
   const view = sp.view === "history" ? "history" : "invoices";
   const filters: readonly Filter[] = FILTERS[side];

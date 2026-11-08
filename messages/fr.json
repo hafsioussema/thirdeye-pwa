@@ -3958,6 +3958,8 @@
     "floorY": "Position verticale de 0 à 1"
   },
   "Phase2": {
+    "pageTitle": "Réservations et négociations",
+    "pageLead": "Suivez les demandes de créneaux, validez ou proposez des contre-offres sur vos stands.",
     "pagination": "Pagination",
     "previous": "Précédent",
     "next": "Suivant",

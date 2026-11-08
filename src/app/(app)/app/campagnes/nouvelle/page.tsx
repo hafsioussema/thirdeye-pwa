@@ -1,6 +1,7 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { CampaignForm } from "@/components/campaigns/campaign-form";
 import type { Principal } from "@/lib/auth/principal";
@@ -34,7 +35,7 @@ async function templateFrom(user: Principal, from: unknown, copyName: (name: str
 /** A new campaign with everything it needs, on one page; or a copy of a past one (?from=<id>). */
 export default async function Page({ searchParams }: PageProps<"/app/campagnes/nouvelle">) {
   const user = await requireRole([Role.COMPANY], { next: "/app/campagnes/nouvelle" });
-  const t = await getTranslations("Campaigns");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns" });
   await connectDb();
   const [options, profile, template] = await Promise.all([
     campaignFormOptions(user),
