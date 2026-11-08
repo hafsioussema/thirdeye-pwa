@@ -2887,7 +2887,11 @@
         "submit": "Save",
         "submitting": "Saving…",
         "cancel": "Cancel",
-        "daysHint": "Every day in the period is ticked: untick the days with no work."
+        "daysHint": "Every day in the period is ticked: untick the days with no work.",
+        "store": "Store (optional)",
+        "storeNone": "No store yet",
+        "storeHint": "The promoters you accept work in this store and show on the Team map. The list comes from your Team map.",
+        "storeEmpty": "No store on your Team map yet. Add one from the map to pick it here."
       },
       "payUnits": {
         "HOUR": "Per hour",
@@ -2938,7 +2942,8 @@
         "pay": "Pay",
         "level": "Required level",
         "skills": "Skills",
-        "noSkills": "No skills required"
+        "noSkills": "No skills required",
+        "store": "Store"
       },
       "loadMore": "Load more",
       "errors": {
@@ -3070,8 +3075,8 @@
           "shortlisted": "Applicant shortlisted.",
           "accepted": "Applicant accepted.",
           "rejected": "Applicant rejected.",
-          "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, already booked: {busy}.",
-          "acceptedNoDays": "Applicant accepted. They are already booked on every remaining day ({busy}): add them to your team when they are free."
+          "acceptedPartly": "Applicant accepted and added to your team ({periods}). Skipped, booked elsewhere or unavailable: {busy}.",
+          "acceptedNoDays": "Applicant accepted. They are booked elsewhere or unavailable on every remaining day ({busy}): add them to your team when they are free."
         },
         "back": "Back to my job offers",
         "ok": "OK",

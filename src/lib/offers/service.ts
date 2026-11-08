@@ -24,9 +24,15 @@ type OfferFields = {
   requiredSkills: string[];
   minLevel: CareerLevelKey;
   campaignId?: string | null;
+  store?: { name: string; location: { lat: number; lng: number } } | null;
 };
 
 type OfferPatch = Partial<OfferFields>;
+
+/** A store is where promoters work: an offer for project managers has none. */
+function assertStoreFor(targetRole: OfferTargetRole, store: OfferFields['store']) {
+  if (store && targetRole !== Role.SALES_PROMOTER) throw new HttpError(400, 'store: only offers for promoters have a store');
+}
 
 function targetRoleFor(actor: Principal): OfferTargetRole {
   if (actor.role === Role.PROJECT_MANAGER) return Role.SALES_PROMOTER;
@@ -57,6 +63,7 @@ export function toPublicJobOffer(offer: JobOfferDoc) {
     requiredSkills: offer.requiredSkills.map(String),
     minLevel: offer.minLevel,
     campaignId: offer.campaignId ? String(offer.campaignId) : null,
+    store: offer.store ? { name: offer.store.name, location: { lat: offer.store.location.lat, lng: offer.store.location.lng } } : null,
     status: offer.status,
     filledCount: offer.filledCount,
     publishedAt: asIso(offer.publishedAt),
@@ -98,12 +105,14 @@ function paginationFilter(cursor?: string) {
 }
 
 export async function createOffer(actor: Principal, body: OfferFields) {
+  const targetRole = targetRoleFor(actor);
+  assertStoreFor(targetRole, body.store);
   const requiredSkills = await activeSkillIds(body.requiredSkills);
   validateDateAndSchedule(body.startDate, body.endDate, body.schedule);
   const offer = await JobOffer.create({
     ...body,
     ownerId: actor.id,
-    targetRole: targetRoleFor(actor),
+    targetRole,
     requiredSkills,
     status: OfferStatus.DRAFT,
     filledCount: 0,
@@ -127,6 +136,7 @@ export async function updateOffer(actor: Principal, id: string, body: OfferPatch
   const current = await ownedOffer(actor, id);
   const canEdit = current.status === OfferStatus.DRAFT || (actor.role === Role.HR_MANAGER && current.status === OfferStatus.OPEN && current.targetRole === Role.PROJECT_MANAGER);
   if (!canEdit) throw new HttpError(409, 'Only draft offers can be edited, except open HR offers for project managers');
+  assertStoreFor(current.targetRole, body.store);
   const requiredSkills = body.requiredSkills === undefined ? undefined : await activeSkillIds(body.requiredSkills);
   const startDate = body.startDate ?? current.startDate;
   const endDate = body.endDate ?? current.endDate;

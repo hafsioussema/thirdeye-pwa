@@ -11,6 +11,14 @@ import { TUNISIA_REGIONS_MAP } from "@/lib/constants/tunisia-regions";
 
 type SkillOption = { id: string; name: string; category: string };
 
+/** A store of the PM's Team map (src/lib/teams/map.ts, knownStores). */
+export type StoreOption = { key: string; name: string; location: { lat: number; lng: number } };
+type OfferStore = { name: string; location: { lat: number; lng: number } };
+
+const SAVED_STORE = "saved";
+const sameStore = (a: OfferStore, b: OfferStore) =>
+  a.name.trim().toLowerCase() === b.name.trim().toLowerCase() && a.location.lat.toFixed(5) === b.location.lat.toFixed(5) && a.location.lng.toFixed(5) === b.location.lng.toFixed(5);
+
 type OfferFormProps = {
   mode: "create" | "edit";
   initial?: {
@@ -28,8 +36,11 @@ type OfferFormProps = {
     payUnit: "HOUR" | "DAY" | "MISSION";
     minLevel: string;
     requiredSkills: string[];
+    store?: OfferStore | null;
   };
   skillOptions: SkillOption[];
+  /** Stores to pick from (offers for promoters). Left out: no store field. */
+  stores?: StoreOption[];
   onSuccess: () => void;
   onCancel: () => void;
 };
@@ -46,6 +57,12 @@ function daysInPeriod(start: string, end: string): string[] | null {
   for (let t = from; t <= to && covered.size < 7; t += 86_400_000) covered.add(daysOfWeek[(new Date(t).getUTCDay() + 6) % 7]);
   return daysOfWeek.filter((d) => covered.has(d));
 }
+/** The store sent with the offer: the picked one, or null to have none. */
+function chosenStore(options: (StoreOption | (OfferStore & { key: string }))[], key: string): OfferStore | null {
+  const s = options.find((x) => x.key === key);
+  return s ? { name: s.name, location: { lat: s.location.lat, lng: s.location.lng } } : null;
+}
+
 const payUnits = ["HOUR", "DAY", "MISSION"] as const;
 const levels = ["BEGINNER", "CONFIRMED", "SENIOR"] as const;
 
@@ -94,9 +111,14 @@ function errorFor(result: { status: number; data: unknown }, t: (key: string) =>
   return { summary: result.status >= 500 ? t("errors.network") : t("errors.create"), fields: {} };
 }
 
-export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: OfferFormProps) {
+export function OfferForm({ mode, initial, skillOptions, stores, onSuccess, onCancel }: OfferFormProps) {
   const t = useTranslations("recruitment.offers");
   const [pending, setPending] = React.useState(false);
+  // The saved store stays pickable even when it is no longer on the Team map.
+  const savedStore = initial?.store ?? null;
+  const savedKey = savedStore ? (stores?.find((s) => sameStore(s, savedStore))?.key ?? SAVED_STORE) : "";
+  const storeOptions = savedKey === SAVED_STORE && savedStore ? [{ key: SAVED_STORE, ...savedStore }, ...(stores ?? [])] : (stores ?? []);
+  const [storeKey, setStoreKey] = React.useState(savedKey);
   const [selectedSkillIds, setSelectedSkillIds] = React.useState(() => new Set(initial?.requiredSkills ?? []));
   const [selectedDays, setSelectedDays] = React.useState(() => new Set(initial?.days ?? []));
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
@@ -230,6 +252,7 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
       payUnit: String(f.get("payUnit")),
       requiredSkills: [...selectedSkillIds],
       minLevel: String(f.get("minLevel")),
+      ...(stores && { store: chosenStore(storeOptions, storeKey) }),
     };
 
     const url = mode === "create" ? "/api/offers" : `/api/offers/${initial?.id}`;
@@ -315,6 +338,28 @@ export function OfferForm({ mode, initial, skillOptions, onSuccess, onCancel }: 
         </div>
       </div>
       <input type="hidden" name="city" value={delegation ? `${governorate}, ${delegation}` : governorate} />
+      {stores && (
+        <div className="grid gap-1.5">
+          <Label htmlFor="offer-store">{t("form.store")}</Label>
+          <select
+            id="offer-store"
+            value={storeKey}
+            onChange={(e) => setStoreKey(e.target.value)}
+            aria-describedby="offer-store-hint"
+            className="min-h-11 rounded-sm border border-input bg-card px-4 py-2 text-base outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <option value="">{t("form.storeNone")}</option>
+            {storeOptions.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+          <p id="offer-store-hint" className="text-sm text-muted-foreground">
+            {storeOptions.length ? t("form.storeHint") : t("form.storeEmpty")}
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="offer-startDate" name="startDate" type="date" required defaultValue={initial?.startDate?.split("T")[0]} min={mode === "create" ? today : undefined} max={mode === "create" ? addDays(today, OFFER_MAX_DAYS) : undefined} onChange={(e) => changeDate("start", e.currentTarget.value)} onBlur={(e) => changeDate("start", e.currentTarget.value)} label={t("form.startDate")} error={fieldErrors.startDate} />
