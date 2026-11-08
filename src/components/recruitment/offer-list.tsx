@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { OfferForm } from "./offer-form";
+import { OfferForm, type StoreOption } from "./offer-form";
 import { api } from "@/lib/client/api";
 import { offlineCache } from "@/lib/offline/cache";
 
@@ -24,6 +24,7 @@ type Offer = {
   payUnit: string;
   requiredSkills: string[];
   minLevel: string;
+  store?: { name: string; location: { lat: number; lng: number } } | null;
   status: string;
   publishedAt: string | null;
   closedAt: string | null;
@@ -92,6 +93,12 @@ function OfferCard({ offer, onEdit, onPublish, onClose, onDelete, deleting, publ
         <div className="flex items-center gap-2">
           <span className="font-medium">{offer.city}</span>
         </div>
+        {offer.store && (
+          <div className="flex items-center gap-2">
+            <span className="font-medium">{t("detail.store")}:</span>
+            <span>{offer.store.name}</span>
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <span className="font-medium">{t("detail.pay")}:</span>
           <span className="font-mono">
@@ -143,7 +150,7 @@ function OfferCard({ offer, onEdit, onPublish, onClose, onDelete, deleting, publ
   );
 }
 
-export function OfferList({ canEditPublished = false, canManageApplications = false }: { canEditPublished?: boolean; canManageApplications?: boolean }) {
+export function OfferList({ canEditPublished = false, canManageApplications = false, stores }: { canEditPublished?: boolean; canManageApplications?: boolean; stores?: StoreOption[] }) {
   const t = useTranslations("recruitment.offers");
   const locale = useLocale();
   const [offers, setOffers] = React.useState<Offer[]>([]);
@@ -278,13 +285,14 @@ export function OfferList({ canEditPublished = false, canManageApplications = fa
           payUnit: editingOffer.payUnit as "HOUR" | "DAY" | "MISSION",
           minLevel: editingOffer.minLevel,
           requiredSkills: editingOffer.requiredSkills,
+          store: editingOffer.store ?? null,
         }
       : undefined;
 
     return (
       <div>
         <h2 className="mb-4 text-xl font-semibold">{editingOffer ? t("edit") : t("create")}</h2>
-        <OfferForm mode={editingOffer ? "edit" : "create"} initial={initial} skillOptions={skills} onSuccess={handleFormSuccess} onCancel={handleFormCancel} />
+        <OfferForm mode={editingOffer ? "edit" : "create"} initial={initial} skillOptions={skills} stores={stores} onSuccess={handleFormSuccess} onCancel={handleFormCancel} />
       </div>
     );
   }

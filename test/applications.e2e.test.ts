@@ -3,7 +3,7 @@
  * Couvre la création, la gestion par PM, la sécurité des profils, et l'atomicité de l'acceptation.
  */
 
-import mongoose from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { POST as createOffer } from '@/app/api/offers/route';
 import { POST as publishOffer } from '@/app/api/offers/[id]/publish/route';
@@ -24,10 +24,24 @@ import { JobOffer } from '@/models/JobOffer';
 import { Application } from '@/models/Application';
 import { Skill, SkillCategory } from '@/models/Skill';
 import { TeamAssignment } from '@/models/TeamAssignment';
+import { TeamTimesheet } from '@/models/TeamTimesheet';
+import { TeamUnavailability } from '@/models/TeamUnavailability';
+import { storeToday, WEEK_DAYS, weekDayOf } from '@/lib/teams/attendance';
+import { addDays, dayString, toDay } from '@/lib/teams/days';
+import { weekStartOf } from '@/lib/teams/week';
 import { Client, makeUser, PASSWORD } from './helpers';
 
 /** "yyyy-mm-dd" n days from today: offer dates must be in the next 12 months (src/lib/offers/dates.ts). */
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+const MON_TO_FRI = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'];
+const inStoreDays = (n: number) => dayString(addDays(toDay(storeToday()), n));
+/** n days after the first Monday after today. */
+const mon = (n: number) => {
+  let first = 1;
+  while (weekDayOf(inStoreDays(first)) !== 'monday') first++;
+  return inStoreDays(first + n);
+};
 
 async function loginAs(email: string) {
   const { POST: login } = await import('@/app/api/auth/login/route');
@@ -59,7 +73,9 @@ describe('Applications E2E', () => {
       JobOffer.deleteMany({}),
       Application.deleteMany({}),
       Skill.deleteMany({}),
-      TeamAssignment.deleteMany({})
+      TeamAssignment.deleteMany({}),
+      TeamTimesheet.deleteMany({}),
+      TeamUnavailability.deleteMany({})
     ]);
     // Seed a skill
     await Skill.create({ name: 'Négociation', category: SkillCategory.VENTE });
@@ -388,7 +404,7 @@ describe('Applications E2E', () => {
       const pmClient = await loginAs(pm.email);
       const offerId = (
         await pmClient.call(createOffer, 'POST', '/api/offers', {
-          body: { title: 'Busy promoter', description: 'Partial clash', headcount: 2, city: 'Tunis', startDate: inDays(10), endDate: inDays(16), schedule: { days: ['monday'], from: '09:00', to: '17:00' }, payCents: 10000, payUnit: 'DAY', minLevel: 'BEGINNER', requiredSkills: [] },
+          body: { title: 'Busy promoter', description: 'Partial clash', headcount: 2, city: 'Tunis', startDate: inDays(10), endDate: inDays(16), schedule: { days: WEEK_DAYS, from: '09:00', to: '17:00' }, payCents: 10000, payUnit: 'DAY', minLevel: 'BEGINNER', requiredSkills: [] },
         })
       ).body.id;
       await pmClient.call(publishOffer, 'POST', `/api/offers/${offerId}/publish`, { params: { id: offerId } });
@@ -406,6 +422,85 @@ describe('Applications E2E', () => {
       expect(res.body.assignment).toEqual({ periods: [{ startsAt: inDays(11), endsAt: inDays(16) }], busy: [{ startsAt: inDays(10), endsAt: inDays(10) }] });
       expect((await JobOffer.findById(offerId).lean())!.filledCount).toBe(1);
       expect(await TeamAssignment.countDocuments({ promoterId: sp._id, cancelledAt: null })).toBe(2);
+    });
+  });
+
+  describe('Staffing a promoter from the offer when accepting', () => {
+    const campaignId = new Types.ObjectId();
+
+    /** A published Monday to Friday offer over two weeks, tied to a campaign, with one promoter's application. */
+    async function applied(extra: Record<string, unknown> = {}) {
+      const pm = await makeUser(Role.PROJECT_MANAGER, { hired: true });
+      const sp = await makeUser(Role.SALES_PROMOTER, { hired: true, email: 'staffed@test.dev' });
+      await ProfessionalProfile.create({ userId: sp._id, careerLevel: 'BEGINNER', city: 'Tunis', skills: [] });
+      const pmClient = await loginAs(pm.email);
+      const offerId = (
+        await pmClient.call(createOffer, 'POST', '/api/offers', {
+          body: { title: 'Week tasting', description: 'Monday to Friday', headcount: 2, city: 'Tunis', startDate: mon(0), endDate: mon(13), schedule: { days: MON_TO_FRI, from: '10:00', to: '18:00' }, payCents: 10000, payUnit: 'DAY', minLevel: 'BEGINNER', requiredSkills: [], campaignId: String(campaignId), ...extra },
+        })
+      ).body.id;
+      await pmClient.call(publishOffer, 'POST', `/api/offers/${offerId}/publish`, { params: { id: offerId } });
+      const spClient = await loginAs('staffed@test.dev');
+      const id = (await spClient.call(createApplication, 'POST', `/api/offers/${offerId}/applications`, { params: { id: offerId }, body: { message: 'Apply' } })).body.id;
+      const accept = () => pmClient.call(acceptApplication, 'PATCH', `/api/applications/${id}/accept`, { params: { id } });
+      return { pm, sp, offerId, id, accept };
+    }
+
+    it("follows the offer's work days and hours and ties the mission to the offer and its campaign", async () => {
+      const { sp, offerId, accept } = await applied();
+      const res = await accept();
+      expect(res.status).toBe(200);
+      // The last weekend of the offer is left out, the weekend in the middle is a day off of the mission.
+      expect(res.body.assignment).toEqual({ periods: [{ startsAt: mon(0), endsAt: mon(11) }], busy: [] });
+      const [mission, ...others] = await TeamAssignment.find({ promoterId: sp._id }).lean();
+      expect(others).toEqual([]);
+      expect(mission.workDays).toEqual(MON_TO_FRI);
+      expect(mission.shift).toMatchObject({ from: '10:00', to: '18:00' });
+      expect(String(mission.offerId)).toBe(offerId);
+      expect(String(mission.campaignId)).toBe(String(campaignId));
+      // An offer without a store gives a mission without one ("No store given", not on the Team map).
+      expect(mission.storeName).toBeUndefined();
+      expect(mission.location).toBeUndefined();
+    });
+
+    it("puts the promoter in the offer's store, with its pin on the Team map", async () => {
+      const store = { name: 'Carrefour La Marsa', location: { lat: 36.8782, lng: 10.3247 } };
+      const { sp, accept } = await applied({ store });
+      expect((await accept()).status).toBe(200);
+      const [mission] = await TeamAssignment.find({ promoterId: sp._id }).lean();
+      expect(mission.storeName).toBe(store.name);
+      expect(mission.location).toEqual(store.location);
+    });
+
+    it('accepts a promoter who cannot work on some days and leaves those days out', async () => {
+      const { sp, accept } = await applied();
+      await TeamUnavailability.create({ promoterId: sp._id, startsAt: toDay(mon(2)), endsAt: toDay(mon(2)) });
+      const res = await accept();
+      expect(res.status).toBe(200);
+      expect(res.body.status).toBe('ACCEPTED');
+      expect(res.body.assignment).toEqual({ periods: [{ startsAt: mon(0), endsAt: mon(1) }, { startsAt: mon(3), endsAt: mon(11) }], busy: [{ startsAt: mon(2), endsAt: mon(2) }] });
+    });
+
+    it('leaves nothing behind when a mission cannot be made: no mission, no position taken, still applied', async () => {
+      const { pm, sp, offerId, id, accept } = await applied();
+      // Week 1 can be staffed, the hours of week 2 are already approved: its mission is refused.
+      await TeamUnavailability.create({ promoterId: sp._id, startsAt: toDay(mon(5)), endsAt: toDay(mon(6)) });
+      await TeamTimesheet.create({ projectManagerId: pm._id, promoterId: sp._id, week: toDay(weekStartOf(mon(7))), totalMin: 0, days: [], approvedAt: new Date() });
+      const res = await accept();
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('WEEK_APPROVED');
+      expect(await TeamAssignment.countDocuments({ promoterId: sp._id })).toBe(0);
+      expect((await JobOffer.findById(offerId).lean())!.filledCount).toBe(0);
+      expect((await Application.findById(id).lean())!.status).toBe('APPLIED');
+    });
+
+    it('still says the offer is closed, and makes no mission', async () => {
+      const { sp, offerId, accept } = await applied();
+      await JobOffer.updateOne({ _id: offerId }, { status: 'CLOSED' });
+      const res = await accept();
+      expect(res.status).toBe(403);
+      expect(res.body.code).toBe('OFFER_NOT_OPEN');
+      expect(await TeamAssignment.countDocuments({ promoterId: sp._id })).toBe(0);
     });
   });
 });

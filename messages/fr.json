@@ -2473,7 +2473,11 @@
         "submit": "Enregistrer",
         "submitting": "Enregistrement…",
         "cancel": "Annuler",
-        "daysHint": "Tous les jours de la période sont cochés : décochez ceux où il n'y a pas de travail."
+        "daysHint": "Tous les jours de la période sont cochés : décochez ceux où il n'y a pas de travail.",
+        "store": "Magasin (facultatif)",
+        "storeNone": "Pas encore de magasin",
+        "storeHint": "Les promoteurs acceptés travaillent dans ce magasin et apparaissent sur la carte de l'équipe. La liste vient de votre carte de l'équipe.",
+        "storeEmpty": "Aucun magasin sur votre carte de l'équipe pour l'instant. Ajoutez-en un depuis la carte pour le choisir ici."
       },
       "payUnits": {
         "HOUR": "Par heure",
@@ -2524,7 +2528,8 @@
         "pay": "Rémunération",
         "level": "Niveau requis",
         "skills": "Compétences",
-        "noSkills": "Aucune compétence requise"
+        "noSkills": "Aucune compétence requise",
+        "store": "Magasin"
       },
       "loadMore": "Charger plus",
       "errors": {
@@ -2656,8 +2661,8 @@
           "shortlisted": "Candidat présélectionné.",
           "accepted": "Candidat accepté.",
           "rejected": "Candidat refusé.",
-          "acceptedPartly": "Candidat accepté et ajouté à votre équipe ({periods}). Jours sautés, déjà réservé : {busy}.",
-          "acceptedNoDays": "Candidat accepté. Il est déjà réservé sur tous les jours restants ({busy}) : ajoutez-le à votre équipe quand il sera libre."
+          "acceptedPartly": "Candidat accepté et ajouté à votre équipe ({periods}). Jours sautés, déjà réservé ailleurs ou indisponible : {busy}.",
+          "acceptedNoDays": "Candidat accepté. Il est déjà réservé ailleurs ou indisponible sur tous les jours restants ({busy}) : ajoutez-le à votre équipe quand il sera libre."
         },
         "back": "Retour à mes offres d'emploi",
         "ok": "OK",

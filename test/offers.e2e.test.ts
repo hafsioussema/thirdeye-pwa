@@ -219,4 +219,34 @@ describe('job offers', () => {
     expect(await JobOffer.findById(draft).lean()).toBeNull();
     expect((await client.call(deleteOffer, 'DELETE', `/api/offers/${draft}`, { params: { id: draft } })).status).toBe(404);
   });
+
+  it('gives an offer for promoters a store, which can be changed or removed while it is a draft; never an HR offer', async () => {
+    const store = { name: 'Carrefour La Marsa', location: { lat: 36.8782, lng: 10.3247 } };
+    const pm = await makeUser(Role.PROJECT_MANAGER, { email: email(Role.PROJECT_MANAGER, 'store'), hired: true });
+    const client = (await loginAs(pm.email)).client;
+    const skill = String((await Skill.findOne().lean())!._id);
+
+    const created = await client.call(createOffer, 'POST', '/api/offers', { body: { ...baseOffer(skill), store } });
+    expect(created.status).toBe(201);
+    expect(created.body.store).toEqual(store);
+    // The store is not the offer's position: matching keeps using `location` only.
+    expect(created.body.location).toBeNull();
+    const id = created.body.id as string;
+    expect((await client.call(getOffer, 'GET', `/api/offers/${id}`, { params: { id } })).body.store).toEqual(store);
+
+    const moved = { name: 'Géant Tunis City', location: { lat: 36.8424, lng: 10.1286 } };
+    expect((await client.call(patchOffer, 'PATCH', `/api/offers/${id}`, { params: { id }, body: { store: moved } })).body.store).toEqual(moved);
+    expect((await client.call(patchOffer, 'PATCH', `/api/offers/${id}`, { params: { id }, body: { store: null } })).body.store).toBeNull();
+    expect((await client.call(createOffer, 'POST', '/api/offers', { body: baseOffer(skill) })).body.store).toBeNull();
+
+    for (const bad of [{ name: '', location: store.location }, { name: 'X', location: { lat: 95, lng: 10 } }, { name: 'X' }]) {
+      expect((await client.call(createOffer, 'POST', '/api/offers', { body: { ...baseOffer(skill), store: bad } })).status).toBe(400);
+    }
+
+    const hr = await makeUser(Role.HR_MANAGER, { email: email(Role.HR_MANAGER, 'store'), hired: true });
+    const hrClient = (await loginAs(hr.email)).client;
+    const refused = await hrClient.call(createOffer, 'POST', '/api/offers', { body: { ...baseOffer(skill), store } });
+    expect(refused.status).toBe(400);
+    expect(refused.body.message).toContain('store');
+  });
 });

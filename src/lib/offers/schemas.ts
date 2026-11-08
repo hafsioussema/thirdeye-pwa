@@ -9,6 +9,12 @@ const point = z.strictObject({
   type: z.literal('Point'),
   coordinates: z.tuple([z.number().gte(-180).lte(180), z.number().gte(-90).lte(90)]),
 });
+const store = z
+  .strictObject({
+    name: z.string().trim().min(1).max(80),
+    location: z.strictObject({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }),
+  })
+  .describe("Offers for promoters only: the store they work in, as on the Team map (name and pin). The missions made when they are accepted take it. Not used for matching.");
 const hour = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'must be a valid HH:mm time');
 const schedule = z.strictObject({
   days: z.array(z.string().trim().min(1).max(20)).min(1).max(7),
@@ -30,6 +36,7 @@ const offerFields = {
   requiredSkills: z.array(objectId).max(30).refine((ids) => new Set(ids).size === ids.length, 'requiredSkills must be unique'),
   minLevel: z.enum(CAREER_LEVELS).default(CAREER_LEVELS[0]),
   campaignId: objectId.nullable().optional(),
+  store: store.nullable().optional(),
 };
 
 /** Date rules shared with the offer form (src/lib/offers/dates.ts); the message is the rule's code, which the form translates. */
@@ -57,6 +64,7 @@ export const patchOfferBody = z.strictObject({
   requiredSkills: offerFields.requiredSkills.optional(),
   minLevel: offerFields.minLevel.optional(),
   campaignId: offerFields.campaignId,
+  store: offerFields.store,
 }).superRefine((value, context) => {
   // A changed start date must be valid; the end is checked against it when both come together (else in the service).
   if (value.startDate) addDateIssues(context, value.startDate, value.endDate, true);
@@ -97,6 +105,7 @@ const offerResponse = z.object({
   requiredSkills: z.array(z.string()),
   minLevel: z.enum(CAREER_LEVELS),
   campaignId: z.string().nullable(),
+  store: z.object({ name: z.string(), location: z.object({ lat: z.number(), lng: z.number() }) }).nullable(),
   status: z.enum(OFFER_STATUSES),
   filledCount: z.number(),
   publishedAt: z.string().nullable(),
