@@ -41,9 +41,13 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
   // Cached routes remain in the DOM under Activity. Only the current route may change the shell.
   const spacesRoute = pathname === "/app/espaces" ? "spaces" : pathname === "/app/espaces/atelier" ? "atelier" : undefined;
   // Two notification sources: the app-wide ones (/api/notifications: budget alerts, interviews...) for every role but
-  // the hypermarket, and the marketplace's booking events (NotificationMenu) for the hypermarket and the brand.
+  // the hypermarket, and the marketplace's booking events (/api/notifications/bookings). One bell per user: the
+  // hypermarket keeps the marketplace's own menu (NotificationMenu); the brand gets its booking events merged into the
+  // app-wide bell, read through the same API, so it doesn't see two bells.
   const generalNotifications = user.role !== "HYPERMARKET";
-  const bookingNotifications = user.role === "HYPERMARKET" || user.role === "COMPANY";
+  const bookingNotifications = user.role === "HYPERMARKET";
+  const mergeBookings = user.role === "COMPANY";
+  const tb = useTranslations("Phase2");
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null; link: string | null }>>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
@@ -57,15 +61,31 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
   const more = items.length > 5 ? items.slice(4) : [];
 
   const loadNotifications = React.useCallback(async () => {
-    const result = await api<{ items: typeof notifications; unreadCount: number }>("/api/notifications");
-    if (result.ok && result.data) {
-      setNotifications(result.data.items);
-      setUnreadCount(result.data.unreadCount);
-    }
-  }, []);
+    const [result, booked] = await Promise.all([
+      api<{ items: typeof notifications; unreadCount: number }>("/api/notifications"),
+      mergeBookings ? api<{ eventId: string; bookingId: string; kind: string; createdAt: string; readAt: string | null }[]>("/api/notifications/bookings") : Promise.resolve(null),
+    ]);
+    if (!result.ok || !result.data) return;
+    // Booking events as app notifications: ids prefixed "booking:" so markAsRead knows where to send them.
+    const bookingItems = booked?.ok && Array.isArray(booked.data)
+      ? booked.data.map((n) => ({
+          id: `booking:${n.eventId}`,
+          title: tb.has(`events.${n.kind}`) ? tb(`events.${n.kind}`) : tb("events.created"),
+          message: `#${n.bookingId.slice(-6)} · ${new Date(n.createdAt).toLocaleString("fr-FR")}`,
+          read: Boolean(n.readAt),
+          createdAt: n.createdAt,
+          offerId: null,
+          link: `/app/reservations?booking=${n.bookingId}`,
+        }))
+      : [];
+    setNotifications([...result.data.items, ...bookingItems].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    setUnreadCount(result.data.unreadCount + bookingItems.filter((n) => !n.read).length);
+  }, [mergeBookings, tb]);
 
   async function markAsRead(id: string) {
-    const result = await api(`/api/notifications/${id}/read`, { method: "PATCH" });
+    const result = id.startsWith("booking:")
+      ? await api("/api/notifications/bookings", { method: "PATCH", body: { eventId: id.slice("booking:".length) } })
+      : await api(`/api/notifications/${id}/read`, { method: "PATCH" });
     if (result.ok) {
       setNotifications((current) => current.map((notification) => notification.id === id ? { ...notification, read: true } : notification));
       setUnreadCount((count) => Math.max(0, count - 1));
