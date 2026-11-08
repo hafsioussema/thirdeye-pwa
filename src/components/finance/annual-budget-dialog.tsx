@@ -11,7 +11,7 @@ import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import { DialogShell, errorText } from "./shared";
 
-const THRESHOLD_OPTIONS = [50, 60, 70, 80, 90, 100] as const;
+const THRESHOLD_OPTIONS = [70, 80, 90, 100] as const;
 const DEFAULT_THRESHOLDS = [80, 90, 100];
 const MAX_THRESHOLDS = 5;
 
@@ -110,7 +110,7 @@ export function AnnualBudgetDialog({ year, current, hints }: { year: number; cur
             value={amount}
             onChange={(e) => setAmount(e.target.value)}
             error={error ?? undefined}
-            hint={belowEngaged ? t("annual.belowEngaged", { engaged: formatTnd(engaged) }) : items.length ? t("annual.amountHint") : undefined}
+            hint={belowEngaged ? t("annual.belowEngaged", { engaged: formatTnd(engaged) }) : undefined}
             inputMode="decimal"
             placeholder={items[0] ? String(items[0].amount) : undefined}
             required
