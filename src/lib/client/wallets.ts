@@ -74,7 +74,10 @@ export async function connectWallet(
   kind: WalletKind,
   chain: ChainKey,
   projectId?: string | null,
-  { switchChain = true }: { switchChain?: boolean } = {}, // false for personal_sign (linking): it works on any chain
+  // switchChain false for personal_sign (linking): it works on any chain. pickAccount: the extension shows its account
+  // picker even when the site is already connected (MetaMask otherwise reuses the last account, silently), so a tester
+  // with two accounts in one MetaMask can link the other one.
+  { switchChain = true, pickAccount = false }: { switchChain?: boolean; pickAccount?: boolean } = {},
 ): Promise<ConnectedWallet | WalletProblem> {
   let provider: EIP1193Provider;
   if (kind === "hashpack") {
@@ -93,6 +96,9 @@ export async function connectWallet(
   const client = createWalletClient({ chain: CHAINS[chain].viem, transport: custom(provider) });
   let account: Address | undefined;
   try {
+    if (pickAccount && kind === "injected") {
+      await provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] });
+    }
     [account] = await client.requestAddresses();
   } catch {
     return "rejected";

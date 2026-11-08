@@ -40,7 +40,7 @@ export function WalletHeaderButton({ initialWallet, walletConnectProjectId = nul
     setBusy(true);
     try {
       // HashPack lives on Hedera; the extension stays on whatever network it is on (personal_sign is chain-agnostic).
-      const w = await connectWallet(kind, kind === "hashpack" ? "hedera-testnet" : "sepolia", walletConnectProjectId, { switchChain: false });
+      const w = await connectWallet(kind, kind === "hashpack" ? "hedera-testnet" : "sepolia", walletConnectProjectId, { switchChain: false, pickAccount: true });
       if (typeof w === "string") {
         setError(w === "noWallet" ? t("noExtension") : w === "noProjectId" ? t("noProjectId") : t("rejected"));
         dialog.current?.showModal();
