@@ -28,7 +28,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - name: Check the Vercel token is set
         env:
@@ -57,9 +57,10 @@ jobs:
       - name: Deploy
         id: deploy
         # --archive=tgz sends the build as one file: the Hobby plan allows 5000 file uploads a day,
-        # and one build is thousands of files.
+        # and one build is thousands of files. --no-wait: the job ends once Vercel has the build, without waiting in the
+        # Hobby plan's one-build-at-a-time queue (a failed build then shows on Vercel, not here).
         run: |
-          url=$(vercel deploy --prebuilt --archive=tgz $([ "$TARGET" = production ] && echo --prod) --token=${{ secrets.VERCEL_TOKEN }})
+          url=$(vercel deploy --prebuilt --archive=tgz --no-wait $([ "$TARGET" = production ] && echo --prod) --token=${{ secrets.VERCEL_TOKEN }})
           echo "url=$url" >> "$GITHUB_OUTPUT"
           echo "### Deployed to $TARGET: $url" >> "$GITHUB_STEP_SUMMARY"
 
