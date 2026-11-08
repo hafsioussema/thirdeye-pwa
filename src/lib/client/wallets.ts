@@ -97,7 +97,10 @@ export async function connectWallet(
   let account: Address | undefined;
   try {
     if (pickAccount && kind === "injected") {
-      await provider.request({ method: "wallet_requestPermissions", params: [{ eth_accounts: {} }] });
+      // Forget this site's connection first, so the next request opens MetaMask's connect window with its account list.
+      // (wallet_requestPermissions does the same in theory but crashes recent MetaMask: "reading 'origin'".) A wallet
+      // without wallet_revokePermissions just reuses its current account.
+      await (provider.request as (a: { method: string; params: unknown[] }) => Promise<unknown>)({ method: "wallet_revokePermissions", params: [{ eth_accounts: {} }] }).catch(() => {});
     }
     [account] = await client.requestAddresses();
   } catch {

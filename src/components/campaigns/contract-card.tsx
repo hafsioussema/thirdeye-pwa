@@ -129,7 +129,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
         return;
       }
       const byCode: Record<string, string> = {
-        CONTRACT_NOT_READY: t("errors.notReady"), CONTRACT_CANCELLED: t("errors.cancelled"), CONTRACT_EXPIRED: t("errors.expired"), ALREADY_SIGNED: t("errors.already"),
+        CONTRACT_NOT_READY: t("errors.notReady"), CONTRACT_NO_CHAIN: t("errors.noChain"),CONTRACT_CANCELLED: t("errors.cancelled"), CONTRACT_EXPIRED: t("errors.expired"), ALREADY_SIGNED: t("errors.already"),
         WALLET_NOT_LINKED: t("errors.walletNotLinked"), WALLET_MISMATCH: t("errors.mismatch"), SAME_WALLET: t("errors.sameWallet"), CHAIN_FAILED: t("errors.chain"), CONTRACTS_DISABLED: t("disabled"), CONTRACTS_MISCONFIGURED: t("errors.misconfigured"),
       };
       setError(r.network ? tc("errors.network") : r.status === 429 ? t("errors.rate") : (code && byCode[code]) || (r.status === 400 ? t("errors.signature") : tc("errors.generic")));

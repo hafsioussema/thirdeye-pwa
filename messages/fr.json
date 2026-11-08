@@ -737,6 +737,7 @@
       "cancelledNote": "La réservation a été refusée ou annulée.",
       "errors": {
         "notReady": "L'hypermarché n'a pas encore accepté.",
+        "noChain": "Ce contrat n'a pas d'adresse sur la blockchain. Refaites une réservation pour ce stand.",
         "cancelled": "Ce contrat a été annulé.",
         "already": "Vous avez déjà signé ce contrat.",
         "mismatch": "Le portefeuille connecté ne correspond pas à celui lié à votre compte.",

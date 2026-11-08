@@ -261,9 +261,33 @@ export async function listContracts(company: Principal, filter: ContractFilter =
     .sort({ createdAt: -1, _id: -1 })
     .limit(500)
     .lean();
+  await bindLateAddresses(rows);
   const views = await toContracts(rows);
   if (filter === 'all') return views;
   return views.filter((c) => (filter === 'signed' ? c.status === 'signed' : c.status !== 'signed' && c.status !== 'cancelled' && c.status !== 'expired'));
+}
+
+/**
+ * Contracts accepted while their network wasn't configured have no on-chain address. It only depends on agreementId
+ * (CREATE2), so once the network is configured it is fixed here, before the card shows it (the browser signs for that
+ * address). Only for contracts nobody signed yet; a chain that can't be read leaves them as they are, for next time.
+ */
+async function bindLateAddresses(rows: CampaignContractDoc[]): Promise<void> {
+  for (const row of rows) {
+    if (row.agreementAddress || !row.documentHash || row.brandSignature || row.hypermarketSignature || row.cancelledAt || row.expiredAt) continue;
+    const key = chainOf(row.chainKey).key;
+    if (!chainConfigured(key)) continue;
+    try {
+      const address = await agreementAddressOf(key, row.agreementId as Hex);
+      const r = await CampaignContract.updateOne({ _id: row._id, agreementAddress: null, brandSignature: null, hypermarketSignature: null }, { $set: { agreementAddress: address } });
+      if (r.modifiedCount) {
+        row.agreementAddress = address;
+        audit('campaign.contract_address_bound_late', { contractId: String(row._id) });
+      }
+    } catch {
+      // chain unreachable: try again on the next read
+    }
+  }
 }
 
 /** How many contracts are in each state, for the dashboard. */
@@ -316,10 +340,9 @@ const FIELDS = {
 /**
  * The brand or the hypermarket signs with the wallet linked to its account. The signature (EIP-712, made in the
  * browser) is checked here before any gas is spent, then kept. Each party signs for itself: nobody signs for the other.
- * - The other party has no wallet yet: the signature waits (the contract shows as signed by this party). Nothing goes
- *   on chain: the contract can only be registered with both wallets.
- * - Both wallets known: the contract is registered on chain, then every waiting signature is relayed, the earlier
- *   one first. A failed transaction (502) loses nothing: the next signature attempt picks up where it stopped.
+ * - First signature: it waits (the contract shows as signed by this party). Nothing goes on chain yet.
+ * - Second signature: the contract is deployed on chain (BookingFactory.create), then both signatures are relayed, the
+ *   earlier one first. A failed transaction (502) loses nothing: the next signature attempt picks up where it stopped.
  * The invoice is issued once both signatures are on chain.
  * 409 `CONTRACT_NOT_READY` while pending, `CONTRACT_CANCELLED`, `CONTRACT_EXPIRED`, `ALREADY_SIGNED`,
  * `WALLET_NOT_LINKED`, `WALLET_MISMATCH` (not the linked wallet, or signed/registered with another), `SAME_WALLET`
@@ -343,7 +366,15 @@ export async function signContract(user: Principal, id: string, contractId: stri
   const registered = row[mine.wallet];
   if (row.chain && registered && getAddress(registered) !== signer) throw new HttpError(409, 'Le contrat est enregistré avec un autre portefeuille', 'WALLET_MISMATCH');
   const key = chainOf(row.chainKey).key;
-  if (!row.agreementAddress) throw new HttpError(409, "Ce contrat n'a pas d'adresse sur la blockchain : son réseau n'était pas configuré lors de son acceptation", 'CONTRACT_NOT_READY');
+  // Accepted while its network wasn't configured: the address is derived from agreementId alone (CREATE2), so it can
+  // be fixed now, as long as nothing was signed for it yet. Only the PDF doesn't print it.
+  if (!row.agreementAddress) {
+    if (!chainConfigured(key)) throw new HttpError(503, "La signature blockchain n'est pas configurée sur ce réseau", 'CONTRACTS_DISABLED');
+    const late = await agreementAddressOf(key, row.agreementId as Hex);
+    await CampaignContract.updateOne({ _id: row._id, agreementAddress: null, brandSignature: null, hypermarketSignature: null }, { $set: { agreementAddress: late } });
+    row.agreementAddress = (await CampaignContract.findById(row._id, { agreementAddress: 1 }).lean())?.agreementAddress ?? null;
+    if (!row.agreementAddress) throw new HttpError(409, "Ce contrat n'a pas d'adresse sur la blockchain", 'CONTRACT_NO_CHAIN');
+  }
   const address = getAddress(row.agreementAddress);
   const typed = signAgreementTypedData(key, address, row.agreementId as Hex, row.documentHash as Hex);
   if (!(await verifyTypedData({ ...typed, address: signer, signature }))) throw new HttpError(400, "signature : ce n'est pas la signature de ce portefeuille pour ce contrat");
@@ -355,10 +386,13 @@ export async function signContract(user: Principal, id: string, contractId: stri
 
   // Keep the checked signature first: whatever happens on chain next, it is not lost.
   await CampaignContract.updateOne({ _id: row._id, [mine.signedAt]: null }, { $set: { [mine.wallet]: signer, [mine.signature]: signature } });
-  audit('campaign.contract_signed', { actorId: user.id, side, campaignId: id, contractId, onChain: Boolean(otherWallet) });
+  audit('campaign.contract_signed', { actorId: user.id, side, campaignId: id, contractId });
 
-  if (!otherWallet) {
-    // Signed, waiting for the other party's wallet to go on chain.
+  // Three steps: nobody signed -> one party signed (its signature waits, nothing on chain, no gas spent on a deal that
+  // may never close) -> the second signs: the contract is deployed and both signatures are relayed, the first one first.
+  // Re-read after saving: if both signed at the same moment, whichever request sees both signatures deploys.
+  const now = (await CampaignContract.findById(row._id, { brandSignature: 1, hypermarketSignature: 1 }).lean())!;
+  if (!now.brandSignature || !now.hypermarketSignature) {
     await CampaignContract.updateOne({ _id: row._id, [mine.signedAt]: null }, { $set: { [mine.signedAt]: new Date() } });
   } else {
     await settleOnChain(String(row._id), key, address);
