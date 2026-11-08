@@ -24,7 +24,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/client/api";
-import { clearOfflineData } from "@/lib/offline/cache";
+import { signOut } from "@/components/app/sign-out";
 import { TUNISIA_REGIONS, findRegionByCity } from "@/lib/constants/tunisia-regions";
 
 export type SkillOption = {
@@ -382,10 +382,11 @@ export function ProfileWizard({
   };
 
 
-  const handleLogout = async () => {
-    await api("/api/auth/logout", { method: "POST" });
-    await clearOfflineData(); // saved offline pages hold this user's data
-    router.replace("/connexion");
+  const [leaving, setLeaving] = React.useState(false);
+  const handleLogout = () => {
+    if (leaving) return;
+    setLeaving(true);
+    void signOut();
   };
 
   // ==========================================
@@ -467,7 +468,7 @@ export function ProfileWizard({
                   <ArrowLeft className="size-3.5 mr-1" /> Retour à mon espace
                 </Button>
               )}
-              <Button type="button" variant="ghost" onClick={handleLogout} className="text-xs text-muted-foreground">
+              <Button type="button" variant="ghost" onClick={handleLogout} disabled={leaving} aria-busy={leaving} className="text-xs text-muted-foreground">
                 <LogOut className="size-3.5 mr-1" /> Se déconnecter
               </Button>
             </>
@@ -585,7 +586,7 @@ export function ProfileWizard({
           >
             Saisie manuelle directe
           </Button>
-          <Button type="button" variant="ghost" size="sm" onClick={handleLogout} className="text-xs text-muted-foreground">
+          <Button type="button" variant="ghost" size="sm" onClick={handleLogout} disabled={leaving} aria-busy={leaving} className="text-xs text-muted-foreground">
             <LogOut className="size-3 mr-1" /> Déconnexion
           </Button>
         </div>
@@ -714,7 +715,7 @@ export function ProfileWizard({
             <Edit3 className="size-4 mr-1.5" />
             Modifier mes informations
           </Button>
-          <Button type="button" variant="ghost" onClick={handleLogout} className="min-h-11 w-full text-xs text-muted-foreground">
+          <Button type="button" variant="ghost" onClick={handleLogout} disabled={leaving} aria-busy={leaving} className="min-h-11 w-full text-xs text-muted-foreground">
             <LogOut className="size-4 mr-1.5" />
             Déconnexion
           </Button>

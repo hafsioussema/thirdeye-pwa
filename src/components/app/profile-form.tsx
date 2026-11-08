@@ -1,16 +1,13 @@
 "use client";
 
 import { LogOut } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
-import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
-import { clearOfflineCopy } from "@/components/logistics/use-offline";
+import { signOut } from "@/components/app/sign-out";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/client/api";
-import { clearOfflineData } from "@/lib/offline/cache";
 
 type SkillOption = { id: string; name: string; category: string };
 type Initial = { name: string; phone: string; bio: string; skills: SkillOption[]; skillOptions: SkillOption[] };
@@ -36,7 +33,6 @@ function errorFor(result: { status: number; data: unknown }, t: (key: string) =>
 
 export function ProfileForm({ initial }: { initial: Initial }) {
   const t = useTranslations("Auth.pending");
-  const router = useRouter();
   const [pending, setPending] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
   const [selectedSkillIds, setSelectedSkillIds] = React.useState(() => new Set(initial.skills.map((skill) => skill.id)));
@@ -99,12 +95,11 @@ export function ProfileForm({ initial }: { initial: Initial }) {
     }
   }
 
-  async function logout() {
-    await api("/api/auth/logout", { method: "POST" });
-    await clearOfflineData(); // saved offline pages hold this user's data
-    clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
-    clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
-    router.replace("/connexion");
+  const [leaving, setLeaving] = React.useState(false);
+  function logout() {
+    if (leaving) return;
+    setLeaving(true);
+    void signOut();
   }
 
   return (
@@ -142,7 +137,7 @@ export function ProfileForm({ initial }: { initial: Initial }) {
       <div role="status" aria-live="polite">{saved && <p className="font-medium text-success">{t("saved")}</p>}</div>
       <div className="flex flex-wrap gap-3">
         <Button type="submit" disabled={pending} aria-busy={pending}>{pending ? t("saving") : t("save")}</Button>
-        <Button type="button" variant="ghost" onClick={logout}><LogOut />{t("logout")}</Button>
+        <Button type="button" variant="ghost" onClick={logout} disabled={leaving} aria-busy={leaving}><LogOut />{t("logout")}</Button>
       </div>
     </form>
   );

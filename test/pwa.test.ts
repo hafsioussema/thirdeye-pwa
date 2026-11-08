@@ -35,7 +35,9 @@ describe("PWA", () => {
     const pages = sw.match(/OFFLINE_PAGES = \[([^\]]*)\]/)?.[1] ?? "";
     expect(pages.split(",").map((p) => p.trim().replace(/"/g, ""))).toEqual(["/app/missions/disponibles", "/app/mes-candidatures", "/app/profil", "/app/missions", "/app/rapports"]);
     expect(sw).toContain('"clear-user-data"');
-    expect(readFileSync(join(process.cwd(), "src/components/app/app-shell.tsx"), "utf8")).toContain("clearOfflineData()");
+    // Logout (the one signOut, used by every logout button) removes the saved pages.
+    expect(readFileSync(join(process.cwd(), "src/components/app/sign-out.ts"), "utf8")).toContain("clearOfflineData()");
+    expect(readFileSync(join(process.cwd(), "src/components/app/app-shell.tsx"), "utf8")).toContain("signOut()");
     expect(existsSync(join(process.cwd(), "src/app/offline/page.tsx"))).toBe(true);
     expect(existsSync(join(process.cwd(), "src/app/offline/logistique/page.tsx"))).toBe(true);
     expect(sw).toContain('const OFFLINE_LOGISTICS = "/offline/logistique"');
