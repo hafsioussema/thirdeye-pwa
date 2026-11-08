@@ -1,17 +1,19 @@
+import { bookingListQuery } from '@/lib/spaces/list-query';
 import { z } from 'zod';
 import { Role } from '@/lib/auth/roles';
 import { created, route } from '@/lib/http/route';
 import { bookingResponse, createBookingBody } from '@/lib/spaces/schemas';
-import { createBookingRequest, listBookingsForUser } from '@/lib/spaces/service';
+import { createBookingRequest, listBookingsForUser, pageBookingsForUser } from '@/lib/spaces/service';
 
 export const GET = route(
   {
     summary: 'List bookings for user',
     description: 'Lists all booking requests for the caller (Hypermarket owner or Company brand).',
     access: [Role.HYPERMARKET, Role.COMPANY, Role.ADMIN],
-    response: z.array(bookingResponse),
+    query: bookingListQuery,
+    response: z.union([z.array(bookingResponse),z.object({items:z.array(bookingResponse),total:z.number(),page:z.number(),pageSize:z.number()})]),
   },
-  async ({ user }) => listBookingsForUser(user),
+  async ({ user, query }) => query.page ? pageBookingsForUser(user,query) : listBookingsForUser(user,query),
 );
 
 export const POST = route(

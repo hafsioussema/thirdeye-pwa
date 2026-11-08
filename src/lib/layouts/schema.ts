@@ -58,7 +58,7 @@ export type LayoutObject = z.infer<typeof layoutObjectSchema>;
 export type StoreLayout = z.infer<typeof layoutSchema>;
 export const saveLayoutBody = z.strictObject({ revision: z.number().int().min(0), layout: layoutSchema });
 export const publishLayoutBody = z.strictObject({ revision: z.number().int().min(1) });
-export const layoutResponse = z.object({ revision: z.number(), draft: layoutSchema, published: layoutSchema.nullable() });
+export const layoutResponse = z.object({ revision: z.number(), draft: layoutSchema, published: layoutSchema.nullable(), protectedSpaceIds: z.array(z.string()).optional() });
 export type LayoutEnvelope = z.infer<typeof layoutResponse>;
 
 export function emptyLayout(): StoreLayout {

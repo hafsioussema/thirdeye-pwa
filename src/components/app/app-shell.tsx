@@ -1,5 +1,6 @@
 "use client";
 
+import { NotificationMenu } from './notification-menu';
 import { clearPlanStorage } from '@/lib/layouts/offline';
 import { Bell, LogOut, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
@@ -19,6 +20,7 @@ import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
 import { clearOfflineData, saveOfflinePages } from "@/lib/offline/cache";
 import { cn } from "@/lib/utils";
+import { StudioHeaderContext } from "./studio-header-slot";
 
 
 /**
@@ -26,14 +28,22 @@ import { cn } from "@/lib/utils";
  * Icons come in as components through `icons` so the shell stays a plain client component.
  * `currentPath` stands in for the URL on a page shown in place of another (the offline logistics page).
  */
-export function AppShell({ items, user, currentPath, walletConnectProjectId = null, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string; walletAddress?: string | null }; currentPath?: string; walletConnectProjectId?: string | null; children: React.ReactNode }) {
+export function AppShell({ items, user, currentPath, walletConnectProjectId = null, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { id?: string; name: string; role: string; walletAddress?: string | null }; currentPath?: string; walletConnectProjectId?: string | null; children: React.ReactNode }) {
   const t = useTranslations("App");
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
   const router = useRouter();
+  // The longest matching destination is the active one (/app/campagnes/nouvelle is not also /app/campagnes' sibling).
   const matches = (href: string) => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
   const activeHref = items.map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
   const isActive = (href: string) => href === activeHref;
+  const [headerTarget, setHeaderTarget] = React.useState<HTMLDivElement | null>(null);
+  // Cached routes remain in the DOM under Activity. Only the current route may change the shell.
+  const spacesRoute = pathname === "/app/espaces" ? "spaces" : pathname === "/app/espaces/atelier" ? "atelier" : undefined;
+  // Two notification sources: the app-wide ones (/api/notifications: budget alerts, interviews...) for every role but
+  // the hypermarket, and the marketplace's booking events (NotificationMenu) for the hypermarket and the brand.
+  const generalNotifications = user.role !== "HYPERMARKET";
+  const bookingNotifications = user.role === "HYPERMARKET" || user.role === "COMPANY";
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null; link: string | null }>>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
@@ -63,13 +73,14 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
   }
 
   React.useEffect(() => {
+    if (!generalNotifications) return; // the hypermarket has its booking events only (NotificationMenu)
     const timer = window.setTimeout(() => void loadNotifications(), 0);
     const interval = window.setInterval(() => void loadNotifications(), 15000);
     return () => {
       window.clearTimeout(timer);
       window.clearInterval(interval);
     };
-  }, [loadNotifications]);
+  }, [loadNotifications, generalNotifications]);
 
   // A field agent may lose the network on the road: keep their offers, applications and profile readable offline.
   React.useEffect(() => {
@@ -111,7 +122,8 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
   };
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
+    <StudioHeaderContext.Provider value={{ target: headerTarget, route: spacesRoute }}>
+    <div data-spaces-route={spacesRoute} className="app-shell min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
       <aside className="sticky top-0 hidden h-dvh print:!hidden flex-col gap-6 border-e border-border bg-card p-4 lg:flex">
         <Link href="/app" className="px-3 pt-2" aria-label="ThirdEye"><Logo /></Link>
         <nav aria-label={t("navLabel")} className="grid gap-1">{items.map((i) => link(i, "side"))}</nav>
@@ -131,10 +143,13 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
       <div className="flex min-w-0 flex-col">
         <OfflineBanner />
         <header className="sticky top-0 z-20 flex print:hidden items-center justify-between gap-3 border-b border-border bg-background px-4 pb-3 pt-[env(safe-area-inset-top)] lg:px-8">
-          <Link href="/app" className="lg:hidden" aria-label="ThirdEye"><Logo markOnly /></Link>
-          <div className="ms-auto flex items-center gap-1 py-2">
+          <Link href="/app" className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center" aria-label="ThirdEye"><Logo markOnly /></Link>
+          <div ref={setHeaderTarget} data-active-route={spacesRoute} className="app-header-slot min-w-0 flex-1" />
+          <div className="app-header-actions ms-auto flex shrink-0 items-center gap-1 py-2">
             <Button variant="ghost" size="icon" aria-label={t("search")}><Search /></Button>
             <WalletHeaderButton initialWallet={user.walletAddress} walletConnectProjectId={walletConnectProjectId} />
+            {bookingNotifications && <NotificationMenu key={user.id ?? `${user.role}:${user.name}`} />}
+            {generalNotifications && (
             <div className="relative">
               <Button
                 variant="ghost"
@@ -178,6 +193,7 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
                 </div>
               )}
             </div>
+            )}
             <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} className="lg:hidden"><LogOut /></Button>
           </div>
         </header>
@@ -206,5 +222,6 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
         )}
       </nav>
     </div>
+    </StudioHeaderContext.Provider>
   );
 }

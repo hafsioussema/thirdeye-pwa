@@ -1,5 +1,4 @@
 import { Suspense } from 'react';
-import { getTranslations } from 'next-intl/server';
 import { requireRole } from '@/lib/auth/server';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
@@ -12,6 +11,5 @@ async function Editor() {
   await connectDb();
   const store = await getOrCreateStoreForUser(user);
   const [spaces, zones] = await Promise.all([listSpacesForStore(user), listZonesForStore(user)]);
-  const t = await getTranslations('Twin');
-  return <div className="space-y-4"><p className="text-muted-foreground">{t('intro')}</p><LayoutEditor storeId={store.id} spaces={spaces} zones={zones} /></div>;
+  return <div className="spaces-page" data-spaces-page="atelier"><LayoutEditor headerRoute="atelier" storeId={store.id} storeName={store.name} spaces={spaces} zones={zones} /></div>;
 }

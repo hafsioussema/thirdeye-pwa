@@ -28,7 +28,7 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const locale = localeFor(principal.role);
   const loading = locale === "fr" ? undefined : (await getTranslations({ locale, namespace: "App" }))("loading");
   const shell = (
-    <PlanAccount accountId={principal.id}><AppShell items={items} user={{ name: profile.name, role: principal.role, walletAddress: profile.walletAddress }} walletConnectProjectId={env().walletConnectProjectId ?? null}>
+    <PlanAccount accountId={principal.id}><AppShell items={items} user={{ id: principal.id, name: profile.name, role: principal.role, walletAddress: profile.walletAddress }} walletConnectProjectId={env().walletConnectProjectId ?? null}>
       <Suspense fallback={<PageSkeleton label={loading} />}>{children}</Suspense>
     </AppShell></PlanAccount>
   );
