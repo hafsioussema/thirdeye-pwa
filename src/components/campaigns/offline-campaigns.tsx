@@ -20,6 +20,19 @@ const fill = { ok: "bg-primary", warning: "bg-warning", over: "bg-danger" } as c
 const when = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
+/**
+ * A v4 UUID. crypto.randomUUID only exists on https or localhost; a phone testing over the LAN (http://192.168…) has
+ * only getRandomValues, so the UUID is built from it there.
+ */
+function newBatchId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
 function Meter({ c }: { c: OfflineCampaign }) {
   const t = useTranslations("Campaigns");
   const percent = percentOf(c.spent, c.budget);
@@ -49,7 +62,7 @@ function OfflineExpenseForm({ campaignId, onDone }: { campaignId: string; onDone
     if (!label) return setError(t("errors.label"));
     if (amount === null) return setError(t("errors.amount"));
     if (!spentOn || spentOn > today) return setError(t("errors.spentOn"));
-    queueExpense({ batchId: crypto.randomUUID(), campaignId, category: text("category") as ExpenseCategory, label, amount, spentOn, at: new Date().toISOString() });
+    queueExpense({ batchId: newBatchId(), campaignId, category: text("category") as ExpenseCategory, label, amount, spentOn, at: new Date().toISOString() });
     onDone();
   }
 

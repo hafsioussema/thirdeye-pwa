@@ -152,6 +152,17 @@ export default async function Page({ params, searchParams }: PageProps<"/app/cam
         </div>
       )}
 
+      {/* A campaign without any stand (typically one adopted from an AI plan): say so and lead to the booking page. */}
+      {open && standsCount === 0 && tab !== "stands" && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-primary/40 bg-primary/5 px-4 py-3">
+          <p className="flex items-start gap-3 text-sm">
+            <Store className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+            <span><span className="font-semibold">{t("spaces.noneTitle")}</span> {t("spaces.noneText")}</span>
+          </p>
+          <Button asChild size="sm"><Link href={`/app/campagnes/${c.id}/stands`}><Store />{t("spaces.book")}</Link></Button>
+        </div>
+      )}
+
       <nav aria-label={t("detail.tabs.label")} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
         <ul className="flex min-w-max gap-1 border-b border-border">
           {TABS.map((k) => (

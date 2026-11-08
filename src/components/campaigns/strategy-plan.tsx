@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, Database, ExternalLink, Globe, Lightbulb, MapPin, MessageSquareQuote, Target, Trash2, Users } from "lucide-react";
+import { CalendarDays, Check, Database, ExternalLink, Globe, Lightbulb, MapPin, MessageSquareQuote, Store, Target, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -156,7 +156,10 @@ function PlanCard({ plan, today, checked, onToggle }: { plan: StrategyPlanView; 
       </dl>
 
       {plan.campaignId ? (
-        <Button asChild variant="outline" size="sm" className="w-full"><Link href={`/app/campagnes/${plan.campaignId}`}><Check />{t("plan.open")}</Link></Button>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button asChild variant="outline" size="sm"><Link href={`/app/campagnes/${plan.campaignId}`}><Check />{t("plan.open")}</Link></Button>
+          <Button asChild size="sm"><Link href={`/app/campagnes/${plan.campaignId}/stands`}><Store />{t("plan.bookStand")}</Link></Button>
+        </div>
       ) : passed ? (
         <p className="text-sm text-muted-foreground">{t("plan.passed")}</p>
       ) : (

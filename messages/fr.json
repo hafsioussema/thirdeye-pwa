@@ -244,6 +244,8 @@
     "spaces": {
       "title": "Stands réservés",
       "book": "Réserver un stand",
+      "noneTitle": "Aucun stand pour l'instant.",
+      "noneText": "Choisissez un stand pour cette campagne : son contrat et sa facture suivront.",
       "empty": "Aucun stand réservé pour cette campagne.",
       "lockedNote": "Cette campagne est archivée ou terminée : plus de réservation possible.",
       "period": "Du {from} au {to}",
@@ -635,6 +637,7 @@
         "stand": "Stand sur la période (TTC)",
         "choose": "Choisir cette campagne",
         "open": "Campagne créée : l'ouvrir",
+        "bookStand": "Réserver un stand",
         "passed": "Cette date est passée : elle ne peut plus être créée."
       },
       "source": {
