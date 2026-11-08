@@ -1149,7 +1149,17 @@
       "formLead": "Tout ce qui est dépensé dans l'année compte dedans, campagnes comprises. Les campagnes y puisent leur budget.",
       "amount": "Montant (TND)",
       "thresholds": "Seuils d'alerte (%)",
-      "thresholdsHint": "Séparés par des virgules, par exemple 80, 90, 100.",
+      "thresholdsHint": "Vous serez alerté à {list} du budget. Touchez un seuil pour l'ajouter ou le retirer (5 au plus).",
+      "amountHint": "Touchez une suggestion ou tapez un autre montant.",
+      "belowEngaged": "Attention : c'est moins que ce qui est déjà engagé cette année ({engaged}).",
+      "suggest": {
+        "label": "Suggestions calculées à partir de vos données",
+        "engagedMargin": "Déjà engagé + 20 % de marge",
+        "engaged": "Juste ce qui est engagé",
+        "lastYear": "Comme en {year}",
+        "lastYearSpent": "Dépensé en {year} + 10 %",
+        "current": "Montant actuel"
+      },
       "submit": "Enregistrer le budget",
       "emptyTitle": "Définissez votre budget {year}",
       "emptyText": "Un seul montant pour l'année. Chaque campagne en prend sa part, les dépenses hors campagne aussi, et vous voyez ce qui reste à engager."

@@ -15,7 +15,7 @@ import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
 import { syncCampaignFinance } from "@/lib/finance/campaign-sync";
-import { getFinanceSummary, listCategories, listTransactions } from "@/lib/finance/service";
+import { annualBudgetHints, getFinanceSummary, listCategories, listTransactions } from "@/lib/finance/service";
 import type { BudgetAllocationView, TransactionView } from "@/lib/finance/types";
 import { dayString, today } from "@/lib/teams/days";
 import { cn } from "@/lib/utils";
@@ -53,6 +53,7 @@ export default async function Page({ searchParams }: PageProps<"/app/finance">) 
     listCategories(user),
   ]);
   const o = summary.overview!;
+  const lastYear = await annualBudgetHints(user, o.year);
   const annual = o.annual;
   const todayStr = dayString(today());
   const categoryOptions = categories.map((c) => ({ code: c.code, name: c.name }));
@@ -86,7 +87,7 @@ export default async function Page({ searchParams }: PageProps<"/app/finance">) 
           action={
             <div className="flex flex-wrap gap-2">
               <TransactionFormDialog categories={categoryOptions} today={todayStr} />
-              <AnnualBudgetDialog year={o.year} current={annual ? { amount: annual.allocatedAmount, thresholds: annual.alertThresholds } : null} />
+              <AnnualBudgetDialog year={o.year} current={annual ? { amount: annual.allocatedAmount, thresholds: annual.alertThresholds } : null} hints={{ engaged: o.committed + o.offCampaignSpent, ...lastYear }} />
             </div>
           }
         />

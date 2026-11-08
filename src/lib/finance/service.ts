@@ -341,6 +341,12 @@ export async function setAnnualBudget(actor: Principal, input: { year: number; a
   return toAllocationView((await BudgetAllocation.findById(row!._id).lean())!);
 }
 
+/** Last year's annual budget and what was spent against it, to suggest this year's amount (null when none was set). */
+export async function annualBudgetHints(actor: Principal, year: number): Promise<{ lastYearBudget: number | null; lastYearSpent: number | null }> {
+  const prev = await BudgetAllocation.findOne({ companyId: actor.id, annualYear: year - 1 }, { allocatedAmount: 1, spentAmount: 1 }).lean();
+  return { lastYearBudget: prev?.allocatedAmount ?? null, lastYearSpent: prev ? prev.spentAmount ?? 0 : null };
+}
+
 export async function updateAllocation(
   actor: Principal,
   id: string,

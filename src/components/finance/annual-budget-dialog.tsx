@@ -4,53 +4,74 @@ import { PencilLine, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
-import { parseTnd } from "@/components/campaigns/format";
+import { formatTnd, parseTnd } from "@/components/campaigns/format";
+import { ChoiceChips, QuickAmounts, roundUpTnd, suggestions } from "@/components/campaigns/quick-inputs";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
 import { DialogShell, errorText } from "./shared";
 
-type Errors = Partial<Record<"amount" | "thresholds", string>>;
+const THRESHOLD_OPTIONS = [50, 60, 70, 80, 90, 100] as const;
+const DEFAULT_THRESHOLDS = [80, 90, 100];
+const MAX_THRESHOLDS = 5;
 
-/** "80, 90,100" -> [80, 90, 100]; null when any value is not a number in 1..100 (at most 5). */
-function parseThresholds(raw: string): number[] | null {
-  const parts = raw.split(/[,;\s]+/).filter(Boolean);
-  if (parts.length === 0 || parts.length > 5) return null;
-  const values = parts.map((p) => Number(p.replace(",", ".")));
-  return values.every((v) => Number.isFinite(v) && v >= 1 && v <= 100) ? values : null;
-}
+export type AnnualBudgetHints = {
+  /** Already promised this year: campaigns' budgets and spending outside campaigns. The budget should not go below. */
+  engaged: number;
+  lastYearBudget: number | null;
+  lastYearSpent: number | null;
+};
 
-/** Sets (or changes) the company's budget for the year: the amount and when to be alerted. */
-export function AnnualBudgetDialog({ year, current }: { year: number; current: { amount: number; thresholds: number[] } | null }) {
+/** "50 %, 80 % et 100 %". */
+const listPercents = (values: number[]) => {
+  const p = values.map((v) => `${v} %`);
+  return p.length > 1 ? `${p.slice(0, -1).join(", ")} et ${p[p.length - 1]}` : (p[0] ?? "");
+};
+
+/**
+ * Sets (or changes) the company's budget for the year. Nothing has to be typed: the amount can be picked from what the
+ * app computes (already engaged this year, with a margin, last year's budget or spending), then adjusted with - / +;
+ * thresholds are pills. The amount field stays editable for any other figure.
+ */
+export function AnnualBudgetDialog({ year, current, hints }: { year: number; current: { amount: number; thresholds: number[] } | null; hints: AnnualBudgetHints }) {
   const t = useTranslations("Finance");
   const router = useRouter();
   const dialog = React.useRef<HTMLDialogElement>(null);
   const [, startTransition] = React.useTransition();
   const initialAmount = current ? String(current.amount).replace(".", ",") : "";
-  const initialThresholds = (current?.thresholds ?? [80, 90, 100]).join(", ");
+  const initialThresholds = current?.thresholds.length ? current.thresholds : DEFAULT_THRESHOLDS;
   const [amount, setAmount] = React.useState(initialAmount);
-  const [thresholds, setThresholds] = React.useState(initialThresholds);
-  const [errors, setErrors] = React.useState<Errors>({});
+  const [thresholds, setThresholds] = React.useState<number[]>(initialThresholds);
+  const [error, setError] = React.useState<string | null>(null);
   const [serverError, setServerError] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState(false);
 
+  // Thresholds saved earlier with a value not in the pills (75 %) stay offered.
+  const options = [...new Set([...THRESHOLD_OPTIONS, ...initialThresholds])].sort((a, b) => a - b);
+  const parsed = amount.trim() === "0" ? 0 : parseTnd(amount);
+  const { engaged, lastYearBudget, lastYearSpent } = hints;
+  const items = suggestions([
+    engaged > 0 && { label: t("annual.suggest.engagedMargin"), amount: roundUpTnd(engaged * 1.2) },
+    lastYearBudget !== null && { label: t("annual.suggest.lastYear", { year: year - 1 }), amount: lastYearBudget },
+    lastYearSpent !== null && lastYearSpent > 0 && { label: t("annual.suggest.lastYearSpent", { year: year - 1 }), amount: roundUpTnd(lastYearSpent * 1.1) },
+    engaged > 0 && { label: t("annual.suggest.engaged"), amount: roundUpTnd(engaged) },
+    current && { label: t("annual.suggest.current"), amount: current.amount },
+  ]);
+  const step = roundUpTnd(Math.max(1000, (parsed ?? items[0]?.amount ?? 0) / 10));
+  const belowEngaged = parsed !== null && engaged > 0 && parsed < engaged;
+
   function reset() {
     setAmount(initialAmount); setThresholds(initialThresholds);
-    setErrors({}); setServerError(null); setPending(false);
+    setError(null); setServerError(null); setPending(false);
   }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const parsedAmount = amount.trim() === "0" ? 0 : parseTnd(amount);
-    const parsedThresholds = parseThresholds(thresholds);
-    const next: Errors = {};
-    if (parsedAmount === null) next.amount = t("errors.allocatedAmount");
-    if (!parsedThresholds) next.thresholds = t("errors.thresholds");
-    setErrors(next);
+    setError(parsed === null ? t("errors.allocatedAmount") : null);
     setServerError(null);
-    if (Object.keys(next).length) return;
+    if (parsed === null) return;
     setPending(true);
-    const r = await api("/api/finance/annual-budget", { method: "PUT", body: { year, amount: parsedAmount, alertThresholds: parsedThresholds } });
+    const r = await api("/api/finance/annual-budget", { method: "PUT", body: { year, amount: parsed, alertThresholds: thresholds } });
     if (!r.ok) {
       setPending(false);
       setServerError(errorText(r, (k) => t(`errors.${k}`)));
@@ -62,7 +83,7 @@ export function AnnualBudgetDialog({ year, current }: { year: number; current: {
     });
   }
 
-  const messages = [...Object.values(errors), ...(serverError ? [serverError] : [])];
+  const messages = [...(error ? [error] : []), ...(serverError ? [serverError] : [])];
 
   return (
     <>
@@ -82,8 +103,30 @@ export function AnnualBudgetDialog({ year, current }: { year: number; current: {
         onSubmit={onSubmit}
         onClose={reset}
       >
-        <Field id="annual-amount" label={t("annual.amount")} value={amount} onChange={(e) => setAmount(e.target.value)} error={errors.amount} inputMode="decimal" required />
-        <Field id="annual-thresholds" label={t("annual.thresholds")} hint={t("annual.thresholdsHint")} value={thresholds} onChange={(e) => setThresholds(e.target.value)} error={errors.thresholds} inputMode="decimal" />
+        <div className="grid gap-3">
+          <Field
+            id="annual-amount"
+            label={t("annual.amount")}
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            error={error ?? undefined}
+            hint={belowEngaged ? t("annual.belowEngaged", { engaged: formatTnd(engaged) }) : items.length ? t("annual.amountHint") : undefined}
+            inputMode="decimal"
+            placeholder={items[0] ? String(items[0].amount) : undefined}
+            required
+          />
+          <QuickAmounts label={t("annual.suggest.label")} items={items} value={parsed} step={step} onPick={(v) => { setAmount(String(v)); setError(null); }} />
+        </div>
+        <ChoiceChips
+          legend={t("annual.thresholds")}
+          options={options}
+          value={thresholds}
+          onChange={setThresholds}
+          min={1}
+          max={MAX_THRESHOLDS}
+          format={(v) => `${v} %`}
+          hint={t("annual.thresholdsHint", { list: listPercents(thresholds) })}
+        />
       </DialogShell>
     </>
   );
