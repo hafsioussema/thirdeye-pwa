@@ -65,6 +65,9 @@ import * as teamsBusy from '@/app/api/teams/busy-promoters/route';
 import * as teamsPlannings from '@/app/api/teams/plannings/route';
 import * as campaigns from '@/app/api/campaigns/route';
 import * as campaignIdeas from '@/app/api/campaigns/ideas/route';
+import * as campaignStrategies from '@/app/api/campaigns/strategies/route';
+import * as campaignStrategy from '@/app/api/campaigns/strategies/[id]/route';
+import * as campaignStrategyAdopt from '@/app/api/campaigns/strategies/[id]/adopt/route';
 import * as campaignPresets from '@/app/api/campaigns/presets/route';
 import * as campaignPreset from '@/app/api/campaigns/presets/[id]/route';
 import * as campaign from '@/app/api/campaigns/[id]/route';
@@ -271,6 +274,9 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/missions/history', module: teamsMissionsHistory },
   { path: '/api/campaigns', module: campaigns },
   { path: '/api/campaigns/ideas', module: campaignIdeas },
+  { path: '/api/campaigns/strategies', module: campaignStrategies },
+  { path: '/api/campaigns/strategies/[id]', module: campaignStrategy },
+  { path: '/api/campaigns/strategies/[id]/adopt', module: campaignStrategyAdopt },
   { path: '/api/campaigns/presets', module: campaignPresets },
   { path: '/api/campaigns/presets/[id]', module: campaignPreset },
   { path: '/api/campaigns/[id]', module: campaign },

@@ -56,5 +56,42 @@ export async function askCampaignAi<T>(a: CampaignAsk<T>): Promise<{ output: T; 
   throw new Error('AI_FAILED');
 }
 
+/**
+ * A short research note written by Gemini from Google Search results (grounding), and the pages it read. For context
+ * only: the note goes into a later structured prompt, never straight on screen. null when AI is not set up or no model
+ * could search in time: callers carry on without the web.
+ */
+export async function searchCampaignWeb(a: { task: string; system: string; prompt: string; timeoutMs?: number }): Promise<{ text: string; sources: { title: string; url: string }[] } | null> {
+  const { geminiApiKey: apiKey, geminiModels } = env();
+  if (!apiKey) return null;
+  const google = createGoogleGenerativeAI({ apiKey });
+  for (const model of geminiModels) {
+    try {
+      const result = await generateText({
+        model: google(model),
+        system: a.system,
+        prompt: a.prompt,
+        tools: { google_search: google.tools.googleSearch({}) },
+        temperature: 0.2,
+        maxRetries: 1,
+        abortSignal: AbortSignal.timeout(a.timeoutMs ?? 25_000),
+      });
+      const text = result.text.trim();
+      if (!text) continue;
+      const seen = new Set<string>();
+      const sources = result.sources.flatMap((s) => {
+        if (s.sourceType !== 'url' || !/^https?:\/\//i.test(s.url) || seen.has(s.url)) return [];
+        seen.add(s.url);
+        return [{ title: clean(s.title || new URL(s.url).hostname, 120), url: s.url.slice(0, 500) }];
+      });
+      return { text: text.slice(0, 4000), sources: sources.slice(0, 8) };
+    } catch (e) {
+      if (APICallError.isInstance(e) && (e.statusCode === 401 || e.statusCode === 403)) return null;
+      console.error(`${a.task} failed`, model, e instanceof Error ? e.name : 'unknown');
+    }
+  }
+  return null;
+}
+
 /** Model text goes on screen: no em or en dashes (project copy rule), no stray whitespace, bounded length. */
 export const clean = (s: string, max: number) => s.replace(/\s*[—–]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, max);

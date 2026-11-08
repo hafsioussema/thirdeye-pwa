@@ -3,7 +3,8 @@ import { isRealDay } from '../teams/days';
 import { DEPOSIT_STATES } from './agreement';
 import { CHAIN_KEYS } from './chains';
 import { FORECAST_STATUSES } from './forecast';
-import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, DECLARED_PAYMENT_METHODS, EXPENSE_CATEGORIES, EXPENSE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, sumTnd } from './types';
+import { GOVERNORATE_IDS } from './governorates';
+import { BUDGET_ALERTS, CAMPAIGN_OBJECTIVES, CAMPAIGN_STATUSES, CAMPAIGN_TYPES, CONTRACT_STATUSES, DECLARED_PAYMENT_METHODS, EXPENSE_CATEGORIES, EXPENSE_SOURCES, INVOICE_STATUSES, PAYMENT_METHODS, PAYMENT_STATUSES, PRODUCT_CATEGORIES, PROMOTER_LEVELS, RECEIPT_TYPES, SPACE_STATUSES, dayCount, sumTnd } from './types';
 
 const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'doit être un identifiant de 24 caractères hexadécimaux');
 
@@ -131,6 +132,40 @@ export const ideasBody = z
     products: products.optional().describe('What is promoted: the ideas are made for these products'), budget: dinars.describe('Budget in TND'), startsAt: day.optional(), endsAt: day.optional() })
   .refine((b) => !b.startsAt === !b.endsAt && (!b.startsAt || b.endsAt! >= b.startsAt), { path: ['endsAt'], message: 'indiquez les deux dates, la fin le même jour que le début ou après' })
   .refine(oneObjective, { path: ['objective'], message: 'indiquez objective ou objectiveLabel' });
+
+/**
+ * The AI marketing strategy: a total budget, 1 to 8 target governorates, a period of at most a year, the objective and
+ * what is promoted. `web` lets the AI read Google Search results first (on by default).
+ */
+export const strategyBody = z
+  .strictObject({
+    budget: dinars.describe('Total budget for the whole plan, TND after tax'),
+    governorates: z
+      .array(z.enum(GOVERNORATE_IDS))
+      .min(1)
+      .max(8)
+      .refine((a) => new Set(a).size === a.length, 'chaque gouvernorat une seule fois')
+      .describe('Target zone'),
+    startsAt: day,
+    endsAt: day.describe('Last day, inclusive'),
+    objective: objective.optional(),
+    objectiveLabel: objectiveLabel.optional(),
+    products,
+    notes: z.string().trim().min(2).max(300).optional().describe('Anything the brand wants the AI to know (target, competitor, constraint)'),
+    web: z.boolean().optional().describe('Let the AI search the web first (default true)'),
+  })
+  .refine((b) => b.endsAt >= b.startsAt, { path: ['endsAt'], message: 'doit être le même jour que startsAt ou après' })
+  .refine((b) => b.endsAt < b.startsAt || dayCount(b.startsAt, b.endsAt) <= 366, { path: ['endsAt'], message: 'la période ne peut pas dépasser un an' })
+  .refine(oneObjective, { path: ['objective'], message: 'indiquez objective ou objectiveLabel' });
+
+/** The plans of a strategy to turn into draft campaigns, by their index. */
+export const adoptStrategyBody = z.strictObject({
+  plans: z
+    .array(z.number().int().min(0).max(20))
+    .min(1)
+    .max(10)
+    .refine((a) => new Set(a).size === a.length, 'chaque campagne une seule fois'),
+});
 
 /** A brand adds an objective or a mission to its own list. A mission names its closest standard type. */
 export const presetBody = z
@@ -503,6 +538,8 @@ export type SpaceView = z.infer<typeof spaceResponse>;
 export type CreateCampaignView = z.infer<typeof createCampaignResponse>;
 export type NeedsInput = z.infer<typeof needs>;
 export type IdeasBody = z.infer<typeof ideasBody>;
+export type StrategyBody = z.infer<typeof strategyBody>;
+export type AdoptStrategyBody = z.infer<typeof adoptStrategyBody>;
 export type PresetBody = z.infer<typeof presetBody>;
 export type PresetView = z.infer<typeof presetResponse>;
 export type PresetListView = z.infer<typeof presetListResponse>;

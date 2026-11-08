@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PageHeader } from "@/components/app/page-header";
 import { NewCampaignButton } from "@/components/campaigns/new-campaign-button";
+import { StrategyButton } from "@/components/campaigns/strategy-button";
 import { CampaignItem } from "@/components/campaigns/campaign-item";
 import { CampaignsOfflineCopy } from "@/components/campaigns/campaigns-offline-copy";
 import { CampaignsOfflineSync } from "@/components/campaigns/campaigns-offline-sync";
@@ -45,7 +46,7 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<NewCampaignButton />} />
+      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<div className="flex flex-wrap gap-2"><StrategyButton /><NewCampaignButton /></div>} />
       <CampaignsOfflineCopy snapshot={offline} />
       <CampaignsOfflineSync />
 
