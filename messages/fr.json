@@ -690,7 +690,7 @@
       "lead": "Un contrat par stand accepté et confirmé. Il devient signable dès sa création.",
       "empty": "Aucun contrat pour l'instant. Dès qu'une réservation de stand est acceptée et son prix confirmé, son contrat apparaîtra ici.",
       "period": "Du {from} au {to}",
-      "price": "Prix convenu : {price}",
+      "price": "Prix convenu : {price} TTC ({ht} HT)",
       "pricePending": "Prix fixé à l'acceptation",
       "campaign": "Campagne : {name}",
       "status": {

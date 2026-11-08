@@ -12,6 +12,7 @@ import { Card } from "@/components/ui/card";
 import { explorerTx, signAgreementTypedData } from "@/lib/campaigns/agreement";
 import { CHAINS, type WalletKind } from "@/lib/campaigns/chains";
 import type { ContractView } from "@/lib/campaigns/schemas";
+import { withTaxes } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { type ConnectedWallet, connectWallet, type WalletProblem } from "@/lib/client/wallets";
 import { cn } from "@/lib/utils";
@@ -156,7 +157,7 @@ export function ContractCard({ contract: c, enabled, readOnly = false, showCampa
 
       <div className="grid gap-1 text-sm">
         <p>
-          {t("period", { from: formatDay(c.from), to: formatDay(c.to) })} · <span className="tabular-nums">{c.price === null ? t("pricePending") : t("price", { price: formatTnd(c.price) })}</span>
+          {t("period", { from: formatDay(c.from), to: formatDay(c.to) })} · <span className="tabular-nums">{c.price === null ? t("pricePending") : t("price", { price: formatTnd(withTaxes(c.price)), ht: formatTnd(c.price) })}</span>
         </p>
         <p className="flex items-center gap-1.5 text-muted-foreground">
           <Network className="size-4 shrink-0" aria-hidden="true" />{t("network", { network: chain.label })}
