@@ -122,7 +122,7 @@ export async function reconcileCampaignFinance(companyId: Types.ObjectId | strin
     BudgetAllocation.find({ $and: [{ companyId: company }, { type: 'campaign' }, { campaignId: one ?? { $ne: null } }] })
       .select('campaignId name allocatedAmount startDate endDate status spentAmount region')
       .lean<EnvelopeLite[]>(),
-    CampaignSpace.find({ $and: [{ companyId: company }, { status: { $in: OPEN_SPACE_STATUSES } }, ...ofCampaign] }, { campaignId: 1, 'stand.city': 1 }).lean(),
+    CampaignSpace.find({ $and: [{ companyId: company }, { status: { $in: OPEN_SPACE_STATUSES } }, ...ofCampaign] }, { campaignId: 1, stand: 1 }).lean(), // whole `stand`: a 'stand.city' path hides it from the type
   ]);
   const citiesOf = new Map<string, string[]>();
   for (const s of spaces) citiesOf.set(String(s.campaignId), [...(citiesOf.get(String(s.campaignId)) ?? []), s.stand.city]);

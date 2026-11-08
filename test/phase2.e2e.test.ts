@@ -6,7 +6,7 @@ import { GET as bookings,POST as requestBooking } from '@/app/api/bookings/route
 import { PATCH as respond } from '@/app/api/bookings/[id]/respond/route';
 import { PATCH as counter } from '@/app/api/bookings/[id]/counter/route';
 import { GET as offers } from '@/app/api/marketplace/offers/route';
-import { GET as notifications,PATCH as markRead } from '@/app/api/notifications/route';
+import { GET as notifications,PATCH as markRead } from '@/app/api/notifications/bookings/route';
 import { PUT as upload,DELETE as remove } from '@/app/api/spaces/[id]/photos/route';
 import { GET as photoFile } from '@/app/api/spaces/[id]/photos/[name]/route';
 import { Role } from '@/lib/auth/roles';
@@ -57,24 +57,24 @@ describe('Phase 2 lists notifications and photos',()=>{
  it('persists one notification per booking event for the right recipient with private read state',async()=>{
   const f=await fixture(),brand=await loginAs(f.company.email);
   const created=await brand.call(requestBooking,'POST','/api/bookings',{body:{spaceId:f.space.id,offerId:f.offer.id,startsAt:'2031-01-01',endsAt:'2031-01-03',proposedDailyRate:120,activityType:'ANIMATION'}});expect(created.status).toBe(201);const id=created.body.id;
-  const inbox=await f.c.call(notifications,'GET','/api/notifications');expect(inbox.body).toHaveLength(1);expect((await f.c.call(notifications,'GET','/api/notifications')).body).toHaveLength(1);expect((await brand.call(notifications,'GET','/api/notifications')).body).toHaveLength(0);
+  const inbox=await f.c.call(notifications,'GET','/api/notifications/bookings');expect(inbox.body).toHaveLength(1);expect((await f.c.call(notifications,'GET','/api/notifications/bookings')).body).toHaveLength(1);expect((await brand.call(notifications,'GET','/api/notifications/bookings')).body).toHaveLength(0);
   const key=inbox.body[0].eventId;
-  expect((await brand.call(markRead,'PATCH','/api/notifications',{body:{eventId:key}})).status).toBe(404);
-  expect((await f.c.call(markRead,'PATCH','/api/notifications',{body:{eventId:key}})).status).toBe(200);expect((await f.c.call(notifications,'GET','/api/notifications')).body[0].readAt).toBeTruthy();
+  expect((await brand.call(markRead,'PATCH','/api/notifications/bookings',{body:{eventId:key}})).status).toBe(404);
+  expect((await f.c.call(markRead,'PATCH','/api/notifications/bookings',{body:{eventId:key}})).status).toBe(200);expect((await f.c.call(notifications,'GET','/api/notifications/bookings')).body[0].readAt).toBeTruthy();
   expect((await f.c.call(respond,'PATCH',`/api/bookings/${id}/respond`,{params:{id},body:{action:'COUNTER',counterDailyRate:125,message:'Counter'}})).status).toBe(200);
-  expect((await brand.call(notifications,'GET','/api/notifications')).body[0].kind).toBe('COUNTER');
+  expect((await brand.call(notifications,'GET','/api/notifications/bookings')).body[0].kind).toBe('COUNTER');
   expect((await brand.call(counter,'PATCH',`/api/bookings/${id}/counter`,{params:{id},body:{action:'ACCEPT',message:'Accepted'}})).status).toBe(200);
-  expect((await f.c.call(notifications,'GET','/api/notifications')).body).toHaveLength(2);
+  expect((await f.c.call(notifications,'GET','/api/notifications/bookings')).body).toHaveLength(2);
   expect((await brand.call(counter,'PATCH',`/api/bookings/${id}/counter`,{params:{id},body:{action:'ACCEPT',message:'Retry'}})).status).toBe(400);
-  expect((await f.c.call(notifications,'GET','/api/notifications')).body).toHaveLength(2);
+  expect((await f.c.call(notifications,'GET','/api/notifications/bookings')).body).toHaveLength(2);
   expect((await brand.call(counter,'PATCH',`/api/bookings/${id}/counter`,{params:{id},body:{action:'CANCEL',message:'Cancel',cancellationReason:'Campaign cancelled'}})).status).toBe(200);
-  expect((await f.c.call(notifications,'GET','/api/notifications')).body[0].kind).toBe('CANCEL');
+  expect((await f.c.call(notifications,'GET','/api/notifications/bookings')).body[0].kind).toBe('CANCEL');
   const again=await brand.call(requestBooking,'POST','/api/bookings',{body:{spaceId:f.space.id,offerId:f.offer.id,startsAt:'2031-02-01',endsAt:'2031-02-03',proposedDailyRate:120,activityType:'ANIMATION'}});const refusedId=again.body.id;
   expect((await f.c.call(respond,'PATCH',`/api/bookings/${refusedId}/respond`,{params:{id:refusedId},body:{action:'REFUSE',message:'Not suitable'}})).status).toBe(200);
-  expect((await brand.call(notifications,'GET','/api/notifications')).body.some((n:{kind:string})=>n.kind==='REFUSE')).toBe(true);
+  expect((await brand.call(notifications,'GET','/api/notifications/bookings')).body.some((n:{kind:string})=>n.kind==='REFUSE')).toBe(true);
  });
  it('guards notification and photo handlers against forbidden and applicant roles',async()=>{
-  const f=await fixture();for(const role of [Role.ADMIN,Role.PROJECT_MANAGER]){const u=await makeUser(role);const c=await loginAs(u.email);expect((await c.call(notifications,'GET','/api/notifications')).status).toBe(403);expect((await c.call(markRead,'PATCH','/api/notifications',{body:{eventId:`${f.space.id}:1`}})).status).toBe(403);expect((await c.call(remove,'DELETE',`/api/spaces/${f.space.id}/photos`,{params:{id:f.space.id},body:{url:'anything'}})).status).toBe(403);expect((await c.call(photoFile,'GET',`/api/spaces/${f.space.id}/photos/00000000-0000-0000-0000-000000000000.png`,{params:{id:f.space.id,name:'00000000-0000-0000-0000-000000000000.png'}})).status).toBe(403);expect((await c.call(upload,'PUT',`/api/spaces/${f.space.id}/photos`,{params:{id:f.space.id}})).status).toBe(403);}
+  const f=await fixture();for(const role of [Role.ADMIN,Role.PROJECT_MANAGER]){const u=await makeUser(role);const c=await loginAs(u.email);expect((await c.call(notifications,'GET','/api/notifications/bookings')).status).toBe(403);expect((await c.call(markRead,'PATCH','/api/notifications/bookings',{body:{eventId:`${f.space.id}:1`}})).status).toBe(403);expect((await c.call(remove,'DELETE',`/api/spaces/${f.space.id}/photos`,{params:{id:f.space.id},body:{url:'anything'}})).status).toBe(403);expect((await c.call(photoFile,'GET',`/api/spaces/${f.space.id}/photos/00000000-0000-0000-0000-000000000000.png`,{params:{id:f.space.id,name:'00000000-0000-0000-0000-000000000000.png'}})).status).toBe(403);expect((await c.call(upload,'PUT',`/api/spaces/${f.space.id}/photos`,{params:{id:f.space.id}})).status).toBe(403);}
  });
  it('validates uploads, persists owner photos and rejects cross-owner writes',async()=>{
   const f=await fixture();const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
