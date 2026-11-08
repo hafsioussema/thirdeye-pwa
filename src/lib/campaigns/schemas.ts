@@ -320,6 +320,7 @@ export const budgetResponse = z.object({
     }),
   ),
   expenses: z.array(expenseResponse).describe('Newest first'),
+  addedId: z.string().optional().describe('After adding an expense: its id (also when a batchId was sent again), to attach a receipt to it'),
   forecast: z
     .object({
       status: z.enum(FORECAST_STATUSES).describe('not_enough_data below 2 expenses on 2 different days'),

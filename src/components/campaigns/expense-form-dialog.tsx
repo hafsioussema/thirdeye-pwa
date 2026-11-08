@@ -184,7 +184,8 @@ export function ExpenseFormDialog({ campaignId, today, expense }: { campaignId: 
 
     if (r.ok) {
       if (selectedFile) {
-        const targetId = expense?.id ?? r.data?.expenses?.[0]?.id;
+        // The new expense's own id: the newest-first list puts a back-dated expense further down, not first.
+        const targetId = expense?.id ?? r.data?.addedId ?? r.data?.expenses?.[0]?.id;
         if (targetId) {
           const receiptForm = new FormData();
           receiptForm.append("file", selectedFile);

@@ -160,8 +160,11 @@ const notInFuture = (spentOn: Date) => {
 /** Adds an expense and returns the campaign's new budget picture. Going over the budget is allowed, and flagged. */
 export async function addExpense(company: Principal, id: string, b: CreateExpenseBody): Promise<BudgetView> {
   const campaign = await findOpen(company, id);
-  // Sent again from the phone's offline queue (the first answer was lost): already there, nothing to add.
-  if (b.batchId && (await CampaignExpense.exists({ $and: [scopeFor(company), { batchId: b.batchId }] }))) return getBudget(company, id);
+  // Sent again from the phone's offline queue (the first answer was lost): already there, nothing to add. Its id comes
+  // back all the same, so the phone can still attach the receipt photo it kept for it.
+  const sameBatch = async () => (b.batchId ? await CampaignExpense.findOne({ $and: [scopeFor(company), { batchId: b.batchId }] }, { _id: 1 }).lean() : null);
+  const already = await sameBatch();
+  if (already) return { ...(await getBudget(company, id)), addedId: String(already._id) };
   const spentOn = toDay(b.spentOn);
   notInFuture(spentOn);
   const row = await CampaignExpense.create({
@@ -178,7 +181,10 @@ export async function addExpense(company: Principal, id: string, b: CreateExpens
     if (b.batchId && (e as { code?: number }).code === 11000) return null; // the same offline send, twice at once
     throw e;
   });
-  if (!row) return getBudget(company, id);
+  if (!row) {
+    const twin = await sameBatch();
+    return { ...(await getBudget(company, id)), ...(twin && { addedId: String(twin._id) }) };
+  }
   // The draft may have been deleted (or archived) meanwhile: back out instead of leaving an orphan.
   if (!(await Campaign.exists({ $and: [{ _id: campaign._id }, scopeFor(company), { archivedAt: null }] }))) {
     await CampaignExpense.deleteOne({ _id: row._id });
@@ -186,7 +192,7 @@ export async function addExpense(company: Principal, id: string, b: CreateExpens
   }
   audit('campaign.expense_added', { actorId: company.id, campaignId: id, expenseId: String(row._id), amount: b.amount });
   await syncCampaignFinance(company.id, campaign._id);
-  return getBudget(company, id);
+  return { ...(await getBudget(company, id)), addedId: String(row._id) };
 }
 
 export async function updateExpense(company: Principal, id: string, expenseId: string, b: UpdateExpenseBody): Promise<BudgetView> {

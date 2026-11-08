@@ -47,4 +47,14 @@ describe("withQueue", () => {
     expect(c.spent).toBe(420.8);
     expect(c.expenses.map((e) => [e.id, e.pending ?? false])).toEqual([["b2", true], ["b1", true], ["e1", false]]);
   });
+
+  it("keeps a waiting expense's receipt photo through the queue and marks it", () => {
+    const s = memory();
+    const receipt = { name: "ticket.jpg", type: "image/jpeg", size: 180_000 };
+    enqueueExpense(s, queued({ receipt }));
+    enqueueExpense(s, queued({ batchId: "b2" }));
+    expect(loadQueue(s).map((q) => q.receipt ?? null)).toEqual([receipt, null]);
+    const c = withQueue(snapshot, loadQueue(s)).campaigns[0];
+    expect(c.expenses.map((e) => [e.id, e.receipt ?? false])).toEqual([["b2", false], ["b1", true], ["e1", false]]);
+  });
 });

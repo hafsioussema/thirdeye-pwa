@@ -1005,7 +1005,13 @@
       "stuck": "{count, plural, one {Une dépense n'a pas pu être envoyée} other {# dépenses n'ont pas pu être envoyées}}. Reconnectez-vous puis réessayez.",
       "retry": "Réessayer",
       "sent": "{count, plural, =0 {Aucune dépense envoyée.} one {Une dépense envoyée.} other {# dépenses envoyées.}}",
-      "refused": "{count, plural, one {Une dépense a été refusée (campagne archivée ou supprimée).} other {# dépenses ont été refusées (campagnes archivées ou supprimées).}}"
+      "refused": "{count, plural, one {Une dépense a été refusée (campagne archivée ou supprimée).} other {# dépenses ont été refusées (campagnes archivées ou supprimées).}}",
+      "receipt": "Photo du justificatif (facultatif)",
+      "receiptHint": "Prenez le ticket en photo ou choisissez un PDF. Il est gardé sur ce téléphone et envoyé avec la dépense.",
+      "receiptSaving": "Enregistrement de la photo…",
+      "receiptWaiting": "Justificatif en attente",
+      "receiptKeepFailed": "La photo n'a pas pu être gardée sur ce téléphone (stockage plein ?). Retirez-la pour garder la dépense sans justificatif.",
+      "receiptRefused": "{count, plural, one {Un justificatif a été refusé : ajoutez-le depuis la dépense.} other {# justificatifs ont été refusés : ajoutez-les depuis les dépenses.}}"
     }
   },
   "Finance": {

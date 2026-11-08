@@ -1005,7 +1005,13 @@
       "stuck": "{count, plural, one {An expense could not be sent} other {# expenses could not be sent}}. Sign in again, then try again.",
       "retry": "Try again",
       "sent": "{count, plural, =0 {No expense sent.} one {One expense sent.} other {# expenses sent.}}",
-      "refused": "{count, plural, one {An expense was refused (campaign archived or deleted).} other {# expenses were refused (campaigns archived or deleted).}}"
+      "refused": "{count, plural, one {An expense was refused (campaign archived or deleted).} other {# expenses were refused (campaigns archived or deleted).}}",
+      "receipt": "Receipt photo (optional)",
+      "receiptHint": "Take a photo of the receipt or choose a PDF. It is kept on this phone and sent with the expense.",
+      "receiptSaving": "Saving the photo…",
+      "receiptWaiting": "Receipt waiting",
+      "receiptKeepFailed": "The photo could not be kept on this phone (storage full?). Remove it to keep the expense without a receipt.",
+      "receiptRefused": "{count, plural, one {A receipt was refused: add it from the expense.} other {# receipts were refused: add them from the expenses.}}"
     }
   },
   "Finance": {
