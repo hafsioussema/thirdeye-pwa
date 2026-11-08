@@ -1,24 +1,20 @@
 "use client";
 
 import { NotificationMenu } from './notification-menu';
-import { clearPlanStorage } from '@/lib/layouts/offline';
 import { Bell, LogOut, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
-import { EyeMark, Logo } from "@/components/brand/logo";
-import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
-import { clearOfflineCopy } from "@/components/logistics/use-offline";
-import { clearMissionsQueue } from "@/components/app/use-mission-queue";
-import { clearTeamOfflineCopy } from "@/components/teams/team-offline-copy";
+import { Logo } from "@/components/brand/logo";
+import { signOut } from "@/components/app/sign-out";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
 import { WalletHeaderButton } from "@/components/app/wallet-header-button";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
-import { clearOfflineData, saveOfflinePages } from "@/lib/offline/cache";
+import { saveOfflinePages } from "@/lib/offline/cache";
 import { cn } from "@/lib/utils";
 import { StudioHeaderContext } from "./studio-header-slot";
 
@@ -32,7 +28,6 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
   const t = useTranslations("App");
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
-  const router = useRouter();
   // The longest matching destination is the active one (/app/campagnes/nouvelle is not also /app/campagnes' sibling).
   const matches = (href: string) => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
   const activeHref = items.map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
@@ -107,15 +102,12 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
     if (user.role === "SALES_PROMOTER") saveOfflinePages();
   }, [user.role, pathname]);
 
-  async function logout() {
-    await api("/api/auth/logout", { method: "POST" });
-    await clearOfflineData(); // saved offline pages hold this user's data
-    await clearPlanStorage().catch(() => {});
-    clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
-    clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
-    clearMissionsQueue(); // nor the check-ins taken offline
-    clearTeamOfflineCopy(); // nor the Project Manager's copy of their team
-    router.replace("/connexion");
+  // One click is enough: a second one while signing out would send the logout again.
+  const [leaving, setLeaving] = React.useState(false);
+  function logout() {
+    if (leaving) return;
+    setLeaving(true);
+    void signOut();
   }
 
   const link = (item: (typeof items)[number], layout: "side" | "bottom") => {
@@ -156,7 +148,7 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
               <p className="truncate text-sm text-muted-foreground">{t(`roles.${user.role}`)}</p>
             </div>
           </div>
-          <Button variant="ghost" onClick={logout} className="justify-start"><LogOut />{t("logout")}</Button>
+          <Button variant="ghost" onClick={logout} disabled={leaving} aria-busy={leaving} className="justify-start"><LogOut />{t("logout")}</Button>
         </div>
       </aside>
 
@@ -214,7 +206,7 @@ export function AppShell({ items, user, currentPath, walletConnectProjectId = nu
               )}
             </div>
             )}
-            <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} className="lg:hidden"><LogOut /></Button>
+            <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} disabled={leaving} aria-busy={leaving} className="lg:hidden"><LogOut /></Button>
           </div>
         </header>
         <main id="main" className="flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-10 lg:pt-8 print:p-0">{children}</main>
