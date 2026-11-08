@@ -6,6 +6,7 @@ import { dayString, toDay, today } from '../teams/days';
 import { Campaign, type CampaignDoc } from '@/models/Campaign';
 import { CampaignExpense, type CampaignExpenseDoc } from '@/models/CampaignExpense';
 import { CampaignSpace } from '@/models/CampaignSpace';
+import { User } from '@/models/User';
 import { syncCampaignFinance } from '@/lib/finance/campaign-sync';
 import { expireStaleContracts } from './contracts';
 import { expenseWarnings } from './anomalies';
@@ -112,6 +113,9 @@ async function pullPromoterCosts(company: Principal, campaign: CampaignDoc) {
   if (campaign.archivedAt) return;
   try {
     const costs = await promoterCosts.forCampaign(company, String(campaign._id));
+    // Their names, so the brand reads "Sarah Ben Ali : 3 jours travaillés" rather than an id.
+    const ids = costs.filter((c) => Types.ObjectId.isValid(c.promoterId)).map((c) => c.promoterId);
+    const names = new Map(ids.length ? (await User.find({ _id: { $in: ids } }, { name: 1 }).lean()).map((u) => [String(u._id), u.name]) : []);
     const now = today();
     const spentOn = dayString(campaign.endsAt < now ? campaign.endsAt : now);
     await syncReportedCosts(
@@ -122,7 +126,7 @@ async function pullPromoterCosts(company: Principal, campaign: CampaignDoc) {
         .map((c) => ({
           id: c.promoterId,
           category: 'promoteurs' as const,
-          label: `Promoteur …${c.promoterId.slice(-4)} : ${c.days} jour${c.days > 1 ? 's' : ''} travaillé${c.days > 1 ? 's' : ''}`,
+          label: `${names.get(c.promoterId) ?? `Promoteur …${c.promoterId.slice(-4)}`} : ${c.days} jour${c.days > 1 ? 's' : ''} travaillé${c.days > 1 ? 's' : ''}`,
           amount: c.amount,
           spentOn,
         })),

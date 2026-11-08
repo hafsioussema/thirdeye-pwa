@@ -17,11 +17,9 @@ import {
   CAMPAIGN_TYPES,
   dayCount,
   estimateWithTaxes,
-  needsCost,
   percentOf,
   PRODUCT_CATEGORIES,
   type ProductCategory,
-  PROMOTER_LEVELS,
   type PromoterLevel,
   sumTnd,
 } from "@/lib/campaigns/types";
@@ -81,7 +79,9 @@ function goTo(id: string) {
  * stands live on its page). Equipment isn't asked here: it is planned in the logistics module, from the campaign page.
  * Problems are shown once the brand tries to send, then follow its edits.
  */
-export function CampaignForm({ today, campaign, template, defaultClient = "", stands, rates, presets, chains, sample, aiEnabled }: {
+// Promoters are not asked here: the project manager staffs the campaign (job offer tied to it, in recruitment), and
+// what each promoter costs comes in by itself as a "promoteurs" expense. `rates` and `sample` stay accepted (unused).
+export function CampaignForm({ today, campaign, template, defaultClient = "", stands, presets, chains, aiEnabled }: {
   today: string;
   campaign?: CampaignView;
   /**
@@ -129,8 +129,6 @@ export function CampaignForm({ today, campaign, template, defaultClient = "", st
   const [endsAt, setEndsAt] = React.useState(src?.endsAt ?? today);
   const [budget, setBudget] = React.useState(src ? String(src.budget).replace(".", ",") : "");
   const [standRows, setStandRows] = React.useState<StandRow[]>([]);
-  const [promoters, setPromoters] = React.useState(String(needs?.promoters.count ?? 0));
-  const [level, setLevel] = React.useState<PromoterLevel | "">(needs?.promoters.level ?? "");
   const [launch, setLaunch] = React.useState(false);
   /** Counts the sending attempts: problems are only shown from the first one on. */
   const [attempts, setAttempts] = React.useState(0);
@@ -145,14 +143,12 @@ export function CampaignForm({ today, campaign, template, defaultClient = "", st
   const days = validPeriod ? dayCount(startsAt, endsAt) : 0;
 
   // Live estimate: only what is filled in correctly counts.
-  const promoterCount = /^\d+$/.test(promoters) ? Math.min(Number(promoters), 500) : 0;
-  const needCosts = needsCost({ promoters: { count: promoterCount, level: level || null }, logistics: [] }, days, rates[level || "any"]);
   const standsCost = sumTnd(standRows.flatMap((r) => {
     const s = byId.get(r.standId);
     const p = s && r.from && r.to && r.to >= r.from ? estimateWithTaxes(s.prices, r.from, r.to) : null;
     return p === null ? [] : [p];
   }));
-  const total = sumTnd([standsCost, needCosts.promoters]);
+  const total = standsCost;
   const budgetValue = parseTnd(budget);
   const share = budgetValue === null ? 0 : percentOf(total, budgetValue);
   const over = budgetValue !== null && total > budgetValue;
@@ -185,13 +181,11 @@ export function CampaignForm({ today, campaign, template, defaultClient = "", st
   }
 
   /**
-   * Fills the form from an AI idea: its name and promoters. Mission, stands, dates, budget and client stay as the brand
-   * set them; the equipment it advises is prepared later in the logistics module.
+   * Fills the form from an AI idea: its name. Mission, stands, dates, budget and client stay as the brand set them;
+   * promoters are staffed by the project manager, equipment in the logistics module.
    */
   function applyIdea(idea: IdeaView) {
     setName(idea.title.slice(0, 80));
-    setPromoters(String(idea.promoters));
-    setLevel("");
   }
 
   // ---- What is still wrong, each tied to its field ----
@@ -206,7 +200,6 @@ export function CampaignForm({ today, campaign, template, defaultClient = "", st
   if (budgetValue === null) issues.push({ target: "c-budget", message: t("errors.budget") });
   if (standRows.some((r) => !r.standId)) issues.push({ target: firstStand, message: t("form.errorStandMissing") });
   if (standRows.some((r) => !r.from || !r.to || r.to < r.from || r.from < startsAt || r.to > endsAt || r.from < today)) issues.push({ target: firstStand, message: t("form.errorStandDates") });
-  if (!/^\d+$/.test(promoters) || Number(promoters) > 500) issues.push({ target: "c-promoters", message: t("form.errorPromoters") });
   const shown = attempts > 0 ? issues : [];
   /** The message under a field, once the brand has tried to send. */
   const errorOf = (target: string) => shown.find((i) => i.target === target)?.message;
@@ -218,7 +211,6 @@ export function CampaignForm({ today, campaign, template, defaultClient = "", st
     { id: "s-mission", label: t("form.sectionMission"), state: objective && products ? "done" : "todo" },
     { id: "s-budget", label: t("form.sectionBudget"), state: budgetValue !== null ? "done" : "todo" },
     ...(edit ? [] : [{ id: "s-stands", label: t("form.sectionStands"), state: (standsOk ? "done" : "optional") as StepState }]),
-    { id: "s-team", label: t("form.sectionTeam"), state: promoterCount > 0 ? "done" : "optional" },
   ];
   /** Info, objective and budget must be done; the other steps can stay empty. */
   const required = steps.filter((s) => ["s-info", "s-mission", "s-budget"].includes(s.id));
@@ -239,7 +231,8 @@ export function CampaignForm({ today, campaign, template, defaultClient = "", st
       name: name.trim(), client: client.trim(), type, products, budget: budgetValue, startsAt, endsAt,
       ...(objective && ("standard" in objective ? { objective: objective.standard } : { objectiveLabel: objective.own })),
       ...(mission.label ? { missionLabel: mission.label } : edit ? { missionLabel: null } : {}),
-      needs: { promoters: { count: Number(promoters), level: level || null } },
+      // Kept as they were (an AI plan may have set a headcount); 0 on a new campaign.
+      needs: { promoters: { count: needs?.promoters.count ?? 0, level: needs?.promoters.level ?? null } },
       ...(!edit && { stands: standRows.map(({ standId, from, to }) => ({ standId, from, to })), launch, ...(chain && { chain }) }),
       // A duplicate keeps its original's split per category, while it still fits the budget typed here.
       ...(!edit && copiedSplit && { allocations: copiedSplit }),
@@ -467,22 +460,8 @@ export function CampaignForm({ today, campaign, template, defaultClient = "", st
           )}
         </Section>
 
-        <Section id="s-team" step={5} title={t("form.sectionTeam")} lead={t("form.teamLead")} sample={sample.promoters ? t("form.sample") : undefined}>
-          <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field id="c-promoters" required type="number" min={0} max={500} step={1} inputMode="numeric" label={t("form.promoters")} hint={t("form.promotersHint")}
-              value={promoters} onChange={(e) => setPromoters(e.target.value)} error={errorOf("c-promoters")} />
-            <div className="grid gap-1.5">
-              <Label htmlFor="c-level">{t("form.level")}</Label>
-              <select id="c-level" value={level} onChange={(e) => setLevel(e.target.value as PromoterLevel | "")} className={select}>
-                <option value="">{t("form.anyLevel")}</option>
-                {PROMOTER_LEVELS.map((l) => <option key={l} value={l}>{t(`levels.${l}`)}</option>)}
-              </select>
-            </div>
-          </div>
-        </Section>
-
         {!edit && (
-          <Section id="s-launch" step={6} title={t("form.sectionLaunch")}>
+          <Section id="s-launch" step={5} title={t("form.sectionLaunch")}>
             <label htmlFor="c-launch" className="flex min-h-11 cursor-pointer items-start gap-3">
               <input id="c-launch" type="checkbox" checked={launch} onChange={(e) => setLaunch(e.target.checked)} aria-describedby="c-launch-hint" className="mt-0.5 size-6 shrink-0 accent-[var(--primary)]" />
               <span className="grid gap-0.5">
@@ -518,7 +497,7 @@ export function CampaignForm({ today, campaign, template, defaultClient = "", st
         <h2 id="s-summary" className="border-t border-border pt-3 text-xl font-semibold">{t("form.summary")}</h2>
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm" aria-live="polite">
           {!edit && <><dt>{t("form.summaryStands")}</dt><dd className="tabular text-end">{formatTnd(standsCost)}</dd></>}
-          <dt>{t("form.summaryPromoters", { count: promoterCount, days })}</dt><dd className="tabular text-end">{formatTnd(needCosts.promoters)}</dd>
+          <dt className="text-muted-foreground">{t("form.summaryPromotersAuto")}</dt><dd className="text-end text-muted-foreground">{t("form.summaryPromotersAutoValue")}</dd>
           <dt className="border-t border-border pt-1.5 font-semibold">{t("form.summaryTotal")}</dt><dd className="tabular border-t border-border pt-1.5 text-end font-semibold">{formatTnd(total)}</dd>
           <dt className="text-muted-foreground">{t("form.summaryBudget")}</dt><dd className="tabular text-end text-muted-foreground">{budgetValue === null ? "" : formatTnd(budgetValue)}</dd>
         </dl>
