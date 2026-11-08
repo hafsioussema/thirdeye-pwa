@@ -29,38 +29,95 @@ function monthTicks(from: string, to: string) {
   return ticks;
 }
 
-/** All the plan's campaigns on one line per campaign, across the period. Bars are links to the matching card. */
-function Timeline({ strategy, selected }: { strategy: StrategyView; selected: Set<number> }) {
+/** A swatch and its meaning, for the timeline's legend. */
+function Swatch({ className, children }: { className: string; children: React.ReactNode }) {
+  return <span className="inline-flex items-center gap-1.5"><span className={cn("size-3 rounded-sm", className)} aria-hidden="true" />{children}</span>;
+}
+
+/**
+ * The plan as a Gantt chart: one row per campaign, its title, dates and budget on the left (always readable), its bar
+ * across the period on the right with month lines and today. Tapping a row selects the campaign, like its card's
+ * checkbox; a created one goes to its card instead.
+ */
+function Timeline({ strategy, selected, today, onToggle }: { strategy: StrategyView; selected: Set<number>; today: string; onToggle: (i: number) => void }) {
   const t = useTranslations("Campaigns.strategy");
   const { startsAt: from, endsAt: to } = strategy.input;
   const total = dayCount(from, to);
-  const pos = (day: string) => (Math.max(0, dayCount(from, day) - 1) / total) * 100;
+  const pos = (day: string) => (Math.min(total, Math.max(0, dayCount(from, day) - 1)) / total) * 100;
   const month = new Intl.DateTimeFormat("fr-FR", { month: "short", timeZone: "UTC" });
+  const ticks = monthTicks(from, to);
+  const showToday = today >= from && today <= to;
+  const short = (d: string) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${d}T00:00:00Z`));
+
+  /** Month lines and today, drawn behind each track so they line up row after row. */
+  const grid = (
+    <>
+      {ticks.map((d) => <span key={d} className="absolute inset-y-0 w-px bg-border" style={{ left: `${pos(d)}%` }} aria-hidden="true" />)}
+      {showToday && <span className="absolute inset-y-0 w-0.5 bg-pop" style={{ left: `${pos(today)}%` }} aria-hidden="true" />}
+    </>
+  );
+
   return (
-    <div className="grid gap-2" role="img" aria-label={t("timeline.label", { count: strategy.plans.length })}>
-      <div className="relative h-5 text-xs text-muted-foreground" aria-hidden="true">
-        {monthTicks(from, to).map((d) => (
-          <span key={d} className="absolute top-0 -translate-x-1/2 whitespace-nowrap first:translate-x-0" style={{ left: `${pos(d)}%` }}>{month.format(new Date(`${d}T00:00:00Z`))}</span>
-        ))}
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">{t("timeline.title")}</h3>
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <Swatch className="border border-input bg-card">{t("timeline.proposed")}</Swatch>
+          <Swatch className="bg-primary">{t("timeline.chosen")}</Swatch>
+          <Swatch className="bg-success">{t("timeline.created")}</Swatch>
+          {showToday && <Swatch className="w-0.5 bg-pop">{t("timeline.today")}</Swatch>}
+        </p>
       </div>
-      <ul className="grid gap-1.5" aria-hidden="true">
-        {strategy.plans.map((p) => (
-          <li key={p.index} className="relative h-7 rounded-sm bg-muted">
-            <a
-              href={`#plan-${p.index}`}
-              tabIndex={-1}
-              className={cn(
-                "absolute inset-y-0 flex min-w-[2%] items-center overflow-hidden rounded-sm px-2 text-xs font-medium text-ellipsis whitespace-nowrap",
-                p.campaignId ? "bg-success-soft text-success" : selected.has(p.index) ? "bg-primary text-primary-foreground" : "bg-card text-foreground ring-1 ring-input",
+
+      {/* Month header, over the tracks' column */}
+      <div className="grid gap-2 md:grid-cols-[minmax(0,16rem)_1fr]" aria-hidden="true">
+        <span className="hidden md:block" />
+        <div className="relative h-5 text-xs font-medium text-muted-foreground">
+          {ticks.map((d) => (
+            <span key={d} className="absolute top-0 ps-1 whitespace-nowrap capitalize" style={{ left: `${pos(d)}%` }}>{month.format(new Date(`${d}T00:00:00Z`))}</span>
+          ))}
+        </div>
+      </div>
+
+      <ul className="grid gap-2" aria-label={t("timeline.label", { count: strategy.plans.length })}>
+        {strategy.plans.map((p) => {
+          const created = Boolean(p.campaignId);
+          const passed = !created && p.startsAt < today;
+          const on = selected.has(p.index);
+          const width = Math.max(3, (p.days / total) * 100);
+          const left = Math.min(pos(p.startsAt), 100 - width); // never past the end of the track
+          const bar = created ? "bg-success text-card" : on ? "bg-primary text-primary-foreground" : passed ? "bg-muted-foreground/30" : "border border-primary/50 bg-primary/15";
+          const label = (
+            <span className="grid min-w-0 gap-0.5 text-start">
+              <span className="flex items-center gap-1.5 truncate text-sm font-medium">
+                {created ? <Check className="size-4 shrink-0 text-success" aria-hidden="true" /> : !passed && (
+                  <span className={cn("grid size-4 shrink-0 place-items-center rounded-sm border", on ? "border-primary bg-primary text-primary-foreground" : "border-input")} aria-hidden="true">{on && <Check className="size-3" />}</span>
+                )}
+                <span className="truncate">{p.title}</span>
+              </span>
+              <span className="text-xs text-muted-foreground tabular-nums">{short(p.startsAt)} → {short(p.endsAt)} · {formatTnd(p.budget)}</span>
+            </span>
+          );
+          const track = (
+            <span className="relative block h-8 overflow-hidden rounded-sm bg-muted/60">
+              {grid}
+              <span className={cn("absolute inset-y-1 flex items-center justify-center rounded-sm text-xs font-semibold tabular-nums", bar)} style={{ left: `${left}%`, width: `${width}%` }}>
+                {width >= 6 && t("timeline.days", { days: p.days })}
+              </span>
+            </span>
+          );
+          const row = "grid w-full items-center gap-1.5 rounded-md p-1.5 md:grid-cols-[minmax(0,16rem)_1fr] md:gap-3";
+          return (
+            <li key={p.index}>
+              {created || passed ? (
+                <a href={`#plan-${p.index}`} className={cn(row, "hover:bg-muted", passed && "opacity-60")}>{label}{track}</a>
+              ) : (
+                <button type="button" aria-pressed={on} onClick={() => onToggle(p.index)} className={cn(row, on ? "bg-primary/5" : "hover:bg-muted")}>{label}{track}</button>
               )}
-              style={{ left: `${pos(p.startsAt)}%`, width: `${Math.max(2, (p.days / total) * 100)}%` }}
-            >
-              {p.title}
-            </a>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
-      <p className="text-xs text-muted-foreground">{t("timeline.legend")}</p>
     </div>
   );
 }
@@ -227,7 +284,7 @@ export function StrategyPlan({ initial, today }: { initial: StrategyView; today:
           <p className="rounded-md border border-dashed border-input bg-card p-4 text-sm text-muted-foreground">{t("view.none")}</p>
         ) : (
           <>
-            <div className="rounded-lg border border-border bg-card p-4"><Timeline strategy={strategy} selected={selected} /></div>
+            <div className="rounded-lg border border-border bg-card p-4"><Timeline strategy={strategy} selected={selected} today={today} onToggle={toggle} /></div>
             <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {strategy.plans.map((p) => <PlanCard key={p.index} plan={p} today={today} checked={selected.has(p.index)} onToggle={() => toggle(p.index)} />)}
             </ul>

@@ -620,7 +620,12 @@
       },
       "timeline": {
         "label": "Frise du plan : {count, plural, one {# campagne} other {# campagnes}} sur la période",
-        "legend": "En vert : déjà créée. En couleur pleine : choisie. Touchez une carte ci-dessous pour la choisir."
+        "title": "Calendrier · touchez une ligne pour la choisir",
+        "proposed": "Proposée",
+        "chosen": "Choisie",
+        "created": "Créée",
+        "today": "Aujourd'hui",
+        "days": "{days} j"
       },
       "plan": {
         "eventApprox": "{label} (date estimée)",
