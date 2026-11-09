@@ -13,6 +13,52 @@
     "tagline": "B2B platform for promotional spaces"
   },
   "App": {
+    "offline": {
+      "label": "Connection status",
+      "title": "You are offline.",
+      "hint": "Data already saved on this device remains available.",
+      "back": "Connection restored.",
+      "backHint": "Pending uploads resume. Confirmation appears once the server receives them.",
+      "open": "Offline workspace",
+      "retry": "Retry",
+      "dismiss": "Close",
+      "return": "Return to the app",
+      "hubTitle": "Your offline workspace",
+      "hubHint": "Open a module saved on this device. Prepare its data online once, in the browser or installed app.",
+      "limits": "Publishing, bookings, payments and coupon redemption require a connection. Saved copies show the latest data stored on this device.",
+      "pending": "{n} customer responses waiting to upload.",
+      "syncFailed": "Responses remain on this device. Check your connection and sign in to the account used to capture them, then retry.",
+      "modules": {
+        "engagement": {
+          "title": "Customer engagement",
+          "hint": "Prepared surveys, images and response capture. Uploads resume when connected."
+        },
+        "campaigns": {
+          "title": "Campaigns",
+          "hint": "View saved campaigns and prepare expenses to upload."
+        },
+        "logistics": {
+          "title": "Logistics",
+          "hint": "View saved equipment and pending operations."
+        },
+        "plans": {
+          "title": "Store plans",
+          "hint": "Open plans you saved on this device."
+        },
+        "offers": {
+          "title": "Available missions",
+          "hint": "Last saved list for field agents. Read only."
+        },
+        "applications": {
+          "title": "My applications",
+          "hint": "Last saved copy of your applications. Read only."
+        },
+        "profile": {
+          "title": "My profile",
+          "hint": "Last saved copy of your profile. Read only."
+        }
+      }
+    },
     "loading": "Loading…",
     "skip": "Skip to content",
     "menuMore": "More",
@@ -52,7 +98,8 @@
       "logistics": "Logistics",
       "offers": "Job offers",
       "available": "Available job offers",
-      "myApplications": "My applications"
+      "myApplications": "My applications",
+      "engagement": "Customer engagement"
     },
     "dash": {
       "title": "Dashboard",
@@ -407,7 +454,8 @@
       "myApplications": "Applications",
       "profile": "Profile",
       "offers": "Job offers",
-      "available": "Job offers"
+      "available": "Job offers",
+      "engagement": "Engagement"
     },
     "teams": {
       "title": "My team",
@@ -3267,6 +3315,218 @@
       "loadServer": "Load server version",
       "tools": "Tools and objects",
       "properties": "Properties and layers"
+    }
+  },
+  "Engagement": {
+    "common": {
+      "loading": "Loading",
+      "saving": "Saving",
+      "saved": "Saved",
+      "save": "Save",
+      "delete": "Delete",
+      "edit": "Edit"
+    },
+    "demo": "Demonstration data: synthetic sessions, answers and coupons (Délice scenario). Do not present them as real results.",
+    "status": {
+      "session": {
+        "draft": "Draft",
+        "scheduled": "Scheduled",
+        "live": "Live",
+        "paused": "Paused",
+        "closed": "Closed",
+        "archived": "Archived"
+      }
+    },
+    "errors": {
+      "network": "No connection. Try again in a moment.",
+      "forbidden": "You do not have access to this action.",
+      "notFound": "Not found. Check what you entered.",
+      "invalid": "Some information is invalid.",
+      "generic": "Something went wrong. Try again.",
+      "RATE_LIMITED": "Too many attempts. Wait a minute and try again.",
+      "SESSION_TRANSITION": "This action is not possible in the session's current state.",
+      "SESSION_NOT_STARTED": "The session has not started yet.",
+      "SESSION_ENDED": "The session period is over: close it.",
+      "SESSION_CONFLICT": "The session changed meanwhile. Reload the page.",
+      "SESSION_ARCHIVED": "The session is archived.",
+      "ALREADY_REDEEMED": "This coupon has already been used.",
+      "EXPIRED": "This coupon has expired.",
+      "OFFER_SUSPENDED": "The offer is suspended: the coupon cannot be used for now.",
+      "COUPON_NOT_FOUND": "Coupon not found, or not allowed.",
+      "ASSIGNMENT_REQUIRED": "Reload the page and try again.",
+      "NO_EXPERIMENT": "This session has no A/B experiment."
+    },
+    "nav": {
+      "label": "Customer engagement",
+      "overview": "Overview",
+      "redeem": "Validate a coupon"
+    },
+    "field": {
+      "title": "My engagement sessions",
+      "lead": "The sessions you were invited to: briefing, QR to show customers, and counters.",
+      "empty": {
+        "title": "No sessions",
+        "text": "A brand must give you access to a session first."
+      },
+      "counters": "Surveys {r}/{t} · coupons issued {i} · redeemed {u}",
+      "open": "Open"
+    },
+    "session": {
+      "listTitle": "Engagement sessions",
+      "listLeadField": "The sessions you have access to.",
+      "empty": {
+        "title": "No sessions",
+        "textField": "A brand must give you access to a session."
+      },
+      "summary": "Surveys {r}/{t} · coupons issued {i} · redeemed {u}",
+      "open": "Open",
+      "operatorLead": "Session briefing, QR to show, and counters.",
+      "accepting": "Accepting answers",
+      "outsideDates": "Live but outside its dates: no more answers",
+      "counters": {
+        "responses": "Surveys sent",
+        "progress": "{pct} of target",
+        "issued": "Coupons issued",
+        "redeemed": "Coupons redeemed",
+        "notSales": "Not sales",
+        "rate": "Redemption rate"
+      },
+      "notAvailable": "Not available",
+      "countersTitle": "Counters",
+      "operatorCountersLead": "Session counters. They update while you watch.",
+      "redeem": "Validate a coupon",
+      "actions": {
+        "open": "Open the session",
+        "pause": "Pause",
+        "resume": "Resume",
+        "close": "Close",
+        "schedule": "Schedule",
+        "unschedule": "Back to draft",
+        "archive": "Archive",
+        "confirm": {
+          "close": "Close the session? Customers can no longer answer. Coupons already issued stay valid.",
+          "archive": "Archive this session?"
+        }
+      },
+      "share": {
+        "title": "Participation QR",
+        "lead": "Customers scan it to answer, with no account, e-mail, phone or location.",
+        "qrLabel": "Session participation QR code",
+        "noGuarantee": "The same phone can answer more than once: the QR does not prove one person takes part only once. The limits are the coupon stock and a request cap.",
+        "copy": "Copy the link",
+        "copied": "Link copied",
+        "larger": "Enlarge",
+        "smaller": "Shrink",
+        "rotate": "Renew the link",
+        "confirmRotate": "Renew the link? Every QR already printed or displayed will stop working."
+      },
+      "briefing": {
+        "title": "Session briefing",
+        "place": "Place: {store}, {stand} ({city}).",
+        "survey": "Survey: {title}.",
+        "offer": "Offer: {title}, {discount} TND off, product: {product}.",
+        "noOffer": "No offer: customers answer without receiving a coupon.",
+        "abTest": "Several offers are being tested with customers: do not announce an amount, each customer sees theirs on their own page."
+      },
+      "capture": {
+        "open": "Assisted capture"
+      },
+      "confirmDelete": "Delete this draft session?",
+      "stand": "Booked stand",
+      "promoter": "Promoter",
+      "survey": "Survey",
+      "offer": "Offer",
+      "noOffer": "No offer",
+      "countersLead": "Computed from the recorded surveys and coupons.",
+      "seeAnalytics": "See analysis",
+      "seeResponses": "See answers",
+      "duplicate": "Duplicate",
+      "ab": {
+        "variantA": "Variant A: {label}",
+        "variantB": "Variant B: {label}"
+      }
+    },
+    "offlinePage": {
+      "storageError": "Unable to read data on this device. Allow storage and retry.",
+      "hub": "Offline workspace",
+      "title": "Customer engagement offline",
+      "lead": "No connection: this is what this phone kept. Your entries are sent when the network is back.",
+      "loading": "Loading",
+      "back": "Back to the list",
+      "open": "Open the capture",
+      "pending": "{n} waiting to be sent",
+      "rejected": "{n} refused",
+      "empty": {
+        "title": "Nothing kept on this phone",
+        "text": "Open a session, then \"Assisted capture\", once with a network: the survey is then kept on the phone to work offline."
+      }
+    },
+    "capture": {
+      "wrongAccount": "Sign in to the account that saved these responses to upload them.",
+      "storageError": "Unable to save on this device. Your answers remain in the form. Free some space or allow storage, then retry.",
+      "title": "Assisted capture",
+      "lead": "Session: {name}. Type a customer's answers on this device, even with a poor connection.",
+      "online": "Online",
+      "offline": "Offline",
+      "pending": "{n} waiting to be sent",
+      "rejectedCount": "{n} refused",
+      "syncNow": "Send now",
+      "syncing": "Sending",
+      "synced": "{n} entries sent.",
+      "savedOnline": "Entry saved on the device and sent.",
+      "savedOffline": "Entry saved on the device. It will be sent when the network is back.",
+      "noCoupon": "An assisted entry issues no coupon and promises none: a coupon is handed to the customer themselves, online, through the QR. So nothing can expire or run out before the upload.",
+      "offlineNote": "No connection: your entries are kept on this device. Keep this page open, or come back later with a network to send them.",
+      "outsideDates": "You are outside the session dates: the server will refuse these entries.",
+      "loading": "Loading",
+      "noDefinition": "The survey could not be loaded. Open this page once with a connection.",
+      "queue": {
+        "title": "Entries on this device",
+        "lead": "They stay here until they are uploaded. A refused entry stays visible so you can decide what to do with it.",
+        "waiting": "Waiting to be sent",
+        "discard": "Delete the entry from {when}",
+        "discardShort": "Delete"
+      },
+      "reason": {
+        "SESSION_NOT_ACCEPTING": "Refused: the session no longer accepts entries.",
+        "VERSION_MISMATCH": "Refused: the survey version no longer matches the session.",
+        "OUTSIDE_WINDOW": "Refused: entered outside the session dates.",
+        "ANSWERS_INVALID": "Refused: invalid answers for this version."
+      },
+      "wipe": "Erase the entries on this device",
+      "confirmWipe": "Erase every entry of this session kept on this device, including those not sent yet?",
+      "privacy": "Entries are kept on this device for your account only and erased when you log out from this page. They contain no personal data."
+    },
+    "redeem": {
+      "title": "Validate a coupon",
+      "lead": "Type or scan the code, check it, then confirm the redemption.",
+      "notSales": "This records a coupon redemption. It is not a verified sale.",
+      "code": "Coupon code",
+      "codeHint": "12 characters, for example 7K3M-9PQA-V2XD. Dashes are optional.",
+      "check": "Check",
+      "checking": "Checking",
+      "cameraOn": "Scan with the camera",
+      "cameraOff": "Stop the camera",
+      "cameraLabel": "Camera to scan the coupon QR",
+      "cameraDenied": "The camera is not available (permission denied or insecure page). Type the code by hand.",
+      "badCode": "This code does not have the right format.",
+      "notFound": "Coupon not found, or you are not allowed to validate it.",
+      "valid": "Valid coupon",
+      "blocked": {
+        "ALREADY_REDEEMED": "Already used",
+        "EXPIRED": "Expired",
+        "OFFER_SUSPENDED": "Offer suspended"
+      },
+      "product": "Product",
+      "session": "Session",
+      "expires": "Expires on",
+      "redeemedAt": "Used on",
+      "confirm": "Confirm redemption",
+      "redeeming": "Validating",
+      "another": "Validate another coupon",
+      "done": "Coupon redeemed",
+      "doneAgain": "This coupon was already validated by this confirmation",
+      "doneDetail": "Apply {amount} TND off at the till. Offer: {title}."
     }
   },
   "aiInterview": {

@@ -2,6 +2,7 @@
 
 import { clearMissionsQueue } from "@/components/app/use-mission-queue";
 import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
+import { clearEngagementCaptureData } from "@/components/engagement/capture-storage";
 import { clearOfflineCopy } from "@/components/logistics/use-offline";
 import { clearTeamOfflineCopy } from "@/components/teams/team-offline-copy";
 import { api } from "@/lib/client/api";
@@ -21,5 +22,6 @@ export async function signOut() {
   clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
   clearMissionsQueue(); // nor the check-ins taken offline
   clearTeamOfflineCopy(); // nor the Project Manager's copy of their team
+  await clearEngagementCaptureData().catch(() => {}); // nor the customer answers typed in assisted capture
   window.location.replace("/connexion");
 }

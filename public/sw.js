@@ -5,7 +5,7 @@
 // - the few read-only pages a field agent consults on the road (OFFLINE_PAGES), deleted at logout (message
 //   "clear-user-data"), so private data never outlives the session on a shared phone.
 // Bump VERSION to drop old caches (and to re-download the offline pages after a deploy).
-const VERSION = "v29";
+const VERSION = "v31";
 const SHELL_CACHE = `thirdeye-shell-${VERSION}`;
 const STATIC_CACHE = `thirdeye-static-${VERSION}`;
 const PAGES_CACHE = `thirdeye-pages-${VERSION}`;
@@ -18,6 +18,8 @@ const OFFLINE_URL = "/offline";
 const OFFLINE_PLANS = "/offline/plans";
 const OFFLINE_LOGISTICS = "/offline/logistique";
 const OFFLINE_CAMPAIGNS = "/offline/campagnes";
+// Module 6 (Engagement client): assisted survey capture keeps working from what the phone saved.
+const OFFLINE_ENGAGEMENT = "/offline/engagement";
 const OFFLINE_TEAM = "/offline/equipe";
 // Set when a Project Manager's app keeps their team copy (message "team-copy"), gone at logout with the pages cache:
 // only then do their pages go to the team copy offline, never another role's.
@@ -41,10 +43,10 @@ self.addEventListener("install", (event) => {
     caches
       .open(SHELL_CACHE)
       .then(async (cache) => {
-        await cache.addAll([OFFLINE_URL, "/icons/icon-192.png"]);
-        await precachePage(cache, OFFLINE_PLANS);
+        await precachePage(cache, OFFLINE_URL);
+        await cache.addAll(["/icons/icon-192.png"]);
         // Never blocks the install: without them, these pages fall back to the plain offline page.
-        await Promise.all([OFFLINE_LOGISTICS, OFFLINE_CAMPAIGNS, OFFLINE_TEAM, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
+        await Promise.all([OFFLINE_PLANS, OFFLINE_LOGISTICS, OFFLINE_CAMPAIGNS, OFFLINE_ENGAGEMENT, OFFLINE_TEAM, ...LINK_PAGES.map((p) => `${p}/offline`)].map((p) => precachePage(cache, p).catch(() => {})));
       })
       .then(() => self.skipWaiting()),
   );
@@ -54,7 +56,7 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => ![SHELL_CACHE, STATIC_CACHE, PAGES_CACHE, TILE_CACHE].includes(k)).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("thirdeye-") && ![SHELL_CACHE, STATIC_CACHE, PAGES_CACHE, TILE_CACHE].includes(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -62,6 +64,8 @@ self.addEventListener("activate", (event) => {
 // Bumped at logout: a save still in flight when the user logs out must not put their page back.
 let generation = 0;
 let lastRefresh = 0;
+// Serialize private-page writes with logout, including Cache.put operations already in flight.
+let pageWrites = Promise.resolve();
 
 self.addEventListener("message", (event) => {
   const type = event.data && event.data.type;
@@ -69,7 +73,8 @@ self.addEventListener("message", (event) => {
   if (type === "clear-user-data") {
     generation++;
     lastRefresh = 0;
-    event.waitUntil(caches.delete(PAGES_CACHE));
+    pageWrites = pageWrites.then(() => caches.delete(PAGES_CACHE));
+    event.waitUntil(pageWrites);
   }
   // An agent's page is open: download the agent pages. In-app links fetch data only (no page navigation goes through
   // the fetch handler below), so without this a page the agent only reached through the menu would not be saved.
@@ -83,11 +88,12 @@ self.addEventListener("message", (event) => {
 });
 
 async function refreshOfflinePages() {
+  const startedAt = generation;
   await Promise.all(
     OFFLINE_PAGES.map(async (path) => {
       const res = await fetch(path, { credentials: "same-origin", cache: "no-store" }).catch(() => null);
       // A redirect means signed out or another role (e.g. to /connexion): nothing to keep.
-      if (res && res.ok && !res.redirected) await savePage(path, res);
+      if (res && res.ok && !res.redirected) await savePage(path, res, startedAt);
     }),
   );
 }
@@ -125,8 +131,12 @@ self.addEventListener("fetch", (event) => {
   // a link page to its offline copy (?t=); any other page falls back to the offline screen.
   if (request.mode === "navigate") {
     const savable = OFFLINE_PAGES.includes(url.pathname);
+    const network = fetch(request).then((res) => {
+      if (res.status >= 500) throw new Error("Server unavailable");
+      return res;
+    });
     event.respondWith(
-      fetch(request).catch(async () => {
+      network.catch(async () => {
         // An agent page kept for offline use (saved only when the promoter's app asks, "save-offline-pages", never on a
         // visit: a Project Manager opening the same address never leaves their team's data on the device).
         const kept = savable && (await caches.match(url.pathname, { cacheName: PAGES_CACHE }));
@@ -143,6 +153,10 @@ self.addEventListener("fetch", (event) => {
         const campaigns = await caches.match(OFFLINE_CAMPAIGNS);
         if (campaigns && url.pathname === OFFLINE_CAMPAIGNS) return campaigns;
         if (campaigns && /^\/app\/(campagnes|contrats|paiements)(\/|$)/.test(url.pathname)) return Response.redirect(`${self.location.origin}${OFFLINE_CAMPAIGNS}`, 302);
+        // Engagement client: its offline page lists what was saved on this phone (the page it replaces is passed in ?from=).
+        const engagement = await caches.match(OFFLINE_ENGAGEMENT);
+        if (engagement && url.pathname === OFFLINE_ENGAGEMENT) return engagement;
+        if (engagement && url.pathname.startsWith("/app/engagement")) return Response.redirect(`${self.location.origin}${OFFLINE_ENGAGEMENT}?from=${encodeURIComponent(url.pathname)}`, 302);
         const link = LINK_PAGES.find((p) => url.pathname.startsWith(`${p}/`));
         const copy = link && (await caches.match(`${link}/offline`));
         if (copy && url.pathname === `${link}/offline`) return copy;
@@ -152,7 +166,7 @@ self.addEventListener("fetch", (event) => {
         if (team && url.pathname === OFFLINE_TEAM) return team;
         const pm = await caches.match(TEAM_COPY_MARK, { cacheName: PAGES_CACHE });
         if (team && pm && /^\/app(\/(teams|missions|map|rapports)(\/.*)?)?\/?$/.test(url.pathname)) return Response.redirect(`${self.location.origin}${OFFLINE_TEAM}`, 302);
-        return caches.match(OFFLINE_URL);
+        return (await caches.match(OFFLINE_URL)) ?? new Response("Offline", { status: 503, headers: { "content-type": "text/plain" } });
       }),
     );
     return;
@@ -177,15 +191,18 @@ self.addEventListener("fetch", (event) => {
 });
 
 /** Keeps the page and the build files it needs (scripts, styles, fonts), so it also renders offline the first time. */
-async function savePage(path, res) {
-  const startedAt = generation;
+async function savePage(path, res, startedAt) {
   const html = await res.clone().text();
   if (startedAt !== generation) return; // logged out meanwhile
-  const pages = await caches.open(PAGES_CACHE);
-  await pages.put(path, res);
   const assets = [...new Set(html.match(/\/_next\/static\/[^"'\s)\\]+/g) || [])].filter(isImmutable);
   const statics = await caches.open(STATIC_CACHE);
   await Promise.all(assets.map(async (a) => (await statics.match(a)) || statics.add(a).catch(() => {})));
+  pageWrites = pageWrites.catch(() => {}).then(async () => {
+    if (startedAt !== generation) return;
+    const pages = await caches.open(PAGES_CACHE);
+    await pages.put(path, res);
+  });
+  await pageWrites;
 }
 
 /**

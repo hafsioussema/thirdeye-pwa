@@ -3,6 +3,7 @@ import { Figtree, JetBrains_Mono } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
+import { OfflineNavigation } from "@/components/pwa/offline-navigation";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { brand } from "@/lib/brand";
 import "./globals.css";
@@ -44,6 +45,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <ThemeProvider>{children}</ThemeProvider>
         </NextIntlClientProvider>
         <RegisterServiceWorker />
+        <OfflineNavigation />
       </body>
     </html>
   );

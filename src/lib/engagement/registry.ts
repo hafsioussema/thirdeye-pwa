@@ -1,0 +1,74 @@
+// Module 6 (Engagement client) routes for the OpenAPI registry, kept apart so the shared list stays untouched.
+import * as r0 from '@/app/api/engagement/ai/proposals/[id]/approve/route';
+import * as r1 from '@/app/api/engagement/ai/proposals/[id]/dismiss/route';
+import * as r2 from '@/app/api/engagement/ai/proposals/route';
+import * as r3 from '@/app/api/engagement/ai/runs/[id]/route';
+import * as r4 from '@/app/api/engagement/ai/runs/route';
+import * as r5 from '@/app/api/engagement/analytics/export/route';
+import * as r6 from '@/app/api/engagement/analytics/route';
+import * as r7 from '@/app/api/engagement/incentives/[id]/route';
+import * as r8 from '@/app/api/engagement/incentives/[id]/status/route';
+import * as r9 from '@/app/api/engagement/incentives/route';
+import * as r10 from '@/app/api/engagement/lookups/route';
+import * as r11 from '@/app/api/engagement/public/coupons/[code]/route';
+import * as r12 from '@/app/api/engagement/public/participation/[token]/responses/route';
+import * as r13 from '@/app/api/engagement/public/participation/[token]/route';
+import * as r14 from '@/app/api/engagement/redemptions/preview/route';
+import * as r15 from '@/app/api/engagement/redemptions/route';
+import * as r16 from '@/app/api/engagement/sessions/[id]/access/[grantId]/route';
+import * as r17 from '@/app/api/engagement/sessions/[id]/access/route';
+import * as r18 from '@/app/api/engagement/sessions/[id]/assisted/route';
+import * as r19 from '@/app/api/engagement/sessions/[id]/capture/route';
+import * as r20 from '@/app/api/engagement/sessions/[id]/duplicate/route';
+import * as r21 from '@/app/api/engagement/sessions/[id]/experiment/route';
+import * as r22 from '@/app/api/engagement/sessions/[id]/link/route';
+import * as r23 from '@/app/api/engagement/sessions/[id]/responses/route';
+import * as r24 from '@/app/api/engagement/sessions/[id]/route';
+import * as r25 from '@/app/api/engagement/sessions/[id]/status/route';
+import * as r26 from '@/app/api/engagement/sessions/route';
+import * as r27 from '@/app/api/engagement/surveys/[id]/archive/route';
+import * as r28 from '@/app/api/engagement/surveys/[id]/duplicate/route';
+import * as r29 from '@/app/api/engagement/surveys/[id]/publish/route';
+import * as r30 from '@/app/api/engagement/surveys/[id]/revise/route';
+import * as r31 from '@/app/api/engagement/surveys/[id]/route';
+import * as r32 from '@/app/api/engagement/surveys/route';
+import * as r33 from '@/app/api/engagement/images/route';
+import * as r34 from '@/app/api/engagement/public/images/[key]/route';
+
+export const engagementRoutes = [
+  { path: '/api/engagement/ai/proposals/[id]/approve', module: r0 },
+  { path: '/api/engagement/ai/proposals/[id]/dismiss', module: r1 },
+  { path: '/api/engagement/ai/proposals', module: r2 },
+  { path: '/api/engagement/ai/runs/[id]', module: r3 },
+  { path: '/api/engagement/ai/runs', module: r4 },
+  { path: '/api/engagement/analytics/export', module: r5 },
+  { path: '/api/engagement/analytics', module: r6 },
+  { path: '/api/engagement/incentives/[id]', module: r7 },
+  { path: '/api/engagement/incentives/[id]/status', module: r8 },
+  { path: '/api/engagement/incentives', module: r9 },
+  { path: '/api/engagement/lookups', module: r10 },
+  { path: '/api/engagement/public/coupons/[code]', module: r11 },
+  { path: '/api/engagement/public/participation/[token]/responses', module: r12 },
+  { path: '/api/engagement/public/participation/[token]', module: r13 },
+  { path: '/api/engagement/redemptions/preview', module: r14 },
+  { path: '/api/engagement/redemptions', module: r15 },
+  { path: '/api/engagement/sessions/[id]/access/[grantId]', module: r16 },
+  { path: '/api/engagement/sessions/[id]/access', module: r17 },
+  { path: '/api/engagement/sessions/[id]/assisted', module: r18 },
+  { path: '/api/engagement/sessions/[id]/capture', module: r19 },
+  { path: '/api/engagement/sessions/[id]/duplicate', module: r20 },
+  { path: '/api/engagement/sessions/[id]/experiment', module: r21 },
+  { path: '/api/engagement/sessions/[id]/link', module: r22 },
+  { path: '/api/engagement/sessions/[id]/responses', module: r23 },
+  { path: '/api/engagement/sessions/[id]', module: r24 },
+  { path: '/api/engagement/sessions/[id]/status', module: r25 },
+  { path: '/api/engagement/sessions', module: r26 },
+  { path: '/api/engagement/surveys/[id]/archive', module: r27 },
+  { path: '/api/engagement/surveys/[id]/duplicate', module: r28 },
+  { path: '/api/engagement/surveys/[id]/publish', module: r29 },
+  { path: '/api/engagement/surveys/[id]/revise', module: r30 },
+  { path: '/api/engagement/surveys/[id]', module: r31 },
+  { path: '/api/engagement/surveys', module: r32 },
+  { path: '/api/engagement/images', module: r33 },
+  { path: '/api/engagement/public/images/[key]', module: r34 },
+];
