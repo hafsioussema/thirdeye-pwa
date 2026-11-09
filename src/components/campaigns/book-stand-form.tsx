@@ -7,7 +7,7 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import type { Stand } from "@/lib/campaigns/emna-integrations";
-import { estimatePrice } from "@/lib/campaigns/types";
+import { estimateWithTaxes } from "@/lib/campaigns/types";
 import { api } from "@/lib/client/api";
 import { formatDay, formatTnd } from "./format";
 
@@ -23,7 +23,7 @@ export function BookStandForm({ campaignId, stand, period, remaining }: {
   const [pending, setPending] = React.useState(false);
   const [, startTransition] = React.useTransition();
   const valid = from >= period.from && to <= period.to && to >= from;
-  const estimate = valid ? estimatePrice(stand.prices, from, to) : null;
+  const estimate = valid ? estimateWithTaxes(stand.prices, from, to) : null; // TTC, like the budget
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();

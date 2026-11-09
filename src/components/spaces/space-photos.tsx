@@ -1,0 +1,14 @@
+'use client';
+import Image from 'next/image';
+import {useState} from 'react';
+import {useTranslations} from 'next-intl';
+import {Button} from '@/components/ui/button';
+import {Label} from '@/components/ui/label';
+import {sessionFetch,api} from '@/lib/client/api';
+export function SpacePhotos({spaceId,photos,onChange,pendingFiles=[],onFilesChange,disabled=false}:{disabled?:boolean;spaceId?:string;photos:string[];onChange:(photos:string[])=>void;pendingFiles?:File[];onFilesChange?:(files:File[])=>void}){
+ const t=useTranslations('Phase2');const [busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function upload(file?:File){if(!file||!spaceId)return;if(file.size>2_000_000||!['image/png','image/jpeg','image/webp'].includes(file.type)){setError(t('photoInvalid'));return;}setBusy(true);setError('');try{const r=await sessionFetch(`/api/spaces/${spaceId}/photos`,{method:'PUT',headers:{'content-type':file.type},body:file});const data=await r.json().catch(()=>({}));if(!r.ok){setError(data.message||t('loadError'));return;}onChange(data.photos);}catch{setError(t('loadError'));}finally{setBusy(false);}}
+ async function remove(url:string){if(!spaceId)return;setBusy(true);setError('');const r=await api<{photos:string[];message?:string}>(`/api/spaces/${spaceId}/photos`,{method:'DELETE',body:{url}});setBusy(false);if(r.ok)onChange(r.data.photos);else setError(r.data?.message||t('loadError'));}
+ return <fieldset className="space-y-2"><legend>{t('photos')}</legend>{spaceId?<><Label htmlFor={`upload-${spaceId}`}>{t('photoUpload')}</Label><input id={`upload-${spaceId}`} type="file" accept="image/png,image/jpeg,image/webp" disabled={disabled||busy||photos.length>=10} className="min-h-11 w-full" onChange={e=>{const file=e.target.files?.[0];e.target.value='';void upload(file);}}/></>:<><Label htmlFor="new-space-photos">{t('photoUpload')}</Label><input id="new-space-photos" type="file" disabled={disabled} multiple accept="image/png,image/jpeg,image/webp" className="min-h-11 w-full" onChange={e=>{const files=Array.from(e.target.files??[]);e.target.value='';if(files.some(f=>f.size>2_000_000||!['image/png','image/jpeg','image/webp'].includes(f.type))||pendingFiles.length+files.length>10){setError(t('photoInvalid'));return;}setError('');onFilesChange?.([...pendingFiles,...files]);}}/>{pendingFiles.map((file,i)=><div key={`${file.name}:${i}`}>{file.name}<Button variant="outline" onClick={()=>onFilesChange?.(pendingFiles.filter((_,index)=>index!==i))}>{t('removePhoto')}</Button></div>)}</>}
+ <div className="grid grid-cols-2 gap-2">{photos.map(url=><div key={url}><div className="relative h-28"><Image src={url} alt={t('photoPreview')} fill unoptimized className="object-contain"/></div><Button variant="outline" disabled={disabled||busy} onClick={()=>void remove(url)}>{t('removePhoto')}</Button></div>)}</div>{busy&&<p role="status">{t('loading')}</p>}{error&&<p role="alert">{error}</p>}</fieldset>;
+}

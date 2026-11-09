@@ -39,5 +39,19 @@ export const userResponse = z.object({
   phone: z.string().nullable(),
   bio: z.string().nullable(),
   skills: z.array(z.string()),
+  walletAddress: z.string().nullable().default(null),
+  walletLinkedAt: z.string().nullable().default(null),
   createdAt: z.string(),
+});
+
+export const linkWalletBody = z.strictObject({
+  wallet: z.string().regex(/^0x[a-fA-F0-9]{40}$/, 'must be a valid 20-byte Ethereum address (0x + 40 hex)'),
+  signature: z.string().regex(/^0x[a-fA-F0-9]{130}$/i, 'must be a valid 65-byte hex signature (0x + 130 hex)'),
+  message: z.string().min(10).max(1000),
+});
+
+export const linkedWalletResponse = z.object({
+  walletAddress: z.string().nullable(),
+  walletLinkedAt: z.string().nullable(),
+  challengeMessage: z.string().optional(),
 });

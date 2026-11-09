@@ -1,9 +1,7 @@
-import { createGroq } from '@ai-sdk/groq';
-import { generateText, Output } from 'ai';
 import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
-import { env } from '../env';
 import { HttpError } from '../http/errors';
+import { askCampaignAi, campaignAiEnabled, clean } from './ai';
 import { getBudget } from './expenses';
 import { type InsightView, insightOutput } from './insight-schema';
 
@@ -16,16 +14,14 @@ const SYSTEM = [
   'Si les données sont insuffisantes, dis-le et propose de saisir les dépenses régulièrement.',
 ].join('\n');
 
-/** Model text goes on screen: no em or en dashes (project copy rule), no stray whitespace, bounded length. */
-export const clean = (s: string, max: number) => s.replace(/\s*[—–]\s*/g, ', ').replace(/\s+/g, ' ').trim().slice(0, max);
+export { clean }; // moved to ./ai; kept here for older imports
 
 /**
- * AI explanation of a campaign's budget, written by a Groq model through the Vercel AI SDK. The model only receives
+ * AI explanation of a campaign's budget, written by a Gemini model through the Vercel AI SDK. The model only receives
  * numbers this app computed (budget, spend, forecast, categories): no names, no e-mails, no free text from the brand.
  */
 export async function explainBudget(company: Principal, id: string): Promise<InsightView> {
-  const { groqApiKey, groqModel } = env();
-  if (!groqApiKey) throw new HttpError(503, 'AI explanation is not configured', 'AI_DISABLED');
+  if (!campaignAiEnabled()) throw new HttpError(503, "L'explication par l'IA n'est pas configurée", 'AI_DISABLED');
 
   const b = await getBudget(company, id); // 404 for anything that is not the caller's
   const facts = {
@@ -43,30 +39,23 @@ export async function explainBudget(company: Principal, id: string): Promise<Ins
     nombreDepenses: b.expenses.length,
   };
 
-  const groq = createGroq({ apiKey: groqApiKey });
-  let output;
-  try {
-    ({ output } = await generateText({
-      model: groq(groqModel),
-      system: SYSTEM,
-      prompt: `Chiffres de la campagne (JSON) :\n${JSON.stringify(facts)}\n\nExplique la situation du budget et donne tes conseils.`,
-      output: Output.object({ schema: insightOutput }),
-      maxOutputTokens: 1200,
-      temperature: 0.3,
-      abortSignal: AbortSignal.timeout(30_000),
-    }));
-  } catch (e) {
-    // Log the kind of failure only: never the key, never the prompt.
-    console.error('AI explanation failed', e instanceof Error ? e.name : 'unknown');
-    throw new HttpError(502, 'The AI explanation could not be generated, try again', 'AI_FAILED');
-  }
+  const { output, model } = await askCampaignAi({
+    task: 'AI explanation',
+    schema: insightOutput,
+    system: SYSTEM,
+    prompt: `Chiffres de la campagne (JSON) :\n${JSON.stringify(facts)}\n\nExplique la situation du budget et donne tes conseils.`,
+    temperature: 0.3,
+  }).catch(() => {
+    // askCampaignAi logged the kind of failure only: never the key, never the prompt.
+    throw new HttpError(502, "L'explication n'a pas pu être générée, réessayez", 'AI_FAILED');
+  });
 
-  audit('campaign.insight', { actorId: company.id, campaignId: id, model: groqModel });
+  audit('campaign.insight', { actorId: company.id, campaignId: id, model });
   return {
     resume: clean(output.resume, 600),
     risque: output.risque,
     conseils: output.conseils.map((c) => clean(c, 240)).filter(Boolean).slice(0, 3),
-    model: groqModel,
+    model,
     generatedAt: new Date().toISOString(),
   };
 }

@@ -1,9 +1,12 @@
 'use client';
+import { sessionFetch } from '@/lib/client/api';
 import Link from 'next/link';
+import { MarketplaceOffers } from '@/components/spaces/marketplace-offers';
+import { AvailabilityCalendar } from '@/components/spaces/availability-calendar';
 import { saveSnapshot, snapshotKey } from '@/lib/layouts/offline';
 import { usePlanAccount, useConnection } from './offline-account';
 import { PlanDrawing } from './plan-drawing';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -17,13 +20,14 @@ import type { LinkedSpace } from './layout-editor';
 const Canvas = dynamic(() => import('@/components/spaces/three/store-3d-canvas'), { ssr: false });
 interface Offer { id: string; spaceId: string; pricePerDay: number; title: string; restrictions: string[]; minDurationDays: number; maxDurationDays: number | null }
 interface Published { name: string; layout: StoreLayout; spaces: LinkedSpace[]; offers: Offer[] }
-interface CalendarSlot { spaceId: string; startsAt: string; endsAt: string }
+interface CalendarSlot { id: string; status: string; spaceId: string; startsAt: string; endsAt: string }
 export function StoreExplorer({ stores }: { stores: Array<{ id: string; name: string }> }) {
   const t = useTranslations('Twin');
   const accountId = usePlanAccount();
   const online = useConnection();
   const loadErrorText = t('loadError'), noPublishedText = t('noPublished'), availabilityErrorText = t('availabilityError');
   const [storeId, setStoreId] = useState(stores[0]?.id ?? '');
+  const [requestedSpace,setRequestedSpace]=useState('');
   const [data, setData] = useState<Published | null>(null);
   const [myRequests, setMyRequests] = useState<CalendarSlot[]>([]);
   const [calendar, setCalendar] = useState<CalendarSlot[] | null>(null);
@@ -43,21 +47,21 @@ export function StoreExplorer({ stores }: { stores: Array<{ id: string; name: st
     async function load() {
       setData(null); setCalendar(null); setSelected(null); setMessage('');
       try {
-        const [planRes, calendarRes, requestsRes] = await Promise.all([fetch(`/api/marketplace/stores/${storeId}/layout`, { signal: abort.signal }), fetch('/api/bookings/calendar', { signal: abort.signal }), fetch('/api/bookings', { signal: abort.signal })]);
+        const [planRes, calendarRes, requestsRes] = await Promise.all([sessionFetch(`/api/marketplace/stores/${storeId}/layout`, { signal: abort.signal }), sessionFetch('/api/bookings/calendar', { signal: abort.signal }), sessionFetch('/api/bookings', { signal: abort.signal })]);
         if (!planRes.ok) throw new Error(noPublishedText);
         if (!calendarRes.ok || !requestsRes.ok) throw new Error(availabilityErrorText);
         const [plan, dates, requests] = await Promise.all([planRes.json(), calendarRes.json(), requestsRes.ok ? requestsRes.json() : Promise.resolve([])]);
-        if (!abort.signal.aborted) { setData(plan); setCalendar(dates); setMyRequests(requests.filter((r: { status: string }) => ['PENDING', 'COUNTER_OFFER'].includes(r.status))); }
+        if (!abort.signal.aborted) { setData(plan); if(requestedSpace)setSelected(plan.layout.objects.find((o:{id:string;linkedSpaceId?:string})=>o.linkedSpaceId===requestedSpace)?.id??null); setCalendar(dates); setMyRequests(requests.filter((r: { status: string }) => ['PENDING', 'COUNTER_OFFER'].includes(r.status))); }
       } catch (err) { if (!abort.signal.aborted) setMessage(err instanceof Error ? err.message : loadErrorText); }
     }
     void load(); return () => abort.abort();
-  }, [storeId, loadErrorText, noPublishedText, availabilityErrorText]);
+  }, [storeId, requestedSpace, loadErrorText, noPublishedText, availabilityErrorText]);
   useEffect(() => {
     if (!storeId) return;
     const abort = new AbortController();
     const refresh = async () => {
       try {
-        const [response, requestsResponse] = await Promise.all([fetch('/api/bookings/calendar', { signal: abort.signal }), fetch('/api/bookings', { signal: abort.signal })]);
+        const [response, requestsResponse] = await Promise.all([sessionFetch('/api/bookings/calendar', { signal: abort.signal }), sessionFetch('/api/bookings', { signal: abort.signal })]);
         if (!response.ok || !requestsResponse.ok) throw new Error();
         const [slots, requests] = await Promise.all([response.json(), requestsResponse.json()]);
         if (!abort.signal.aborted) { setCalendar(slots); setMyRequests(requests.filter((r: { status: string }) => ['PENDING', 'COUNTER_OFFER'].includes(r.status))); }
@@ -85,24 +89,27 @@ export function StoreExplorer({ stores }: { stores: Array<{ id: string; name: st
     } catch { setMessage(t('offline.storageError')); }
     finally { setBusy(false); }
   }
+  const submitting = useRef(false);
   async function reserve(e: React.FormEvent) {
-    e.preventDefault(); if (!space || !offer || busy || !online) return;
-    setBusy(true); setMessage('');
+    e.preventDefault(); if (!space || !offer || busy || submitting.current || !online) return;
+    submitting.current = true; setBusy(true); setMessage('');
     try {
-      const res = await fetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spaceId: space.id, offerId: offer.id, startsAt, endsAt, proposedDailyRate: offer.pricePerDay, activityType: activity, notes: notes.trim() || undefined }) });
-      const result = await res.json();
+      const res = await sessionFetch('/api/bookings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ spaceId: space.id, offerId: offer.id, startsAt, endsAt, proposedDailyRate: offer.pricePerDay, activityType: activity, notes: notes.trim() || undefined }) });
+      const result = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(result.error || result.message || t('saveError'));
       setMyRequests(old => [...old, result]); setMessage(t('requested'));
-    } catch (err) { setMessage(err instanceof Error ? err.message : t('saveError')); }
-    finally { setBusy(false); }
+    } catch (err) { setMessage(err instanceof Error && !(err instanceof TypeError) ? err.message : t('saveError')); }
+    finally { submitting.current = false; setBusy(false); }
   }
   return <div className="space-y-4">
     <div className="flex flex-wrap items-center gap-3 justify-between"><h1 className="text-2xl font-semibold">{t('explore')}</h1><Button asChild variant="outline"><Link href="/app/reservations">{t('followBookings')}</Link></Button></div>
+    <MarketplaceOffers onChoose={(store,space)=>{setStoreId(store);setRequestedSpace(space);}}/>
     <Card className="p-4 grid gap-4 md:grid-cols-3">
       <div><Label htmlFor="explore-store">{t('store')}</Label><select id="explore-store" value={storeId} onChange={e => setStoreId(e.target.value)} className="min-h-11 w-full border border-input bg-card rounded-sm px-2"><option value="">{t('select')}</option>{stores.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
       <div><Label htmlFor="explore-start">{t('startsAt')}</Label><Input id="explore-start" type="date" min={new Date().toISOString().slice(0, 10)} value={startsAt} onChange={e => setStartsAt(e.target.value)} /></div>
       <div><Label htmlFor="explore-end">{t('endsAt')}</Label><Input id="explore-end" type="date" min={startsAt} value={endsAt} onChange={e => setEndsAt(e.target.value)} /></div>
     </Card>
+    {space&&<AvailabilityCalendar bookings={myRequests} fixedSpaceId={space.id} onRange={(start,end)=>{setStartsAt(start);setEndsAt(end);}} />}
     <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!data || !accountId || busy || !online} onClick={() => void download()}>{t('offline.download')}</Button><Button asChild variant="outline"><a href="/offline/plans">{t('offline.title')}</a></Button></div>
     {!online && <p role="status" className="rounded-md bg-muted p-3">{t('offline.limits')}</p>}
     {message && <p role="status" className="bg-muted p-3 rounded-md">{message}</p>}

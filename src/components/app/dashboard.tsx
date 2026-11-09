@@ -13,9 +13,9 @@ const statusTone = { live: "success", pending: "warning", done: "neutral" } as c
 const statusIcon = { live: <Radio key="l" />, pending: <Clock key="p" />, done: <CircleCheck key="d" /> };
 
 /** Hypermarket dashboard. Numbers are illustrative until bookings exist in the backend; brands get BrandDashboard. */
-export async function Dashboard({ name }: { name: string }) {
-  const t = await getTranslations("App.dash");
-  const sample = (await getTranslations("App"))("sample");
+export async function Dashboard({ name, locale = "fr" }: { name: string; locale?: "fr" | "en" }) {
+  const t = await getTranslations({ locale, namespace: "App.dash" });
+  const sample = (await getTranslations({ locale, namespace: "App" }))("sample");
   const kpis = [
     { label: t("kpis.budget"), value: fmt.format(24000), unit: "TND" },
     { label: t("kpis.spent"), value: fmt.format(18400), unit: "TND" },

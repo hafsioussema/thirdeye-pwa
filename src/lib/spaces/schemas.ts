@@ -102,7 +102,7 @@ export const updateSpaceBody = z.strictObject({
   name: z.string().min(2).max(120).optional(),
   surfaceArea: z.number().min(0.5).max(500).optional(),
   agentCapacity: z.number().int().min(1).max(50).optional(),
-  allowedActivities: z.array(z.enum(ALLOWED_ACTIVITIES)).optional(),
+  allowedActivities: z.array(z.enum(ALLOWED_ACTIVITIES)).min(1).optional(),
   equipmentProvided: z.array(z.string().max(80)).optional(),
   photos: z.array(z.string()).optional(),
   locationDetails: z.string().max(250).optional(),
@@ -156,6 +156,14 @@ export const createOfferBody = z.strictObject({
   maxDurationDays: z.number().int().min(1).optional(),
   restrictions: z.array(z.string().max(100)).default([]),
   isPublished: z.boolean().default(true),
+}).refine(v => v.maxDurationDays == null || v.maxDurationDays >= v.minDurationDays, { message: 'La durée maximale doit être supérieure à la durée minimale', path: ['maxDurationDays'] });
+
+export const updateOfferBody = z.strictObject({
+  title: z.string().min(2).max(120).optional(), description: z.string().max(1000).optional(),
+  pricePerDay: z.number().min(1).optional(), pricePerWeek: z.number().min(1).nullable().optional(),
+  pricePerCampaign: z.number().min(1).nullable().optional(), minDurationDays: z.number().int().min(1).optional(),
+  maxDurationDays: z.number().int().min(1).nullable().optional(), restrictions: z.array(z.string().max(100)).optional(),
+  isPublished: z.boolean().optional(), archive: z.literal(true).optional(),
 });
 
 export const offerResponse = z.object({
@@ -171,6 +179,7 @@ export const offerResponse = z.object({
   maxDurationDays: z.number().nullable(),
   restrictions: z.array(z.string()),
   isPublished: z.boolean(),
+  archivedAt: z.date().nullable(),
   createdAt: z.date(),
   updatedAt: z.date(),
 });
@@ -227,6 +236,7 @@ export const counterBookingBody = z.strictObject({
 });
 
 export const bookingResponse = z.object({
+  storeName: z.string().nullable().optional(), spaceName: z.string().nullable().optional(), companyName: z.string().nullable().optional(),
   id: z.string(),
   spaceId: z.string(),
   storeId: z.string(),

@@ -4,7 +4,7 @@ import { CircleAlert, ExternalLink, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Button } from "@/components/ui/button";
-import { explorerAddress } from "@/lib/campaigns/agreement";
+import { CHAINS, type ChainKey, explorerAddress } from "@/lib/campaigns/chains";
 import type { ContractVerification as Verification } from "@/lib/campaigns/schemas";
 import { api } from "@/lib/client/api";
 
@@ -14,7 +14,7 @@ const dateTime = new Intl.DateTimeFormat("fr-FR", { dateStyle: "medium", timeSty
  * BF-20: checks a registered contract against the blockchain on demand. Certified when the stored PDF still hashes to
  * what both parties signed on chain; otherwise each failed check is listed, so the brand knows what is wrong.
  */
-export function ContractVerification({ campaignId, contractId }: { campaignId: string; contractId: string }) {
+export function ContractVerification({ campaignId, contractId, chain }: { campaignId: string; contractId: string; chain: ChainKey }) {
   const t = useTranslations("Campaigns.contract.verify");
   const tc = useTranslations("Campaigns");
   const [result, setResult] = React.useState<Verification | null>(null);
@@ -44,9 +44,9 @@ export function ContractVerification({ campaignId, contractId }: { campaignId: s
         {result?.certified && (
           <div className="grid gap-1 rounded-md border border-success bg-success-soft px-3 py-2.5 text-sm text-success">
             <p className="flex items-center gap-1.5 font-semibold"><ShieldCheck className="size-4 shrink-0" aria-hidden="true" />{t("certified")}</p>
-            <p>{t("certifiedText", { date: result.hypermarketSignedAt ? dateTime.format(new Date(result.hypermarketSignedAt)) : "" })}</p>
+            <p>{t("certifiedText", { network: CHAINS[chain].label, date: result.hypermarketSignedAt ? dateTime.format(new Date(result.hypermarketSignedAt)) : "" })}</p>
             <p className="break-all font-mono text-xs">{t("hash", { hash: result.pdfHash })}</p>
-            <a href={explorerAddress(result.contractAddress)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 justify-self-start font-medium underline underline-offset-4">
+            <a href={explorerAddress(chain, result.contractAddress)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1.5 justify-self-start font-medium underline underline-offset-4">
               {t("seeOnChain")}<ExternalLink className="size-4" aria-hidden="true" />
             </a>
           </div>

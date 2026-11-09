@@ -125,6 +125,11 @@ export interface PromoterRates {
   dailyRate(level: PromoterLevel | null): Promise<number>;
 }
 
+export interface PromoterPool {
+  /** How many promoters a campaign can count on at most (the AI never proposes more). */
+  size(): Promise<number>;
+}
+
 export type PromoterCost = { promoterId: string; days: number; amount: number };
 
 export interface PromoterCosts {
@@ -132,24 +137,75 @@ export interface PromoterCosts {
   forCampaign(company: Principal, campaignId: string): Promise<PromoterCost[]>;
 }
 
+/** Promoters planned for a campaign (its needs, null when not given) against those with a current mission on it. */
+export type CampaignStaffing = { needed: number | null; staffed: number };
+
+export interface PromoterStaffing {
+  /** null when the campaign is not the company's. */
+  forCampaign(company: Principal, campaignId: string): Promise<CampaignStaffing | null>;
+}
+
+/**
+ * BF-29: what the promoters of a campaign reported from the field so far, added up over their day reports
+ * (TeamDayReport: units sold, shoppers spoken to, samples given). `days` = day reports counted; `reportedUntil` = the
+ * last reported day. Needs the missions (TeamAssignment) to know their campaign: see the spec in roi.ts.
+ */
+export type FieldResults = { units: number; contacts: number; samples: number; days: number; reportedUntil: string };
+
 export interface SalesReports {
-  /** BF-29: sales reported for the campaign so far; null when nothing is reported yet. */
-  totalForCampaign(company: Principal, campaignId: string): Promise<{ amount: number; reportedUntil: string } | null>;
+  /** null when nothing is reported for the campaign yet. */
+  forCampaign(company: Principal, campaignId: string): Promise<FieldResults | null>;
 }
 
 /* ---------- étudiant 5: logistics ---------- */
 
+/** A logistics order (a delivery or a return) tied to a campaign, as the campaign page shows it. Days as YYYY-MM-DD. */
+export type CampaignLogisticsOrder = {
+  id: string;
+  number: string;
+  kind: 'delivery' | 'return';
+  status: 'draft' | 'confirmed' | 'preparing' | 'ready' | 'in_transit' | 'delivered' | 'delivered_issues' | 'cancelled';
+  site: string;
+  from: string;
+  to: string;
+  /** Its share of the transport, TND; null until a cost is entered. */
+  cost: number | null;
+  /** Where the order opens in the logistics module. */
+  path: string;
+};
+
+export interface LogisticsOrders {
+  /** The campaign's deliveries and returns, earliest first. The logistics module plans the equipment, not Campaigns. */
+  forCampaign(company: Principal, campaignId: string): Promise<CampaignLogisticsOrder[]>;
+  /** Where to prepare a new order for this campaign in the logistics module. */
+  newOrderPath(campaignId: string): string;
+}
+
+/** One real cost of the logistics module for a campaign: `amount` in TND (up to 3 decimals), `spentOn` as YYYY-MM-DD. */
 export type LogisticsCost = { category: 'materiel' | 'logistique'; label: string; amount: number; spentOn: string };
 
 export interface LogisticsCosts {
-  /** BF-09, "matériel" and "logistique" categories. */
-  forCampaign(company: Principal, campaignId: string): Promise<LogisticsCost[]>;
+  /**
+   * BF-09, "matériel" and "logistique" categories: only costs actually spent (finished tours, repairs, losses). `id` is
+   * stable in the logistics module ("order:<id>", "repair:<id>", "loss:<id>"): the same id again updates the expense
+   * (an amount can be corrected), an id no longer returned removes it.
+   */
+  forCampaign(company: Principal, campaignId: string): Promise<(LogisticsCost & { id: string })[]>;
 }
 
-/** A logistics item a brand can ask for (material, transport), priced per unit for the whole campaign. */
-export type LogisticsItem = { id: string; label: string; unitPrice: number };
+/**
+ * A logistics item a brand can ask for, priced per unit for the whole campaign. `available`: how many pieces the brand
+ * has in working order in its own fleet (the most a campaign can ask for); absent for items without a stock.
+ */
+export type LogisticsItem = { id: string; label: string; unitPrice: number; available?: number };
 
 export interface LogisticsCatalog {
-  /** Everything that can be asked for, at creation. */
-  items(): Promise<LogisticsItem[]>;
+  /** Everything this brand can ask for, at creation: its own equipment. */
+  items(company: Principal): Promise<LogisticsItem[]>;
+}
+
+/** BF-24: What hypermarkets trigger when validating bank receipts for campaign invoices */
+export interface HypermarketPaymentEvents {
+  confirm(hypermarket: Principal, campaignId: string, invoiceId: string, paymentId: string): Promise<void>;
+  dispute(hypermarket: Principal, campaignId: string, invoiceId: string, paymentId: string, reason: string): Promise<void>;
 }

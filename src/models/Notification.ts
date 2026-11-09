@@ -8,6 +8,8 @@ export const NotificationType = {
   MISSION_REMINDER: 'MISSION_REMINDER',
   /** To a promoter, once a project manager evaluated one of their assignments. */
   EVALUATION_RECEIVED: 'EVALUATION_RECEIVED',
+  /** Budget threshold alert (80%, 90%, 100%). */
+  BUDGET_ALERT: 'BUDGET_ALERT',
   /** To a project manager applicant, when HR schedules (or moves) an online interview. */
   INTERVIEW_SCHEDULED: 'INTERVIEW_SCHEDULED',
   /** To a project manager applicant, when HR cancels their interview. */
@@ -42,10 +44,11 @@ export interface NotificationDoc {
   userId: Types.ObjectId;
   /**
    * The record the notification is about: the application, or the team assignment (reminder) or evaluation it reports.
-   * With `type`, it keeps one notification per event (unique index below).
+   * With `type`, it keeps one notification per event (unique index below). Optional for system/budget alerts.
    */
-  applicationId: Types.ObjectId;
-  offerId?: Types.ObjectId;
+  applicationId?: Types.ObjectId | null;
+  offerId?: Types.ObjectId | null;
+  allocationId?: Types.ObjectId | null;
   /** Where a click goes, for notifications that are not about an offer (e.g. /app/missions). */
   link?: string;
   title: string;
@@ -59,8 +62,9 @@ export interface NotificationDoc {
 const schema = new Schema<NotificationDoc>(
   {
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
-    applicationId: { type: Schema.Types.ObjectId, ref: 'Application', required: true },
-    offerId: { type: Schema.Types.ObjectId, ref: 'JobOffer' },
+    applicationId: { type: Schema.Types.ObjectId, ref: 'Application', default: null },
+    offerId: { type: Schema.Types.ObjectId, ref: 'JobOffer', default: null },
+    allocationId: { type: Schema.Types.ObjectId, ref: 'BudgetAllocation', default: null },
     link: { type: String, trim: true, maxlength: 200 },
     title: { type: String, required: true, trim: true, maxlength: 160 },
     message: { type: String, required: true, trim: true, maxlength: 500 },
@@ -70,7 +74,10 @@ const schema = new Schema<NotificationDoc>(
   { timestamps: true },
 );
 
-schema.index({ userId: 1, applicationId: 1, type: 1 }, { unique: true });
+schema.index(
+  { userId: 1, applicationId: 1, type: 1 },
+  { unique: true, partialFilterExpression: { applicationId: { $type: 'objectId' } } },
+);
 schema.index({ userId: 1, read: 1, createdAt: -1 });
 
 // Re-register on every evaluation (like TeamAssignment): `next dev` would otherwise keep an old schema, here the old list

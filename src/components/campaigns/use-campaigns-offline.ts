@@ -14,6 +14,7 @@ import {
   saveSnapshot,
   withQueue,
 } from "./offline-store";
+import { clearReceipts } from "./offline-receipts";
 
 export const storage = () => {
   try {
@@ -68,8 +69,9 @@ export function dropQueued(batchId: string) {
   notify();
 }
 
-/** At logout: the campaigns copy and the waiting expenses must not outlive the session. */
+/** At logout: the campaigns copy, the waiting expenses and their receipt photos must not outlive the session. */
 export function clearCampaignsOfflineCopy() {
   clearCampaignsOffline(storage());
+  void clearReceipts(); // best effort; anything left is cleared at the next sync (dropOrphanReceipts)
   notify();
 }

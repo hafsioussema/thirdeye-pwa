@@ -1,24 +1,24 @@
-import { privateKeyToAccount } from 'viem/accounts';
-import { env } from '../env';
-import { toPrivateKey } from './chain';
+import { Types } from 'mongoose';
+import { User } from '@/models/User';
 import type { Bookings, HypermarketWallets, StandDirectory } from './emna-integrations';
-import { realBookings, realStandDirectory } from './real-marketplace';
+import { realBookingById, realBookings, realStandDirectory } from './real-marketplace';
 
 // THE one place where Campaigns binds étudiant 1's marketplace: the real one (src/lib/spaces), through the adapter in
 // real-marketplace.ts. Its booking changes reach Campaigns by syncing on read (syncSpaces in spaces.ts).
 
 export const standDirectory: StandDirectory = realStandDirectory;
 export const bookings: Bookings = realBookings;
+/** Server-side only (unscoped): replays a booking change into Campaigns right after a party made it. */
+export const bookingById = realBookingById;
 
 /**
- * Hypermarkets have no wallet in the marketplace yet: every hypermarket signs with the one test wallet from
- * SAMPLE_HYPERMARKET_PRIVATE_KEY, automatically after the brand. Replace with étudiant 1's wallets when they exist.
+ * The wallet a hypermarket linked to its account (header "Wallet" button, proof of possession). A stand's
+ * `hypermarketId` is the store owner's user id. No wallet: the contract can't be registered on chain yet.
  */
-export const HYPERMARKET_WALLETS_ARE_SAMPLE = true;
-
 export const hypermarketWallets: HypermarketWallets = {
-  async walletOf() {
-    const key = env().sampleHypermarketKey;
-    return key ? privateKeyToAccount(toPrivateKey(key, 'SAMPLE_HYPERMARKET_PRIVATE_KEY')).address : null;
+  async walletOf(hypermarketId) {
+    if (!Types.ObjectId.isValid(hypermarketId)) return null;
+    const owner = await User.findById(hypermarketId, { walletAddress: 1 }).lean();
+    return owner?.walletAddress ?? null;
   },
 };

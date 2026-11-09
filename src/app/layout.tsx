@@ -7,6 +7,7 @@ import { OfflineNavigation } from "@/components/pwa/offline-navigation";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { brand } from "@/lib/brand";
 import "./globals.css";
+import "../styles/studio.css";
 
 const figtree = Figtree({ subsets: ["latin", "latin-ext"], variable: "--font-figtree", display: "swap" });
 const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jetbrains-mono", display: "swap" });

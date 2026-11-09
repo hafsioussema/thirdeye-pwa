@@ -12,14 +12,3 @@ export const campaigns = [
 
 /** Daily rate per promoter level (étudiant 3) until it ships, in TND. Shown with an "exemple" notice. */
 export const samplePromoterRates = { debutant: 45, confirme: 60, senior: 80 } as const;
-
-/** Logistics catalogue (étudiant 5) until it ships, in TND per unit for the campaign. Shown with an "exemple" notice. */
-export const sampleLogisticsItems = [
-  { id: "kakemono", label: "Kakémono", unitPrice: 85 },
-  { id: "table-degustation", label: "Table de dégustation", unitPrice: 120 },
-  { id: "refrigerateur", label: "Réfrigérateur vitré", unitPrice: 250 },
-  { id: "tente", label: "Tente 3 x 3 m", unitPrice: 300 },
-  { id: "sono", label: "Sonorisation", unitPrice: 400 },
-  { id: "goodies", label: "Lot de 100 goodies", unitPrice: 150 },
-  { id: "transport", label: "Transport aller-retour", unitPrice: 220 },
-];

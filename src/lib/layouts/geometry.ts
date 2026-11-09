@@ -8,7 +8,13 @@ export function corners(o: LayoutObject) {
     z: o.z - x * s + z * c,
   }));
 }
+/** Radius of a circle around the object centre that contains every corner. */
+function reach(o: LayoutObject) {
+  return o.polygon ? Math.max(...o.polygon.map(p => Math.hypot(p.x, p.z))) : Math.hypot(o.width, o.depth) / 2;
+}
 export function overlaps(a: LayoutObject, b: LayoutObject, clearance = 0): boolean {
+  // Exact SAT test below; objects whose bounding circles are apart can never overlap.
+  if (Math.hypot(a.x - b.x, a.z - b.z) > reach(a) + reach(b) + clearance * Math.SQRT2 + 1e-9) return false;
   const ca = corners({ ...a, width: a.width + clearance * 2, depth: a.depth + clearance * 2 });
   const cb = corners(b);
   for (const angle of [a.rotation, a.rotation + Math.PI / 2, b.rotation, b.rotation + Math.PI / 2]) {
@@ -96,4 +102,29 @@ export function wallSegments(wall: LayoutObject, objects: LayoutObject[]) {
     const height = wall.height - opening;
     return height > 0.001 ? [{ x, width: to - from, height, y: opening + height / 2 }] : [];
   });
+}
+
+/** Brings an angle in radians back to (-π, π] so turning never drifts out of the schema's range. */
+export function normalizeRotation(rad: number) {
+  const turn = Math.PI * 2;
+  const r = ((rad % turn) + turn) % turn;
+  return r > Math.PI ? r - turn : r;
+}
+/** Angle shown to the user: degrees, counter-clockwise on the plan, in (-180, 180], to 0.1°. */
+export function rotationDegrees(rad: number) {
+  const deg = Math.round(normalizeRotation(rad) * 1800 / Math.PI) / 10;
+  return deg === -180 ? 180 : deg === 0 ? 0 : deg;
+}
+export function fromDegrees(deg: number) {
+  return normalizeRotation(deg * Math.PI / 180);
+}
+/**
+ * Rotation that points an object's rotation handle (drawn above its centre, along local -z) at the pointer.
+ * Snaps to `snapDeg` degrees unless it is 0.
+ */
+export function rotationToward(center: { x: number; z: number }, pointer: { x: number; z: number }, snapDeg = 15) {
+  const dx = pointer.x - center.x, dz = pointer.z - center.z;
+  if (!dx && !dz) return null;
+  const rad = normalizeRotation(-Math.atan2(dx, -dz));
+  return snapDeg ? fromDegrees(Math.round(rotationDegrees(rad) / snapDeg) * snapDeg) : rad;
 }

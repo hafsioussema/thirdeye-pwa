@@ -20,5 +20,14 @@ export default defineConfig({
       url: configVariable("SEPOLIA_RPC_URL"),
       accounts: [configVariable("SEPOLIA_PRIVATE_KEY")],
     },
+    // Hedera testnet through its JSON-RPC relay (Hashio). The deployer must be an ECDSA account with test HBAR
+    // (portal.hedera.com): `npx hardhat keystore set HEDERA_PRIVATE_KEY`.
+    hederaTestnet: {
+      type: "http",
+      chainType: "generic",
+      chainId: 296,
+      url: "https://testnet.hashio.io/api",
+      accounts: [configVariable("HEDERA_PRIVATE_KEY")],
+    },
   },
 });

@@ -1,4 +1,4 @@
-import { BarChart3, Boxes, Briefcase, CalendarCheck, ClipboardList, FileCheck, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, MessagesSquare, UserCheck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
+import { BarChart3, Boxes, Briefcase, CalendarCheck, ClipboardList, FileCheck, FileSignature, Files, Gauge, LayoutGrid, MapIcon, MapPinCheck, Megaphone, MessagesSquare, PiggyBank, UserCheck, UserRound, Users, Wallet, type LucideIcon } from "lucide-react";
 import type { Role } from "@/lib/auth/roles";
 
 export type NavItem = { key: string; href: string; Icon: LucideIcon };
@@ -19,6 +19,7 @@ export const navFor: Record<Role, NavItem[]> = {
     dashboard,
     { key: "spaces", href: "/app/espaces", Icon: LayoutGrid },
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
+    { key: "contracts", href: "/app/contrats", Icon: FileSignature }, // the hypermarket signs its stand contracts too
     { key: "payments", href: "/app/paiements", Icon: Wallet },
     { key: "engagement", href: "/app/engagement", Icon: MessagesSquare },
   ],
@@ -28,8 +29,8 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "campaigns", href: "/app/campagnes", Icon: Megaphone },
     { key: "logistics", href: "/app/logistique", Icon: Boxes }, // module 5: equipment passport + QR
     { key: "bookings", href: "/app/reservations", Icon: CalendarCheck },
-    { key: "contracts", href: "/app/contrats", Icon: FileSignature },
-    { key: "payments", href: "/app/paiements", Icon: Wallet },
+    // One entry for the money: the budget (Finance), the invoices (Paiements) and the contracts, with tabs between them.
+    { key: "money", href: "/app/finance", Icon: PiggyBank },
     { key: "engagement", href: "/app/engagement", Icon: MessagesSquare },
   ],
   // English area. Home is the PM dashboard (team data, attendance); on phones "Offers" goes in the "More" menu.

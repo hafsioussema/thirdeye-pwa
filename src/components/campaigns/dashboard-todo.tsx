@@ -30,7 +30,7 @@ export function DashboardTodo({ campaigns, toSign, pending, finance, today }: {
   if (toSign > 0) items.push({ key: "sign", href: "/app/contrats?filter=open", text: t("contractsToSign", { count: toSign }), tone: "warning", icon: <FileSignature /> });
   for (const c of campaigns) {
     const percent = percentOf(c.spent, c.budget);
-    const alert = alertFor(c.spent, c.budget);
+    const alert = alertFor(c.spent, c.budget, c.warnAt);
     const href = `/app/campagnes/${c.id}`;
     if (alert === "over") items.push({ key: `over-${c.id}`, href, text: t("todoOver", { name: c.name }), tone: "danger", icon: <CircleAlert /> });
     else if (alert === "warning") items.push({ key: `warn-${c.id}`, href, text: t("todoWarning", { name: c.name, percent: percent.toLocaleString("fr-FR") }), tone: "warning", icon: <TriangleAlert /> });

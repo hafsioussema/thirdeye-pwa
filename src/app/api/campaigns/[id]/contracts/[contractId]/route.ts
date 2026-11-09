@@ -7,7 +7,7 @@ export const GET = route(
   {
     summary: 'One stand contract',
     description: 'Terms, status, the PDF hash (what both parties sign) and the Sepolia transactions once signed.',
-    access: [Role.COMPANY],
+    access: [Role.COMPANY, Role.HYPERMARKET], // the two parties
     params: contractParams,
     response: contractResponse,
   },

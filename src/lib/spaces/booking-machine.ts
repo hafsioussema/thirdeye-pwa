@@ -122,11 +122,19 @@ export function countCounterOffers(history?: NegotiationTurn[]): number {
   // A counter offer is any negotiation round after the initial creation that proposes terms
   // or any message whose role is responding to the other party's proposal
   return history.filter(
-    (h, idx) => idx > 0 && (h.proposedDailyRate != null || h.proposedDates != null),
+    // proposedDates comes back as {} from Mongoose when empty: only complete dates count.
+    (h, idx) => idx > 0 && (h.proposedDailyRate != null || (h.proposedDates?.startsAt != null && h.proposedDates?.endsAt != null)),
   ).length;
 }
 
 export const MAX_COUNTER_OFFERS = 6;
+
+/** Price and dates are compared independently; a counter must change at least one of them. */
+export function assertCounterChanges(current: Pick<BookingStateSnapshot, 'proposedDailyRate' | 'startsAt' | 'endsAt'>, rate: number, startsAt: Date, endsAt: Date) {
+  const rateChanged = rate !== current.proposedDailyRate;
+  const datesChanged = startsAt.getTime() !== current.startsAt.getTime() || endsAt.getTime() !== current.endsAt.getTime();
+  if (!rateChanged && !datesChanged) throw new BookingTransitionError(400, 'La contre-proposition doit modifier le tarif ou les dates.', 'COUNTER_UNCHANGED');
+}
 
 /**
  * Pure state machine transition function.
@@ -244,6 +252,7 @@ export function transitionBooking(
         );
       }
       const nextRate = payload?.counterDailyRate ?? booking.proposedDailyRate;
+      assertCounterChanges(booking, nextRate, nextStartsAt, nextEndsAt);
       const days = daysInclusive(nextStartsAt, nextEndsAt);
       return {
         nextStatus: 'COUNTER_OFFER',
@@ -332,6 +341,7 @@ export function transitionBooking(
         );
       }
       const nextRate = payload?.counterDailyRate ?? booking.proposedDailyRate;
+      assertCounterChanges(booking, nextRate, nextStartsAt, nextEndsAt);
       const days = daysInclusive(nextStartsAt, nextEndsAt);
       return {
         nextStatus: 'COUNTER_OFFER',

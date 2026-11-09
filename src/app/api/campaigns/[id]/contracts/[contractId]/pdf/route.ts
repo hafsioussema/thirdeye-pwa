@@ -8,7 +8,7 @@ export const GET = route(
   {
     summary: 'Download a stand contract PDF',
     description: 'Exactly the bytes whose SHA-256 is signed and registered on chain. 404 while the contract is pending.',
-    access: [Role.COMPANY],
+    access: [Role.COMPANY, Role.HYPERMARKET], // the two parties
     params: contractParams,
   },
   async ({ user, params }) => {

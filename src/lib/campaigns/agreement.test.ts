@@ -1,17 +1,51 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { type AbiFunction, toFunctionSignature } from "viem";
-import { bookingContractAbi } from "./agreement";
+import { type Abi, type AbiFunction, toFunctionSignature } from "viem";
+import { agreementIdOf, bookingFactoryAbi, predictAgreementAddress, rentalCardAbi, signAgreementTypedData, standAgreementAbi } from "./agreement";
 
-// The app's ABI must match the contract deployed on Sepolia (Hardhat Ignition keeps its artifact in blockchain/).
-const artifact = JSON.parse(
-  readFileSync("blockchain/ignition/deployments/chain-11155111/artifacts/BookingContractModule#BookingContract.json", "utf8"),
-) as { abi: AbiFunction[] };
+// The app's ABIs must match the compiled contracts (`npm run build` in blockchain/ writes blockchain/artifacts/).
+// blockchain/artifacts/ is git-ignored: on a fresh clone (or CI) without that build, the check is skipped, not failed.
+const artifactOf = (contract: string) => `blockchain/artifacts/contracts/${contract}.sol/${contract}.json`;
+const compiled = ["BookingFactory", "StandAgreement", "RentalCard"].every((c) => existsSync(artifactOf(c)));
+const functionsOf = (contract: string) => {
+  const { abi } = JSON.parse(readFileSync(artifactOf(contract), "utf8")) as { abi: AbiFunction[] };
+  return new Set(abi.filter((e) => e.type === "function").map(toFunctionSignature));
+};
+const signatures = (abi: Abi) => abi.filter((e): e is AbiFunction => e.type === "function").map(toFunctionSignature);
 
-describe("bookingContractAbi", () => {
-  it("only uses functions the deployed contract has, with the same signatures", () => {
-    const deployed = new Set(artifact.abi.filter((e) => e.type === "function").map(toFunctionSignature));
-    for (const fn of bookingContractAbi) expect(deployed).toContain(toFunctionSignature(fn));
+describe("contract ABIs", () => {
+  it.skipIf(!compiled)("only use functions the compiled contracts have, with the same signatures (run `npm run build` in blockchain/ first)", () => {
+    const factory = functionsOf("BookingFactory");
+    for (const fn of signatures(bookingFactoryAbi)) expect(factory).toContain(fn);
+    const agreement = functionsOf("StandAgreement");
+    for (const fn of signatures(standAgreementAbi)) expect(agreement).toContain(fn);
+    const card = functionsOf("RentalCard");
+    for (const fn of signatures(rentalCardAbi)) expect(card).toContain(fn);
+  });
+});
+
+describe("predictAgreementAddress", () => {
+  const factory = "0x5FbDB2315678afecb367f032d93F642f64180aa3";
+  const implementation = "0xa16E02E87b7454126E5E10d957A927A7F5B5d2be";
+
+  it("gives each rental its own stable address", () => {
+    const a = agreementIdOf("6650f0c2a1b2c3d4e5f60718");
+    const b = agreementIdOf("6650f0c2a1b2c3d4e5f60719");
+    expect(predictAgreementAddress(factory, implementation, a)).toBe(predictAgreementAddress(factory, implementation, a));
+    expect(predictAgreementAddress(factory, implementation, a)).not.toBe(predictAgreementAddress(factory, implementation, b));
+    expect(predictAgreementAddress(factory, implementation, a)).toMatch(/^0x[0-9a-fA-F]{40}$/);
+  });
+
+  it("depends on the factory, so another deployment means other addresses", () => {
+    const id = agreementIdOf("x");
+    expect(predictAgreementAddress(factory, implementation, id)).not.toBe(predictAgreementAddress(implementation, factory, id));
+  });
+
+  it("is what the parties sign for", () => {
+    const id = agreementIdOf("x");
+    const address = predictAgreementAddress(factory, implementation, id);
+    const typed = signAgreementTypedData("hedera-testnet", address, id, `0x${"ab".repeat(32)}`);
+    expect(typed.domain).toMatchObject({ name: "ThirdEye StandAgreement", chainId: 296, verifyingContract: address });
   });
 });
 

@@ -36,7 +36,7 @@ export function DashboardCampaigns({ campaigns, today }: { campaigns: CampaignVi
       timeLabel: time.day > 0 ? t("dayOf", { day: time.day, total: time.total }) : tp("startsIn", { days: time.startsIn }),
       budget,
       budgetLabel: t("budgetUsed", { percent: budget.toLocaleString("fr-FR") }),
-      alert: alertFor(c.spent, c.budget),
+      alert: alertFor(c.spent, c.budget, c.warnAt),
     };
   });
 

@@ -21,6 +21,10 @@ export interface UserDoc {
   bio?: string;
   /** @deprecated ProfessionalProfile is the source of truth. Kept for lazy migration. */
   skills: string[];
+  /** Linked Ethereum wallet for cryptographic agreement signing. */
+  walletAddress?: string | null;
+  /** When the wallet proof of possession was verified and linked. */
+  walletLinkedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -40,9 +44,13 @@ const schema = new Schema<UserDoc>(
     phone: { type: String, maxlength: 30 },
     bio: { type: String, maxlength: 2000 },
     skills: { type: [String], default: [] },
+    walletAddress: { type: String, lowercase: true, trim: true, default: null },
+    walletLinkedAt: { type: Date, default: null },
   },
   { timestamps: true },
 );
+
+schema.index({ walletAddress: 1 }, { unique: true, partialFilterExpression: { walletAddress: { $type: 'string' } } });
 
 export const User: Model<UserDoc> = (mongoose.models.User as Model<UserDoc>) ?? mongoose.model<UserDoc>('User', schema);
 
@@ -60,6 +68,8 @@ export function toPublicUser(u: UserDoc) {
     phone: u.phone ?? null,
     bio: u.bio ?? null,
     skills: u.skills ?? [],
+    walletAddress: u.walletAddress ?? null,
+    walletLinkedAt: u.walletLinkedAt ? u.walletLinkedAt.toISOString() : null,
     createdAt: u.createdAt,
   };
 }

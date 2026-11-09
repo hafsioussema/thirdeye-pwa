@@ -1,12 +1,15 @@
 'use client';
 
-import { useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { SpacePhotos } from './space-photos';
+import { sessionFetch } from '@/lib/client/api';
+import { SpaceMaintenance, OfferMaintenance } from './maintenance';
+import { useEffect, useState } from 'react';
 import {
   Building2,
   Layers,
   MapPin,
   Plus,
-  Tag,
   Users,
   Maximize2,
   CheckCircle2,
@@ -42,6 +45,7 @@ interface ZoneData {
 }
 
 interface SpaceData {
+  dimensions?: { widthM: number; depthM: number; rotationDeg?: number };
   id: string;
   zoneId: string;
   name: string;
@@ -56,14 +60,20 @@ interface SpaceData {
 }
 
 interface SpacesViewProps {
+  initialView?: '3D' | 'LIST';
   initialStore: StoreData;
   initialZones: ZoneData[];
   initialSpaces: SpaceData[];
+  focus?: { space?: string; offer?: string };
 }
 
-export function SpacesView({ initialStore, initialZones, initialSpaces }: SpacesViewProps) {
+export function SpacesView({ initialStore, initialZones, initialSpaces, initialView = '3D', focus }: SpacesViewProps) {
+  const t = useTranslations('Maintenance');
+  const p2=useTranslations('Phase2');
+  const [newPhotos,setNewPhotos]=useState<File[]>([]),[creating,setCreating]=useState(false);
+  const [focusSpaceId,setFocusSpaceId] = useState<string>();
   const store = initialStore;
-  const [viewMode, setViewMode] = useState<'3D' | 'LIST'>('3D');
+  const [viewMode, setViewMode] = useState<'3D' | 'LIST'>(initialView);
   const [zones, setZones] = useState<ZoneData[]>(initialZones);
   const [spaces, setSpaces] = useState<SpaceData[]>(initialSpaces);
   const [selectedZone, setSelectedZone] = useState<string>('all');
@@ -71,7 +81,6 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
   // Modals / forms state
   const [showAddSpace, setShowAddSpace] = useState(false);
   const [showAddZone, setShowAddZone] = useState(false);
-  const [showOfferModal, setShowOfferModal] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
   // Form states
@@ -86,9 +95,12 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
   const [zoneName, setZoneName] = useState('');
   const [zoneDesc, setZoneDesc] = useState('');
 
-  // Offer state
-  const [offerPrice, setOfferPrice] = useState('120');
-  const [offerRestrictions, setOfferRestrictions] = useState('Tenue soignée exigée');
+  useEffect(() => {
+    const id = focus?.space ?? focus?.offer;
+    if (!id) return;
+    const frame = requestAnimationFrame(() => { const el = document.getElementById(focus?.space ? `space-${id}` : 'offers'); el?.scrollIntoView({ block: 'center' }); if (focus?.space) el?.focus(); });
+    return () => cancelAnimationFrame(frame);
+  }, [focus?.space, focus?.offer]);
 
   const filteredSpaces =
     selectedZone === 'all' ? spaces : spaces.filter((s) => s.zoneId === selectedZone);
@@ -98,7 +110,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
     if (!zoneName.trim()) return;
 
     try {
-      const res = await fetch('/api/spaces/zones', {
+      const res = await sessionFetch('/api/spaces/zones', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -124,10 +136,11 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
 
   const handleCreateSpace = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!spaceName.trim() || !spaceZoneId) return;
+    if (creating || !spaceName.trim() || !spaceZoneId) return;
+    setCreating(true);
 
     try {
-      const res = await fetch('/api/spaces', {
+      const res = await sessionFetch('/api/spaces', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -145,48 +158,32 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
       });
 
       if (res.ok) {
-        const created = await res.json();
+        let created = await res.json();let photoFailure=false;
+        for(const file of newPhotos){try{const r=await sessionFetch(`/api/spaces/${created.id}/photos`,{method:'PUT',headers:{'content-type':file.type},body:file});if(!r.ok)throw Error();created=await r.json();}catch{photoFailure=true;}}
+        setNewPhotos([]);
         setSpaces((prev) => [created, ...prev]);
         setShowAddSpace(false);
         setSpaceName('');
-        setStatusMessage('Espace créé avec succès.');
+        setStatusMessage(photoFailure?p2('photoPartial'):p2('spaceCreated'));
         setTimeout(() => setStatusMessage(null), 3000);
-      }
+      } else { const data=await res.json();setStatusMessage(data.message??p2('loadError')); }
     } catch {
-      setStatusMessage("Erreur lors de l'enregistrement de l'espace.");
-    }
+      setStatusMessage(p2('loadError'));
+    } finally {setCreating(false);}
   };
 
-  const handlePublishOffer = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!showOfferModal) return;
-
-    try {
-      const res = await fetch('/api/marketplace/offers', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          spaceId: showOfferModal,
-          title: `Emplacement stand promotionnel - ${store.name}`,
-          pricePerDay: parseFloat(offerPrice) || 100,
-          minDurationDays: 1,
-          restrictions: offerRestrictions
-            .split(',')
-            .map((s) => s.trim())
-            .filter(Boolean),
-          isPublished: true,
-        }),
-      });
-
-      if (res.ok) {
-        setShowOfferModal(null);
-        setStatusMessage('Offre publiée sur la marketplace avec succès !');
-        setTimeout(() => setStatusMessage(null), 3000);
-      }
-    } catch {
-      setStatusMessage("Erreur lors de la publication de l'offre.");
-    }
-  };
+  if (viewMode === '3D') return <LayoutEditor
+    focusSpaceId={focusSpaceId}
+    headerRoute="spaces"
+    storeId={store.id}
+    storeName={store.name}
+    zones={zones}
+    spaces={spaces}
+    onManageSpaces={() => setViewMode('LIST')}
+    onSpacesUpdated={() => {
+      sessionFetch('/api/spaces').then(res => res.ok ? res.json() : null).then(data => { if (Array.isArray(data)) setSpaces(data); }).catch(() => {});
+    }}
+  />;
 
   return (
     <div className="grid gap-6">
@@ -249,11 +246,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
         <button
           type="button"
           onClick={() => setViewMode('3D')}
-          className={`min-h-[44px] px-4 py-2 text-xs sm:text-sm font-bold rounded-lg transition-all flex items-center gap-2 ${
-            viewMode === '3D'
-              ? 'bg-primary text-primary-foreground shadow-sm'
-              : 'text-muted-foreground hover:bg-muted'
-          }`}
+          className="min-h-[44px] px-4 py-2 text-xs sm:text-sm font-bold rounded-lg transition-colors flex items-center gap-2 text-muted-foreground hover:bg-muted"
         >
           <Box className="size-4 shrink-0" />
           <span>Studio 3D & plan du magasin</span>
@@ -276,22 +269,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
         </button>
       </div>
 
-      {viewMode === '3D' ? (
-        <LayoutEditor
-          storeId={store.id}
-          zones={zones}
-          spaces={spaces}
-          onSpacesUpdated={() => {
-            // Re-fetch spaces if updated from 3D studio
-            fetch('/api/spaces')
-              .then((res) => (res.ok ? res.json() : null))
-              .then((data) => {
-                if (Array.isArray(data)) setSpaces(data);
-              })
-              .catch(() => {});
-          }}
-        />
-      ) : (
+      {
         <>
           {/* Zone filter tabs */}
           <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-input -mx-4 px-4 sm:mx-0 sm:px-0">
@@ -343,7 +321,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
                 const zone = zones.find((z) => z.id === space.zoneId);
                 return (
                   <Card
-                    key={space.id}
+                    key={space.id} id={`space-${space.id}`} tabIndex={-1}
                     className="p-4 sm:p-5 border-input bg-card flex flex-col justify-between hover:border-primary/40 transition-colors"
                   >
                     <div>
@@ -358,7 +336,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
                           tone={space.status === 'ACTIVE' ? 'success' : 'neutral'}
                           className="text-xs shrink-0"
                         >
-                          {space.status === 'ACTIVE' ? 'Disponible' : 'Maintenance'}
+                          {t(space.status)}
                         </Badge>
                       </div>
 
@@ -397,14 +375,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
                     </div>
 
                     <div className="pt-3 border-t border-input flex items-center justify-between gap-2">
-                      <Button
-                        variant="outline"
-                        className="w-full text-xs sm:text-sm min-h-[44px] justify-center"
-                        onClick={() => setShowOfferModal(space.id)}
-                      >
-                        <Tag className="size-3.5 me-1.5" />
-                        Publier l&apos;offre
-                      </Button>
+                      <SpaceMaintenance space={space} zones={zones} onSaved={(updated,deleted)=>setSpaces(old=>deleted?old.filter(s=>s.id!==space.id):old.map(s=>s.id===updated.id?updated:s))} onPlan={()=>{setFocusSpaceId(space.id);setViewMode('3D');}} />
                     </div>
                   </Card>
                 );
@@ -412,7 +383,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
             </div>
           )}
         </>
-      )}
+      }
 
       {/* Modal / Form: Add Stand */}
       {showAddSpace && (
@@ -420,6 +391,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
           <Card className="w-full sm:max-w-lg p-5 sm:p-6 bg-card border-input shadow-xl animate-in fade-in-50 rounded-t-2xl sm:rounded-xl max-h-[90vh] overflow-y-auto">
             <h3 className="text-lg font-bold mb-4">Ajouter un stand promotionnel</h3>
             <form onSubmit={handleCreateSpace} className="grid gap-4">
+              <SpacePhotos disabled={creating} photos={[]} onChange={()=>{}} pendingFiles={newPhotos} onFilesChange={setNewPhotos}/>
               <div>
                 <Label htmlFor="stand-name">Nom du stand</Label>
                 <Input
@@ -500,7 +472,7 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
                 >
                   Annuler
                 </Button>
-                <Button type="submit" className="min-h-[44px]">Enregistrer l&apos;espace</Button>
+                <Button type="submit" disabled={creating} className="min-h-[44px]">{creating?p2('loading'):t('save')}</Button>
               </div>
             </form>
           </Card>
@@ -552,56 +524,8 @@ export function SpacesView({ initialStore, initialZones, initialSpaces }: Spaces
         </div>
       )}
 
-      {/* Modal / Form: Publish Offer */}
-      {showOfferModal && (
-        <div className="fixed inset-0 z-50 bg-background/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <Card className="w-full sm:max-w-md p-5 sm:p-6 bg-card border-input shadow-xl animate-in fade-in-50 rounded-t-2xl sm:rounded-xl max-h-[90vh] overflow-y-auto">
-            <h3 className="text-lg font-bold mb-2">Publier une offre de tarification</h3>
-            <p className="text-xs text-muted-foreground mb-4">
-              Cette offre sera immédiatement visible par les entreprises souhaitant réserver.
-            </p>
+      <OfferMaintenance spaces={spaces} openFor={focus?.offer} onSpace={id=>{setSelectedZone('all');document.getElementById(`space-${id}`)?.scrollIntoView({block:'center'});}} />
 
-            <form onSubmit={handlePublishOffer} className="grid gap-4">
-              <div>
-                <Label htmlFor="offer-price">Prix par jour (en TND)</Label>
-                <Input
-                  id="offer-price"
-                  type="number"
-                  min="10"
-                  step="5"
-                  value={offerPrice}
-                  onChange={(e) => setOfferPrice(e.target.value)}
-                  className="min-h-[44px]"
-                  required
-                />
-              </div>
-
-              <div>
-                <Label htmlFor="offer-restrictions">Restrictions ou conditions particulières</Label>
-                <Input
-                  id="offer-restrictions"
-                  value={offerRestrictions}
-                  onChange={(e) => setOfferRestrictions(e.target.value)}
-                  placeholder="ex: Pas de nuisances sonores, horaires stricts"
-                  className="min-h-[44px]"
-                />
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2.5 mt-5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-[44px]"
-                  onClick={() => setShowOfferModal(null)}
-                >
-                  Annuler
-                </Button>
-                <Button type="submit" className="min-h-[44px]">Publier sur la Marketplace</Button>
-              </div>
-            </form>
-          </Card>
-        </div>
-      )}
     </div>
   );
 }

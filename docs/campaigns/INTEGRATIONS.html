@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liens Campagnes</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --card: #ffffff; --text: #1d1c1a; --muted: #6b6760; --border: #e6e2db;
+    --accent: #2f5bd3; --code-bg: #f1eee8;
+    --high-bg: #fde7e4; --high-fg: #a2271a;
+    --mid-bg: #fff3d6; --mid-fg: #8a5200;
+    --idea-bg: #e3f3e8; --idea-fg: #1e6b3a;
+    --done-bg: #e3f3e8; --done-fg: #1e6b3a;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #161513; --card: #1f1e1b; --text: #ece9e3; --muted: #a29e96; --border: #34322e;
+      --accent: #8aa8ff; --code-bg: #2a2925;
+      --high-bg: #3d1a15; --high-fg: #ffa597;
+      --mid-bg: #3a2a08; --mid-fg: #f5c451;
+      --idea-bg: #15301f; --idea-fg: #8fd8a8;
+      --done-bg: #15301f; --done-fg: #8fd8a8;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #161513; --card: #1f1e1b; --text: #ece9e3; --muted: #a29e96; --border: #34322e;
+    --accent: #8aa8ff; --code-bg: #2a2925;
+    --high-bg: #3d1a15; --high-fg: #ffa597;
+    --mid-bg: #3a2a08; --mid-fg: #f5c451;
+    --idea-bg: #15301f; --idea-fg: #8fd8a8;
+    --done-bg: #15301f; --done-fg: #8fd8a8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: clamp(1.6rem, 4vw, 2.2rem); line-height: 1.2; margin: 0 0 8px; }
+  h2 { font-size: 1.35rem; margin: 40px 0 12px; padding-top: 8px; border-top: 1px solid var(--border); }
+  h3 { font-size: 1.1rem; margin: 24px 0 8px; }
+  p, li { max-width: 72ch; }
+  .lead { color: var(--muted); margin: 0 0 16px; }
+  code {
+    font: 0.88em ui-monospace, SFMono-Regular, Consolas, monospace;
+    background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere;
+  }
+  pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; }
+  pre code { background: none; padding: 0; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--card); }
+  table { border-collapse: collapse; width: 100%; font-size: 0.95rem; }
+  th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  th { font-weight: 600; color: var(--muted); font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  tr:last-child td { border-bottom: none; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.8rem; font-weight: 600; white-space: nowrap; }
+  .high { background: var(--high-bg); color: var(--high-fg); }
+  .mid { background: var(--mid-bg); color: var(--mid-fg); }
+  .idea { background: var(--idea-bg); color: var(--idea-fg); }
+  .done { background: var(--done-bg); color: var(--done-fg); }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin: 12px 0; }
+  .card h3 { margin-top: 0; }
+  ul.check { padding-left: 1.2em; }
+  ul.check li { margin: 6px 0; }
+  .who { color: var(--muted); font-weight: 400; font-size: 0.95rem; }
+  .theme-toggle {
+    position: fixed; top: 12px; right: 12px; min-height: 40px; padding: 6px 12px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--card); color: var(--text); cursor: pointer; font: inherit; font-size: 0.85rem;
+  }
+</style>
+</head>
+<body>
+<button class="theme-toggle" type="button" onclick="(function(){var r=document.documentElement;var d=r.dataset.theme==='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme: dark)').matches);r.dataset.theme=d?'light':'dark';})()">Clair / sombre</button>
+<main>
+
+<h1>Liens avec les autres modules : ce qu'il reste à faire</h1>
+<p class="lead">Module Campagnes, budget et paiements (Emna). Mise à jour le 7 novembre 2026, après la fusion de <code>main</code>
+dans la branche <code>emna</code>. Répond au document d'Oussema (<code>docs/team-leader-management/INTEGRATIONS.md</code>).</p>
+
+<p>Priorités : <span class="tag high">haute</span> = un chiffre est faux ou manque dans les campagnes ;
+<span class="tag mid">moyenne</span> = l'app marche mais le lien manque.</p>
+
+<h2>0. En bref</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>Collègue</th><th>Ce que j'attends</th><th>Priorité</th></tr></thead>
+  <tbody>
+    <tr><td>Oumayma</td><td>3.1 : <code>staffFromOffer</code> dans <code>acceptApplication</code></td><td><span class="tag high">haute</span></td></tr>
+    <tr><td>Rayen</td><td>Position du stand (lat, lng) dans les réservations ; fusionner <code>main</code></td><td><span class="tag mid">moyenne</span></td></tr>
+    <tr><td>Rémunération (étudiant 3)</td><td>Tarif journalier d'un promoteur selon son niveau</td><td><span class="tag mid">moyenne</span></td></tr>
+  </tbody>
+</table></div>
+
+<h2>1. Déjà fait de mon côté</h2>
+<p>Tout passe par <code>src/lib/campaigns/providers.ts</code> : Campagnes appelle les fonctions publiques des autres modules,
+jamais leurs modèles.</p>
+<ul class="check">
+  <li><span class="tag done">fait</span> <strong>Ventes réelles (3.3)</strong> : <code>salesReports</code> appelle
+    <code>salesForCampaign</code> (<code>src/lib/teams/campaign-figures.ts</code>). La carte ROI et le rapport PDF montrent les
+    vrais rapports du soir des promoteurs ; le badge « exemple » a disparu.</li>
+  <li><span class="tag done">fait</span> <strong>Prix des ventes (3.4)</strong> : déjà géré. Le ROI fait
+    <code>unités × unitValue</code> ; la marque saisit le prix d'une unité sur sa campagne.</li>
+  <li><span class="tag done">fait</span> <strong>Coût réel des promoteurs (3.3)</strong> : <code>promoterCosts</code> appelle
+    <code>promoterCostsForCampaign</code>. À chaque ouverture du budget, une dépense « promoteurs » par promoteur, en lecture seule,
+    mise à jour quand il travaille plus de jours (comme les coûts de logistique). Datée d'aujourd'hui, ou du dernier jour de la
+    campagne une fois finie. Si le module équipe ne répond pas, le budget s'ouvre quand même.</li>
+  <li><span class="tag done">fait</span> <strong>Effectif (3.3)</strong> : « 3 promoteurs affectés sur 4 prévus » dans la
+    carte « Besoins » de la page campagne, avec <code>staffingForCampaign</code> (en orange s'il en manque).</li>
+  <li><span class="tag done">fait</span> <strong>Promoteurs actifs (3.6)</strong> : <code>promoterCount</code> ne compte plus
+    les comptes désactivés (<code>isActive: true</code>), donc l'IA ne propose pas plus de promoteurs que ceux réellement disponibles.</li>
+  <li><span class="tag done">fait</span> <strong>Test blockchain</strong> : <code>agreement.test.ts</code> ne tombe plus en échec
+    quand les contrats ne sont pas compilés (<code>blockchain/artifacts/</code> est ignoré par git). La vérification des ABI est
+    sautée dans ce cas, et tourne après <code>npm run build</code> dans <code>blockchain/</code>.</li>
+  <li><span class="tag done">fait</span> <strong>Nettoyage</strong> : les ventes d'exemple (<code>sampleFieldResults</code>) sont
+    supprimées.</li>
+  <li><span class="tag done">fait</span> <strong>Point 4 d'Oussema</strong> : <code>jsonIn</code> ajouté dans
+    <code>src/lib/ai/gemini.ts</code> (la branche compile) ; conflits avec <code>main</code> réglés (<code>messages/*.json</code>,
+    <code>package.json</code>, <code>Notification.ts</code> avec les types d'Oumayma et mon <code>BUDGET_ALERT</code>) ;
+    <code>src/lib/teams/public.ts</code> gardé tel quel.</li>
+</ul>
+
+<h2>2. À faire de mon côté</h2>
+<div class="table-wrap"><table>
+  <thead><tr><th>#</th><th>Quoi</th><th>Pourquoi</th><th>Priorité</th></tr></thead>
+  <tbody>
+    <tr><td>2.2</td><td>Ajouter <code>location: { lat, lng }</code> dans <code>CampaignSpace.stand</code> dès que Rayen l'envoie (3.7)</td>
+      <td>La mission sur un stand réservé a son épingle sur la carte du PM</td><td><span class="tag mid">moyenne</span></td></tr>
+    <tr><td>2.4</td><td>Après la fusion : <code>npm install</code> (<code>@walletconnect/ethereum-provider</code>), puis
+      <code>npx tsc --noEmit</code> et <code>npm test</code></td><td>Vérifier la branche avant la pull request</td><td><span class="tag high">haute</span></td></tr>
+  </tbody>
+</table></div>
+
+<h2>3. À faire par les autres, avec moi</h2>
+
+<div class="card">
+  <h3>Oumayma <span class="who">(recrutement, <code>src/lib/applications/service.ts</code>, <code>acceptApplication</code>)</span></h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Quoi</th><th>Pourquoi</th><th>Priorité</th></tr></thead>
+    <tbody>
+      <tr><td>3.1</td><td>Faire le point 3.1 d'Oussema : remplacer la boucle qui crée les missions par
+        <code>({ assignmentIds, periods, busy } = await staffFromOffer(actor, String(applicant._id), offer))</code></td>
+        <td>Sans ça, les missions créées à l'acceptation ne sont pas liées à la campagne : ces promoteurs manquent dans mes
+        <strong>coûts</strong>, mes <strong>ventes</strong> et « affectés sur prévus »</td><td><span class="tag high">haute</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="card">
+  <h3>Rayen <span class="who">(stands et réservations, branche <code>rayen</code>)</span></h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Quoi</th><th>Pourquoi</th><th>Priorité</th></tr></thead>
+    <tbody>
+      <tr><td>3.2</td><td>Envoyer la position du stand (<code>location: { lat, lng }</code> de <code>PromotionSpace</code>) dans les
+        événements de réservation (<code>BookingEvents</code>, <code>src/lib/campaigns/emna-integrations.ts</code>)</td>
+        <td>Je la garde dans <code>CampaignSpace.stand</code> (voir 2.2)</td><td><span class="tag mid">moyenne</span></td></tr>
+      <tr><td>3.3</td><td>Fusionner <code>main</code> dans <code>rayen</code> avant la pull request (119 commits de retard)</td>
+        <td>Conflits listés dans le document d'Oussema, partie 4</td><td><span class="tag mid">moyenne</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<div class="card">
+  <h3>Rémunération <span class="who">(étudiant 3 : à confirmer qui s'en occupe)</span></h3>
+  <div class="table-wrap"><table>
+    <thead><tr><th>#</th><th>Quoi</th><th>Pourquoi</th><th>Priorité</th></tr></thead>
+    <tbody>
+      <tr><td>3.4</td><td>Une fonction <code>dailyRate(level)</code> : tarif journalier d'un promoteur selon son niveau
+        (interface <code>PromoterRates</code> dans <code>emna-integrations.ts</code>)</td>
+        <td>L'estimation du coût à la création d'une campagne utilise encore des tarifs d'exemple
+        (<code>PROMOTER_RATES_IS_SAMPLE</code>)</td><td><span class="tag mid">moyenne</span></td></tr>
+    </tbody>
+  </table></div>
+</div>
+
+<h2>4. Ce que Campagnes offre aux autres</h2>
+<ul>
+  <li><code>BookingEvents</code> (Rayen) : à appeler quand une réservation est acceptée, refusée ou annulée. Une réservation
+    acceptée devient une dépense « espaces » au prix final, et son contrat peut être généré.</li>
+  <li><code>recordReportedCost</code>, <code>syncReportedCosts</code>, <code>removeReportedCost</code>
+    (<code>src/lib/campaigns/reported-costs.ts</code>) : la seule porte pour mettre un coût réel sur une campagne. Chaque coût a
+    un identifiant stable : le renvoyer le met à jour au lieu de le compter deux fois.</li>
+  <li>Conventions : jours au format <code>YYYY-MM-DD</code>, montants en TND (3 décimales au plus).</li>
+</ul>
+
+<h2>5. Vérifier ma branche</h2>
+<pre><code>npm install
+npx tsc --noEmit
+npm test</code></pre>
+<p>Questions : Emna.</p>
+
+</main>
+</body>
+</html>

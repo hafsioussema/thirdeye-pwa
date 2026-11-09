@@ -78,7 +78,7 @@ function ApplicationCard({ application, onWithdraw, withdrawing, t, locale }: Ap
         <div className="flex items-center justify-between">
           <div>
             <h3 className="mb-1 text-lg font-semibold text-muted-foreground">Mission (Réf: {application.offerId})</h3>
-            <p className="text-sm text-muted-foreground">Détails de l'offre archivés ou indisponibles</p>
+            <p className="text-sm text-muted-foreground">Détails de l’offre archivés ou indisponibles</p>
           </div>
           <Badge className={getStatusColor(application.status)}>{t(`status.${application.status}`)}</Badge>
         </div>
@@ -139,10 +139,8 @@ export function MyApplications() {
   const [successMessage, setSuccessMessage] = React.useState<string | null>(null);
   const [offline, setOffline] = React.useState(false);
 
+  /** Loaded once, on mount: `loading` starts true, so no state is set before the request returns. */
   async function loadApplications() {
-    setLoading(true);
-    setError(null);
-
     const result = await api<{ items: Application[] }>("/api/applications/me");
     setLoading(false);
 
@@ -190,7 +188,8 @@ export function MyApplications() {
   }
 
   React.useEffect(() => {
-    loadApplications();
+    void loadApplications();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
 
   if (loading) {

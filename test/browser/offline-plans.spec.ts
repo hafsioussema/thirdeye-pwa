@@ -55,29 +55,33 @@ test('download survives a cold offline reload on mobile and logout clears it', a
   await page.goto('/offline/plans');
   await expect(page.getByText(/Aucun plan téléchargé/)).toBeVisible();
 });
+/** On phones the sync action sits in the studio options menu. */
+async function sync(page: Page) {
+  const menu = page.locator('.studio-menu');
+  if ((await menu.getAttribute('open')) === null) await menu.locator('summary').click();
+  await menu.getByRole('button', { name: 'Synchroniser', exact: true }).click();
+}
 test('offline owner edits survive reload, sync explicitly and preserve conflicts', async ({ page, context }) => {
   await login(page, 'offline-owner@browser.test', '/app/espaces/atelier');
   await expect(page.getByRole('status').filter({ hasText: 'Modifications enregistrées sur cet appareil.' })).toBeVisible();
   await context.setOffline(true); await page.reload();
-  await page.getByRole('button', { name: /Atelier du jumeau numérique · Brouillon privé/ }).click();
+  await page.getByRole('button', { name: /Offline store · Brouillon privé/ }).click();
   await expect(page.getByRole('button', { name: 'Publier', exact: true })).toBeDisabled();
-  await page.getByRole('button', { name: 'Propriétés et calques', exact: true }).click();
-  await page.getByRole('button', { name: 'Stand téléchargé', exact: true }).click();
+  await page.locator('.twin-plan [data-object="stand"]').click();
   await page.getByLabel('Nom', { exact: true }).fill('Brouillon hors ligne');
   await expect(page.getByRole('status').filter({ hasText: 'Modifications enregistrées sur cet appareil.' })).toBeVisible();
   await page.reload();
-  await page.getByRole('button', { name: /Atelier du jumeau numérique · Brouillon privé/ }).click();
-  await page.getByRole('button', { name: 'Propriétés et calques', exact: true }).click();
-  await page.getByRole('button', { name: 'Brouillon hors ligne', exact: true }).click();
+  await page.getByRole('button', { name: /Offline store · Brouillon privé/ }).click();
+  await page.locator('.twin-plan [data-object="stand"]').click();
   await expect(page.getByLabel('Nom', { exact: true })).toHaveValue('Brouillon hors ligne');
   await context.setOffline(false);
-  await page.getByRole('button', { name: 'Synchroniser', exact: true }).click();
+  await sync(page);
   await expect(page.getByRole('status').filter({ hasText: /^Enregistré$/ })).toBeVisible();
   await expect.poll(async () => (await mongoose.connection.db!.collection('storelayouts').findOne({ storeId }))!.draft.objects[0].name).toBe('Brouillon hors ligne');
   await page.getByLabel('Nom', { exact: true }).fill('Version locale conservée');
   await expect(page.getByRole('status').filter({ hasText: 'Modifications enregistrées sur cet appareil.' })).toBeVisible();
   await mongoose.connection.db!.collection('storelayouts').updateOne({ storeId }, { $inc: { revision: 1 } });
-  await page.getByRole('button', { name: 'Synchroniser', exact: true }).click();
+  await sync(page);
   await expect(page.getByText(/Le serveur contient une autre révision/).first()).toBeVisible();
   await expect(page.getByLabel('Nom', { exact: true })).toHaveValue('Version locale conservée');
   expect((await mongoose.connection.db!.collection('storelayouts').findOne({ storeId }))!.draft.objects[0].name).toBe('Brouillon hors ligne');

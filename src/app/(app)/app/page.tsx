@@ -1,4 +1,4 @@
-import { localeFor } from "@/i18n/locale";
+import { userLocale } from "@/i18n/user-locale";
 import { redirect } from "next/navigation";
 import { Dashboard } from "@/components/app/dashboard";
 import { BrandDashboard } from "@/components/campaigns/brand-dashboard";
@@ -17,10 +17,10 @@ import { me } from "@/lib/users/service";
 
 export const instant = false; // per-user page, see layout.tsx
 
-/** The tab says it in the reader's language: the area of the Project Manager and their promoters is English. */
+/** The tab says it in the reader's language (by role, or the device's for the brand and the hypermarket). */
 export async function generateMetadata() {
   const user = await getCurrentUser();
-  return { title: user && localeFor(user.role) === "en" ? "Dashboard" : "Tableau de bord" };
+  return { title: user && (await userLocale(user.role)) === "en" ? "Dashboard" : "Tableau de bord" };
 }
 
 export default async function Page() {
@@ -43,5 +43,5 @@ export default async function Page() {
       </>
     );
   }
-  return user.role === Role.COMPANY ? <BrandDashboard user={user} name={name} /> : <Dashboard name={name} />;
+  return user.role === Role.COMPANY ? <BrandDashboard user={user} name={name} /> : <Dashboard name={name} locale={await userLocale(user.role)} />;
 }
