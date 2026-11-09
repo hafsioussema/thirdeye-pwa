@@ -7,7 +7,7 @@ import { markNotificationRead } from '@/lib/notifications/service';
 export const PATCH = route(
   {
     summary: 'Mark a notification as read',
-    access: [Role.PROJECT_MANAGER, Role.SALES_PROMOTER],
+    access: [Role.PROJECT_MANAGER, Role.SALES_PROMOTER, Role.COMPANY, Role.ADMIN],
     params: idParams,
     response: notificationResponse,
   },

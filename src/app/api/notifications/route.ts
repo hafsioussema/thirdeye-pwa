@@ -7,7 +7,7 @@ export const GET = route(
   {
     summary: 'List notifications',
     description: 'List the current user notifications and unread count.',
-    access: [Role.PROJECT_MANAGER, Role.SALES_PROMOTER],
+    access: [Role.PROJECT_MANAGER, Role.SALES_PROMOTER, Role.COMPANY, Role.ADMIN],
     response: notificationListResponse,
   },
   async ({ user }) => listNotifications(user),

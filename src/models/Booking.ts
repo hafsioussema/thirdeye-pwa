@@ -1,3 +1,4 @@
+import { validProposedDates } from '@/lib/spaces/booking-dates';
 import mongoose, { Model, Schema, Types } from 'mongoose';
 import { ALLOWED_ACTIVITIES, AllowedActivity } from './PromotionSpace';
 import { BOOKING_STATUSES, type BookingStatus } from '@/lib/spaces/constants';
@@ -27,7 +28,9 @@ export interface StandCustomizationData {
   };
 }
 
+export interface BookingNotification { eventId: string; recipientId: Types.ObjectId; kind: 'created'|'ACCEPT'|'REFUSE'|'COUNTER'|'CANCEL'; createdAt: Date; readAt?: Date | null }
 export interface BookingDoc {
+  notifications?: BookingNotification[];
   _id: Types.ObjectId;
   spaceId: Types.ObjectId;
   storeId: Types.ObjectId;
@@ -82,6 +85,7 @@ const schema = new Schema<BookingDoc>(
     notes: { type: String, trim: true, maxlength: 500 },
     customization: { type: Schema.Types.Mixed, default: undefined },
     negotiation: { type: [negotiationSchema], default: [] },
+    notifications: { type: [new Schema({eventId:{type:String,required:true},recipientId:{type:Schema.Types.ObjectId,required:true},kind:{type:String,enum:['created','ACCEPT','REFUSE','COUNTER','CANCEL'],required:true},createdAt:{type:Date,required:true},readAt:{type:Date,default:null}},{_id:false})], default: [] },
     cancellationReason: { type: String, trim: true, maxlength: 300 },
   },
   { timestamps: true },
@@ -90,6 +94,10 @@ const schema = new Schema<BookingDoc>(
 schema.index({ spaceId: 1, startsAt: 1, endsAt: 1, status: 1 });
 schema.index({ storeId: 1, status: 1 });
 schema.index({ companyId: 1, startsAt: -1 });
+// One active request per company, space and period: a double submit cannot create two (atomic, no extra field).
+schema.index({ companyId: 1, spaceId: 1, startsAt: 1, endsAt: 1 }, { unique: true, name: 'one_active_request', partialFilterExpression: { status: { $in: ['PENDING', 'COUNTER_OFFER'] } } });
+// Notification inbox lookup is always recipient-scoped.
+schema.index({ 'notifications.recipientId': 1 });
 
 if (mongoose.models.Booking) mongoose.deleteModel('Booking');
 export const Booking: Model<BookingDoc> = mongoose.model<BookingDoc>('Booking', schema);
@@ -109,16 +117,17 @@ export function toPublicBooking(doc: BookingDoc) {
     status: doc.status,
     notes: doc.notes ?? null,
     customization: (doc.customization as StandCustomizationData | null | undefined) ?? null,
-    negotiation: (doc.negotiation ?? []).map((n) => ({
-      senderId: String(n.senderId),
-      role: n.role,
-      message: n.message,
-      proposedDailyRate: n.proposedDailyRate ?? null,
-      proposedDates: n.proposedDates
-        ? { startsAt: n.proposedDates.startsAt, endsAt: n.proposedDates.endsAt }
-        : null,
-      createdAt: n.createdAt,
-    })),
+    negotiation: (doc.negotiation ?? []).map((n) => {
+      const dates = validProposedDates(n.proposedDates);
+      return {
+        senderId: String(n.senderId),
+        role: n.role,
+        message: n.message,
+        proposedDailyRate: n.proposedDailyRate ?? null,
+        proposedDates: dates ? { startsAt: dates.startsAt, endsAt: dates.endsAt } : null,
+        createdAt: n.createdAt,
+      };
+    }),
     cancellationReason: doc.cancellationReason ?? null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,

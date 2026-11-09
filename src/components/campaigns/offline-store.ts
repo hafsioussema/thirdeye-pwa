@@ -6,21 +6,26 @@ import { EXPENSE_CATEGORIES, type CampaignStatus, type CampaignType, type Expens
  * expense keeps the batchId it was given when typed, so sending it twice (a flaky connection) adds it once.
  * Removed at logout (clearCampaignsOffline).
  */
-export type OfflineExpense = { id: string; label: string; category: ExpenseCategory; amount: number; spentOn: string; pending?: true };
+export type OfflineExpense = { id: string; label: string; category: ExpenseCategory; amount: number; spentOn: string; pending?: true; receipt?: true };
 export type OfflineCampaign = {
   id: string;
   name: string;
   client: string;
   type: CampaignType;
+  /** The brand's own mission name; absent in snapshots saved before it existed. */
+  missionLabel?: string | null;
   status: CampaignStatus;
   startsAt: string;
   endsAt: string;
   budget: number;
   spent: number;
+  /** Alert threshold in % (CampaignView.warnAt); absent in snapshots saved before it existed (80 then). */
+  warnAt?: number;
   expenses: OfflineExpense[];
 };
 export type CampaignsSnapshot = { at: string; user: { name: string }; campaigns: OfflineCampaign[] };
-export type QueuedExpense = { batchId: string; campaignId: string; category: ExpenseCategory; label: string; amount: number; spentOn: string; reference?: string; at: string };
+/** `receipt`: a photo or PDF waits with it in IndexedDB (offline-receipts.ts), under its batchId; sent after it. */
+export type QueuedExpense = { batchId: string; campaignId: string; category: ExpenseCategory; label: string; amount: number; spentOn: string; reference?: string; receipt?: { name: string; type: string; size: number }; at: string };
 
 type Storage = Pick<globalThis.Storage, "getItem" | "setItem" | "removeItem">;
 export const CAMPAIGNS_SNAPSHOT_KEY = "campaigns.offline.snapshot";
@@ -89,7 +94,7 @@ export function withQueue(snapshot: CampaignsSnapshot, queue: QueuedExpense[]): 
     campaigns: snapshot.campaigns.map((c) => {
       const mine = queue.filter((q) => q.campaignId === c.id);
       if (!mine.length) return c;
-      const pending: OfflineExpense[] = mine.map((q) => ({ id: q.batchId, label: q.label, category: q.category, amount: q.amount, spentOn: q.spentOn, pending: true }));
+      const pending: OfflineExpense[] = mine.map((q) => ({ id: q.batchId, label: q.label, category: q.category, amount: q.amount, spentOn: q.spentOn, pending: true, ...(q.receipt && { receipt: true as const }) }));
       return { ...c, spent: sumTnd([c.spent, ...mine.map((q) => q.amount)]), expenses: [...pending.reverse(), ...c.expenses] };
     }),
   };

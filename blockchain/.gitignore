@@ -4,5 +4,5 @@ cache
 types
 dist
 coverage
-# Local deployments only; Sepolia deployments (chain-11155111) are kept so the app knows the contract address.
+# Local deployments only; testnet deployments (chain-11155111 Sepolia, chain-296 Hedera) are kept: they record the BookingFactory addresses.
 ignition/deployments/chain-31337

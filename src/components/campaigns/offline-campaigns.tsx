@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CloudOff, Plus, Wifi } from "lucide-react";
+import { ArrowLeft, CloudOff, Paperclip, Plus, Wifi, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Badge } from "@/components/ui/badge";
@@ -9,16 +9,30 @@ import { Card } from "@/components/ui/card";
 import { Field } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
 import { useOnline } from "@/components/logistics/use-offline";
-import { alertFor, EXPENSE_CATEGORIES, type ExpenseCategory, percentOf, sumTnd } from "@/lib/campaigns/types";
+import { alertFor, EXPENSE_CATEGORIES, type ExpenseCategory, percentOf, RECEIPT_MAX_BYTES, RECEIPT_TYPES, sumTnd } from "@/lib/campaigns/types";
 import { cn } from "@/lib/utils";
 import { CampaignsOfflineSync } from "./campaigns-offline-sync";
 import { formatDay, formatTnd, parseTnd } from "./format";
+import { keepReceipt } from "./offline-receipts";
 import type { OfflineCampaign } from "./offline-store";
 import { queueExpense, useOfflineCampaigns } from "./use-campaigns-offline";
 
 const fill = { ok: "bg-primary", warning: "bg-warning", over: "bg-danger" } as const;
 const when = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const todayStr = () => new Date().toISOString().slice(0, 10);
+
+/**
+ * A v4 UUID. crypto.randomUUID only exists on https or localhost; a phone testing over the LAN (http://192.168…) has
+ * only getRandomValues, so the UUID is built from it there.
+ */
+function newBatchId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const h = [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
 
 function Meter({ c }: { c: OfflineCampaign }) {
   const t = useTranslations("Campaigns");
@@ -27,20 +41,71 @@ function Meter({ c }: { c: OfflineCampaign }) {
     <div className="grid gap-1.5">
       <span className="tabular-nums text-sm text-muted-foreground">{t("listBudget", { spent: formatTnd(c.spent), budget: formatTnd(c.budget), percent: percent.toLocaleString("fr-FR") })}</span>
       <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-pill bg-muted">
-        <div className={cn("h-full rounded-pill", fill[alertFor(c.spent, c.budget)])} style={{ width: `${Math.min(percent, 100)}%` }} />
+        <div className={cn("h-full rounded-pill", fill[alertFor(c.spent, c.budget, c.warnAt)])} style={{ width: `${Math.min(percent, 100)}%` }} />
       </div>
     </div>
   );
 }
 
-/** Adds an expense on the phone; it waits in the queue and is sent when the connection comes back. */
+/** Longest side of a receipt photo kept offline: still readable, a few hundred KB instead of a 4 to 12 MB camera shot. */
+const PHOTO_MAX_SIDE = 1600;
+
+/**
+ * A camera photo made small enough to keep and send (JPEG, longest side PHOTO_MAX_SIDE). A PDF, or an image the phone
+ * can't redraw, is kept as it is. Returns the file to keep, with its name and type.
+ */
+async function shrinkPhoto(file: File): Promise<{ file: Blob; name: string; type: string }> {
+  // A small JPEG/PNG/WebP is kept as it is; any other image (an iPhone's HEIC) is redrawn as JPEG when the phone can.
+  const accepted = (RECEIPT_TYPES as readonly string[]).includes(file.type);
+  if (!file.type.startsWith("image/") || (accepted && file.size < 400 * 1024)) return { file, name: file.name, type: file.type };
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.8));
+    if (!blob || (accepted && blob.size >= file.size)) return { file, name: file.name, type: file.type };
+    return { file: blob, name: `${file.name.replace(/\.[^.]+$/, "") || "justificatif"}.jpg`, type: "image/jpeg" };
+  } catch {
+    return { file, name: file.name, type: file.type };
+  }
+}
+
+/**
+ * Adds an expense on the phone; it waits in the queue and is sent when the connection comes back. A receipt photo (or
+ * PDF) can go with it: kept in IndexedDB and attached right after the expense is sent.
+ */
 function OfflineExpenseForm({ campaignId, onDone }: { campaignId: string; onDone: () => void }) {
   const t = useTranslations("Campaigns");
   const [error, setError] = React.useState<string | null>(null);
+  const [photo, setPhoto] = React.useState<File | null>(null);
+  const [saving, setSaving] = React.useState(false);
+  const photoInput = React.useRef<HTMLInputElement>(null);
   const today = todayStr();
 
-  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+  function pickPhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0] ?? null;
+    setError(null);
+    // Any image (it may be redrawn as JPEG, see shrinkPhoto) or a PDF; the final type is checked again on saving.
+    if (file && !file.type.startsWith("image/") && file.type !== "application/pdf") {
+      e.target.value = "";
+      setPhoto(null);
+      return setError(t("expenses.receipt.badType"));
+    }
+    setPhoto(file);
+  }
+
+  function removePhoto() {
+    setPhoto(null);
+    if (photoInput.current) photoInput.current.value = "";
+  }
+
+  async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (saving) return;
     const f = new FormData(e.currentTarget);
     const text = (k: string) => String(f.get(k) ?? "").trim();
     const label = text("label");
@@ -49,7 +114,30 @@ function OfflineExpenseForm({ campaignId, onDone }: { campaignId: string; onDone
     if (!label) return setError(t("errors.label"));
     if (amount === null) return setError(t("errors.amount"));
     if (!spentOn || spentOn > today) return setError(t("errors.spentOn"));
-    queueExpense({ batchId: crypto.randomUUID(), campaignId, category: text("category") as ExpenseCategory, label, amount, spentOn, at: new Date().toISOString() });
+
+    const batchId = newBatchId();
+    let receipt: { name: string; type: string; size: number } | undefined;
+    if (photo) {
+      setSaving(true);
+      const kept = await shrinkPhoto(photo);
+      if (!(RECEIPT_TYPES as readonly string[]).includes(kept.type)) {
+        setSaving(false);
+        return setError(t("expenses.receipt.badType")); // an image this phone can't turn into JPEG
+      }
+      if (kept.file.size > RECEIPT_MAX_BYTES) {
+        setSaving(false);
+        return setError(t("expenses.receipt.tooLarge"));
+      }
+      try {
+        await keepReceipt(batchId, kept);
+      } catch {
+        setSaving(false);
+        return setError(t("offline.receiptKeepFailed")); // nothing queued: the brand can retry, or save without it
+      }
+      receipt = { name: kept.name, type: kept.type, size: kept.file.size };
+    }
+    queueExpense({ batchId, campaignId, category: text("category") as ExpenseCategory, label, amount, spentOn, ...(receipt && { receipt }), at: new Date().toISOString() });
+    setSaving(false);
     onDone();
   }
 
@@ -69,8 +157,22 @@ function OfflineExpenseForm({ campaignId, onDone }: { campaignId: string; onDone
         <Field id="off-amount" name="amount" required inputMode="decimal" autoComplete="off" label={t("expenses.amount")} className="min-w-0 grid-cols-[minmax(0,1fr)]" />
         <Field id="off-date" name="spentOn" type="date" required max={today} defaultValue={today} label={t("expenses.spentOn")} className="min-w-0 grid-cols-[minmax(0,1fr)]" />
       </div>
+      <div className="grid gap-1.5">
+        <Label htmlFor="off-receipt">{t("offline.receipt")}</Label>
+        {/* No `capture`: the phone offers the camera AND its gallery (a receipt photographed earlier). */}
+        <input ref={photoInput} id="off-receipt" type="file" accept="image/*,application/pdf" onChange={pickPhoto} aria-describedby="off-receipt-hint"
+          className="text-sm file:me-3 file:min-h-11 file:rounded-sm file:border file:border-input file:bg-card file:px-3 file:font-medium" />
+        <p id="off-receipt-hint" className="text-sm text-muted-foreground">{t("offline.receiptHint")}</p>
+        {photo && (
+          <p className="flex flex-wrap items-center gap-2 text-sm">
+            <Paperclip className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{photo.name}</span>
+            <Button type="button" variant="ghost" size="sm" onClick={removePhoto}><X />{t("expenses.receipt.remove")}</Button>
+          </p>
+        )}
+      </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit"><Plus />{t("offline.addSave")}</Button>
+        <Button type="submit" disabled={saving} aria-busy={saving}><Plus />{saving ? t("offline.receiptSaving") : t("offline.addSave")}</Button>
         <Button type="button" variant="ghost" onClick={onDone}>{t("expenses.keep")}</Button>
       </div>
     </form>
@@ -119,7 +221,7 @@ export function OfflineCampaigns() {
                     <span className="font-semibold [overflow-wrap:anywhere]">{c.name}</span>
                     <Badge tone="neutral" className="shrink-0">{t(`status.${c.status}`)}</Badge>
                   </span>
-                  <span className="text-sm text-muted-foreground">{c.client} · {t(`types.${c.type}`)} · {t("period", { from: formatDay(c.startsAt), to: formatDay(c.endsAt) })}</span>
+                  <span className="text-sm text-muted-foreground">{c.client} · {c.missionLabel ?? t(`types.${c.type}`)} · {t("period", { from: formatDay(c.startsAt), to: formatDay(c.endsAt) })}</span>
                   <Meter c={c} />
                 </button>
               </li>
@@ -131,7 +233,7 @@ export function OfflineCampaigns() {
           <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setOpenId(null)}><ArrowLeft className="rtl:rotate-180" />{t("offline.allCampaigns")}</Button>
           <div className="grid gap-1">
             <h2 className="text-xl font-semibold [overflow-wrap:anywhere]">{open.name}</h2>
-            <p className="text-sm text-muted-foreground">{open.client} · {t(`types.${open.type}`)} · {t("period", { from: formatDay(open.startsAt), to: formatDay(open.endsAt) })}</p>
+            <p className="text-sm text-muted-foreground">{open.client} · {open.missionLabel ?? t(`types.${open.type}`)} · {t("period", { from: formatDay(open.startsAt), to: formatDay(open.endsAt) })}</p>
           </div>
           <dl className="grid grid-cols-3 gap-3">
             {[
@@ -159,7 +261,12 @@ export function OfflineCampaigns() {
                     <span className="grid gap-0.5">
                       <span className="font-medium [overflow-wrap:anywhere]">{e.label}</span>
                       <span className="text-sm text-muted-foreground">{t(`categories.${e.category}`)} · {formatDay(e.spentOn)}</span>
-                      {e.pending && <Badge tone="warning" className="justify-self-start">{t("offline.pending")}</Badge>}
+                      {e.pending && (
+                        <span className="flex flex-wrap items-center gap-2">
+                          <Badge tone="warning">{t("offline.pending")}</Badge>
+                          {e.receipt && <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Paperclip className="size-3.5" aria-hidden="true" />{t("offline.receiptWaiting")}</span>}
+                        </span>
+                      )}
                     </span>
                     <span className="font-semibold tabular-nums">{formatTnd(e.amount)}</span>
                   </li>

@@ -4,7 +4,7 @@ import { SPACE_STATUSES, type SpaceStatus } from '@/lib/campaigns/types';
 /**
  * A stand booked for one of a brand's campaigns: the link between a Campaign and the marketplace's Booking (étudiant 1).
  * The marketplace owns the booking; this keeps what Campaigns shows and acts on: a snapshot of the stand, the status
- * (updated through BookingEvents) and, once accepted, the "espaces" expense it created.
+ * (updated through BookingEvents) and, once accepted and confirmed, the "espaces" expense it created.
  */
 export interface CampaignSpaceDoc {
   _id: Types.ObjectId;
@@ -20,6 +20,8 @@ export interface CampaignSpaceDoc {
   estimatedPrice: number | null;
   /** Set by the marketplace at acceptance, after any counter-offer. */
   agreedPrice?: number | null;
+  /** Set when the brand confirms the accepted price. Null until confirmed. */
+  confirmedAt?: Date | null;
   /** The expense created at acceptance. */
   expenseId?: Types.ObjectId | null;
   createdAt: Date;
@@ -43,6 +45,7 @@ const schema = new Schema<CampaignSpaceDoc>(
     status: { type: String, enum: SPACE_STATUSES, required: true },
     estimatedPrice: { type: Number, default: null, min: 0 },
     agreedPrice: { type: Number, default: null, min: 0 },
+    confirmedAt: { type: Date, default: null },
     expenseId: { type: Schema.Types.ObjectId, ref: 'CampaignExpense', default: null },
   },
   { timestamps: true },

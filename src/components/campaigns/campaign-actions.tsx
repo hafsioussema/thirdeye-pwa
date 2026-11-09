@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, PencilLine, Rocket } from "lucide-react";
+import { Archive, Copy, PencilLine, Rocket } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -8,10 +8,12 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import type { CampaignView } from "@/lib/campaigns/schemas";
 import { api } from "@/lib/client/api";
+import { CampaignReportButton } from "./campaign-report-button";
 
 /**
- * What can be done to a campaign, on its own page: edit, launch a draft, archive (or delete a draft). Archive and
- * delete ask for a second tap, so a stray touch changes nothing. Deleting goes back to the list.
+ * What can be done to a campaign, on its own page: edit, launch a draft, duplicate, download its report, archive (or
+ * delete a draft). Archive and delete ask for a second tap, so a stray touch changes nothing. Deleting goes back to
+ * the list.
  */
 export function CampaignActions({ campaign: c, today }: { campaign: CampaignView; today: string }) {
   const t = useTranslations("Campaigns");
@@ -60,6 +62,10 @@ export function CampaignActions({ campaign: c, today }: { campaign: CampaignView
         {canEdit && (
           <Button asChild variant="outline" size="sm"><Link href={`/app/campagnes/${c.id}/modifier`}><PencilLine />{t("actions.edit")}</Link></Button>
         )}
+        {/* Any campaign, archived too: a past one is the usual start of the next. */}
+        <Button asChild variant="outline" size="sm"><Link href={`/app/campagnes/nouvelle?from=${c.id}`}><Copy />{t("actions.duplicate")}</Link></Button>
+        {/* Once launched there is something to report; a draft has no stands, expenses or results yet. */}
+        {!isDraft && <CampaignReportButton campaignId={c.id} />}
         {isDraft ? (
           <Button variant="ghost" size="sm" onClick={() => setConfirming("delete")}>{t("actions.delete")}</Button>
         ) : canArchive && (

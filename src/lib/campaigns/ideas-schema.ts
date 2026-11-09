@@ -12,18 +12,19 @@ export const ideasOutput = z.object({
     .array(
       z.object({
         titre: z.string().describe('Nom court de la campagne, 3 à 8 mots'),
-        type: z.enum(CAMPAIGN_TYPES).describe('Type de mission'),
-        description: z.string().describe('Deux phrases : ce que font les promoteurs et pourquoi cela sert l\'objectif'),
-        promoteurs: z.number().describe('Nombre de promoteurs, entier'),
-        logistique: z.array(z.object({ article: z.string().describe('id exact d\'un article du catalogue'), quantite: z.number() })),
+        description: z.string().describe('Deux phrases : ce que font les promoteurs pendant cette mission et comment cela sert l\'objectif'),
+        promoteurs: z.number().describe('Nombre de promoteurs, entier, au plus promoteursDisponibles'),
+        logistique: z.array(
+          z.object({ article: z.string().describe('id exact d\'un article de materielDeLaMarque'), quantite: z.number().describe('au plus sa quantité disponible') }),
+        ),
       }),
     )
-    .describe('Trois idées différentes'),
+    .describe('Trois façons différentes de mener la mission imposée'),
 });
 
 const idea = z.object({
   title: z.string(),
-  type: z.enum(CAMPAIGN_TYPES),
+  type: z.enum(CAMPAIGN_TYPES).describe('Always the mission type asked for'),
   description: z.string(),
   promoters: z.number(),
   logistics: z.array(z.object({ itemId: z.string(), label: z.string(), unitPrice: z.number(), quantity: z.number() })),

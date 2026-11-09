@@ -48,6 +48,8 @@ export function ExpenseItem({ campaignId, expense: e, today, readOnly }: { campa
   }
 
   const question = confirming === "receipt" ? t("expenses.receipt.removeQuestion") : t("expenses.deleteQuestion");
+  // A cost reported by another module (stand, promoters, logistics) changes there: only its receipt is handled here.
+  const reported = e.source !== "manual";
 
   return (
     <li className="grid gap-2 py-3">
@@ -57,6 +59,7 @@ export function ExpenseItem({ campaignId, expense: e, today, readOnly }: { campa
           <p className="text-sm text-muted-foreground">
             {[t(`categories.${e.category}`), formatDay(e.spentOn), e.reference && t("expenses.reference", { reference: e.reference })].filter(Boolean).join(" · ")}
           </p>
+          {reported && <p className="text-sm text-muted-foreground">{t(`expenses.source.${e.source}`)}</p>}
           {e.receipt && (
             <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
               <Paperclip className="size-4 shrink-0" aria-hidden="true" />
@@ -91,7 +94,7 @@ export function ExpenseItem({ campaignId, expense: e, today, readOnly }: { campa
             )}
             {!readOnly && (
               <>
-                <ExpenseFormDialog campaignId={campaignId} today={today} expense={e} />
+                {!reported && <ExpenseFormDialog campaignId={campaignId} today={today} expense={e} />}
                 <input ref={fileInput} type="file" accept={RECEIPT_TYPES.join(",")} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={upload} />
                 <Button variant="ghost" size="sm" onClick={() => fileInput.current?.click()} disabled={busy} aria-busy={busy} title={t("expenses.receipt.hint")}>
                   <Paperclip />
@@ -103,9 +106,11 @@ export function ExpenseItem({ campaignId, expense: e, today, readOnly }: { campa
                     {t("expenses.receipt.remove")}<span className="sr-only">: {e.label}</span>
                   </Button>
                 )}
-                <Button variant="ghost" size="sm" onClick={() => setConfirming("expense")}>
-                  {t("expenses.delete")}<span className="sr-only">: {e.label}</span>
-                </Button>
+                {!reported && (
+                  <Button variant="ghost" size="sm" onClick={() => setConfirming("expense")}>
+                    {t("expenses.delete")}<span className="sr-only">: {e.label}</span>
+                  </Button>
+                )}
               </>
             )}
           </>

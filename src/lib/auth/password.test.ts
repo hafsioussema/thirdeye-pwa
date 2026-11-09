@@ -9,5 +9,5 @@ describe('password hashing', () => {
     expect(await verifyPassword('correct-horse-battery', a)).toBe(true);
     expect(await verifyPassword('wrong-password-123', a)).toBe(false);
     expect(await verifyPassword('x', 'not-a-hash')).toBe(false);
-  });
+  }, 20_000); // 4 real scrypt hashes: slow when every test file runs in parallel
 });

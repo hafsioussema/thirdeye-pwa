@@ -1,20 +1,21 @@
 import { Megaphone } from "lucide-react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { NewCampaignButton } from "@/components/campaigns/new-campaign-button";
+import { StrategyButton } from "@/components/campaigns/strategy-button";
 import { CampaignItem } from "@/components/campaigns/campaign-item";
 import { CampaignsOfflineCopy } from "@/components/campaigns/campaigns-offline-copy";
 import { CampaignsOfflineSync } from "@/components/campaigns/campaigns-offline-sync";
 import { CampaignSearch } from "@/components/campaigns/campaign-search";
-import { formatTnd } from "@/components/campaigns/format";
 import { Card } from "@/components/ui/card";
 import { Role } from "@/lib/auth/roles";
 import { requireRole } from "@/lib/auth/server";
 import { offlineSnapshot } from "@/lib/campaigns/offline";
 import { listCampaigns } from "@/lib/campaigns/service";
 import { me } from "@/lib/users/service";
-import { CAMPAIGN_STATUSES, type CampaignStatus, isEngaged, sumTnd } from "@/lib/campaigns/types";
+import { CAMPAIGN_STATUSES, type CampaignStatus } from "@/lib/campaigns/types";
 import { connectDb } from "@/lib/db";
 import { cn } from "@/lib/utils";
 
@@ -27,7 +28,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 /** The brand's campaigns. Filters live in the URL, so they survive a reload and work without JavaScript. */
 export default async function Page({ searchParams }: PageProps<"/app/campagnes">) {
   const user = await requireRole([Role.COMPANY], { next: "/app/campagnes" });
-  const t = await getTranslations("Campaigns");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns" });
   const sp = await searchParams;
   const rawStatus = one(sp.status);
   const status = CAMPAIGN_STATUSES.includes(rawStatus as CampaignStatus) ? (rawStatus as CampaignStatus) : undefined;
@@ -38,7 +39,6 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
   const needle = q?.toLowerCase();
   const shown = all.filter((c) => (!status || c.status === status) && (!needle || `${c.name} ${c.client}`.toLowerCase().includes(needle)));
   const count = (s: CampaignStatus) => all.filter((c) => c.status === s).length;
-  const engaged = sumTnd(all.filter(isEngaged).map((c) => c.budget));
 
   const href = (s?: CampaignStatus) => {
     const p = new URLSearchParams({ ...(s && { status: s }), ...(q && { q }) }).toString();
@@ -47,17 +47,16 @@ export default async function Page({ searchParams }: PageProps<"/app/campagnes">
 
   return (
     <div className="mx-auto grid w-full max-w-6xl gap-6">
-      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<NewCampaignButton />} />
+      <PageHeader className="mb-0" title={t("title")} lead={t("lead")} action={<div className="flex flex-wrap gap-2"><StrategyButton /><NewCampaignButton /></div>} />
       <CampaignsOfflineCopy snapshot={offline} />
       <CampaignsOfflineSync />
 
       <section aria-label={t("summary.label")}>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
+        <dl className="grid grid-cols-3 gap-2 sm:gap-3">
           {[
             { label: t("summary.active"), value: String(count("active")) },
             { label: t("summary.planned"), value: String(count("planned")) },
             { label: t("summary.draft"), value: String(count("draft")) },
-            { label: t("summary.engaged"), value: formatTnd(engaged) },
           ].map((k) => (
             <Card key={k.label} className="grid content-between gap-1 p-3 sm:p-5">
               <dt className="text-sm leading-5 text-muted-foreground">{k.label}</dt>

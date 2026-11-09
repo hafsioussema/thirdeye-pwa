@@ -1,23 +1,23 @@
 "use client";
 
-import { clearPlanStorage } from '@/lib/layouts/offline';
-import { Bell, LogOut, MoreHorizontal, Search } from "lucide-react";
+import { NotificationMenu } from './notification-menu';
+import { Bell, CloudOff, LogOut, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Logo } from "@/components/brand/logo";
-import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
-import { clearOfflineCopy } from "@/components/logistics/use-offline";
-import { clearMissionsQueue } from "@/components/app/use-mission-queue";
-import { clearTeamOfflineCopy } from "@/components/teams/team-offline-copy";
+import { signOut } from "@/components/app/sign-out";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
+import { CaptureSyncStatus } from "@/components/engagement/capture-sync-status";
+import { WalletHeaderButton } from "@/components/app/wallet-header-button";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
-import { clearOfflineData, saveOfflinePages } from "@/lib/offline/cache";
+import { saveOfflinePages } from "@/lib/offline/cache";
 import { cn } from "@/lib/utils";
+import { StudioHeaderContext } from "./studio-header-slot";
 
 
 /**
@@ -25,14 +25,25 @@ import { cn } from "@/lib/utils";
  * Icons come in as components through `icons` so the shell stays a plain client component.
  * `currentPath` stands in for the URL on a page shown in place of another (the offline logistics page).
  */
-export function AppShell({ items, user, currentPath, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { name: string; role: string }; currentPath?: string; children: React.ReactNode }) {
+export function AppShell({ items, user, currentPath, walletConnectProjectId = null, children }: { items: (Pick<NavItem, "key" | "href"> & { icon: React.ReactNode })[]; user: { id?: string; name: string; role: string; walletAddress?: string | null }; currentPath?: string; walletConnectProjectId?: string | null; children: React.ReactNode }) {
   const t = useTranslations("App");
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
-  const router = useRouter();
+  // The longest matching destination is the active one (/app/campagnes/nouvelle is not also /app/campagnes' sibling).
   const matches = (href: string) => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
   const activeHref = items.map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
   const isActive = (href: string) => href === activeHref;
+  const [headerTarget, setHeaderTarget] = React.useState<HTMLDivElement | null>(null);
+  // Cached routes remain in the DOM under Activity. Only the current route may change the shell.
+  const spacesRoute = pathname === "/app/espaces" ? "spaces" : pathname === "/app/espaces/atelier" ? "atelier" : undefined;
+  // Two notification sources: the app-wide ones (/api/notifications: budget alerts, interviews...) for every role but
+  // the hypermarket, and the marketplace's booking events (/api/notifications/bookings). One bell per user: the
+  // hypermarket keeps the marketplace's own menu (NotificationMenu); the brand gets its booking events merged into the
+  // app-wide bell, read through the same API, so it doesn't see two bells.
+  const generalNotifications = user.role !== "HYPERMARKET";
+  const bookingNotifications = user.role === "HYPERMARKET";
+  const mergeBookings = user.role === "COMPANY";
+  const tb = useTranslations("Phase2");
   const initials = user.name.split(/\s+/).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null; link: string | null }>>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
@@ -46,15 +57,32 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   const more = items.length > 5 ? items.slice(4) : [];
 
   const loadNotifications = React.useCallback(async () => {
-    const result = await api<{ items: typeof notifications; unreadCount: number }>("/api/notifications");
-    if (result.ok && result.data) {
-      setNotifications(result.data.items);
-      setUnreadCount(result.data.unreadCount);
-    }
-  }, []);
+    if (!navigator.onLine) return;
+    const [result, booked] = await Promise.all([
+      api<{ items: typeof notifications; unreadCount: number }>("/api/notifications"),
+      mergeBookings ? api<{ eventId: string; bookingId: string; kind: string; createdAt: string; readAt: string | null }[]>("/api/notifications/bookings") : Promise.resolve(null),
+    ]);
+    if (!result.ok || !result.data) return;
+    // Booking events as app notifications: ids prefixed "booking:" so markAsRead knows where to send them.
+    const bookingItems = booked?.ok && Array.isArray(booked.data)
+      ? booked.data.map((n) => ({
+          id: `booking:${n.eventId}`,
+          title: tb.has(`events.${n.kind}`) ? tb(`events.${n.kind}`) : tb("events.created"),
+          message: `#${n.bookingId.slice(-6)} · ${new Date(n.createdAt).toLocaleString("fr-FR")}`,
+          read: Boolean(n.readAt),
+          createdAt: n.createdAt,
+          offerId: null,
+          link: `/app/reservations?booking=${n.bookingId}`,
+        }))
+      : [];
+    setNotifications([...result.data.items, ...bookingItems].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
+    setUnreadCount(result.data.unreadCount + bookingItems.filter((n) => !n.read).length);
+  }, [mergeBookings, tb]);
 
   async function markAsRead(id: string) {
-    const result = await api(`/api/notifications/${id}/read`, { method: "PATCH" });
+    const result = id.startsWith("booking:")
+      ? await api("/api/notifications/bookings", { method: "PATCH", body: { eventId: id.slice("booking:".length) } })
+      : await api(`/api/notifications/${id}/read`, { method: "PATCH" });
     if (result.ok) {
       setNotifications((current) => current.map((notification) => notification.id === id ? { ...notification, read: true } : notification));
       setUnreadCount((count) => Math.max(0, count - 1));
@@ -62,28 +90,26 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   }
 
   React.useEffect(() => {
+    if (!generalNotifications) return; // the hypermarket has its booking events only (NotificationMenu)
     const timer = window.setTimeout(() => void loadNotifications(), 0);
     const interval = window.setInterval(() => void loadNotifications(), 15000);
     return () => {
       window.clearTimeout(timer);
       window.clearInterval(interval);
     };
-  }, [loadNotifications]);
+  }, [loadNotifications, generalNotifications]);
 
   // A field agent may lose the network on the road: keep their offers, applications and profile readable offline.
   React.useEffect(() => {
     if (user.role === "SALES_PROMOTER") saveOfflinePages();
   }, [user.role, pathname]);
 
-  async function logout() {
-    await api("/api/auth/logout", { method: "POST" });
-    await clearOfflineData(); // saved offline pages hold this user's data
-    await clearPlanStorage().catch(() => {});
-    clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
-    clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
-    clearMissionsQueue(); // nor the check-ins taken offline
-    clearTeamOfflineCopy(); // nor the Project Manager's copy of their team
-    router.replace("/connexion");
+  // One click is enough: a second one while signing out would send the logout again.
+  const [leaving, setLeaving] = React.useState(false);
+  function logout() {
+    if (leaving) return;
+    setLeaving(true);
+    void signOut();
   }
 
   const link = (item: (typeof items)[number], layout: "side" | "bottom") => {
@@ -92,12 +118,13 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
       <Link
         key={item.key}
         href={item.href}
+        onClick={() => setMoreOpen(false)}
         aria-current={active ? "page" : undefined}
         className={cn(
           "transition-colors",
           layout === "side"
             ? cn("flex min-h-11 items-center gap-3 rounded-pill px-4 font-medium", active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")
-            : cn("flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs font-medium", active ? "text-primary" : "text-muted-foreground"),
+            : cn("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-center text-xs font-medium [overflow-wrap:anywhere]", active ? "text-primary" : "text-muted-foreground"),
         )}
       >
         <span aria-hidden="true" className={cn("relative inline-flex [&_svg]:size-5", layout === "bottom" && active && "[&_svg]:stroke-[2.5]")}>
@@ -110,8 +137,9 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   };
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
-      <aside className="sticky top-0 hidden h-dvh print:!hidden flex-col gap-6 border-e border-border bg-card p-4 lg:flex">
+    <StudioHeaderContext.Provider value={{ target: headerTarget, route: spacesRoute }}>
+    <div data-spaces-route={spacesRoute} className="app-shell min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] print:block">
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto print:!hidden flex-col gap-6 border-e border-border bg-card p-4 lg:flex">
         <Link href="/app" className="px-3 pt-2" aria-label="ThirdEye"><Logo /></Link>
         <nav aria-label={t("navLabel")} className="grid gap-1">{items.map((i) => link(i, "side"))}</nav>
         <div className="mt-auto grid gap-3">
@@ -123,16 +151,22 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
               <p className="truncate text-sm text-muted-foreground">{t(`roles.${user.role}`)}</p>
             </div>
           </div>
-          <Button variant="ghost" onClick={logout} className="justify-start"><LogOut />{t("logout")}</Button>
+          <Button variant="ghost" onClick={logout} disabled={leaving} aria-busy={leaving} className="justify-start"><LogOut />{t("logout")}</Button>
+          <Button asChild variant="outline" className="justify-start"><Link href="/offline"><CloudOff />{t("offline.open")}</Link></Button>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-col">
         <OfflineBanner />
+        <CaptureSyncStatus />
         <header className="sticky top-0 z-20 flex print:hidden items-center justify-between gap-3 border-b border-border bg-background px-4 pb-3 pt-[env(safe-area-inset-top)] lg:px-8">
-          <Link href="/app" className="lg:hidden" aria-label="ThirdEye"><Logo markOnly /></Link>
-          <div className="ms-auto flex items-center gap-1 py-2">
+          <Link href="/app" className="lg:hidden inline-flex min-h-11 min-w-11 items-center justify-center" aria-label="ThirdEye"><Logo markOnly /></Link>
+          <div ref={setHeaderTarget} data-active-route={spacesRoute} className="app-header-slot min-w-0 flex-1" />
+          <div className="app-header-actions ms-auto flex shrink-0 items-center gap-1 py-2">
             <Button variant="ghost" size="icon" aria-label={t("search")}><Search /></Button>
+            <WalletHeaderButton initialWallet={user.walletAddress} walletConnectProjectId={walletConnectProjectId} />
+            {bookingNotifications && <NotificationMenu key={user.id ?? `${user.role}:${user.name}`} />}
+            {generalNotifications && (
             <div className="relative">
               <Button
                 variant="ghost"
@@ -176,10 +210,11 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
                 </div>
               )}
             </div>
-            <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} className="lg:hidden"><LogOut /></Button>
+            )}
+            <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} disabled={leaving} aria-busy={leaving} className="lg:hidden"><LogOut /></Button>
           </div>
         </header>
-        <main id="main" className="flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-10 lg:pt-8 print:p-0">{children}</main>
+        <main id="main" className="min-w-0 flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-8 lg:pb-10 lg:pt-8 print:p-0">{children}</main>
       </div>
 
       <nav aria-label={t("bottomLabel")} className="fixed inset-x-0 bottom-0 z-20 flex print:hidden gap-1 border-t border-border bg-card px-2 pb-[env(safe-area-inset-bottom)] pt-1 lg:hidden">
@@ -198,11 +233,13 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
             {moreOpen && (
               <div id="nav-more" className="absolute bottom-full end-0 mb-2 grid min-w-48 gap-1 rounded-lg border border-border bg-card p-2 shadow-lg">
                 {more.map((i) => link(i, "side"))}
+                <Button asChild variant="outline" className="justify-start"><Link href="/offline"><CloudOff />{t("offline.open")}</Link></Button>
               </div>
             )}
           </div>
         )}
       </nav>
     </div>
+    </StudioHeaderContext.Provider>
   );
 }

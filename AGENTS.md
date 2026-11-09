@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 # Working in thirdeye-pwa
 
-Next.js 16 (App Router) + MongoDB/Mongoose. Start with `README.md`. **Before touching anything auth-related read `docs/AUTH.md`.**
+Next.js 16 (App Router) + MongoDB/Mongoose. Start with `README.md`, then `CODEMAP.md` (architecture, modules, models, API, gotchas). **Before touching anything auth-related read `docs/AUTH.md`.**
 All commands (run, test, Docker, troubleshooting) are in `docs/COMMANDS.md`.
 
 ## Non-negotiables

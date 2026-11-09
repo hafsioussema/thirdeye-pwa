@@ -1,3 +1,4 @@
+import { objectTypes, type LayoutObject } from '@/lib/layouts/schema';
 import type { StoreLayout } from '@/lib/layouts/schema';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
@@ -8,6 +9,7 @@ import type { FloorPlan } from '@/lib/spaces/floor-plan';
 
 export interface Store3DCanvasProps {
   layout?: StoreLayout;
+  onDropObject?: (type: LayoutObject['type'], x: number, z: number) => void;
   spaceStates?: Record<string, 'available' | 'reserved' | 'unavailable' | 'pending'>;
   plan?: FloorPlan;
   stands: Stand3D[];
@@ -18,6 +20,30 @@ export interface Store3DCanvasProps {
   customization?: StandCustomizationConfig;
   cameraPreset?: 'iso' | 'top' | 'front' | 'side' | 'focus';
   cameraRequest?: number;
+}
+
+function ObjectDropTarget({ onDrop }: { onDrop?: Store3DCanvasProps['onDropObject'] }) {
+  const { gl, camera } = useThree();
+  useEffect(() => {
+    if (!onDrop) return;
+    const canvas = gl.domElement;
+    const over = (event: DragEvent) => {
+      if (event.dataTransfer?.types.includes('application/x-thirdeye-object')) { event.preventDefault(); event.dataTransfer.dropEffect = 'copy'; }
+    };
+    const drop = (event: DragEvent) => {
+      const type = event.dataTransfer?.getData('application/x-thirdeye-object');
+      if (!objectTypes.includes(type as LayoutObject['type'])) return;
+      event.preventDefault(); event.stopPropagation();
+      const rect = canvas.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2((event.clientX - rect.left) / rect.width * 2 - 1, -(event.clientY - rect.top) / rect.height * 2 + 1), camera);
+      const point = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+      if (point) onDrop(type as LayoutObject['type'], point.x, point.z);
+    };
+    canvas.addEventListener('dragover', over); canvas.addEventListener('drop', drop);
+    return () => { canvas.removeEventListener('dragover', over); canvas.removeEventListener('drop', drop); };
+  }, [gl, camera, onDrop]);
+  return null;
 }
 
 function CanvasResizeSync() {
@@ -95,6 +121,7 @@ export default function Store3DCanvas(props: Store3DCanvasProps) {
       }}
     >
       <CanvasResizeSync />
+      <ObjectDropTarget onDrop={props.onDropObject} />
       <Store3DScene {...props} />
     </Canvas>
     </CanvasBoundary>

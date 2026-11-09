@@ -164,9 +164,15 @@ export function OfferList({ canEditPublished = false, canManageApplications = fa
   const [closing, setClosing] = React.useState<string | null>(null);
   const [deleting, setDeleting] = React.useState<string | null>(null);
 
-  async function loadOffers() {
+  /** Reloads the list after a change: shows the loader again, then fetches. */
+  function loadOffers() {
     setLoading(true);
     setError(null);
+    return fetchOffers();
+  }
+
+  /** The request itself; state changes only once it answers (on mount, `loading` already starts true). */
+  async function fetchOffers() {
     try {
       const result = await api<{ items: Offer[] }>("/api/offers?limit=100");
       setLoading(false);
@@ -202,8 +208,9 @@ export function OfferList({ canEditPublished = false, canManageApplications = fa
   }
 
   React.useEffect(() => {
-    loadOffers();
-    loadSkills();
+    void fetchOffers();
+    void loadSkills();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
 
   function handleEdit(offer: Offer) {

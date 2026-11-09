@@ -21,8 +21,9 @@ permissions:
   statuses: write
 
 env:
-  VERCEL_ORG_ID: team_RHN6IFHRYDfc7fiLFM2oxSI9
-  VERCEL_PROJECT_ID: prj_TgiugawuZNapRRiA5B88R6qdCSG6
+  # A fork deploys to its own Vercel project: set the repository variables VERCEL_ORG_ID and VERCEL_PROJECT_ID.
+  VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID || 'team_RHN6IFHRYDfc7fiLFM2oxSI9' }}
+  VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID || 'prj_TgiugawuZNapRRiA5B88R6qdCSG6' }}
   TARGET: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
 
 jobs:
@@ -52,6 +53,9 @@ jobs:
         run: vercel pull --yes --environment=$TARGET --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Build
+        # Node's default heap (about 2 GB) runs out during the TypeScript check of the whole app: the runner has more.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
         run: vercel build $([ "$TARGET" = production ] && echo --prod) --token=${{ secrets.VERCEL_TOKEN }}
 
       - name: Deploy

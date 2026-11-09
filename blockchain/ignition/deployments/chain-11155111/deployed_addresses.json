@@ -1,3 +1,4 @@
 {
-  "BookingContractModule#BookingContract": "0x4bBbBe7b956143836B0DB88557D86ce5BBFD25Ac"
+  "BookingContractModule#BookingContract": "0x4bBbBe7b956143836B0DB88557D86ce5BBFD25Ac",
+  "BookingFactoryModule#BookingFactory": "0x5e1E5f26Ad4b03aC48305201C76B182c840D2909"
 }

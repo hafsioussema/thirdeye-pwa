@@ -2,6 +2,7 @@ import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { userLocale } from "@/i18n/user-locale";
 import { PageHeader } from "@/components/app/page-header";
 import { CampaignForm } from "@/components/campaigns/campaign-form";
 import { Role } from "@/lib/auth/roles";
@@ -21,9 +22,9 @@ export default async function Page({ params }: PageProps<"/app/campagnes/[id]/mo
   const { id } = await params;
   const user = await requireRole([Role.COMPANY], { next: `/app/campagnes/${id}/modifier` });
   if (!/^[a-f\d]{24}$/i.test(id)) notFound();
-  const t = await getTranslations("Campaigns");
+  const t = await getTranslations({ locale: await userLocale(user.role), namespace: "Campaigns" });
   await connectDb();
-  const [campaign, options] = await Promise.all([getCampaign(user, id), campaignFormOptions()]).catch((e) => {
+  const [campaign, options] = await Promise.all([getCampaign(user, id), campaignFormOptions(user)]).catch((e) => {
     if (e instanceof HttpError && e.status === 404) notFound();
     throw e;
   });

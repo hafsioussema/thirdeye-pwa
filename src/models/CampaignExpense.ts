@@ -1,5 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { EXPENSE_CATEGORIES, type ExpenseCategory, RECEIPT_TYPES, type ReceiptType } from '@/lib/campaigns/types';
+import { EXPENSE_CATEGORIES, EXPENSE_SOURCES, type ExpenseCategory, type ExpenseSource, RECEIPT_TYPES, type ReceiptType } from '@/lib/campaigns/types';
 
 /**
  * Money a brand spent on one of its campaigns, in TND (up to 3 decimals). `spentOn` is a UTC-midnight day.
@@ -19,6 +19,10 @@ export interface CampaignExpenseDoc {
   receipt?: { fileId: Types.ObjectId; name: string; type: ReceiptType; size: number };
   /** Set when the expense was typed offline and sent later: sending it twice (flaky network) adds it once. */
   batchId?: string | null;
+  /** Where it comes from (EXPENSE_SOURCES); absent on older expenses, read as `manual`. */
+  source?: ExpenseSource;
+  /** For a reported cost: the reporting module's id for it (a booking, a tour...), so it is recorded once. */
+  sourceRef?: string | null;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -46,6 +50,8 @@ const schema = new Schema<CampaignExpenseDoc>(
       default: undefined,
     },
     batchId: { type: String, default: undefined },
+    source: { type: String, enum: EXPENSE_SOURCES, default: 'manual' },
+    sourceRef: { type: String, maxlength: 100, default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
   { timestamps: true },
@@ -53,6 +59,7 @@ const schema = new Schema<CampaignExpenseDoc>(
 
 schema.index({ companyId: 1, campaignId: 1, spentOn: -1 }); // a campaign's expenses, and spend per campaign for a brand
 schema.index({ companyId: 1, batchId: 1 }, { unique: true, partialFilterExpression: { batchId: { $type: 'string' } } }); // offline sends: once
+schema.index({ campaignId: 1, source: 1, sourceRef: 1 }, { unique: true, partialFilterExpression: { sourceRef: { $type: 'string' } } }); // a reported cost: once
 
 // Re-register on every evaluation so `next dev` hot reload never keeps an old schema (see TeamAssignment).
 if (mongoose.models.CampaignExpense) mongoose.deleteModel('CampaignExpense');

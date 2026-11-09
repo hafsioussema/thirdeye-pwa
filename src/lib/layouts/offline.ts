@@ -1,6 +1,9 @@
 import { z } from 'zod';
-import { layoutSchema } from './schema';
+import { blueprintSchema, layoutSchema } from './schema';
 import { publicLayout } from './geometry';
+
+const importedPlanSchema = z.strictObject({ id: z.string().min(1).max(80), blueprint: blueprintSchema });
+export type ImportedPlan = z.infer<typeof importedPlanSchema>;
 
 export const ACCOUNT_KEY = 'thirdeye-plans-account';
 const spaceSchema = z.strictObject({ id: z.string(), name: z.string(), surfaceArea: z.number(), agentCapacity: z.number(), allowedActivities: z.array(z.string()), equipmentProvided: z.array(z.string()), status: z.string() });
@@ -9,6 +12,7 @@ export const snapshotSchema = z.strictObject({
   kind: z.enum(['published', 'draft']), at: z.string().datetime(), layout: layoutSchema,
   spaces: z.array(spaceSchema), zones: z.array(z.strictObject({ id: z.string(), name: z.string() })),
   revision: z.number().int().nonnegative(), saved: z.string(),
+  imports: z.array(importedPlanSchema).optional(),
 });
 export type PlanSnapshot = z.infer<typeof snapshotSchema>;
 export const snapshotKey = (accountId: string, storeId: string, kind: PlanSnapshot['kind']) => `${accountId}:${kind}:${storeId}`;
@@ -19,7 +23,9 @@ export function sanitizeSnapshot(value: PlanSnapshot): PlanSnapshot {
   if (parsed.kind === 'draft') return parsed;
   const layout = publicLayout(parsed.layout);
   const ids = new Set(layout.objects.flatMap(o => o.linkedSpaceId ? [o.linkedSpaceId] : []));
-  return { ...parsed, layout, spaces: parsed.spaces.filter(s => ids.has(s.id)), zones: [], saved: '', revision: 0 };
+  const { imports: _imports, ...publicSnapshot } = parsed;
+  void _imports;
+  return { ...publicSnapshot, layout, spaces: parsed.spaces.filter(s => ids.has(s.id)), zones: [], saved: '', revision: 0 };
 }
 
 function database(): Promise<IDBDatabase> {

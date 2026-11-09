@@ -10,6 +10,7 @@ import { SpaceOffer, toPublicSpaceOffer } from '@/models/SpaceOffer';
 import type { FloorPlan } from '@/lib/spaces/floor-plan';
 import { fromFloorPlan, layoutSchema, type StoreLayout, type LayoutEnvelope } from './schema';
 import { layoutWarnings, placementSignature, publicLayout } from './geometry';
+import { areaMatches } from './checklist';
 
 async function ownStore(user: Principal) {
   if (user.role !== 'HYPERMARKET') throw new HttpError(403, 'Accès réservé au magasin');
@@ -37,11 +38,16 @@ async function validateLinks(storeId: Types.ObjectId, layout: StoreLayout) {
   const count = await PromotionSpace.countDocuments({ $and: [{ storeId }, { _id: { $in: links } }] });
   if (count !== links.length) throw new HttpError(400, 'Un espace lié ne fait pas partie de votre magasin');
 }
+async function protectedSpaces(storeId: Types.ObjectId) {
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  return Booking.distinct('spaceId', { storeId, status: { $in: ['PENDING', 'COUNTER_OFFER', 'ACCEPTED'] }, endsAt: { $gte: today } });
+}
 export async function readLayout(user: Principal): Promise<LayoutEnvelope> {
   const store = await ownStore(user);
-  const record = await StoreLayoutModel.findOne({ storeId: store._id });
-  return record ? { revision: record.revision, draft: layoutSchema.parse(record.draft), published: record.published ? layoutSchema.parse(record.published) : null }
-    : { revision: 0, draft: fromFloorPlan(store.floorPlan as FloorPlan | undefined), published: null };
+  const [record, reserved] = await Promise.all([StoreLayoutModel.findOne({ storeId: store._id }), protectedSpaces(store._id)]);
+  const protectedSpaceIds = reserved.map(String);
+  return record ? { revision: record.revision, draft: layoutSchema.parse(record.draft), published: record.published ? layoutSchema.parse(record.published) : null, protectedSpaceIds }
+    : { revision: 0, draft: fromFloorPlan(store.floorPlan as FloorPlan | undefined), published: null, protectedSpaceIds };
 }
 export async function saveLayout(user: Principal, revision: number, input: StoreLayout) {
   const store = await ownStore(user);
@@ -66,14 +72,12 @@ export async function publishLayout(user: Principal, revision: number) {
   const draft = layoutSchema.parse(record.draft);
   await validateLinks(store._id, draft);
   if (!draft.calibrated || layoutWarnings(draft).length) throw new HttpError(400, 'Confirmez les mesures et corrigez les avertissements avant de publier.');
-  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
   const linked = await PromotionSpace.find({ storeId: store._id, _id: { $in: draft.objects.flatMap(o => o.linkedSpaceId ? [new Types.ObjectId(o.linkedSpaceId)] : []) } });
   for (const space of linked) {
     const object = draft.objects.find(o => o.linkedSpaceId === String(space._id))!;
-    if (Math.abs(object.width * object.depth - space.surfaceArea) > Math.max(0.05, space.surfaceArea * 0.01)) throw new HttpError(400, 'La surface dessinée doit correspondre à la surface commerciale de chaque espace lié');
+    if (!areaMatches(object, space.surfaceArea)) throw new HttpError(400, 'La surface dessinée doit correspondre à la surface commerciale de chaque espace lié');
   }
-  const protectedSpaces = await Booking.distinct('spaceId', { storeId: store._id, status: { $in: ['PENDING', 'COUNTER_OFFER', 'ACCEPTED'] }, endsAt: { $gte: today } });
-  for (const id of protectedSpaces) {
+  for (const id of await protectedSpaces(store._id)) {
     if (!record.published || placementSignature(record.published, String(id)) !== placementSignature(draft, String(id))) {
       throw new HttpError(409, 'Un espace avec une réservation en cours change de position ou de dimensions. Réconciliez les réservations avant de publier.', 'RESERVED_SPACE_CHANGED');
     }
@@ -91,6 +95,6 @@ export async function readPublishedLayout(storeId: string) {
   const layout = publicLayout(layoutSchema.parse(record.published));
   const ids = layout.objects.flatMap(o => o.linkedSpaceId ? [new Types.ObjectId(o.linkedSpaceId)] : []);
   const spaces = await PromotionSpace.find({ $and: [{ storeId: store._id }, { _id: { $in: ids } }] });
-  const offers = await SpaceOffer.find({ $and: [{ storeId: store._id, isPublished: true }, { spaceId: { $in: spaces.filter(s => s.status === 'ACTIVE').map(s => s._id) } }] });
+  const offers = await SpaceOffer.find({ $and: [{ storeId: store._id, isPublished: true, archivedAt: null }, { spaceId: { $in: spaces.filter(s => s.status === 'ACTIVE').map(s => s._id) } }] });
   return { name: store.name, storeId: String(store._id), layout, spaces: spaces.map(s => ({ id: String(s._id), name: s.name, surfaceArea: s.surfaceArea, agentCapacity: s.agentCapacity, allowedActivities: s.allowedActivities, equipmentProvided: s.equipmentProvided, status: s.status })), offers: offers.map(toPublicSpaceOffer) };
 }
