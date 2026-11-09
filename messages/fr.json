@@ -864,6 +864,52 @@
     }
   },
   "App": {
+    "offline": {
+      "label": "État de la connexion",
+      "title": "Vous êtes hors ligne.",
+      "hint": "Les données déjà enregistrées sur cet appareil restent disponibles.",
+      "back": "Connexion rétablie.",
+      "backHint": "Les envois en attente reprennent. Leur confirmation apparaît après réception par le serveur.",
+      "open": "Espace hors ligne",
+      "retry": "Réessayer",
+      "dismiss": "Fermer",
+      "return": "Revenir à l’application",
+      "hubTitle": "Votre espace hors ligne",
+      "hubHint": "Ouvrez un module enregistré sur cet appareil. Préparez ses données une première fois avec une connexion, dans le navigateur ou l’application installée.",
+      "limits": "La publication, les réservations, les paiements et la validation des coupons nécessitent une connexion. Les copies affichent les dernières données enregistrées.",
+      "pending": "{n} réponses client en attente d’envoi.",
+      "syncFailed": "Des réponses restent sur cet appareil. Vérifiez votre connexion et reconnectez-vous au compte utilisé pour les saisir, puis réessayez.",
+      "modules": {
+        "engagement": {
+          "title": "Engagement client",
+          "hint": "Enquêtes préparées, images et saisie des réponses. Envoi automatique au retour de la connexion."
+        },
+        "campaigns": {
+          "title": "Campagnes",
+          "hint": "Consultez les campagnes enregistrées et préparez des dépenses à envoyer."
+        },
+        "logistics": {
+          "title": "Logistique",
+          "hint": "Retrouvez le matériel enregistré et les opérations en attente."
+        },
+        "plans": {
+          "title": "Plans des magasins",
+          "hint": "Ouvrez les plans que vous avez enregistrés sur cet appareil."
+        },
+        "offers": {
+          "title": "Missions disponibles",
+          "hint": "Dernière liste enregistrée pour les agents terrain. Consultation uniquement."
+        },
+        "applications": {
+          "title": "Mes candidatures",
+          "hint": "Dernière copie enregistrée de vos candidatures. Consultation uniquement."
+        },
+        "profile": {
+          "title": "Mon profil",
+          "hint": "Dernière copie enregistrée de votre profil. Consultation uniquement."
+        }
+      }
+    },
     "skip": "Aller au contenu",
     "menuMore": "Plus",
     "search": "Rechercher",
@@ -3306,6 +3352,8 @@
       "noSignificance": "Aucun test de significativité statistique n'est calculé : ne concluez pas qu'une variante « gagne » sur ces seuls chiffres."
     },
     "offlinePage": {
+      "storageError": "Impossible de lire les données de cet appareil. Autorisez le stockage et réessayez.",
+      "hub": "Espace hors ligne",
       "title": "Engagement client hors ligne",
       "lead": "Pas de connexion : voici ce que ce téléphone a gardé. Vos saisies sont envoyées au retour du réseau.",
       "loading": "Chargement",
@@ -3319,6 +3367,8 @@
       }
     },
     "capture": {
+      "wrongAccount": "Reconnectez-vous au compte qui a enregistré ces réponses pour les envoyer.",
+      "storageError": "Impossible d’enregistrer sur cet appareil. Vos réponses restent dans le formulaire. Libérez de l’espace ou autorisez le stockage, puis réessayez.",
       "title": "Saisie assistée",
       "lead": "Séance : {name}. Saisissez les réponses d'un client sur cet appareil, même avec une mauvaise connexion.",
       "online": "En ligne",

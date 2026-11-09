@@ -7,7 +7,7 @@ export const POST = route(
   {
     summary: 'Upload a picture for a survey question',
     description:
-      `JPEG, PNG or WebP, at most ${IMAGE_MAX_BYTES / 1024} KB (the builder shrinks it first), sent as base64. The type is read from the bytes, never from a name or declared type. ` +
+      `JPEG, PNG or WebP, at most ${IMAGE_MAX_BYTES / 1024} KB (the builder shrinks it first), sent and stored as base64. The type is read from the bytes, never from a name or declared type. ` +
       'Returns the `key` a question references (and its public `url`). Pictures are immutable and belong to the brand that uploaded them; a question can only use its own brand\'s pictures.',
     access: [Role.COMPANY],
     body: z.strictObject({ data: z.string().min(1).max(Math.ceil((IMAGE_MAX_BYTES * 4) / 3) + 8) }),

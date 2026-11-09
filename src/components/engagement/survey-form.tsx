@@ -43,7 +43,7 @@ export function SurveyForm({ survey, onSubmit, preview = false, busy = false, er
   }
 
   return (
-    <form onSubmit={submit} noValidate lang={survey.locale} dir={survey.locale === "ar" ? "rtl" : "ltr"} className="grid gap-6">
+    <form onSubmit={submit} noValidate lang={survey.locale} dir={survey.locale === "ar" ? "rtl" : "ltr"} className="grid min-w-0 gap-6">
       <div className="grid gap-1">
         <h2 className="text-2xl font-bold [overflow-wrap:anywhere]">{survey.title}</h2>
         {survey.description && <p className="text-muted-foreground [overflow-wrap:anywhere]">{survey.description}</p>}
@@ -53,7 +53,7 @@ export function SurveyForm({ survey, onSubmit, preview = false, busy = false, er
         const err = missing.includes(q.id);
         const describedBy = err ? `q-${q.id}-err` : undefined;
         return (
-          <fieldset key={q.id} className="grid gap-3 border-0 p-0" aria-describedby={describedBy}>
+          <fieldset key={q.id} disabled={busy} className="grid min-w-0 gap-3 border-0 p-0" aria-describedby={describedBy}>
             <legend className="mb-1 text-base font-semibold [overflow-wrap:anywhere]">
               {q.prompt}
               {!q.required && <span className="ms-2 text-sm font-normal text-muted-foreground">{t("optional")}</span>}
@@ -67,7 +67,7 @@ export function SurveyForm({ survey, onSubmit, preview = false, busy = false, er
             )}
 
             {q.type === "rating" && (
-              <div role="radiogroup" aria-label={q.prompt} className="grid grid-cols-5 gap-2">
+              <div role="radiogroup" aria-label={q.prompt} className="grid grid-cols-5 gap-1 sm:gap-2">
                 {Array.from({ length: RATING_MAX }, (_, i) => i + 1).map((n) => (
                   <label key={n} className={cn(choiceClass, "justify-center px-0 text-lg font-semibold")}>
                     <input id={n === 1 ? `q-${q.id}` : undefined} type="radio" name={q.id} value={n} checked={answers[q.id] === n} onChange={() => set(q.id, n)} className="sr-only" />

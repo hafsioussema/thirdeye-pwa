@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, LogOut, MoreHorizontal, Search } from "lucide-react";
+import { Bell, CloudOff, LogOut, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -10,6 +10,7 @@ import { signOut } from "@/components/app/sign-out";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
+import { CaptureSyncStatus } from "@/components/engagement/capture-sync-status";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
 import { saveOfflinePages } from "@/lib/offline/cache";
@@ -41,6 +42,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   const more = items.length > 5 ? items.slice(4) : [];
 
   const loadNotifications = React.useCallback(async () => {
+    if (!navigator.onLine) return;
     const result = await api<{ items: typeof notifications; unreadCount: number }>("/api/notifications");
     if (result.ok && result.data) {
       setNotifications(result.data.items);
@@ -84,12 +86,13 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
       <Link
         key={item.key}
         href={item.href}
+        onClick={() => setMoreOpen(false)}
         aria-current={active ? "page" : undefined}
         className={cn(
           "transition-colors",
           layout === "side"
             ? cn("flex min-h-11 items-center gap-3 rounded-pill px-4 font-medium", active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground")
-            : cn("flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs font-medium", active ? "text-primary" : "text-muted-foreground"),
+            : cn("flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-center text-xs font-medium [overflow-wrap:anywhere]", active ? "text-primary" : "text-muted-foreground"),
         )}
       >
         <span aria-hidden="true" className={cn("relative inline-flex [&_svg]:size-5", layout === "bottom" && active && "[&_svg]:stroke-[2.5]")}>
@@ -102,8 +105,8 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   };
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_1fr] print:block">
-      <aside className="sticky top-0 hidden h-dvh print:!hidden flex-col gap-6 border-e border-border bg-card p-4 lg:flex">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] print:block">
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto print:!hidden flex-col gap-6 border-e border-border bg-card p-4 lg:flex">
         <Link href="/app" className="px-3 pt-2" aria-label="ThirdEye"><Logo /></Link>
         <nav aria-label={t("navLabel")} className="grid gap-1">{items.map((i) => link(i, "side"))}</nav>
         <div className="mt-auto grid gap-3">
@@ -116,11 +119,13 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
             </div>
           </div>
           <Button variant="ghost" onClick={logout} disabled={leaving} aria-busy={leaving} className="justify-start"><LogOut />{t("logout")}</Button>
+          <Button asChild variant="outline" className="justify-start"><Link href="/offline"><CloudOff />{t("offline.open")}</Link></Button>
         </div>
       </aside>
 
       <div className="flex min-w-0 flex-col">
         <OfflineBanner />
+        <CaptureSyncStatus />
         <header className="sticky top-0 z-20 flex print:hidden items-center justify-between gap-3 border-b border-border bg-background px-4 pb-3 pt-[env(safe-area-inset-top)] lg:px-8">
           <Link href="/app" className="lg:hidden" aria-label="ThirdEye"><Logo markOnly /></Link>
           <div className="ms-auto flex items-center gap-1 py-2">
@@ -171,7 +176,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
             <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} disabled={leaving} aria-busy={leaving} className="lg:hidden"><LogOut /></Button>
           </div>
         </header>
-        <main id="main" className="flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-10 lg:pt-8 print:p-0">{children}</main>
+        <main id="main" className="min-w-0 flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-8 lg:pb-10 lg:pt-8 print:p-0">{children}</main>
       </div>
 
       <nav aria-label={t("bottomLabel")} className="fixed inset-x-0 bottom-0 z-20 flex print:hidden gap-1 border-t border-border bg-card px-2 pb-[env(safe-area-inset-bottom)] pt-1 lg:hidden">
@@ -190,6 +195,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
             {moreOpen && (
               <div id="nav-more" className="absolute bottom-full end-0 mb-2 grid min-w-48 gap-1 rounded-lg border border-border bg-card p-2 shadow-lg">
                 {more.map((i) => link(i, "side"))}
+                <Button asChild variant="outline" className="justify-start"><Link href="/offline"><CloudOff />{t("offline.open")}</Link></Button>
               </div>
             )}
           </div>

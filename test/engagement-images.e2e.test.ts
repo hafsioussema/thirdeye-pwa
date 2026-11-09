@@ -9,6 +9,7 @@ import * as surveyReviseR from '@/app/api/engagement/surveys/[id]/revise/route';
 import * as surveysR from '@/app/api/engagement/surveys/route';
 import { Role } from '@/lib/auth/roles';
 import { connectDb } from '@/lib/db';
+import { publicImage } from '@/lib/engagement/images';
 import { EngagementImage } from '@/models/EngagementImage';
 import { makeUser } from './helpers';
 import { anon, brandWorld, hex, info, initModels, liveSession, loginAs, QUESTIONS, tokenOf, wipe } from './engagement-helpers';
@@ -33,7 +34,7 @@ const upload = (c: Awaited<ReturnType<typeof loginAs>>, bytes: Buffer) => c.call
 const withImage = (key: string, alt = 'Pot de yaourt nature') => [{ ...QUESTIONS[0], image: { key, alt } }, QUESTIONS[1], QUESTIONS[2]];
 
 describe('question images: upload', () => {
-  it('accepts JPEG, PNG and WebP by their bytes, and stores each once with an unguessable key', async () => {
+  it('accepts JPEG, PNG and WebP, stores base64 and serves the original bytes', async () => {
     const w = await brandWorld();
     const keys = new Set<string>();
     for (const [bytes, type] of [[JPEG, 'image/jpeg'], [PNG, 'image/png'], [WEBP, 'image/webp']] as const) {
@@ -43,6 +44,10 @@ describe('question images: upload', () => {
       expect(r.body.key).toMatch(/^[a-f\d]{32}$/);
       expect(r.body.url).toBe(`/api/engagement/public/images/${r.body.key}`);
       keys.add(r.body.key);
+      const stored = await EngagementImage.findOne({ key: r.body.key }).lean();
+      expect(stored?.data).toBe(bytes.toString('base64'));
+      expect(stored?.bytes).toBeUndefined();
+      expect(await publicImage(r.body.key)).toEqual({ bytes, contentType: type });
     }
     expect(keys.size).toBe(3);
   });
@@ -54,6 +59,8 @@ describe('question images: upload', () => {
       expect([400, 415], `${bytes.subarray(0, 12)}`).toContain(r.status);
     }
     expect((await w.c.call(imagesR.POST, 'POST', '', { body: { data: 'not base64 !!!' } })).body.code).toBe('IMAGE_INVALID');
+    // Buffer.from silently accepts missing padding: require complete, canonical base64.
+    expect((await w.c.call(imagesR.POST, 'POST', '', { body: { data: JPEG.toString('base64').replace(/=+$/, '') } })).body.code).toBe('IMAGE_INVALID');
     expect((await w.c.call(imagesR.POST, 'POST', '', { body: { data: JPEG.toString('base64'), contentType: 'image/svg+xml' } })).status).toBe(400); // strict body
     expect(await EngagementImage.countDocuments()).toBe(0);
   });
@@ -76,6 +83,22 @@ describe('question images: upload', () => {
 });
 
 describe('question images: in surveys', () => {
+  it('saves, replaces and removes a question picture when editing a draft', async () => {
+    const w = await brandWorld();
+    const first = (await upload(w.c, JPEG)).body.key as string;
+    const replacement = (await upload(w.c, PNG)).body.key as string;
+    const draft = await w.c.call(surveysR.POST, 'POST', '', { body: { title: 'Images', questions: withImage(first) } });
+    expect(draft.status).toBe(201);
+    const params = { id: draft.body.id };
+    expect((await w.c.call(surveyR.GET, 'GET', '', { params })).body.questions[0].image.key).toBe(first);
+    expect((await w.c.call(surveyR.PATCH, 'PATCH', '', { params, body: { questions: withImage(replacement, 'Nouvel emballage') } })).status).toBe(200);
+    expect((await w.c.call(surveyR.GET, 'GET', '', { params })).body.questions[0].image).toEqual({ key: replacement, alt: 'Nouvel emballage' });
+    expect((await w.c.call(surveyR.PATCH, 'PATCH', '', { params, body: { questions: QUESTIONS } })).status).toBe(200);
+    expect((await w.c.call(surveyR.GET, 'GET', '', { params })).body.questions[0].image).toBeUndefined();
+    // Removing a reference must not break other surveys using the same immutable picture.
+    expect((await publicImage(first))?.bytes).toEqual(JPEG);
+  });
+
   it('a brand can only use its own pictures; unknown or foreign keys are refused', async () => {
     const w = await brandWorld('a');
     const o = await brandWorld('b');
@@ -106,6 +129,18 @@ describe('question images: in surveys', () => {
 });
 
 describe('question images: what customers get', () => {
+  it('keeps serving legacy binary images without rewriting them', async () => {
+    const w = await brandWorld();
+    const key = 'a'.repeat(32);
+    await EngagementImage.create({ companyId: w.user._id, createdBy: w.user._id, key, contentType: 'image/png', size: PNG.length, bytes: PNG });
+    expect(await publicImage(key)).toEqual({ bytes: PNG, contentType: 'image/png' });
+    const r = await anon().call(publicImageR.GET, 'GET', '', { params: { key } });
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('image/png');
+    expect(Number(r.headers.get('content-length'))).toBe(PNG.length);
+    expect((await EngagementImage.findOne({ key }).lean())?.data).toBeUndefined();
+  });
+
   async function live() {
     const w = await brandWorld();
     const key = (await upload(w.c, JPEG)).body.key as string;

@@ -9,7 +9,7 @@ type Listener = (event: Record<string, unknown>) => void;
 const ORIGIN = 'http://localhost:3000';
 const PAGES = ['/offline', '/offline/plans', '/offline/logistique', '/offline/campagnes', '/offline/engagement', '/livraison/offline', '/reception/offline'];
 
-function boot(opts: { offline?: boolean; missing?: string[] } = {}) {
+function boot(opts: { offline?: boolean; missing?: string[]; respond?: (path: string) => Promise<Response> | undefined } = {}) {
   const listeners: Record<string, Listener> = {};
   const stores = new Map<string, Map<string, Response>>();
   const key = (r: string | Request) => new URL(typeof r === 'string' ? r : r.url, ORIGIN).pathname;
@@ -35,6 +35,8 @@ function boot(opts: { offline?: boolean; missing?: string[] } = {}) {
     fetch: async (r) => {
       if (opts.offline) throw new TypeError('network down');
       const p = key(r);
+      const response = opts.respond?.(p);
+      if (response) return response;
       if (opts.missing?.includes(p)) return new Response('not found', { status: 404 });
       if (PAGES.includes(p)) return new Response('<html><script src="/_next/static/chunks/app.js"></script></html>', { status: 200 });
       return new Response('x', { status: 200 });
@@ -50,7 +52,12 @@ function boot(opts: { offline?: boolean; missing?: string[] } = {}) {
     listeners[type]({ ...event, waitUntil: (p: Promise<unknown>) => { waited = p; } });
     await waited;
   };
-  return { listeners, stores, fire };
+  const navigate = async (path: string) => {
+    let answer: Promise<Response> | undefined;
+    await fire('fetch', { request: { method: 'GET', mode: 'navigate', url: ORIGIN + path }, respondWith: (r: Promise<Response>) => { answer = r; } });
+    return answer!;
+  };
+  return { listeners, stores, fire, navigate };
 }
 
 describe('service worker', () => {
@@ -98,5 +105,59 @@ describe('service worker', () => {
     let handled = false;
     sw.listeners.fetch({ request: { method: 'GET', mode: 'cors', url: ORIGIN + '/api/engagement/analytics' }, respondWith: () => { handled = true; } });
     expect(handled).toBe(false);
+  });
+
+  it('saves a permitted page with its assets, serves it offline and deletes it on logout', async () => {
+    const opts = { offline: false, respond: (p: string) => p === '/app/profil' ? Promise.resolve(new Response('<html>Profile<script src="/_next/static/profile.js"></script></html>')) : undefined };
+    const sw = boot(opts);
+    await sw.fire('install');
+    await sw.fire('message', { data: { type: 'save-offline-pages' } });
+    const pages =[...sw.stores.entries()].find(([name]) => name.startsWith('thirdeye-pages-'))![1];
+    expect(pages.has('/app/profil')).toBe(true);
+    opts.offline = true;
+    expect(await (await sw.navigate('/app/profil')).text()).toContain('Profile');
+    await sw.fire('message', { data: { type: 'clear-user-data' } });
+    expect(await (await sw.navigate('/app/profil')).text()).not.toContain('Profile');
+  });
+
+  it('a response arriving after logout cannot repopulate the private page cache', async () => {
+    let finish!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => { finish = resolve; });
+    const sw = boot({ respond: (p) => p === '/app/profil' ? response : undefined });
+    await sw.fire('install');
+    const saving = sw.fire('message', { data: { type: 'save-offline-pages' } });
+    await sw.fire('message', { data: { type: 'clear-user-data' } });
+    finish(new Response('private profile'));
+    await saving;
+    expect([...sw.stores].some(([name, store]) => name.startsWith('thirdeye-pages-') && store.has('/app/profil'))).toBe(false);
+  });
+
+  it('a simple visit never saves a private page (a Project Manager opens the same addresses as a promoter)', async () => {
+    const sw = boot();
+    await sw.fire('install');
+    await sw.navigate('/app/missions');
+    expect([...sw.stores].some(([name, store]) => name.startsWith('thirdeye-pages-') && store.has('/app/missions'))).toBe(false);
+  });
+
+  it('preserves driver and reception link tokens when falling back offline', async () => {
+    const opts = { offline: false };
+    const sw = boot(opts);
+    await sw.fire('install');
+    opts.offline = true;
+    const token = `${'a'.repeat(24)}.${'b'.repeat(32)}`;
+    for (const base of ['/livraison', '/reception']) {
+      expect((await sw.navigate(`${base}/${token}`)).headers.get('location')).toBe(`${ORIGIN}${base}/offline?t=${token}`);
+      expect((await sw.navigate(`${base}/offline?t=${token}`)).status).toBe(200);
+    }
+    expect((await sw.navigate('/app?source=pwa')).status).toBe(200);
+  });
+
+  it('falls back on server failures and leaves other applications caches untouched', async () => {
+    const sw = boot({ respond: (p) => p === '/app/engagement' ? Promise.resolve(new Response('unavailable', { status: 503 })) : undefined });
+    await sw.fire('install');
+    sw.stores.set('another-application', new Map());
+    await sw.fire('activate');
+    expect(sw.stores.has('another-application')).toBe(true);
+    expect((await sw.navigate('/app/engagement')).headers.get('location')).toContain('/offline/engagement');
   });
 });

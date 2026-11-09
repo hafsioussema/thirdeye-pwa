@@ -13,6 +13,52 @@
     "tagline": "B2B platform for promotional spaces"
   },
   "App": {
+    "offline": {
+      "label": "Connection status",
+      "title": "You are offline.",
+      "hint": "Data already saved on this device remains available.",
+      "back": "Connection restored.",
+      "backHint": "Pending uploads resume. Confirmation appears once the server receives them.",
+      "open": "Offline workspace",
+      "retry": "Retry",
+      "dismiss": "Close",
+      "return": "Return to the app",
+      "hubTitle": "Your offline workspace",
+      "hubHint": "Open a module saved on this device. Prepare its data online once, in the browser or installed app.",
+      "limits": "Publishing, bookings, payments and coupon redemption require a connection. Saved copies show the latest data stored on this device.",
+      "pending": "{n} customer responses waiting to upload.",
+      "syncFailed": "Responses remain on this device. Check your connection and sign in to the account used to capture them, then retry.",
+      "modules": {
+        "engagement": {
+          "title": "Customer engagement",
+          "hint": "Prepared surveys, images and response capture. Uploads resume when connected."
+        },
+        "campaigns": {
+          "title": "Campaigns",
+          "hint": "View saved campaigns and prepare expenses to upload."
+        },
+        "logistics": {
+          "title": "Logistics",
+          "hint": "View saved equipment and pending operations."
+        },
+        "plans": {
+          "title": "Store plans",
+          "hint": "Open plans you saved on this device."
+        },
+        "offers": {
+          "title": "Available missions",
+          "hint": "Last saved list for field agents. Read only."
+        },
+        "applications": {
+          "title": "My applications",
+          "hint": "Last saved copy of your applications. Read only."
+        },
+        "profile": {
+          "title": "My profile",
+          "hint": "Last saved copy of your profile. Read only."
+        }
+      }
+    },
     "loading": "Loading…",
     "skip": "Skip to content",
     "menuMore": "More",
@@ -3401,6 +3447,8 @@
       }
     },
     "offlinePage": {
+      "storageError": "Unable to read data on this device. Allow storage and retry.",
+      "hub": "Offline workspace",
       "title": "Customer engagement offline",
       "lead": "No connection: this is what this phone kept. Your entries are sent when the network is back.",
       "loading": "Loading",
@@ -3414,6 +3462,8 @@
       }
     },
     "capture": {
+      "wrongAccount": "Sign in to the account that saved these responses to upload them.",
+      "storageError": "Unable to save on this device. Your answers remain in the form. Free some space or allow storage, then retry.",
       "title": "Assisted capture",
       "lead": "Session: {name}. Type a customer's answers on this device, even with a poor connection.",
       "online": "Online",

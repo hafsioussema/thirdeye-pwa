@@ -6,11 +6,13 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { api } from "@/lib/client/api";
-import type { AssistedResult, CaptureDefinition } from "@/lib/engagement/assisted";
-import { addEntry, applyResults, type CaptureState, counts, discardEntry, emptyState, toUpload } from "@/lib/engagement/capture-store";
-import { LIMITS, type VariantKey } from "@/lib/engagement/constants";
+import type { CaptureDefinition } from "@/lib/engagement/assisted";
+import { addEntry, type CaptureState, counts, discardEntry, emptyState } from "@/lib/engagement/capture-store";
+import { type VariantKey } from "@/lib/engagement/constants";
 import { imageUrl, type RawAnswers } from "@/lib/engagement/survey-schema";
-import { clearCaptureSession, clearEngagementCaptureData, loadCapture, loadCaptureAny, saveCapture } from "./capture-storage";
+import { CAPTURE_CHANGED, captureGeneration, loadCapture, loadCaptureAny, saveCapture, updateCapture } from "./capture-storage";
+import { syncCapture } from "./capture-sync";
+import { useOnline } from "@/lib/client/use-online";
 import { SurveyForm } from "./survey-form";
 import { ErrorText, Section, useApiError } from "./ui";
 
@@ -21,7 +23,9 @@ async function saveImages(def: CaptureDefinition, have: Record<string, string>):
   for (const key of keys) {
     if (out[key]) continue;
     try {
-      const blob = await (await fetch(imageUrl(key))).blob();
+      const response = await fetch(imageUrl(key));
+      if (!response.ok || !/^image\/(jpeg|png|webp)/.test(response.headers.get("content-type") ?? "")) continue;
+      const blob = await response.blob();
       out[key] = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result));
@@ -51,7 +55,16 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
   // `accountId` is null on the offline page (no server to ask who is signed in): it opens what this device kept.
   const [state, setState] = React.useState<CaptureState>(() => emptyState(accountId ?? "", sessionId));
   const [ready, setReady] = React.useState(false);
-  const [online, setOnline] = React.useState(true);
+  const [now, setNow] = React.useState<number | null>(null);
+  React.useEffect(() => {
+    const update = () => setNow(Date.now());
+    const initial = setTimeout(update, 0);
+    const timer = setInterval(update, 30_000);
+    return () => { clearTimeout(initial); clearInterval(timer); };
+  }, []);
+  const online = useOnline();
+  const [saving, setSaving] = React.useState(false);
+  const savingRef = React.useRef(false);
   const [syncing, setSyncing] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
@@ -60,100 +73,110 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
   const stateRef = React.useRef(state);
   const syncingRef = React.useRef(false);
 
-  const commit = React.useCallback(async (next: CaptureState) => {
+  const commit = React.useCallback(async (change: (current: CaptureState) => CaptureState) => {
+    const next = await updateCapture(stateRef.current.accountId, sessionId, change);
     stateRef.current = next;
     setState(next);
-    await saveCapture(next);
-  }, []);
+  }, [sessionId]);
 
   const sync = React.useCallback(async () => {
     if (syncingRef.current || !navigator.onLine) return;
     syncingRef.current = true;
-    setSyncing(true); setError(null);
-    let saved = 0;
+    setSyncing(true);
     try {
-      for (let guard = 0; guard < 20; guard++) {
-        const batch = toUpload(stateRef.current, LIMITS.assistedBatch);
-        if (batch.length === 0) break;
-        const r = await api<{ results: AssistedResult[] }>(`/api/engagement/sessions/${sessionId}/assisted`, {
-          method: "POST",
-          body: { entries: batch.map(({ entryId, surveyId, variantKey, capturedAt, answers }) => ({ entryId, surveyId, variantKey, capturedAt, answers })) },
-        });
-        if (!r.ok) { setError(apiError(r)); break; } // everything stays pending: the same entries are sent again later
-        saved += r.data.results.filter((x) => x.status === "saved").length;
-        await commit(applyResults(stateRef.current, r.data.results));
-        // a batch the server refused entirely would loop forever: rejected entries are no longer "pending", so it ends
+      const result = await syncCapture(sessionId);
+      if (result.error) setError(apiError(result.error));
+      else if (result.wrongAccount) setError(t("wrongAccount"));
+      else if (result.saved > 0) {
+        setError(null);
+        setNotice(t("synced", { n: result.saved }));
       }
-      if (saved > 0) setNotice(t("synced", { n: saved }));
-    } finally {
-      syncingRef.current = false;
-      setSyncing(false);
-    }
-  }, [sessionId, apiError, commit, t]);
+    } catch { setError(t("storageError")); }
+    finally { syncingRef.current = false; setSyncing(false); }
+  }, [sessionId, apiError, t]);
 
-  // Load what the device holds, refresh the survey definition when online, then send what is waiting.
+  // Load the device copy first. A failed storage write is visible and never clears the answer form.
   React.useEffect(() => {
     let live = true;
+    const startedAt = captureGeneration();
     (async () => {
       let s = accountId ? await loadCapture(accountId, sessionId) : ((await loadCaptureAny(sessionId)) ?? emptyState("", sessionId));
-      if (navigator.onLine) {
+      if (navigator.onLine && accountId) {
         const r = await api<CaptureDefinition>(`/api/engagement/sessions/${sessionId}/capture`);
         if (r.ok) s = { ...s, definition: r.data, images: await saveImages(r.data, s.images ?? {}) };
-        else if (!s.definition) setError(apiError(r));
+        else setError(apiError(r));
+      }
+      if (!live) return;
+      if (s.definition && s.accountId) {
+        try { s = await saveCapture(s, startedAt); }
+        catch { if (live) setError(t("storageError")); }
       }
       if (!live) return;
       stateRef.current = s;
       setState(s);
       setVariant(s.definition ? randomVariant(s.definition.variants) : null);
-      setOnline(navigator.onLine);
       setReady(true);
-      await saveCapture(s);
       void sync();
-    })();
+    })().catch(() => { if (live) { setError(t("storageError")); setReady(true); } });
     return () => { live = false; };
   }, [accountId, sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
-    const up = () => { setOnline(true); void sync(); };
-    const down = () => setOnline(false);
-    window.addEventListener("online", up);
-    window.addEventListener("offline", down);
-    return () => { window.removeEventListener("online", up); window.removeEventListener("offline", down); };
-  }, [sync]);
-
-  // Logging out from the app menu while this page is open wipes what this device kept (private data goes with the session).
-  React.useEffect(() => {
-    const original = window.fetch;
-    window.fetch = async (...args: Parameters<typeof fetch>) => {
-      const res = await original(...args);
-      const url = typeof args[0] === "string" ? args[0] : args[0] instanceof URL ? args[0].pathname : (args[0] as Request).url;
-      if (res.ok && /\/api\/auth\/logout(-all)?$/.test(url)) void clearEngagementCaptureData();
-      return res;
+    let live = true;
+    const changed = async () => {
+      const stored = await loadCaptureAny(sessionId);
+      if (!live) return;
+      if (stored && stored.accountId === stateRef.current.accountId) {
+        stateRef.current = stored;
+        setState(stored);
+      } else if (!stored) {
+        const empty = emptyState(stateRef.current.accountId, sessionId);
+        stateRef.current = empty;
+        setState(empty);
+      }
     };
-    return () => { window.fetch = original; };
-  }, []);
+    const up = () => void sync();
+    const visible = () => { if (document.visibilityState === "visible") { void changed(); void sync(); } };
+    window.addEventListener(CAPTURE_CHANGED, changed);
+    window.addEventListener("online", up);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      live = false;
+      window.removeEventListener(CAPTURE_CHANGED, changed);
+      window.removeEventListener("online", up);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [sessionId, sync]);
 
   async function save(answers: RawAnswers) {
-    if (!variant) return;
+    if (!variant || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true); setError(null); setNotice(null);
     const entry = { entryId: crypto.randomUUID(), surveyId: variant.surveyId, variantKey: variant.key as VariantKey | null, capturedAt: new Date().toISOString(), answers };
-    await commit(addEntry(stateRef.current, entry));
-    setNotice(navigator.onLine ? t("savedOnline") : t("savedOffline"));
-    setFormKey((k) => k + 1);
-    setVariant(randomVariant(stateRef.current.definition!.variants));
-    void sync();
+    try {
+      await commit((current) => addEntry(current, entry));
+      setNotice(navigator.onLine ? t("savedOnline") : t("savedOffline"));
+      setFormKey((k) => k + 1);
+      setVariant(randomVariant(stateRef.current.definition!.variants));
+      void sync();
+    } catch { setError(t("storageError")); }
+    finally { savingRef.current = false; setSaving(false); }
   }
 
   async function wipe() {
     if (!window.confirm(t("confirmWipe"))) return;
-    await clearCaptureSession(sessionId);
-    const fresh = { ...emptyState(stateRef.current.accountId, sessionId), definition: stateRef.current.definition, images: stateRef.current.images };
-    stateRef.current = fresh;
-    setState(fresh);
+    try { await commit((current) => ({ ...current, entries: [] })); setNotice(null); }
+    catch { setError(t("storageError")); }
+  }
+
+  async function discard(entryId: string) {
+    try { await commit((current) => discardEntry(current, entryId)); }
+    catch { setError(t("storageError")); }
   }
 
   const c = counts(state);
   const def = state.definition;
-  const outside = def ? Date.now() < new Date(def.session.startsAt).getTime() - 10 * 60_000 || Date.now() > new Date(def.session.endsAt).getTime() + 10 * 60_000 : false;
+  const outside = def && now !== null ? now < new Date(def.session.startsAt).getTime() - 10 * 60_000 || now > new Date(def.session.endsAt).getTime() + 10 * 60_000 : false;
   const when = (iso: string) => f.dateTime(new Date(iso), { dateStyle: "short", timeStyle: "short" });
 
   return (
@@ -163,7 +186,7 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
           {online ? <Wifi className="size-4" aria-hidden="true" /> : <CloudOff className="size-4" aria-hidden="true" />}{online ? t("online") : t("offline")}
         </span>
         <span className="tabular text-sm" role="status">{t("pending", { n: c.pending })}{c.rejected > 0 && ` · ${t("rejectedCount", { n: c.rejected })}`}</span>
-        <Button variant="outline" size="sm" onClick={() => void sync()} disabled={syncing || !online || c.pending === 0} aria-busy={syncing}><RefreshCw />{syncing ? t("syncing") : t("syncNow")}</Button>
+        <Button variant="outline" size="sm" onClick={() => void sync()} disabled={!ready || syncing || saving || !online || c.pending === 0} aria-busy={syncing}><RefreshCw />{syncing ? t("syncing") : t("syncNow")}</Button>
       </div>
 
       <p role="note" className="rounded-md bg-muted p-3 text-sm">{t("noCoupon")}</p>
@@ -173,7 +196,7 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
       {notice && <p role="status" className="text-sm font-medium text-success">{notice}</p>}
 
       {!ready ? <p role="status" className="text-muted-foreground">{t("loading")}</p> : !def || !variant ? <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("noDefinition")}</p> : (
-        <Card className="p-4 sm:p-6"><SurveyForm key={formKey} survey={variant.survey} onSubmit={(a) => void save(a)} resolveImage={(k) => state.images?.[k]} /></Card>
+        <Card className="p-4 sm:p-6"><SurveyForm key={formKey} busy={saving} survey={variant.survey} onSubmit={(a) => void save(a)} resolveImage={(k) => state.images?.[k]} /></Card>
       )}
 
       {state.entries.length > 0 && (
@@ -185,7 +208,7 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
                   <span className="tabular">{when(e.capturedAt)}{e.variantKey ? ` · ${e.variantKey}` : ""}</span>
                   <span className={e.status === "rejected" ? "font-medium text-danger" : "text-muted-foreground"}>{e.status === "rejected" ? t(`reason.${e.reason ?? "ANSWERS_INVALID"}`) : t("queue.waiting")}</span>
                 </span>
-                <Button variant="ghost" onClick={() => void commit(discardEntry(stateRef.current, e.entryId))} aria-label={t("queue.discard", { when: when(e.capturedAt) })}><Trash2 />{t("queue.discardShort")}</Button>
+                <Button variant="ghost" disabled={syncing || saving} onClick={() => void discard(e.entryId)} aria-label={t("queue.discard", { when: when(e.capturedAt) })}><Trash2 />{t("queue.discardShort")}</Button>
               </li>
             ))}
           </ul>
@@ -193,7 +216,7 @@ export function CaptureApp({ sessionId, accountId }: { sessionId: string; accoun
       )}
 
       <div className="grid gap-1">
-        <Button variant="ghost" className="justify-self-start" onClick={() => void wipe()}><Trash2 />{t("wipe")}</Button>
+        <Button variant="ghost" className="justify-self-start" disabled={syncing || saving} onClick={() => void wipe()}><Trash2 />{t("wipe")}</Button>
         <p className="text-xs text-muted-foreground">{t("privacy")}</p>
       </div>
     </div>

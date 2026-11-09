@@ -32,11 +32,12 @@ async function shrink(file: File): Promise<string> {
 }
 
 /** The optional picture of one question: upload (shrunk in the browser), a mandatory description for screen readers, remove. */
-export function QuestionImage({ id, image, disabled, onChange }: { id: string; image: ImageRef | undefined; disabled: boolean; onChange: (image: ImageRef | undefined) => void }) {
+export function QuestionImage({ id, image, disabled, onChange, onBusyChange }: { id: string; image: ImageRef | undefined; disabled: boolean; onChange: (image: ImageRef | undefined) => void; onBusyChange: (busy: boolean) => void }) {
   const t = useTranslations("Engagement.builder.image");
   const apiError = useApiError();
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const fileInput = React.useRef<HTMLInputElement>(null);
 
   async function pick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -44,6 +45,7 @@ export function QuestionImage({ id, image, disabled, onChange }: { id: string; i
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return setError(t("badType"));
     setBusy(true); setError(null);
+    onBusyChange(true);
     try {
       const data = await shrink(file);
       const r = await api<{ key: string }>("/api/engagement/images", { method: "POST", body: { data } });
@@ -53,6 +55,7 @@ export function QuestionImage({ id, image, disabled, onChange }: { id: string; i
       setError(t("tooBig"));
     } finally {
       setBusy(false);
+      onBusyChange(false);
     }
   }
 
@@ -62,9 +65,9 @@ export function QuestionImage({ id, image, disabled, onChange }: { id: string; i
         <span className="text-sm font-medium">{t("title")}</span>
         {!disabled && (
           <>
-            <input id={`${id}-file`} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={pick} disabled={busy} />
-            <Button asChild variant="outline" size="sm" aria-busy={busy}><label htmlFor={`${id}-file`} className="cursor-pointer"><ImagePlus />{busy ? t("uploading") : image ? t("replace") : t("add")}</label></Button>
-            {image && <Button variant="ghost" size="sm" onClick={() => onChange(undefined)}><Trash2 />{t("remove")}</Button>}
+            <input ref={fileInput} id={`${id}-file`} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label={t("add")} onChange={pick} disabled={busy} />
+            <Button variant="outline" size="sm" disabled={busy} aria-busy={busy} onClick={() => fileInput.current?.click()}><ImagePlus />{busy ? t("uploading") : image ? t("replace") : t("add")}</Button>
+            {image && <Button variant="ghost" size="sm" disabled={busy} onClick={() => onChange(undefined)}><Trash2 />{t("remove")}</Button>}
           </>
         )}
       </div>
@@ -72,7 +75,7 @@ export function QuestionImage({ id, image, disabled, onChange }: { id: string; i
         <div className="grid gap-3 sm:grid-cols-[8rem_1fr]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={imageUrl(image.key)} alt={image.alt} className="h-24 w-32 rounded-md border border-border bg-muted object-contain" />
-          <Field id={`${id}-alt`} label={t("alt")} hint={t("altHint")} value={image.alt} maxLength={160} disabled={disabled} onChange={(e) => onChange({ key: image.key, alt: e.target.value })} error={image.alt.trim() ? undefined : t("altRequired")} />
+          <Field id={`${id}-alt`} label={t("alt")} hint={t("altHint")} value={image.alt} maxLength={160} disabled={disabled || busy} onChange={(e) => onChange({ key: image.key, alt: e.target.value })} error={image.alt.trim() ? undefined : t("altRequired")} />
         </div>
       )}
       {!image && <p className="text-sm text-muted-foreground">{t("hint")}</p>}

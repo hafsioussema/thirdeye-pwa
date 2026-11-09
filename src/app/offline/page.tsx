@@ -1,34 +1,34 @@
-import { getTranslations } from 'next-intl/server';
-import { CAMPAIGNS_SNAPSHOT_KEY } from "@/components/campaigns/offline-store";
-import { SNAPSHOT_KEY } from "@/components/logistics/offline-store";
+import { getTranslations } from "next-intl/server";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 
-export const metadata = { title: "Hors ligne" };
+export async function generateMetadata() {
+  const t = await getTranslations("App.offline");
+  return { title: t("hubTitle") };
+}
 
-// Opening the installed app offline (its start URL, or "/"): a brand with campaigns kept on the phone goes straight to its
-// offline campaigns page (its home is the campaigns dashboard), else to its offline logistics page when it has equipment
-// kept. Other pages keep this message. Inline on purpose, it runs before (and without) any app script.
-const toLogistics = `try{if(location.pathname==="/"||/source=pwa/.test(location.search)){if(localStorage.getItem(${JSON.stringify(CAMPAIGNS_SNAPSHOT_KEY)}))location.replace("/offline/campagnes");else if(localStorage.getItem(${JSON.stringify(SNAPSHOT_KEY)}))location.replace("/offline/logistique")}}catch(e){}`;
-
-// Precached by the service worker and shown when a page can't be loaded without a connection.
+// This shell contains no account data. Every module reads only its own saved copy on this device.
 export default async function OfflinePage() {
-  const t = await getTranslations('Twin.offline');
-  const tc = await getTranslations('Campaigns.offline');
+  const t = await getTranslations("App.offline");
+  const modules = [
+    ["engagement", "/offline/engagement"], ["campaigns", "/offline/campagnes"],
+    ["logistics", "/offline/logistique"], ["plans", "/offline/plans"],
+    ["offers", "/app/missions/disponibles"], ["applications", "/app/mes-candidatures"], ["profile", "/app/profil"],
+  ] as const;
   return (
-    <main style={{ minHeight: "100dvh", display: "grid", placeItems: "center", padding: "1.5rem", textAlign: "center" }}>
-      <script dangerouslySetInnerHTML={{ __html: toLogistics }} />
-      <div style={{ maxWidth: 420 }}>
-        <h1 style={{ fontSize: "1.5rem", marginBottom: "0.5rem" }}>Vous êtes hors ligne</h1>
-        <p style={{ marginBottom: "1.25rem", opacity: 0.8 }}>
-          Impossible de joindre ThirdEye pour le moment. Votre session reste ouverte : retrouvez du réseau pour continuer.
-        </p>
-        <p><a href="/offline/campagnes" style={{ display: "inline-block", padding: "0.75rem", minHeight: 44 }}>{tc('title')}</a></p>
-        <p><a href="/offline/plans" style={{ display: "inline-block", padding: "0.75rem", minHeight: 44 }}>{t('title')}</a></p>
-        {/* Plain anchor on purpose: a full reload is the right retry when the connection comes back. */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a href="/" style={{ display: "inline-block", padding: "0.75rem 1.25rem", borderRadius: 10, border: "1px solid currentColor", minHeight: 44 }}>
-          Réessayer
-        </a>
+    <main id="main" className="mx-auto grid min-h-dvh w-full max-w-3xl content-start gap-6 px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[max(2rem,env(safe-area-inset-top))] sm:px-6">
+      <div className="grid gap-2"><h1 className="text-3xl font-bold">{t("hubTitle")}</h1><p className="text-muted-foreground">{t("hubHint")}</p></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        {modules.map(([key, href]) => <Card key={key} className="min-w-0 gap-2 p-4">
+          <h2 className="font-semibold">{t(`modules.${key}.title`)}</h2>
+          <p className="text-sm text-muted-foreground">{t(`modules.${key}.hint`)}</p>
+          <Button asChild variant="outline" className="mt-3 w-full whitespace-normal text-center"><a href={href}>{t(`modules.${key}.title`)}</a></Button>
+        </Card>)}
       </div>
+      <p className="text-sm text-muted-foreground">{t("limits")}</p>
+      {/* Full navigation retries the server instead of reusing an offline RSC payload. */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+      <Button asChild className="justify-self-start"><a href="/app">{t("return")}</a></Button>
     </main>
   );
 }

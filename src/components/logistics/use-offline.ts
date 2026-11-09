@@ -4,6 +4,8 @@ import { useTranslations } from "next-intl";
 import * as React from "react";
 import { useToast } from "@/components/ui/toast";
 import { api } from "@/lib/client/api";
+import { useOnline } from "@/lib/client/use-online";
+export { useOnline } from "@/lib/client/use-online";
 import type { FullSnapshot as Snapshot } from "@/lib/logistics/delivery-schemas";
 import { clearSnapshot, enqueue, parseQueue, parseSnapshot, QUEUE_KEY, removeBatch, saveSnapshot, SNAPSHOT_KEY, withQueue, type QueuedAction } from "./offline-store";
 
@@ -63,13 +65,6 @@ export function useHeldOnReconnect<T>(value: T): T {
   }, []);
   return held ? held.value : value;
 }
-
-const onlineSubscribe = (cb: () => void) => {
-  window.addEventListener("online", cb);
-  window.addEventListener("offline", cb);
-  return () => { window.removeEventListener("online", cb); window.removeEventListener("offline", cb); };
-};
-export const useOnline = () => React.useSyncExternalStore(onlineSubscribe, () => navigator.onLine, () => true);
 
 /**
  * For what cannot wait on the phone (new pieces get their codes from the server, places need the address search): the

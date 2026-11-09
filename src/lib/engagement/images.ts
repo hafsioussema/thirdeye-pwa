@@ -25,12 +25,13 @@ export function sniffImage(b: Buffer): EngagementImageDoc['contentType'] | null 
 export async function uploadImage(user: Principal, base64: string) {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(base64)) throw new HttpError(400, 'The image is not valid base64', 'IMAGE_INVALID');
   const bytes = Buffer.from(base64, 'base64');
+  if (bytes.toString('base64') !== base64) throw new HttpError(400, 'The image is not valid base64', 'IMAGE_INVALID');
   if (bytes.length === 0 || bytes.length > IMAGE_MAX_BYTES) throw new HttpError(413, `An image is at most ${IMAGE_MAX_BYTES / 1024} KB`, 'IMAGE_TOO_BIG');
   const contentType = sniffImage(bytes);
   if (!contentType) throw new HttpError(415, 'Only JPEG, PNG or WebP images are accepted', 'IMAGE_TYPE');
   if ((await EngagementImage.countDocuments(companyScope(user))) >= IMAGES_PER_BRAND) throw new HttpError(409, `At most ${IMAGES_PER_BRAND} images`, 'IMAGE_LIMIT');
   const key = randomBytes(16).toString('hex');
-  await EngagementImage.create({ companyId: oid(user.id), createdBy: oid(user.id), key, contentType, size: bytes.length, bytes });
+  await EngagementImage.create({ companyId: oid(user.id), createdBy: oid(user.id), key, contentType, size: bytes.length, data: base64 });
   audit('engagement.image.upload', { actorId: user.id, size: bytes.length });
   return { key, url: imageUrl(key), contentType, size: bytes.length };
 }
@@ -40,6 +41,8 @@ export async function publicImage(key: string): Promise<{ bytes: Buffer; content
   if (!/^[a-f\d]{32}$/.test(key)) return null;
   const row = await EngagementImage.findOne({ key }).lean();
   if (!row) return null;
+  if (row.data) return { bytes: Buffer.from(row.data, 'base64'), contentType: row.contentType };
+  if (!row.bytes) return null;
   // lean() hands back a BSON Binary, not a Buffer
   const raw = row.bytes as unknown;
   const bytes = Buffer.isBuffer(raw) ? raw : Buffer.from((raw as { buffer: Uint8Array }).buffer);

@@ -1,53 +1,62 @@
-import { idbDel, idbGet, idbSet } from "@/lib/client/idb";
+import { idbGet, idbPrefix, idbUpdate } from "@/lib/client/idb";
 import { adopt, type CaptureState } from "@/lib/engagement/capture-store";
 
-// Browser only. IndexedDB through the app's own key-value helper (lib/client/idb.ts), one record per session plus an index so
-// everything can be wiped at once. Every call fails soft: without IndexedDB (private mode) nothing is kept.
-const KEY = (sessionId: string) => `engagement.capture.${sessionId}`;
-const INDEX = "engagement.capture.index";
+const PREFIX = "engagement.capture.";
+const KEY = (sessionId: string) => `${PREFIX}${sessionId}`;
+let generation = 0;
+export const captureGeneration = () => generation;
+export const CAPTURE_CHANGED = "engagement:capture-changed";
+const notify = () => window.dispatchEvent(new Event(CAPTURE_CHANGED));
 
 export async function loadCapture(accountId: string, sessionId: string): Promise<CaptureState> {
-  const stored = await idbGet<CaptureState>(KEY(sessionId));
-  const state = adopt(stored, accountId, sessionId);
-  // Data of another account must not stay behind: drop it as soon as it is seen.
-  if (stored && state.entries.length === 0 && stored.entries?.length && stored.accountId !== accountId) await idbDel(KEY(sessionId));
-  return state;
+  return adopt(await idbGet<CaptureState>(KEY(sessionId)), accountId, sessionId);
 }
 
-/**
- * For the offline page only: there is no signed-in user to compare with (the server cannot be reached), so it opens what
- * this device kept. The entries hold no personal data, and uploading them still needs the right account's cookie.
- */
+/** Offline viewing uses the last copy saved on this device. Sync separately verifies the signed-in account. */
 export async function loadCaptureAny(sessionId: string): Promise<CaptureState | null> {
   const stored = await idbGet<CaptureState>(KEY(sessionId));
   return stored && stored.sessionId === sessionId && Array.isArray(stored.entries) ? stored : null;
 }
 
-/** The sessions this device holds a capture for (the offline page lists them). */
-export async function listCaptures(): Promise<{ sessionId: string; name: string; pending: number; rejected: number }[]> {
-  const index = (await idbGet<string[]>(INDEX)) ?? [];
-  const rows = await Promise.all(index.map((id) => loadCaptureAny(id)));
-  return rows.flatMap((s) => (s?.definition ? [{ sessionId: s.sessionId, name: s.definition.session.name, pending: s.entries.filter((e) => e.status === "pending").length, rejected: s.entries.filter((e) => e.status === "rejected").length }] : []));
+export async function listCaptures() {
+  const rows = await idbPrefix<Partial<CaptureState>>(PREFIX);
+  return rows.flatMap((s) => s?.definition && s.sessionId && s.accountId && Array.isArray(s.entries) ? [{
+    sessionId: s.sessionId, name: s.definition.session.name,
+    pending: s.entries.filter((e) => e.status === "pending").length,
+    rejected: s.entries.filter((e) => e.status === "rejected").length,
+  }] : []);
 }
 
-export async function saveCapture(state: CaptureState): Promise<void> {
-  await idbSet(KEY(state.sessionId), state);
-  const index = (await idbGet<string[]>(INDEX)) ?? [];
-  if (!index.includes(state.sessionId)) await idbSet(INDEX, [...index, state.sessionId]);
+/** Refresh the definition without overwriting entries added by another tab or an in-flight sync. */
+export async function saveCapture(state: CaptureState, startedAt = generation): Promise<CaptureState> {
+  const next = await idbUpdate<CaptureState>(KEY(state.sessionId), (stored) => {
+    if (startedAt !== generation) throw new Error("Capture account changed");
+    return { ...state, entries: adopt(stored, state.accountId, state.sessionId).entries };
+  });
+  notify();
+  return next;
 }
 
-export async function clearCaptureSession(sessionId: string): Promise<void> {
-  await idbDel(KEY(sessionId));
-  const index = (await idbGet<string[]>(INDEX)) ?? [];
-  await idbSet(INDEX, index.filter((s) => s !== sessionId));
+/** Every queue change reads the latest committed state; missing/foreign records are never recreated by a late reply. */
+export async function updateCapture(accountId: string, sessionId: string, change: (state: CaptureState) => CaptureState): Promise<CaptureState> {
+  const next = await idbUpdate<CaptureState>(KEY(sessionId), (stored) => {
+    if (!stored || stored.accountId !== accountId) throw new Error("Capture account changed");
+    return change(adopt(stored, accountId, sessionId));
+  });
+  notify();
+  return next;
 }
 
-/**
- * Wipes every assisted-capture record on this device. Meant for logout. The app shell's logout does not call it yet (that
- * file belongs to another module): the capture screen calls it when the signed-in account changes, and offers a button.
- */
+/** Called from the shared app logout, irrespective of which module is open. */
 export async function clearEngagementCaptureData(): Promise<void> {
-  const index = (await idbGet<string[]>(INDEX)) ?? [];
-  for (const id of index) await idbDel(KEY(id));
-  await idbDel(INDEX);
+  generation++;
+  await idbPrefix(PREFIX, true);
+  notify();
+}
+
+export async function activateCaptureAccount(accountId: string): Promise<void> {
+  const previous = await idbGet<string>("engagement.account");
+  const legacy = previous === undefined ? await idbPrefix<Partial<CaptureState>>(PREFIX) : [];
+  if ((previous !== undefined && previous !== accountId) || legacy.some((s) => s.accountId && s.accountId !== accountId)) await clearEngagementCaptureData();
+  await idbUpdate("engagement.account", () => accountId);
 }

@@ -50,6 +50,9 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
   const [busy, setBusy] = React.useState<null | "save" | "publish" | "revise">(null);
   const [error, setError] = React.useState<string | null>(null);
   const [saved, setSaved] = React.useState(false);
+  const [pendingImages, setPendingImages] = React.useState(0);
+  const uploading = pendingImages > 0;
+  const imageBusyChanged = (pending: boolean) => setPendingImages((n) => n + (pending ? 1 : -1));
 
   const issues = React.useMemo(() => surveyIssues(questions), [questions]);
   const emptyPrompts = questions.some((q) => !q.prompt.trim() || q.options.some((o) => !o.label.trim()) || (q.image && !q.image.alt.trim()));
@@ -60,6 +63,7 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
   const payload = () => ({ title: title.trim(), description: description.trim(), locale, campaignId: campaignId || null, questions });
 
   async function save(): Promise<string | null> {
+    if (uploading) return null;
     setBusy("save"); setError(null);
     const r = survey ? await api<SurveyView>(`/api/engagement/surveys/${survey.id}`, { method: "PATCH", body: payload() }) : await api<SurveyView>("/api/engagement/surveys", { method: "POST", body: payload() });
     setBusy(null);
@@ -110,7 +114,7 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
 
       <div role="tablist" aria-label={tb("tabs")} className="flex gap-2">
         {([["edit", Pencil], ["preview", Eye]] as const).map(([k, Icon]) => (
-          <button key={k} role="tab" type="button" aria-selected={tab === k} onClick={() => setTab(k)} className="inline-flex min-h-11 items-center gap-2 rounded-pill border border-input px-4 text-sm font-medium aria-selected:border-primary aria-selected:bg-primary aria-selected:text-primary-foreground">
+          <button key={k} role="tab" type="button" disabled={uploading} aria-selected={tab === k} onClick={() => setTab(k)} className="inline-flex min-h-11 items-center gap-2 rounded-pill border border-input px-4 text-sm font-medium aria-selected:border-primary aria-selected:bg-primary aria-selected:text-primary-foreground disabled:opacity-50">
             <Icon className="size-4" aria-hidden="true" />{tb(`tab.${k}`)}
           </button>
         ))}
@@ -158,9 +162,9 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
                       <h3 className="font-semibold">{tb("questionN", { n: i + 1 })}</h3>
                       {!locked && (
                         <div className="flex gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => move(i, -1)} disabled={i === 0} aria-label={tb("moveUp", { n: i + 1 })}><ArrowUp /></Button>
-                          <Button variant="ghost" size="icon" onClick={() => move(i, 1)} disabled={i === questions.length - 1} aria-label={tb("moveDown", { n: i + 1 })}><ArrowDown /></Button>
-                          <Button variant="ghost" size="icon" onClick={() => remove(i)} aria-label={tb("remove", { n: i + 1 })}><Trash2 /></Button>
+                          <Button variant="ghost" size="icon" onClick={() => move(i, -1)} disabled={uploading || i === 0} aria-label={tb("moveUp", { n: i + 1 })}><ArrowUp /></Button>
+                          <Button variant="ghost" size="icon" onClick={() => move(i, 1)} disabled={uploading || i === questions.length - 1} aria-label={tb("moveDown", { n: i + 1 })}><ArrowDown /></Button>
+                          <Button variant="ghost" size="icon" onClick={() => remove(i)} disabled={uploading} aria-label={tb("remove", { n: i + 1 })}><Trash2 /></Button>
                         </div>
                       )}
                     </div>
@@ -173,7 +177,7 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
                         </select>
                       </div>
                     </div>
-                    <QuestionImage id={q.id} image={q.image} disabled={locked} onChange={(image) => update(i, { image })} />
+                    <QuestionImage id={q.id} image={q.image} disabled={locked || busy !== null} onChange={(image) => update(i, { image })} onBusyChange={imageBusyChanged} />
 
                     {(q.type === "single" || q.type === "multiple") && (
                       <fieldset className="grid gap-2 border-0 p-0">
@@ -245,14 +249,14 @@ export function SurveyBuilder({ survey, campaigns, versions }: { survey: SurveyV
         </div>
       )}
 
-      <div className="sticky bottom-20 z-10 grid gap-2 rounded-lg border border-border bg-card p-3 lg:bottom-4">
+      <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 grid gap-2 rounded-lg border border-border bg-card p-3 lg:bottom-4">
         <ErrorText>{error}</ErrorText>
         {issues.filter((x) => !x.path.startsWith("questions.")).map((x) => <ErrorText key={x.message}>{x.message}</ErrorText>)}
         <div className="flex flex-wrap items-center gap-2" aria-live="polite">
           {!locked ? (
             <>
-              <Button variant="outline" onClick={save} disabled={busy !== null || !title.trim() || questions.some((q) => q.image && !q.image.alt.trim())} aria-busy={busy === "save"}><Save />{busy === "save" ? t("common.saving") : tb("save")}</Button>
-              <Button variant="pop" onClick={publish} disabled={busy !== null || !title.trim() || issues.length > 0 || emptyPrompts} aria-busy={busy === "publish"}><Send />{tb("publish")}</Button>
+              <Button variant="outline" onClick={save} disabled={busy !== null || uploading || !title.trim() || questions.some((q) => q.image && !q.image.alt.trim())} aria-busy={busy === "save"}><Save />{busy === "save" ? t("common.saving") : tb("save")}</Button>
+              <Button variant="pop" onClick={publish} disabled={busy !== null || uploading || !title.trim() || issues.length > 0 || emptyPrompts} aria-busy={busy === "publish"}><Send />{tb("publish")}</Button>
               {saved && <span className="text-sm text-success">{t("common.saved")}</span>}
               {emptyPrompts && <span className="text-sm text-muted-foreground">{tb("fillAll")}</span>}
             </>

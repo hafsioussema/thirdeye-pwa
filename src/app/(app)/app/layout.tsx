@@ -5,6 +5,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getMessages, getTranslations } from "next-intl/server";
 import { PageSkeleton } from "@/components/app/page-skeleton";
 import { AppShell } from "@/components/app/app-shell";
+import { CaptureAccount } from "@/components/engagement/capture-account";
 import { localeFor } from "@/i18n/locale";
 import { Role } from "@/lib/auth/roles";
 import { requireUser } from "@/lib/auth/server";
@@ -27,9 +28,9 @@ async function Shell({ children }: { children: React.ReactNode }) {
   const locale = localeFor(principal.role);
   const loading = locale === "fr" ? undefined : (await getTranslations({ locale, namespace: "App" }))("loading");
   const shell = (
-    <PlanAccount accountId={principal.id}><AppShell items={items} user={{ name: profile.name, role: principal.role }}>
+    <CaptureAccount accountId={principal.id}><PlanAccount accountId={principal.id}><AppShell items={items} user={{ name: profile.name, role: principal.role }}>
       <Suspense fallback={<PageSkeleton label={loading} />}>{children}</Suspense>
-    </AppShell></PlanAccount>
+    </AppShell></PlanAccount></CaptureAccount>
   );
   if (locale === "fr") return shell;
   // English area (Project Manager): its own catalogue for client components, and `lang` so screen readers switch voice.
