@@ -32,13 +32,14 @@ export const navFor: Record<Role, NavItem[]> = {
     { key: "payments", href: "/app/paiements", Icon: Wallet },
     { key: "engagement", href: "/app/engagement", Icon: MessagesSquare },
   ],
-  // English area. Home is "My team"; a PM dashboard with team data replaces the company sample dashboard later (Sprint 4).
+  // English area. Home is the PM dashboard (team data, attendance); on phones "Offers" goes in the "More" menu.
   PROJECT_MANAGER: [
+    dashboard,
     { key: "teams", href: "/app/teams", Icon: Users },
-    { key: "map", href: "/app/map", Icon: MapIcon },
-    { key: "offers", href: "/app/offres", Icon: Briefcase },
     { key: "missions", href: "/app/missions", Icon: ClipboardList },
+    { key: "map", href: "/app/map", Icon: MapIcon },
     { key: "reports", href: "/app/rapports", Icon: BarChart3 },
+    { key: "offers", href: "/app/offres", Icon: Briefcase },
     { key: "engagement", href: "/app/engagement", Icon: MessagesSquare },
   ],
   SALES_PROMOTER: [
@@ -56,7 +57,7 @@ export const homeRoute: Record<Role, string> = {
   HR_MANAGER: "/app/candidatures",
   HYPERMARKET: "/app",
   COMPANY: "/app",
-  PROJECT_MANAGER: "/app/teams",
+  PROJECT_MANAGER: "/app",
   SALES_PROMOTER: "/app/missions/disponibles", // agents land on the open offers
 };
 

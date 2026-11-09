@@ -4,7 +4,7 @@ import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { env } from '../env';
 import { HttpError } from '../http/errors';
-import { standKey, storeKeyOf } from '../teams/map';
+import { samePlace, standKey, storeKeyOf } from '../teams/map';
 import { renameStandPlace } from '../teams/service';
 import { centreOf, outlineFrom } from '../teams/outline';
 import { Store, type StoreDoc } from '@/models/CatalogStore';
@@ -55,17 +55,29 @@ export async function createStore(
   b: { name: string; location: { lat: number; lng: number }; footprint?: [number, number][]; address?: string; osm?: { type: 'node' | 'way' | 'relation'; id: number } },
 ) {
   const key = storeKeyOf(b.name, b.location);
-  const existing = await Store.findOne({ key }, { _id: 1 }).lean();
-  if (existing) throw new HttpError(409, 'Store already in the catalog', 'STORE_EXISTS');
+  // The same place under any name (see samePlace): only stores around the pin can be it, the biggest buildings included.
+  const { lat, lng } = b.location;
+  const around = await Store.find(
+    { 'location.lat': { $gte: lat - NEAR_DEG, $lte: lat + NEAR_DEG }, 'location.lng': { $gte: lng - NEAR_DEG, $lte: lng + NEAR_DEG } },
+    { key: 1, name: 1, location: 1, footprint: 1 },
+  ).lean();
+  const existing = around.find((s) => s.key === key || samePlace(s, b));
+  if (existing) throw alreadyThere(existing);
   try {
     const row = await Store.create({ key, name: b.name, location: b.location, footprint: b.footprint, address: b.address, osmType: b.osm?.type, osmId: b.osm?.id, createdBy: pm.id });
     audit('store.created', { actorId: pm.id, storeId: String(row._id) });
     return toStore(row.toObject(), pm);
   } catch (e) {
-    if ((e as { code?: number }).code === 11000) throw new HttpError(409, 'Store already in the catalog', 'STORE_EXISTS');
+    if ((e as { code?: number }).code === 11000) throw alreadyThere({ key, name: b.name });
     throw e;
   }
 }
+
+const NEAR_DEG = 0.01; // about 1 km
+
+/** 409 naming the store already in the catalog, so the map can show it instead. */
+const alreadyThere = (s: { key: string; name: string }) =>
+  new HttpError(409, 'Store already in the catalog', 'STORE_EXISTS', { store: { key: s.key, name: s.name } });
 
 /** Only who added a store can remove it (404 for everyone else: it is not theirs to remove). */
 export async function deleteStore(pm: Principal, id: string) {

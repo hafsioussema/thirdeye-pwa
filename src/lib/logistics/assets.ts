@@ -4,10 +4,13 @@ import { audit } from '../auth/audit';
 import type { Principal } from '../auth/principal';
 import { HttpError } from '../http/errors';
 import { Asset as AssetModel, type AssetDoc } from '@/models/Asset';
+import { AssetRepair, type AssetRepairDoc } from '@/models/AssetRepair';
 import { AssetEvent, type AssetEventDoc } from '@/models/AssetEvent';
 import { LogisticsPlace, type LogisticsPlaceDoc } from '@/models/LogisticsPlace';
 import { User } from '@/models/User';
 import { newCode } from './codes';
+import { linkToken } from './tokens';
+import type { LoadSpec } from './sizes';
 import {
   PLACE_FOR_STATUS,
   type Asset,
@@ -19,6 +22,7 @@ import {
   type Passport,
   type Place,
   type PlaceKind,
+  type Repair,
   type Snapshot,
 } from './schemas';
 
@@ -51,9 +55,25 @@ export async function toAssets(rows: AssetDoc[]): Promise<Asset[]> {
     place: ref(r.placeId ? byId.get(String(r.placeId)) : undefined),
     valueCents: r.valueCents ?? null,
     note: r.note ?? '',
+    load: r.load ?? null,
+    inRepair: r.inRepair ?? false,
     retiredAt: r.retiredAt ? r.retiredAt.toISOString() : null,
     updatedAt: r.updatedAt.toISOString(),
   }));
+}
+
+/** Repair files + their pieces, in two queries. */
+export async function toRepairs(rows: AssetRepairDoc[]): Promise<Repair[]> {
+  const assets = new Map((await AssetModel.find({ _id: { $in: rows.map((r) => r.assetId) } }, { code: 1, name: 1, category: 1 }).lean()).map((a) => [String(a._id), a]));
+  return rows.flatMap((r) => {
+    const a = assets.get(String(r.assetId));
+    if (!a) return [];
+    return [{
+      id: String(r._id), code: a.code, name: a.name, category: a.category, status: r.status, problem: r.problem, photoId: r.photoId ? String(r.photoId) : null,
+      repairer: r.repairer ?? '', costCents: r.costCents ?? null, note: r.note ?? '', orderId: r.orderId ? String(r.orderId) : null,
+      openedAt: r.openedAt.toISOString(), closedAt: r.closedAt ? r.closedAt.toISOString() : null,
+    }];
+  });
 }
 
 async function toEvents(rows: AssetEventDoc[]): Promise<AssetEventView[]> {
@@ -98,6 +118,7 @@ export async function listPlaces(company: Principal, opts: { includeArchived?: b
     location: r.location ? { lat: r.location.lat, lng: r.location.lng } : null,
     archived: Boolean(r.archivedAt),
     assets: n.get(String(r._id)) ?? 0,
+    countPath: r.kind === 'site' ? `/comptage/${linkToken('count', String(r._id), r.countLinkVersion ?? 0)}` : null,
   }));
 }
 
@@ -109,15 +130,15 @@ export async function createPlace(company: Principal, b: { kind: PlaceKind; name
   return (await listPlaces(company)).find((p) => p.id === String(row._id))!;
 }
 
-export async function updatePlace(company: Principal, id: string, b: { name?: string; address?: string; city?: string; location?: LatLng | null; archived?: boolean }) {
+export async function updatePlace(company: Principal, id: string, b: { name?: string; address?: string; city?: string; location?: LatLng | null; archived?: boolean; newCountLink?: true }) {
   const own = { $and: [scopeFor(company), { _id: id }] };
   if (!(await LogisticsPlace.exists(own))) throw NOT_FOUND();
   if (b.archived && (await AssetModel.exists({ ...scopeFor(company), retiredAt: null, placeId: new Types.ObjectId(id) }))) {
     throw new HttpError(409, 'Move the equipment out of this place before archiving it', 'PLACE_NOT_EMPTY');
   }
-  const { archived, ...fields } = b;
-  await LogisticsPlace.updateOne(own, { $set: { ...fields, ...(archived !== undefined && { archivedAt: archived ? new Date() : null }) } }, { runValidators: true });
-  audit('logistics.place_updated', { actorId: company.id, placeId: id, archived: archived ?? null });
+  const { archived, newCountLink, ...fields } = b;
+  await LogisticsPlace.updateOne(own, { $set: { ...fields, ...(archived !== undefined && { archivedAt: archived ? new Date() : null }) }, ...(newCountLink && { $inc: { countLinkVersion: 1 } }) }, { runValidators: true });
+  audit('logistics.place_updated', { actorId: company.id, placeId: id, archived: archived ?? null, newCountLink: newCountLink ?? false });
   return (await listPlaces(company, { includeArchived: true })).find((p) => p.id === id)!;
 }
 
@@ -221,9 +242,12 @@ export async function createAssets(
 export async function getPassport(company: Principal, code: string): Promise<Passport> {
   const asset = await AssetModel.findOne({ $and: [scopeFor(company), { code }] }).lean();
   if (!asset) throw NOT_FOUND();
-  const events = await AssetEvent.find({ $and: [scopeFor(company), { assetId: asset._id }] }).sort({ at: -1, _id: -1 }).limit(200).lean();
+  const [events, repairs] = await Promise.all([
+    AssetEvent.find({ $and: [scopeFor(company), { assetId: asset._id }] }).sort({ at: -1, _id: -1 }).limit(200).lean(),
+    AssetRepair.find({ $and: [scopeFor(company), { assetId: asset._id }] }).sort({ openedAt: -1 }).limit(50).lean(),
+  ]);
   const [view] = await toAssets([asset]);
-  return { asset: view, events: await toEvents(events) };
+  return { asset: view, events: await toEvents(events), repairs: await toRepairs(repairs) };
 }
 
 /**
@@ -314,7 +338,7 @@ export async function undoMoves(company: Principal, batchId: string) {
 }
 
 /** Rename, recategorise, revalue or annotate a piece (not its place or condition: those have their own history lines). */
-export async function updateAsset(company: Principal, code: string, b: { name?: string; category?: AssetCategory; valueCents?: number | null; note?: string }) {
+export async function updateAsset(company: Principal, code: string, b: { name?: string; category?: AssetCategory; valueCents?: number | null; note?: string; load?: LoadSpec | null }) {
   const asset = await AssetModel.findOneAndUpdate({ $and: [scopeFor(company), { code, retiredAt: null }] }, { $set: b }, { returnDocument: 'after', runValidators: true }).lean();
   if (!asset) throw NOT_FOUND();
   audit('logistics.asset_updated', { actorId: company.id, assetId: String(asset._id), fields: Object.keys(b) });

@@ -7,17 +7,26 @@ import { AppShell } from "@/components/app/app-shell";
 import { Role } from "@/lib/auth/roles";
 import { codeFrom } from "@/lib/logistics/codes";
 import { listOrdersQuery } from "@/lib/logistics/delivery-schemas";
+import { loadFromOrders } from "@/lib/logistics/load-plan";
+import { PERIODS, type Period } from "@/lib/logistics/stats";
 import { ASSET_STATUSES, listAssetsQuery, type AssetStatus } from "@/lib/logistics/schemas";
+import { orderPreset, SUPPLY_KINDS, SUPPLY_SORTS, supplyOptions, type SupplyKind } from "@/lib/logistics/supply-schemas";
 import { navFor } from "@/lib/nav";
 import { offlineHref, OfflineNavProvider } from "./nav";
 import { filterAssets } from "./offline-store";
 import { OfflineSync } from "./offline-sync";
 import { useHeldOnReconnect, useOfflineData } from "./use-offline";
+import { DashboardView } from "./views/dashboard-view";
 import { HomeView } from "./views/home-view";
 import { LabelsView } from "./views/labels-view";
 import { OrdersView, OrderView, PickView } from "./views/orders-views";
 import { PassportView } from "./views/passport-view";
+import { CountSheetView } from "./views/count-sheet";
 import { PlacesPageView, PlaceView } from "./views/places-views";
+import { SuppliesView } from "./views/supplies-views";
+import { SupplyLabelsView } from "./views/supply-labels";
+import { RepairsView } from "./views/repairs-views";
+import { ReturnsView } from "./views/returns-views";
 import { ScanView } from "./views/scan-view";
 import { ToursView, TourView } from "./views/tours-views";
 
@@ -76,17 +85,28 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   const passport = (code: string | null) => {
     const asset = code ? data.assets.find((a) => a.code === code) : undefined;
     if (!asset) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("notInCopy", { code: code ?? "" })}</p>;
-    return <PassportView asset={asset} events={data.history[asset.code] ?? []} places={data.places} pending={data.pending.has(asset.code)} />;
+    return <PassportView asset={asset} events={data.history[asset.code] ?? []} repairs={data.repairs.filter((r) => r.code === asset.code)} places={data.places} pending={data.pending.has(asset.code)} />;
   };
 
   const m = path.match(/^\/app\/logistique\/m\/([^/]+)$/);
   if (m) return passport(codeFrom(decodeURIComponent(m[1])));
   if (path === "/app/logistique/lieux") return <PlacesPageView places={data.places} />;
-  const place = path.match(/^\/app\/logistique\/lieux\/([a-f\d]{24})$/i);
+  const today = new Date().toISOString().slice(0, 10);
+  const place = path.match(/^\/app\/logistique\/lieux\/([a-f\d]{24})(\/comptage)?$/i);
   if (place) {
     const p = data.places.find((x) => x.id === place[1]);
     if (!p) return <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("placeNotInCopy")}</p>;
-    return <PlaceView place={p} assets={filterAssets(live, { placeId: p.id })} places={data.places} pending={data.pending} />;
+    if (place[2]) return <CountSheetView place={p} origin={window.location.origin} />;
+    return <PlaceView place={p} assets={filterAssets(live, { placeId: p.id })} places={data.places} pending={data.pending} stock={{ supplies: data.supplies, moves: data.supplyMoves, orders: data.orders, today }} />;
+  }
+  if (path === "/app/logistique/consommables/etiquettes") {
+    const ids = (sp.get("ids") ?? "").split(",").filter(Boolean);
+    return <SupplyLabelsView supplies={data.supplies.filter((s) => !s.retiredAt && (!ids.length || ids.includes(s.id)))} single={ids.length === 1} />;
+  }
+  if (path === "/app/logistique/consommables") {
+    const kind = sp.get("kind") as SupplyKind;
+    const filters = { q: sp.get("q") ?? undefined, kind: SUPPLY_KINDS.includes(kind) ? kind : undefined, sort: SUPPLY_SORTS.find((s) => s === sp.get("sort")) };
+    return <SuppliesView supplies={data.supplies} moves={data.supplyMoves} orders={data.orders} places={options} filters={filters} today={today} />;
   }
   if (path === "/app/logistique/etiquettes") {
     const codes = new Set((sp.get("codes") ?? "").split(",").flatMap((c) => codeFrom(c) ?? []));
@@ -97,10 +117,16 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
 
   // Lot 2 pages: orders (with picking, which works offline) and runs, from the copy.
   const missing = <p className="rounded-lg border border-dashed border-input bg-card p-6">{t("itemNotInCopy")}</p>;
+  if (path === "/app/logistique/tableau-de-bord") {
+    const p = sp.get("p") as Period;
+    return <DashboardView data={data} period={PERIODS.includes(p) ? p : "90"} today={new Date().toISOString().slice(0, 10)} copyAt={data.at} />;
+  }
+  if (path === "/app/logistique/retours") return <ReturnsView orders={data.orders} depots={options.filter((p) => p.kind === "depot")} />;
+  if (path === "/app/logistique/reparations") return <RepairsView repairs={data.repairs} depots={options.filter((p) => p.kind === "depot")} />;
   if (path === "/app/logistique/commandes") {
     const parsed = listOrdersQuery.safeParse({ status: sp.get("status") || undefined });
     const status = parsed.success ? parsed.data.status : undefined;
-    return <OrdersView orders={data.orders} places={options} status={status} />;
+    return <OrdersView orders={data.orders} places={options} status={status} supplies={supplyOptions(data.supplies)} preset={orderPreset(sp.get("site"), sp.getAll("supply"), sp.get("campaign"))} />;
   }
   const order = path.match(/^\/app\/logistique\/commandes\/([a-f\d]{24})(\/preparer)?$/i);
   if (order) {
@@ -114,7 +140,9 @@ export function OfflinePages({ href, data }: { href: string; data: Data }) {
   const tour = path.match(/^\/app\/logistique\/tournees\/([a-f\d]{24})$/i);
   if (tour) {
     const found = data.tours.find((x) => x.id === tour[1]);
-    return found ? <TourView key={found.id} tour={found} /> : missing;
+    if (!found) return missing;
+    const load = loadFromOrders(found.kind ?? "delivery", found.cargo ?? null, found.stops.map((s) => ({ orderId: s.orderId, seq: s.seq })), data.orders);
+    return <TourView key={found.id} tour={{ ...found, kind: found.kind ?? "delivery", cargo: found.cargo ?? null }} load={load} />;
   }
 
   // Home, filtered like the server would. An exact code in the search opens its passport, as online.

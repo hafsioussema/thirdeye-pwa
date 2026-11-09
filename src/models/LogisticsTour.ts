@@ -1,5 +1,5 @@
 import mongoose, { Model, Schema, Types } from 'mongoose';
-import { TOUR_STATUSES, type TourStatus } from '@/lib/logistics/delivery-schemas';
+import { ORDER_KINDS, TOUR_STATUSES, type OrderKind, type TourStatus } from '@/lib/logistics/delivery-schemas';
 
 /**
  * A delivery run (lot 2): one vehicle and driver, one day, its stops in driving order. The driver opens it from a link
@@ -8,9 +8,13 @@ import { TOUR_STATUSES, type TourStatus } from '@/lib/logistics/delivery-schemas
 export interface LogisticsTourDoc {
   _id: Types.ObjectId;
   companyId: Types.ObjectId;
+  /** Empty on runs made before lot 6: a delivery. A return run picks pieces up at its stops and brings them to the depot. */
+  kind?: OrderKind;
   date: Date;
   depotId: Types.ObjectId;
   vehicle: string;
+  /** The van's load space in cm (lot 3); `model`: a catalogue id (vehicles.ts) or the model as typed. */
+  cargo?: { model: string | null; l: number; w: number; h: number } | null;
   driverName: string;
   driverPhone: string;
   stops: { orderId: Types.ObjectId; seq: number; arrivedAt?: Date | null }[];
@@ -27,9 +31,11 @@ export interface LogisticsTourDoc {
 const schema = new Schema<LogisticsTourDoc>(
   {
     companyId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
+    kind: { type: String, enum: ORDER_KINDS, default: 'delivery' },
     date: { type: Date, required: true },
     depotId: { type: Schema.Types.ObjectId, ref: 'LogisticsPlace', required: true },
     vehicle: { type: String, trim: true, maxlength: 60, required: true },
+    cargo: { type: { _id: false, model: String, l: Number, w: Number, h: Number }, default: null },
     driverName: { type: String, trim: true, maxlength: 80, required: true },
     driverPhone: { type: String, trim: true, maxlength: 30, default: '' },
     stops: [{ _id: false, orderId: { type: Schema.Types.ObjectId, ref: 'LogisticsOrder', required: true }, seq: Number, arrivedAt: { type: Date, default: null } }],

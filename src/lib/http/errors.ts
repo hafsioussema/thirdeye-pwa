@@ -5,6 +5,8 @@ export class HttpError extends Error {
     message?: string,
     /** Machine-readable reason the frontend can switch on (e.g. NOT_HIRED). */
     public code?: string,
+    /** What the frontend needs to explain it (e.g. the store already there). Never anything secret. */
+    public details?: Record<string, unknown>,
   ) {
     super(message ?? String(status));
   }

@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { formatDay } from "../format";
 import type { Problem } from "./placement";
 import { type Stand, standsOf } from "./store-floor";
+import { RemoveStore } from "./remove-store";
 import { ScanPanel } from "./scan-panel";
 import { inCatalog, type StandDraft, StandEditor } from "./stand-editor";
 import { addedMessages, StandTeamDialog, standMembers, type TeamStand } from "./stand-team";
@@ -150,6 +151,7 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
           </Button>
         </div>
       )}
+      {!target && <RemoveStore store={store} onRemoved={onClose} />}
 
       <p aria-live="polite" className={cn("text-sm font-medium text-success", !notice && "sr-only")}>{notice}</p>
       {error && <p role="alert" className="rounded-sm border border-danger bg-danger-soft px-3 py-2 text-sm font-medium text-danger">{error}</p>}
@@ -267,7 +269,7 @@ export function StorePlanPanel({ store, team, today, day, live, dayName, stand, 
         </ul>
       )}
       {!target && <p className="text-xs text-muted-foreground">{t("map.plan.estimated")}</p>}
-      {!target && <ScanPanel store={store} onRemoved={onClose} />}
+      {!target && <ScanPanel store={store} />}
       {draft && editing?.catalog && (
         <StandEditor
           store={editing}

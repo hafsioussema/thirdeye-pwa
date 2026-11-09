@@ -1,0 +1,80 @@
+# Deploys every push to Vercel with the project owner's token, whoever wrote the commit.
+# Vercel's own Git deploys are off (vercel.json): on the Hobby plan they block every
+# commit not written by the owner, which is most of the team's work.
+#   main             -> production
+#   any other branch -> preview, its link shown as the "Vercel preview" check on the commit/PR
+# Needs one repository secret: VERCEL_TOKEN (see docs/COMMANDS.md, "Deploy").
+name: Vercel deploy
+
+on:
+  push:
+    branches: ["**"]
+  workflow_dispatch:
+
+# A newer push to the same branch replaces a deploy still running.
+concurrency:
+  group: vercel-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  statuses: write
+
+env:
+  # A fork deploys to its own Vercel project: set the repository variables VERCEL_ORG_ID and VERCEL_PROJECT_ID.
+  VERCEL_ORG_ID: ${{ vars.VERCEL_ORG_ID || 'team_RHN6IFHRYDfc7fiLFM2oxSI9' }}
+  VERCEL_PROJECT_ID: ${{ vars.VERCEL_PROJECT_ID || 'prj_TgiugawuZNapRRiA5B88R6qdCSG6' }}
+  TARGET: ${{ github.ref == 'refs/heads/main' && 'production' || 'preview' }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check the Vercel token is set
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::Add the VERCEL_TOKEN repository secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24 # ships npm 11, as the project requires
+
+      - name: Install the Vercel CLI
+        run: npm install --global vercel@latest
+
+      - name: Pull the project settings and ${{ env.TARGET }} environment variables
+        run: vercel pull --yes --environment=$TARGET --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Build
+        # Node's default heap (about 2 GB) runs out during the TypeScript check of the whole app: the runner has more.
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: vercel build $([ "$TARGET" = production ] && echo --prod) --token=${{ secrets.VERCEL_TOKEN }}
+
+      - name: Deploy
+        id: deploy
+        # --archive=tgz sends the build as one file: the Hobby plan allows 5000 file uploads a day,
+        # and one build is thousands of files. --no-wait: the job ends once Vercel has the build, without waiting in the
+        # Hobby plan's one-build-at-a-time queue (a failed build then shows on Vercel, not here).
+        run: |
+          url=$(vercel deploy --prebuilt --archive=tgz --no-wait $([ "$TARGET" = production ] && echo --prod) --token=${{ secrets.VERCEL_TOKEN }})
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "### Deployed to $TARGET: $url" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Show the preview link on the commit
+        if: env.TARGET == 'preview'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state=success \
+            -f context="Vercel preview" \
+            -f description="Preview of ${{ github.ref_name }}" \
+            -f target_url="${{ steps.deploy.outputs.url }}"

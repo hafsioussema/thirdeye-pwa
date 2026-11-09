@@ -8,11 +8,11 @@ import * as React from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
-import { fieldErrors } from "@/lib/client/field-errors";
-import { PLACE_KINDS, type FoundAddress, type Place, type PlaceKind } from "@/lib/logistics/schemas";
+import { createPlaceBody, PLACE_KINDS, updatePlaceBody, type FoundAddress, type Place, type PlaceKind } from "@/lib/logistics/schemas";
 import { cn } from "@/lib/utils";
 import { currentGps } from "./passport-actions";
 import { useOnlineOnly } from "./use-offline";
+import { useChecks } from "./validation";
 import type { LatLng } from "./map/place-picker-map";
 
 const PlacePickerMap = dynamic(() => import("./map/place-picker-map"), {
@@ -55,7 +55,7 @@ export function PlaceDialog({ place, onSaved, trigger = "button" }: {
   const [searching, setSearching] = React.useState(false);
   const [noMap, setNoMap] = React.useState(false);
   const [status, setStatus] = React.useState<Status>(null);
-  const [invalid, setInvalid] = React.useState<Set<string>>(new Set());
+  const v = useChecks();
   const [pending, setPending] = React.useState(false);
 
   const ifOnline = useOnlineOnly();
@@ -70,7 +70,7 @@ export function PlaceDialog({ place, onSaved, trigger = "button" }: {
     setSuggestion(null);
     setResults(null);
     setStatus(null);
-    setInvalid(new Set());
+    v.clear();
     setIsOpen(true);
     dialog.current?.showModal();
   }
@@ -128,19 +128,19 @@ export function PlaceDialog({ place, onSaved, trigger = "button" }: {
     pinMoved(p);
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setPending(true);
-    setInvalid(new Set());
     const fields = { name, address: address.trim() || undefined, city: city.trim() || undefined, location: pin };
+    const body = editing ? { ...fields, address: address.trim(), city: city.trim() } : { kind, ...fields };
+    if (!v.check(editing ? updatePlaceBody : createPlaceBody, body, e.currentTarget)) return setStatus({ tone: "error", text: t("fixFields") });
+    setPending(true);
     const r = editing
-      ? await api<Place>(`/api/logistics/places/${place!.id}`, { method: "PATCH", body: { ...fields, address: address.trim(), city: city.trim() } })
-      : await api<Place>("/api/logistics/places", { method: "POST", body: { kind, ...fields } });
+      ? await api<Place>(`/api/logistics/places/${place!.id}`, { method: "PATCH", body })
+      : await api<Place>("/api/logistics/places", { method: "POST", body });
     setPending(false);
     if (!r.ok) {
-      const bad = fieldErrors(r.data);
-      setInvalid(bad);
-      return setStatus({ tone: "error", text: bad.size ? t("fixFields") : t("saveError") });
+      v.fromServer(r.data);
+      return setStatus({ tone: "error", text: r.status === 400 ? t("fixFields") : t("saveError") });
     }
     dialog.current?.close();
     onSaved?.(r.data, !editing);
@@ -183,8 +183,8 @@ export function PlaceDialog({ place, onSaved, trigger = "button" }: {
             </fieldset>
           )}
 
-          <Field id={`${id}-name`} label={t("name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required
-            error={invalid.has("name") ? t("nameError") : undefined} placeholder={t(`namePlaceholder.${kind}`)} />
+          <Field id={`${id}-name`} label={t("name")} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} aria-required="true"
+            error={v.error("name", t("nameError"))} placeholder={t(`namePlaceholder.${kind}`)} />
 
           <div className="grid gap-2">
             <label htmlFor={`${id}-search`} className="text-sm font-medium">{t("search")}</label>
@@ -243,9 +243,9 @@ export function PlaceDialog({ place, onSaved, trigger = "button" }: {
 
           <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <Field id={`${id}-address`} label={t("address")} value={address} maxLength={160} onChange={(e) => { setAddress(e.target.value); setTyped(true); }}
-              error={invalid.has("address") ? t("addressError") : undefined} />
+              error={v.error("address", t("addressError"))} />
             <Field id={`${id}-city`} label={t("city")} value={city} maxLength={60} onChange={(e) => { setCity(e.target.value); setTyped(true); }}
-              error={invalid.has("city") ? t("cityError") : undefined} />
+              error={v.error("city", t("cityError"))} />
           </div>
 
           <p role="status" aria-live="polite" className={cn("min-h-5 text-sm", status?.tone === "error" ? "font-medium text-danger" : "text-muted-foreground")}>{status?.text ?? ""}</p>

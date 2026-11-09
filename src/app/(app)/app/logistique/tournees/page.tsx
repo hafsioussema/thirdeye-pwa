@@ -4,6 +4,7 @@ import { requireRole } from "@/lib/auth/server";
 import { connectDb } from "@/lib/db";
 import { listPlaces } from "@/lib/logistics/assets";
 import { listOrders } from "@/lib/logistics/orders";
+import { aiAvailable } from "@/lib/ai/gemini";
 import { listTours } from "@/lib/logistics/tours";
 
 export const instant = false; // per-user page, see layout.tsx
@@ -16,5 +17,5 @@ export default async function Page() {
   await connectDb();
   const [tours, ready, places] = await Promise.all([listTours(user), listOrders(user, { status: "ready" }), listPlaces(user)]);
   const depots = places.filter((p) => p.kind === "depot").map((p) => ({ id: p.id, name: p.name, kind: p.kind }));
-  return <ToursView tours={tours} readyOrders={ready} depots={depots} />;
+  return <ToursView tours={tours} readyOrders={ready} depots={depots} ai={aiAvailable()} />;
 }

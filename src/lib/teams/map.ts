@@ -1,5 +1,7 @@
 // Team map data, shared by the server page and the client map (no server-only imports here).
+import { isWorkDay } from './attendance';
 import type { CatalogStore } from '../stores/schemas';
+import { inside } from './outline';
 import type { FloorSpot, TeamMember } from './schemas';
 
 /** OpenFreeMap: free vector tiles from OpenStreetMap, no API key. Swap these URLs to change provider (README 6.4). */
@@ -50,9 +52,12 @@ export type MapStore = {
   catalog?: { id: string; mine: boolean; stands: CatalogStore['stands']; scan: CatalogStore['scan'] } | null;
 };
 
-/** Works on that day: a current assignment (planned or active) whose period covers it. Days are "YYYY-MM-DD". */
+/**
+ * Works on that day: a current assignment (planned or active) whose period covers it, unless the promoter reported
+ * they cannot come that day (the stand then needs cover). Days are "YYYY-MM-DD".
+ */
 export const worksOn = (m: TeamMember, day: string) =>
-  (m.status === 'active' || m.status === 'planned') && m.startsAt <= day && m.endsAt >= day;
+  (m.status === 'active' || m.status === 'planned') && m.startsAt <= day && m.endsAt >= day && isWorkDay(m, day) && !m.absentDays?.includes(day);
 
 /** Same stand whatever the spelling ("Aisle 7", " aisle 7"); "" for promoters with no place given. */
 export const standKey = (place: string | null | undefined) => (place ?? '').trim().toLowerCase();
@@ -74,6 +79,9 @@ export function storesOnDay(members: TeamMember[], day: string, catalog: Catalog
   const byKey = new Map<string, MapStore>();
   const before = new Set<string>();
   const after = new Set<string>();
+  // Stores where some mission works that week day: a day all its missions take off (Monday to Friday offers on a
+  // Saturday) is the campaign's rest day, not a gap.
+  const opensThatDay = new Set<string>();
   const unpinned: TeamMember[] = [];
   for (const m of members) {
     const key = storeKey(m);
@@ -84,11 +92,16 @@ export function storesOnDay(members: TeamMember[], day: string, catalog: Catalog
     store.footprint ??= m.footprint;
     byKey.set(key, store);
     if (m.status === 'active' || m.status === 'planned') store.places.push({ id: m.id, place: m.place, spot: m.floorSpot });
+    if (isWorkDay(m, day)) opensThatDay.add(key);
     if (working) store.members.push(m);
-    else if (m.startsAt < day) before.add(key);
+    else if (m.absentDays?.includes(day) && m.startsAt <= day && m.endsAt >= day && m.status !== 'finished' && m.status !== 'ended') {
+      // Reported absent that day: the stand is staffed around it, so it is a gap to cover.
+      before.add(key);
+      after.add(key);
+    } else if (m.startsAt < day) before.add(key);
     else if (m.startsAt > day) after.add(key);
   }
-  const stores = [...byKey.values()].filter((s) => s.members.length || (before.has(s.key) && after.has(s.key)));
+  const stores = [...byKey.values()].filter((s) => s.members.length || (before.has(s.key) && after.has(s.key) && opensThatDay.has(s.key)));
   for (const s of stores) {
     s.members.sort((a, b) => a.promoter.name.localeCompare(b.promoter.name));
     s.uncovered = !s.members.some((m) => m.promoter.isActive);
@@ -119,6 +132,21 @@ export function distanceKm(a: { lat: number; lng: number }, b: { lat: number; ln
   const dLng = (b.lng - a.lng) * rad;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
   return 12_742 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Two pins this close (metres) are the same store, whatever its name. */
+export const SAME_PLACE_M = 30;
+
+type PlaceLike = { location: { lat: number; lng: number }; footprint?: [number, number][] | null };
+
+/**
+ * The same store under another name: one pin inside the other's building, or both pins within SAME_PLACE_M.
+ * OpenStreetMap often names a store twice (the shop and its building, "Géant" and "Géant Tunis City").
+ */
+export function samePlace(a: PlaceLike, b: PlaceLike): boolean {
+  if (a.footprint?.length && inside(a.footprint, [b.location.lng, b.location.lat])) return true;
+  if (b.footprint?.length && inside(b.footprint, [a.location.lng, a.location.lat])) return true;
+  return distanceKm(a.location, b.location) * 1000 <= SAME_PLACE_M;
 }
 
 /** The next `MAP_DAYS` days from `today`, as "YYYY-MM-DD". */

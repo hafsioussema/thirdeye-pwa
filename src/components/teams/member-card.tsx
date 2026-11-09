@@ -1,6 +1,6 @@
 "use client";
 
-import { Ban, CalendarClock, CircleCheck, History, MapIcon, MapPin, Phone, Star, UserX } from "lucide-react";
+import { Ban, CalendarClock, Megaphone, Target, CircleCheck, History, MapIcon, MapPin, Phone, Star, UserX } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -11,13 +11,15 @@ import { Card } from "@/components/ui/card";
 import { api } from "@/lib/client/api";
 import type { TeamMember } from "@/lib/teams/schemas";
 import { EvaluateDialog } from "./evaluate-dialog";
-import { formatDay, initials } from "./format";
+import { EditAssignmentDialog } from "./edit-assignment-dialog";
+import { ReplaceDialog } from "./replace-dialog";
+import { formatDay, formatWorkDays, initials } from "./format";
 
 const tone = { planned: "info", active: "success", finished: "neutral", ended: "neutral", cancelled: "neutral" } as const;
 const icon = { planned: <CalendarClock />, active: <CircleCheck />, finished: <History />, ended: <History />, cancelled: <Ban /> };
 
 /** One promoter in the PM's team. Ending asks for a second tap, so a stray touch on a phone changes nothing. */
-export function MemberCard({ member: m }: { member: TeamMember }) {
+export function MemberCard({ member: m, today }: { member: TeamMember; today?: string }) {
   const t = useTranslations("App.teams");
   const router = useRouter();
   const [confirming, setConfirming] = React.useState(false);
@@ -47,8 +49,14 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
           {initials(m.promoter.name)}
         </span>
         <div className="grid min-w-0 flex-1 gap-0.5">
-          <h3 className="truncate text-lg font-semibold">{m.promoter.name}</h3>
+          <h3 className="truncate text-lg font-semibold">
+            <Link href={`/app/teams/${m.promoter.id}`} className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-ring">{m.promoter.name}</Link>
+          </h3>
           <p className="text-sm text-muted-foreground">{t("period", { from: formatDay(m.startsAt), to: formatDay(m.endsAt) })}</p>
+          {m.shift && <p className="tabular text-sm text-muted-foreground">{t("today.shift", { from: m.shift.from, to: m.shift.to })}</p>}
+          {m.workDays && <p className="text-sm text-muted-foreground">{t("workDays.line", { days: formatWorkDays(m.workDays, (from, to) => t("workDays.range", { from, to })) })}</p>}
+          {m.goals && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Target className="size-4 shrink-0 text-primary" aria-hidden="true" />{t("goals.line", { sales: m.goals.sales ?? "-", contacts: m.goals.contacts ?? "-" })}</p>}
+          {m.campaign && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Megaphone className="size-4 shrink-0 text-primary" aria-hidden="true" />{t(m.bookedStand ? "campaign.booked" : "campaign.line", { name: m.campaign.name })}</p>}
         </div>
       </div>
 
@@ -90,6 +98,8 @@ export function MemberCard({ member: m }: { member: TeamMember }) {
             </Button>
           )}
           {canEvaluate && <EvaluateDialog member={m} />}
+          {canEnd && today && <ReplaceDialog member={m} today={today} />}
+          {canEnd && today && <EditAssignmentDialog member={m} today={today} />}
           {canEnd && !confirming && (
             <Button variant="ghost" size="sm" className="ms-auto" onClick={() => setConfirming(true)}>{t(`end.${m.status}`)}</Button>
           )}

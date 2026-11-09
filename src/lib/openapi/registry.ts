@@ -22,6 +22,42 @@ import * as teamsAssignmentById from '@/app/api/teams/assignments/[id]/route';
 import * as teamsAssignmentEnd from '@/app/api/teams/assignments/[id]/end/route';
 import * as teamsAssignmentReplace from '@/app/api/teams/assignments/[id]/replace/route';
 import * as teamsAssignmentSpot from '@/app/api/teams/assignments/[id]/spot/route';
+import * as teamsCheckIns from '@/app/api/teams/check-ins/route';
+import * as teamsCheckOuts from '@/app/api/teams/check-outs/route';
+import * as teamsDayReports from '@/app/api/teams/day-reports/route';
+import * as teamsBriefs from '@/app/api/teams/briefs/route';
+import * as teamsPhotos from '@/app/api/teams/photos/route';
+import * as teamsHoursExport from '@/app/api/teams/reports/attendance/export/route';
+import * as teamsPhoto from '@/app/api/teams/photos/[id]/route';
+import * as teamsBriefsMine from '@/app/api/teams/briefs/mine/route';
+import * as teamsBriefRead from '@/app/api/teams/briefs/[id]/read/route';
+import * as teamsBriefReply from '@/app/api/teams/briefs/[id]/reply/route';
+import * as teamsHours from '@/app/api/teams/hours/route';
+import * as teamsHoursFixes from '@/app/api/teams/hours/fixes/route';
+import * as teamsHoursApprovals from '@/app/api/teams/hours/approvals/route';
+import * as teamsHoursApproval from '@/app/api/teams/hours/approvals/[id]/route';
+import * as teamsHoursMine from '@/app/api/teams/hours/mine/route';
+import * as teamsUnavailability from '@/app/api/teams/unavailability/route';
+import * as teamsUnavailabilityOne from '@/app/api/teams/unavailability/[id]/route';
+import * as teamsSwaps from '@/app/api/teams/swaps/route';
+import * as teamsSwapsMine from '@/app/api/teams/swaps/mine/route';
+import * as teamsSwapColleagues from '@/app/api/teams/swaps/colleagues/route';
+import * as teamsSwap from '@/app/api/teams/swaps/[id]/route';
+import * as teamsSwapAnswer from '@/app/api/teams/swaps/[id]/answer/route';
+import * as teamsSwapDecision from '@/app/api/teams/swaps/[id]/decision/route';
+import * as teamsSummary from '@/app/api/teams/assignments/[id]/summary/route';
+import * as teamsSummaryPdf from '@/app/api/teams/assignments/[id]/summary/pdf/route';
+import * as teamsDayReportsMine from '@/app/api/teams/day-reports/mine/route';
+import * as teamsAbsences from '@/app/api/teams/absences/route';
+import * as teamsMissionsHistory from '@/app/api/teams/missions/history/route';
+import * as teamsMissions from '@/app/api/teams/missions/route';
+import * as teamsAttendance from '@/app/api/teams/me/attendance/route';
+import * as teamsWeek from '@/app/api/teams/me/week/route';
+import * as teamsIndicators from '@/app/api/teams/me/indicators/route';
+import * as teamsMember from '@/app/api/teams/members/[id]/route';
+import * as teamsAttendanceReport from '@/app/api/teams/reports/attendance/route';
+import * as teamsBusy from '@/app/api/teams/busy-promoters/route';
+import * as teamsPlannings from '@/app/api/teams/plannings/route';
 import * as campaigns from '@/app/api/campaigns/route';
 import * as campaignIdeas from '@/app/api/campaigns/ideas/route';
 import * as campaign from '@/app/api/campaigns/[id]/route';
@@ -96,6 +132,18 @@ import * as applicationStatus from '@/app/api/applications/[id]/status/route';
 import * as skills from '@/app/api/skills/route';
 import * as notifications from '@/app/api/notifications/route';
 import * as notificationRead from '@/app/api/notifications/[id]/read/route';
+import * as interviews from '@/app/api/interviews/route';
+import * as interviewById from '@/app/api/interviews/[id]/route';
+import * as interviewsMe from '@/app/api/interviews/me/route';
+import * as aiInterviews from '@/app/api/ai-interviews/route';
+import * as aiInterviewsMe from '@/app/api/ai-interviews/me/route';
+import * as aiInterviewQuestions from '@/app/api/ai-interviews/questions/route';
+import * as aiInterviewById from '@/app/api/ai-interviews/[id]/route';
+import * as aiInterviewStart from '@/app/api/ai-interviews/[id]/start/route';
+import * as aiInterviewNext from '@/app/api/ai-interviews/[id]/next/route';
+import * as aiInterviewReanalyze from '@/app/api/ai-interviews/[id]/reanalyze/route';
+import * as aiInterviewAnswer from '@/app/api/ai-interviews/[id]/answers/[index]/route';
+import * as aiInterviewMedia from '@/app/api/ai-interviews/[id]/answers/[index]/media/route';
 import * as logisticsGeocode from '@/app/api/logistics/geocode/route';
 import * as logisticsAssetRetire from '@/app/api/logistics/assets/[code]/retire/route';
 import * as logisticsMovesUndo from '@/app/api/logistics/assets/moves/[batchId]/undo/route';
@@ -118,6 +166,19 @@ import * as logisticsReceptionNote from '@/app/api/logistics/reception/[token]/d
 import * as logisticsReceptionConfirm from '@/app/api/logistics/reception/[token]/confirm/route';
 import * as logisticsDriverPath from '@/app/api/logistics/driver/[token]/path/route';
 import * as logisticsTourPath from '@/app/api/logistics/tours/[id]/path/route';
+import * as logisticsDriverLoad from '@/app/api/logistics/driver/[token]/load/route';
+import * as logisticsVehicleLookup from '@/app/api/logistics/vehicles/lookup/route';
+import * as logisticsOrderReturn from '@/app/api/logistics/orders/[id]/return/route';
+import * as logisticsDriverLoaded from '@/app/api/logistics/driver/[token]/stops/[orderId]/loaded/route';
+import * as logisticsDamage from '@/app/api/logistics/reception/[token]/damage/route';
+import * as logisticsRepairs from '@/app/api/logistics/repairs/route';
+import * as logisticsRepair from '@/app/api/logistics/repairs/[id]/route';
+import * as logisticsAssetRepairs from '@/app/api/logistics/assets/[code]/repairs/route';
+import * as logisticsSupplies from '@/app/api/logistics/supplies/route';
+import * as logisticsSupply from '@/app/api/logistics/supplies/[id]/route';
+import * as logisticsSupplyStock from '@/app/api/logistics/supplies/[id]/stock/route';
+import * as logisticsCount from '@/app/api/logistics/count/[token]/route';
+import * as logisticsOrderSupplies from '@/app/api/logistics/orders/[id]/supplies/route';
 
 export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/stores/mine/layout', module: storeLayout },
@@ -141,6 +202,42 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/teams/assignments/[id]/end', module: teamsAssignmentEnd },
   { path: '/api/teams/assignments/[id]/replace', module: teamsAssignmentReplace },
   { path: '/api/teams/assignments/[id]/spot', module: teamsAssignmentSpot },
+  { path: '/api/teams/me/attendance', module: teamsAttendance },
+  { path: '/api/teams/me/week', module: teamsWeek },
+  { path: '/api/teams/me/indicators', module: teamsIndicators },
+  { path: '/api/teams/members/[id]', module: teamsMember },
+  { path: '/api/teams/reports/attendance', module: teamsAttendanceReport },
+  { path: '/api/teams/busy-promoters', module: teamsBusy },
+  { path: '/api/teams/plannings', module: teamsPlannings },
+  { path: '/api/teams/missions', module: teamsMissions },
+  { path: '/api/teams/check-ins', module: teamsCheckIns },
+  { path: '/api/teams/check-outs', module: teamsCheckOuts },
+  { path: '/api/teams/day-reports', module: teamsDayReports },
+  { path: '/api/teams/briefs', module: teamsBriefs },
+  { path: '/api/teams/photos', module: teamsPhotos },
+  { path: '/api/teams/reports/attendance/export', module: teamsHoursExport },
+  { path: '/api/teams/photos/[id]', module: teamsPhoto },
+  { path: '/api/teams/briefs/mine', module: teamsBriefsMine },
+  { path: '/api/teams/briefs/[id]/read', module: teamsBriefRead },
+  { path: '/api/teams/briefs/[id]/reply', module: teamsBriefReply },
+  { path: '/api/teams/hours', module: teamsHours },
+  { path: '/api/teams/hours/fixes', module: teamsHoursFixes },
+  { path: '/api/teams/hours/approvals', module: teamsHoursApprovals },
+  { path: '/api/teams/hours/approvals/[id]', module: teamsHoursApproval },
+  { path: '/api/teams/hours/mine', module: teamsHoursMine },
+  { path: '/api/teams/unavailability', module: teamsUnavailability },
+  { path: '/api/teams/unavailability/[id]', module: teamsUnavailabilityOne },
+  { path: '/api/teams/swaps', module: teamsSwaps },
+  { path: '/api/teams/swaps/mine', module: teamsSwapsMine },
+  { path: '/api/teams/swaps/colleagues', module: teamsSwapColleagues },
+  { path: '/api/teams/swaps/[id]', module: teamsSwap },
+  { path: '/api/teams/swaps/[id]/answer', module: teamsSwapAnswer },
+  { path: '/api/teams/swaps/[id]/decision', module: teamsSwapDecision },
+  { path: '/api/teams/assignments/[id]/summary', module: teamsSummary },
+  { path: '/api/teams/assignments/[id]/summary/pdf', module: teamsSummaryPdf },
+  { path: '/api/teams/day-reports/mine', module: teamsDayReportsMine },
+  { path: '/api/teams/absences', module: teamsAbsences },
+  { path: '/api/teams/missions/history', module: teamsMissionsHistory },
   { path: '/api/campaigns', module: campaigns },
   { path: '/api/campaigns/ideas', module: campaignIdeas },
   { path: '/api/campaigns/[id]', module: campaign },
@@ -214,6 +311,18 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/applications/[id]/status', module: applicationStatus },
   { path: '/api/notifications', module: notifications },
   { path: '/api/notifications/[id]/read', module: notificationRead },
+  { path: '/api/interviews', module: interviews },
+  { path: '/api/interviews/[id]', module: interviewById },
+  { path: '/api/interviews/me', module: interviewsMe },
+  { path: '/api/ai-interviews', module: aiInterviews },
+  { path: '/api/ai-interviews/me', module: aiInterviewsMe },
+  { path: '/api/ai-interviews/questions', module: aiInterviewQuestions },
+  { path: '/api/ai-interviews/[id]', module: aiInterviewById },
+  { path: '/api/ai-interviews/[id]/start', module: aiInterviewStart },
+  { path: '/api/ai-interviews/[id]/next', module: aiInterviewNext },
+  { path: '/api/ai-interviews/[id]/reanalyze', module: aiInterviewReanalyze },
+  { path: '/api/ai-interviews/[id]/answers/[index]', module: aiInterviewAnswer },
+  { path: '/api/ai-interviews/[id]/answers/[index]/media', module: aiInterviewMedia },
   { path: '/api/skills', module: skills },
   { path: '/api/logistics/assets/[code]/retire', module: logisticsAssetRetire },
   { path: '/api/logistics/assets/moves/[batchId]/undo', module: logisticsMovesUndo },
@@ -238,4 +347,17 @@ export const registry: { path: string; module: Record<string, unknown> }[] = [
   { path: '/api/logistics/driver/[token]/path', module: logisticsDriverPath },
   { path: '/api/logistics/tours/[id]/path', module: logisticsTourPath },
   ...engagementRoutes,
+  { path: '/api/logistics/driver/[token]/load', module: logisticsDriverLoad },
+  { path: '/api/logistics/vehicles/lookup', module: logisticsVehicleLookup },
+  { path: '/api/logistics/orders/[id]/return', module: logisticsOrderReturn },
+  { path: '/api/logistics/driver/[token]/stops/[orderId]/loaded', module: logisticsDriverLoaded },
+  { path: '/api/logistics/reception/[token]/damage', module: logisticsDamage },
+  { path: '/api/logistics/repairs', module: logisticsRepairs },
+  { path: '/api/logistics/repairs/[id]', module: logisticsRepair },
+  { path: '/api/logistics/assets/[code]/repairs', module: logisticsAssetRepairs },
+  { path: '/api/logistics/supplies', module: logisticsSupplies },
+  { path: '/api/logistics/supplies/[id]', module: logisticsSupply },
+  { path: '/api/logistics/supplies/[id]/stock', module: logisticsSupplyStock },
+  { path: '/api/logistics/count/[token]', module: logisticsCount },
+  { path: '/api/logistics/orders/[id]/supplies', module: logisticsOrderSupplies },
 ];

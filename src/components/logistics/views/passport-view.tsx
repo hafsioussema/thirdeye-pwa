@@ -1,17 +1,18 @@
 "use client";
 
-import { ArrowLeft, CloudUpload, MapPin, Printer } from "lucide-react";
+import { ArrowLeft, CloudUpload, MapPin, Printer, Wrench } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import type { Asset, Place } from "@/lib/logistics/schemas";
+import type { Asset, Place, Repair } from "@/lib/logistics/schemas";
 import { AddAssetsDialog } from "../add-assets-dialog";
 import { AssetEditDialog, RetireAssetButton } from "../asset-edit";
 import { ConditionBadge, StatusBadge } from "../badges";
 import { LLink } from "../nav";
 import type { EventView } from "../offline-store";
 import { PassportActions } from "../passport-actions";
+import { OpenRepairDialog, RepairBadge } from "../repair-parts";
 import { StillMap } from "../still-map";
 
 // Field work happens in Tunisia: times are shown there.
@@ -22,7 +23,7 @@ const money = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
  * The passport of one piece: what the QR label opens. On a phone the actions come right after where the piece is, the
  * history below; on a wide screen the actions sit in a side column. `pending`: a change made offline is still waiting.
  */
-export function PassportView({ asset, events, places, pending = false }: { asset: Asset; events: EventView[]; places: Place[]; pending?: boolean }) {
+export function PassportView({ asset, events, repairs = [], places, pending = false }: { asset: Asset; events: EventView[]; repairs?: Repair[]; places: Place[]; pending?: boolean }) {
   const t = useTranslations("App.logistics");
   const options = places.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name, kind: p.kind }));
   type Where = NonNullable<EventView["to"]>;
@@ -37,6 +38,8 @@ export function PassportView({ asset, events, places, pending = false }: { asset
   const scanNumber = new Map(events.filter((e) => e.gps).map((e, i) => [e.id, i + 1]));
   const scanPoints = events.flatMap((e) => (e.gps ? [{ label: String(scanNumber.get(e.id)), lat: e.gps.lat, lng: e.gps.lng, strong: scanNumber.get(e.id) === 1 }] : []));
 
+  const repairCost = repairs.reduce((n, r) => n + (r.costCents ?? 0), 0);
+
   return (
     <div className="grid max-w-5xl gap-6">
       <Button variant="ghost" asChild className="-ms-3 justify-self-start"><LLink href="/app/logistique"><ArrowLeft className="rtl:rotate-180" aria-hidden="true" />{t("passport.back")}</LLink></Button>
@@ -48,6 +51,7 @@ export function PassportView({ asset, events, places, pending = false }: { asset
           {asset.retiredAt ? <Badge>{t("list.retired")}</Badge> : <StatusBadge status={asset.status} label={t(`status.${asset.status}`)} />}
           <ConditionBadge condition={asset.condition} label={t(`condition.${asset.condition}`)} />
           {pending && <Badge tone="warning" icon={<CloudUpload />}>{t("list.pending")}</Badge>}
+          {asset.inRepair && <Badge tone="warning" icon={<Wrench />}>{t("repairs.inRepair")}</Badge>}
         </div>
       </header>
 
@@ -78,6 +82,7 @@ export function PassportView({ asset, events, places, pending = false }: { asset
               <PassportActions key={`${asset.status}:${asset.place?.id ?? ""}:${asset.condition}`} code={asset.code} status={asset.status} placeId={asset.place?.id ?? null} condition={asset.condition} places={options} />
               <section aria-label={t("passport.more")} className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
                 <AssetEditDialog asset={asset} />
+                {!asset.inRepair && <OpenRepairDialog code={asset.code} />}
                 <AddAssetsDialog
                   depots={options.filter((p) => p.kind === "depot").map((p) => ({ id: p.id, name: p.name }))}
                   preset={{ name: asset.name, category: asset.category, valueCents: asset.valueCents, placeId: asset.place?.id }}
@@ -88,6 +93,24 @@ export function PassportView({ asset, events, places, pending = false }: { asset
             </>
           )}
         </aside>
+
+        {repairs.length > 0 && (
+          <section aria-labelledby="repairs-title" className="grid gap-3 lg:col-start-1">
+            <h2 id="repairs-title" className="flex flex-wrap items-baseline justify-between gap-2 text-lg font-semibold">
+              {t("repairs.title")}
+              {repairCost > 0 && <span className="tabular-nums text-sm font-medium text-muted-foreground">{t("repairs.total", { amount: money.format(repairCost / 100) })}</span>}
+            </h2>
+            <ul className="grid gap-2">
+              {repairs.map((r) => (
+                <li key={r.id} className="grid gap-1 rounded-lg border border-border bg-card p-3">
+                  <div className="flex flex-wrap items-center gap-2"><RepairBadge status={r.status} /><span className="text-sm text-muted-foreground"><time dateTime={r.openedAt}>{when.format(new Date(r.openedAt))}</time></span></div>
+                  <p>{r.problem}</p>
+                  {(r.repairer || r.costCents !== null) && <p className="text-sm text-muted-foreground">{[r.repairer, r.costCents !== null && `${money.format(r.costCents / 100)} TND`].filter(Boolean).join(" · ")}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section aria-labelledby="history-title" className="grid gap-3 lg:col-start-1">
           <h2 id="history-title" className="text-lg font-semibold">{t("passport.history")}</h2>

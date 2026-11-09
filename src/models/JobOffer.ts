@@ -33,6 +33,15 @@ export type OfferSchedule = {
   to: string;
 };
 
+/**
+ * The store the promoters of an offer work in, as on the Team map (name and pin): the missions made when they are
+ * accepted take it. Separate from `location`, which matching uses as a distance filter.
+ */
+export type OfferStore = {
+  name: string;
+  location: { lat: number; lng: number };
+};
+
 export interface JobOfferDoc {
   _id: Types.ObjectId;
   ownerId: Types.ObjectId;
@@ -50,6 +59,8 @@ export interface JobOfferDoc {
   requiredSkills: Types.ObjectId[];
   minLevel: CareerLevelKey;
   campaignId?: Types.ObjectId | null;
+  /** Offers for promoters only. */
+  store?: OfferStore | null;
   status: OfferStatus;
   filledCount: number;
   publishedAt?: Date | null;
@@ -75,6 +86,17 @@ const scheduleSchema = new Schema<OfferSchedule>(
   { _id: false },
 );
 
+const storeSchema = new Schema<OfferStore>(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 80 },
+    location: {
+      lat: { type: Number, required: true, min: -90, max: 90 },
+      lng: { type: Number, required: true, min: -180, max: 180 },
+    },
+  },
+  { _id: false },
+);
+
 const schema = new Schema<JobOfferDoc>(
   {
     ownerId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
@@ -92,6 +114,7 @@ const schema = new Schema<JobOfferDoc>(
     requiredSkills: { type: [{ type: Schema.Types.ObjectId, ref: 'Skill' }], default: [], validate: { validator: (value: Types.ObjectId[]) => value.length <= 30, message: 'Maximum 30 required skills' } },
     minLevel: { type: String, enum: Object.values(CareerLevelKey), default: CareerLevelKey.BEGINNER },
     campaignId: { type: Schema.Types.ObjectId, default: null },
+    store: { type: storeSchema, default: undefined },
     status: { type: String, enum: OFFER_STATUSES, default: OfferStatus.DRAFT },
     filledCount: { type: Number, default: 0, min: 0 },
     publishedAt: { type: Date },

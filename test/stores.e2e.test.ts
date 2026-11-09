@@ -109,6 +109,27 @@ describe('stores: the shared catalog', () => {
     expect((await list(pm)).body).toEqual([]);
   });
 
+  it('refuses the same place under another name, and names the store already there', async () => {
+    const pm = await pmUser();
+    const first = (await create(pm, { ...marsa, footprint: outline })).body;
+
+    // Another name, pin inside its building (OpenStreetMap names the shop and the building).
+    const inBuilding = await create(pm, { name: 'Monoprix', location: { lat: 36.88985, lng: 10.32131 } });
+    expect(inBuilding.status).toBe(409);
+    expect(inBuilding.body).toMatchObject({ code: 'STORE_EXISTS', details: { store: { key: first.key, name: marsa.name } } });
+
+    // Another name, a building drawn around the existing pin.
+    const around = await create(pm, { name: 'MG La Marsa', location: { lat: 36.8905, lng: 10.3213 }, footprint: [[10.3205, 36.8890], [10.3220, 36.8890], [10.3220, 36.8910], [10.3205, 36.8910], [10.3205, 36.8890]] });
+    expect(around.status).toBe(409);
+
+    // About 20 m away, no building: still the same store.
+    expect((await create(pm, { name: 'Monoprix Marsa', location: { lat: 36.889926, lng: 10.321257 } })).status).toBe(409);
+
+    // About 110 m away: another store.
+    expect((await create(pm, { name: 'Aziza La Marsa', location: { lat: 36.890746, lng: 10.321257 } })).status).toBe(201);
+    expect((await list(pm)).body).toHaveLength(2);
+  });
+
   it('refuses bad stores and smuggled fields', async () => {
     const pm = await pmUser();
     expect((await create(pm, { ...marsa, name: '' })).status).toBe(400);

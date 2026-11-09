@@ -1,16 +1,21 @@
 "use client";
 
-import { Archive, ArrowLeft, MapPin, Printer, ScanLine } from "lucide-react";
+import { Archive, ArrowLeft, ClipboardCheck, MapPin, Printer, QrCode, ScanLine } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { PageHeader } from "@/components/app/page-header";
 import { Button } from "@/components/ui/button";
+import type { Order } from "@/lib/logistics/delivery-schemas";
 import type { Asset, Place } from "@/lib/logistics/schemas";
+import type { Supply, SupplyMove } from "@/lib/logistics/supply-schemas";
 import { AssetList } from "../asset-list";
 import { LLink } from "../nav";
 import { PlaceDialog } from "../place-dialog";
 import { ArchivePlaceButton } from "../place-form";
 import { PlacesView } from "../places-view";
 import { StillMap } from "../still-map";
+import { PlaceSupplies } from "./supplies-views";
+
+export type PlaceStock = { supplies: Supply[]; moves: SupplyMove[]; orders: Order[]; today: string };
 
 /** Depots (where equipment is stored) and sites (where it is sent), as a list or on a map. */
 export function PlacesPageView({ places }: { places: Place[] }) {
@@ -24,8 +29,11 @@ export function PlacesPageView({ places }: { places: Place[] }) {
   );
 }
 
-/** One depot or site: where it is, what is there, and shortcuts to scan pieces into it, print its labels or edit it. */
-export function PlaceView({ place, assets, places, pending }: { place: Place; assets: Asset[]; places: Place[]; pending?: Set<string> }) {
+/**
+ * One depot or site: where it is, what is there (pieces and consumables), and shortcuts to scan pieces into it, print its
+ * labels, count its consumables (a site's count QR) or edit it.
+ */
+export function PlaceView({ place, assets, places, pending, stock }: { place: Place; assets: Asset[]; places: Place[]; pending?: Set<string>; stock?: PlaceStock }) {
   const t = useTranslations("App.logistics");
   const options = places.filter((p) => !p.archived).map((p) => ({ id: p.id, name: p.name, kind: p.kind }));
   const Icon = place.kind === "depot" ? Archive : MapPin;
@@ -61,6 +69,21 @@ export function PlaceView({ place, assets, places, pending }: { place: Place; as
         <p className="rounded-lg border border-dashed border-input bg-card p-6 text-muted-foreground">{t("place.empty")}</p>
       ) : (
         <AssetList assets={assets} places={options} pending={pending} title={t("place.here")} />
+      )}
+
+      {stock && (
+        <section aria-labelledby="place-supplies" className="grid gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="place-supplies" className="text-xl font-semibold">{t("place.supplies")}</h2>
+            {place.countPath && !place.archived && (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" asChild><LLink href={`/app/logistique/lieux/${place.id}/comptage`}><QrCode aria-hidden="true" />{t("place.countQr")}</LLink></Button>
+                <Button variant="outline" asChild><a href={place.countPath}><ClipboardCheck aria-hidden="true" />{t("place.countOpen")}</a></Button>
+              </div>
+            )}
+          </div>
+          <PlaceSupplies placeId={place.id} {...stock} />
+        </section>
       )}
     </div>
   );

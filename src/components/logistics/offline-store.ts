@@ -1,5 +1,6 @@
 import { ACTIVE_ORDER, type FullSnapshot as Snapshot, type Order } from "@/lib/logistics/delivery-schemas";
 import type { Asset, AssetCategory, AssetCondition, AssetEventView, AssetSort, AssetStatus, Place } from "@/lib/logistics/schemas";
+import type { LoadSpec } from "@/lib/logistics/sizes";
 
 /**
  * What the phone keeps for working without a network: changes waiting to be sent, and the last copy of everything the
@@ -17,7 +18,7 @@ export type QueuedMove = {
   at: string;
 };
 export type QueuedCondition = { kind: "condition"; batchId: string; code: string; condition: AssetCondition; note?: string; gps?: Gps; at: string };
-export type AssetChanges = { name: string; category: AssetCategory; valueCents: number | null; note: string };
+export type AssetChanges = { name: string; category: AssetCategory; valueCents: number | null; note: string; load?: LoadSpec | null };
 export type QueuedEdit = { kind: "edit"; batchId: string; code: string; changes: AssetChanges; at: string };
 export type QueuedRetire = { kind: "retire"; batchId: string; code: string; note?: string; at: string };
 /** A picking scan made offline (lot 2): sent with its batchId, which the server applies once. */
@@ -57,7 +58,8 @@ export function parseSnapshot(raw: string | null | undefined): Snapshot | null {
   // shown, without them, until the next page seen online replaces it.
   return {
     at: v.at, assets: v.assets, places: v.places, history: v.history && typeof v.history === "object" ? v.history : {}, user: { name: v.user?.name ?? "" },
-    orders: Array.isArray(v.orders) ? v.orders : [], tours: Array.isArray(v.tours) ? v.tours : [],
+    orders: Array.isArray(v.orders) ? v.orders.map((o) => ({ ...o, supplies: o.supplies ?? [] })) : [], tours: Array.isArray(v.tours) ? v.tours : [], repairs: Array.isArray(v.repairs) ? v.repairs : [],
+    supplies: Array.isArray(v.supplies) ? v.supplies : [], supplyMoves: Array.isArray(v.supplyMoves) ? v.supplyMoves : [],
   };
 }
 
@@ -133,7 +135,7 @@ export function withQueue(s: Snapshot, queue: QueuedAction[]): Omit<Snapshot, "h
         line(code, { type: "condition", condition: q.condition, note: q.note ?? "", gps, at: q.at });
         assets.set(code, { ...a, condition: q.condition, updatedAt: q.at });
       } else if (q.kind === "edit") {
-        assets.set(code, { ...a, ...q.changes, updatedAt: q.at });
+        assets.set(code, { ...a, ...q.changes, load: q.changes.load === undefined ? a.load : q.changes.load, updatedAt: q.at });
       } else {
         line(code, { type: "retired", from: { status: a.status, place: a.place }, note: q.note ?? "", at: q.at });
         assets.set(code, { ...a, retiredAt: q.at, updatedAt: q.at });
@@ -164,7 +166,7 @@ export function filterAssets(assets: Asset[], f: { retired?: "1"; status?: Asset
     .sort(SORTS[f.sort ?? "recent"]);
 }
 
-export type LocalRefusal = { code: string; reason: "not_found" | "retired" | "taken" | "wrong_place" | "not_needed"; status?: AssetStatus; place?: string };
+export type LocalRefusal = { code: string; reason: "not_found" | "retired" | "in_repair" | "taken" | "wrong_place" | "not_needed"; status?: AssetStatus; place?: string };
 
 /**
  * A picking scan applied to the copy, with the server's rules (pickAssets in lib/logistics/orders.ts): the piece is in
@@ -182,6 +184,7 @@ export function pickInCopy(o: Order, q: QueuedPick, all: Order[], assets: Map<st
       if (picked.some((p) => p.code === code)) continue;
       if (!a) { refused.push({ code, reason: "not_found" }); continue; }
       if (a.retiredAt) { refused.push({ code, reason: "retired" }); continue; }
+      if (a.inRepair) { refused.push({ code, reason: "in_repair" }); continue; }
       if (held.has(code)) { refused.push({ code, reason: "taken" }); continue; }
       if (!q.here && (a.status !== "depot" || a.place?.id !== o.depot.id)) { refused.push({ code, reason: "wrong_place", status: a.status, ...(a.place && { place: a.place.name }) }); continue; }
       const wanted = o.lines.find((l) => l.category === a.category)?.quantity ?? 0;
@@ -190,6 +193,7 @@ export function pickInCopy(o: Order, q: QueuedPick, all: Order[], assets: Map<st
     }
   }
   const lines = o.lines.map((l) => ({ ...l, picked: picked.filter((a) => a.category === l.category).length }));
-  const status = !picked.length ? "confirmed" : lines.every((l) => l.picked >= l.quantity) ? "ready" : "preparing";
+  const supplies = o.supplies ?? []; // a copy saved before lot 5 has none
+  const status = !picked.length && !supplies.some((s) => s.prepared > 0) ? "confirmed" : lines.every((l) => l.picked >= l.quantity) && supplies.every((s) => s.prepared >= s.quantity) ? "ready" : "preparing";
   return { order: { ...o, picked, lines, status }, refused };
 }

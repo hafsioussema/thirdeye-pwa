@@ -559,7 +559,18 @@ describe('teams: notifications to the promoter', () => {
     const sp = await loginAs(email(Role.SALES_PROMOTER));
     const items = (await notifications(sp)).body.items.filter((n: { type: string }) => n.type === 'EVALUATION_RECEIVED');
     expect(items).toHaveLength(5);
-    expect(items[0]).toMatchObject({ title: 'Nouvelle évaluation : 5/5', link: '/app/profil' });
-    expect(items.some((n: { message: string }) => n.message.includes('Votre niveau passe de Débutant à Confirmé'))).toBe(true);
+    expect(items[0]).toMatchObject({ title: 'New rating: 5/5', link: '/app/profil' });
+    expect(items.some((n: { message: string }) => n.message.includes('Your level goes from Beginner to Confirmed'))).toBe(true);
+  });
+});
+
+describe('teams: edit an assignment without the map', () => {
+  it('changes the last day, the hours and the stand; refuses a bad shift', async () => {
+    const { pm, spId } = await team();
+    const a = await assign(pm, { promoterId: spId, startsAt: day(1), endsAt: day(3), storeName: 'Monoprix Express La Marsa', location: { lat: 36.889746, lng: 10.321257 }, place: 'Aisle 7' });
+    const r = await update(pm, a.body.id, { endsAt: day(4), shift: { from: '10:00', to: '18:00' }, place: 'Entrance' });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ endsAt: day(4), shift: { from: '10:00', to: '18:00' }, place: 'Entrance' });
+    expect((await update(pm, a.body.id, { shift: { from: '18:00', to: '10:00' } })).status).toBe(400);
   });
 });

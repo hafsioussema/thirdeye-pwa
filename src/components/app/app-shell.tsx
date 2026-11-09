@@ -1,20 +1,18 @@
 "use client";
 
-import { clearPlanStorage } from '@/lib/layouts/offline';
 import { Bell, LogOut, MoreHorizontal, Search } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import * as React from "react";
 import { Logo } from "@/components/brand/logo";
-import { clearCampaignsOfflineCopy } from "@/components/campaigns/use-campaigns-offline";
-import { clearOfflineCopy } from "@/components/logistics/use-offline";
+import { signOut } from "@/components/app/sign-out";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/pwa/offline-banner";
 import type { NavItem } from "@/lib/nav";
 import { api } from "@/lib/client/api";
-import { clearOfflineData, saveOfflinePages } from "@/lib/offline/cache";
+import { saveOfflinePages } from "@/lib/offline/cache";
 import { cn } from "@/lib/utils";
 
 
@@ -27,7 +25,6 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   const t = useTranslations("App");
   const urlPath = usePathname();
   const pathname = currentPath ?? urlPath;
-  const router = useRouter();
   const matches = (href: string) => (href === "/app" ? pathname === "/app" : pathname === href || pathname.startsWith(`${href}/`));
   const activeHref = items.map((i) => i.href).filter(matches).sort((a, b) => b.length - a.length)[0];
   const isActive = (href: string) => href === activeHref;
@@ -35,6 +32,13 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
   const [notifications, setNotifications] = React.useState<Array<{ id: string; title: string; message: string; read: boolean; createdAt: string; offerId: string | null; link: string | null }>>([]);
   const [unreadCount, setUnreadCount] = React.useState(0);
   const [notificationsOpen, setNotificationsOpen] = React.useState(false);
+  // Phones: with more than 5 destinations, the bottom nav shows 4 and a "More" menu with the rest.
+  // The menu belongs to the page it was opened on: it closes by itself once a link is followed.
+  const [moreOpenOn, setMoreOpenOn] = React.useState<string | null>(null);
+  const moreOpen = moreOpenOn === pathname;
+  const setMoreOpen = (open: boolean | ((was: boolean) => boolean)) => setMoreOpenOn((typeof open === "function" ? open(moreOpen) : open) ? pathname : null);
+  const bottom = items.length > 5 ? items.slice(0, 4) : items;
+  const more = items.length > 5 ? items.slice(4) : [];
 
   const loadNotifications = React.useCallback(async () => {
     const result = await api<{ items: typeof notifications; unreadCount: number }>("/api/notifications");
@@ -66,13 +70,12 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
     if (user.role === "SALES_PROMOTER") saveOfflinePages();
   }, [user.role, pathname]);
 
-  async function logout() {
-    await api("/api/auth/logout", { method: "POST" });
-    await clearOfflineData(); // saved offline pages hold this user's data
-    await clearPlanStorage().catch(() => {});
-    clearOfflineCopy(); // the offline copy of the equipment must not outlive the session
-    clearCampaignsOfflineCopy(); // nor the campaigns copy and the expenses waiting to be sent
-    router.replace("/connexion");
+  // One click is enough: a second one while signing out would send the logout again.
+  const [leaving, setLeaving] = React.useState(false);
+  function logout() {
+    if (leaving) return;
+    setLeaving(true);
+    void signOut();
   }
 
   const link = (item: (typeof items)[number], layout: "side" | "bottom") => {
@@ -112,7 +115,7 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
               <p className="truncate text-sm text-muted-foreground">{t(`roles.${user.role}`)}</p>
             </div>
           </div>
-          <Button variant="ghost" onClick={logout} className="justify-start"><LogOut />{t("logout")}</Button>
+          <Button variant="ghost" onClick={logout} disabled={leaving} aria-busy={leaving} className="justify-start"><LogOut />{t("logout")}</Button>
         </div>
       </aside>
 
@@ -165,15 +168,32 @@ export function AppShell({ items, user, currentPath, children }: { items: (Pick<
                 </div>
               )}
             </div>
-            <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} className="lg:hidden"><LogOut /></Button>
+            <Button variant="ghost" size="icon" aria-label={t("logout")} onClick={logout} disabled={leaving} aria-busy={leaving} className="lg:hidden"><LogOut /></Button>
           </div>
         </header>
         <main id="main" className="flex-1 px-4 pb-28 pt-6 lg:px-8 lg:pb-10 lg:pt-8 print:p-0">{children}</main>
       </div>
 
       <nav aria-label={t("bottomLabel")} className="fixed inset-x-0 bottom-0 z-20 flex print:hidden gap-1 border-t border-border bg-card px-2 pb-[env(safe-area-inset-bottom)] pt-1 lg:hidden">
-        {items.slice(0, 5).map((i) => link(i, "bottom"))}
-        {items.length > 5 && <span className="flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground"><MoreHorizontal className="size-5" aria-hidden="true" />{t("menuMore")}</span>}
+        {bottom.map((i) => link(i, "bottom"))}
+        {more.length > 0 && (
+          <div className="relative flex flex-1" onKeyDown={(e) => { if (e.key === "Escape") setMoreOpen(false); }}>
+            <button
+              type="button"
+              aria-expanded={moreOpen}
+              aria-controls="nav-more"
+              onClick={() => setMoreOpen((open) => !open)}
+              className={cn("flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs font-medium", more.some((i) => isActive(i.href)) ? "text-primary" : "text-muted-foreground")}
+            >
+              <MoreHorizontal className="size-5" aria-hidden="true" />{t("menuMore")}
+            </button>
+            {moreOpen && (
+              <div id="nav-more" className="absolute bottom-full end-0 mb-2 grid min-w-48 gap-1 rounded-lg border border-border bg-card p-2 shadow-lg">
+                {more.map((i) => link(i, "side"))}
+              </div>
+            )}
+          </div>
+        )}
       </nav>
     </div>
   );
