@@ -1,4 +1,22 @@
-# thirdeye-pwa
+# ThirdEye
+
+Field-team management PWA for hypermarket sales promoters: missions, check-in, team map, reports and recruitment, with an offline mode.
+
+## ▶️ Demo videos
+
+Click a preview to watch the full video in your browser.
+
+<table>
+  <tr><th>Full demo (4 min)</th><th>Project Manager & Sales Promoter (2 min 30)</th></tr>
+  <tr>
+    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo.mp4"><img src="docs/demo/preview.gif" width="400" alt="ThirdEye demo"></a></td>
+    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_PM_Promoter.mp4"><img src="docs/demo/preview_pm.gif" width="400" alt="ThirdEye PM and promoter demo"></a></td>
+  </tr>
+</table>
+
+▶️ Watch: [Full demo](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo.mp4) · [Project Manager & Sales Promoter](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_PM_Promoter.mp4)
+
+---
 
 Next.js (App Router) + MongoDB (Mongoose) with JWT authentication and role-based authorization
 (Admin, Hypermarket, Company, Project Manager, Sales Promoter, HR Manager).
