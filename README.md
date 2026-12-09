@@ -9,12 +9,12 @@ Project manager (desktop) and promoter (phone) side by side, one working day. Cl
 <table>
   <tr><th>Horizontal 16:9 (3 min 30)</th><th>Vertical 9:16 (3 min 30)</th></tr>
   <tr>
-    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_Horizontal.mp4"><img src="docs/demo/preview_horizontal.gif" width="520" alt="ThirdEye demo"></a></td>
-    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_Vertical.mp4"><img src="docs/demo/preview_vertical.gif" width="220" alt="ThirdEye vertical demo"></a></td>
+    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@e5b9c46608f23cdc9fee40fb5d13ee6aca62f4f9/docs/demo/ThirdEye_Demo_Horizontal.mp4"><img src="docs/demo/preview_horizontal.gif" width="520" alt="ThirdEye demo"></a></td>
+    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@e5b9c46608f23cdc9fee40fb5d13ee6aca62f4f9/docs/demo/ThirdEye_Demo_Vertical.mp4"><img src="docs/demo/preview_vertical.gif" width="220" alt="ThirdEye vertical demo"></a></td>
   </tr>
 </table>
 
-▶️ Watch: [Horizontal](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_Horizontal.mp4) · [Vertical](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_Vertical.mp4)
+▶️ Watch: [Horizontal](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@e5b9c46608f23cdc9fee40fb5d13ee6aca62f4f9/docs/demo/ThirdEye_Demo_Horizontal.mp4) · [Vertical](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@e5b9c46608f23cdc9fee40fb5d13ee6aca62f4f9/docs/demo/ThirdEye_Demo_Vertical.mp4)
 
 **Shown in the demo:** briefs and stand photos · offline check-out synced when back online · end-of-day report vs goal · absences, day swaps and availability · geofenced check-in with distance alerts · stand inspection · replacing a no-show · team briefs with read receipts · week planner and staffing from a job offer · hours approval for payroll · mission summary PDF and evaluation · reports and CSV export · role-based access · team map with the nearest free promoters.
 
