@@ -4,17 +4,19 @@ Field-team management PWA for hypermarket sales promoters: missions, check-in, t
 
 ## ▶️ Demo videos
 
-Click a preview to watch the full video in your browser.
+Project manager (desktop) and promoter (phone) side by side, one working day. Click a preview to watch the full video in your browser.
 
 <table>
-  <tr><th>Full demo (4 min)</th><th>Project Manager & Sales Promoter (2 min 30)</th></tr>
+  <tr><th>Horizontal 16:9 (3 min 30)</th><th>Vertical 9:16 (3 min 30)</th></tr>
   <tr>
-    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo.mp4"><img src="docs/demo/preview.gif" width="400" alt="ThirdEye demo"></a></td>
-    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_PM_Promoter.mp4"><img src="docs/demo/preview_pm.gif" width="400" alt="ThirdEye PM and promoter demo"></a></td>
+    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_Horizontal.mp4"><img src="docs/demo/preview_horizontal.gif" width="520" alt="ThirdEye demo"></a></td>
+    <td><a href="https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_Vertical.mp4"><img src="docs/demo/preview_vertical.gif" width="220" alt="ThirdEye vertical demo"></a></td>
   </tr>
 </table>
 
-▶️ Watch: [Full demo](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo.mp4) · [Project Manager & Sales Promoter](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_PM_Promoter.mp4)
+▶️ Watch: [Horizontal](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_Horizontal.mp4) · [Vertical](https://cdn.jsdelivr.net/gh/hafsioussema/thirdeye-pwa@main/docs/demo/ThirdEye_Demo_Vertical.mp4)
+
+**Shown in the demo:** briefs and stand photos · offline check-out synced when back online · end-of-day report vs goal · absences, day swaps and availability · geofenced check-in with distance alerts · stand inspection · replacing a no-show · team briefs with read receipts · week planner and staffing from a job offer · hours approval for payroll · mission summary PDF and evaluation · reports and CSV export · role-based access · team map with the nearest free promoters.
 
 ---
 
